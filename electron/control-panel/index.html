@@ -62,12 +62,13 @@
     <span class="nav__spacer"></span>
 
     <!-- Race / Training. Training opens the Training tab, which is where
-         Ghost HUD lives. Beta-channel only for now, so the button is ENABLED
-         by control-panel.js (setMode / applyTrainingVisibility) rather than in
-         the markup — it ships disabled so a stable install never offers a mode
-         that has nothing in it. The lap database and audio markers this toggle
-         was originally drawn for are still unbuilt. -->
-    <div class="seg" id="mode-seg"
+         Ghost HUD lives. Beta-channel only for now, so the whole switch is
+         SHOWN (and Training enabled) by control-panel.js
+         (applyTrainingVisibility) rather than in the markup — it ships hidden
+         so a stable install never shows a greyed-out mode it cannot use. The
+         lap database and audio markers this toggle was originally drawn for
+         are still unbuilt. -->
+    <div class="seg" id="mode-seg" hidden
          title="Race = lightweight. Training = Ghost HUD and the tools for chasing a reference lap.">
       <button type="button" data-mode="race" data-active="true">
         <svg class="icon"><use href="#i-zap" /></svg><span class="seg__label">Race</span>
@@ -93,7 +94,8 @@
     </div>
     <button class="btn btn--ghost btn--sm" id="signin-btn" type="button" hidden>Sign in</button>
 
-    <button class="btn btn--power" id="power-btn" type="button">Start</button>
+    <button class="btn btn--power" id="power-btn" type="button"
+            title="Start the overlays and live data">Start</button>
   </header>
 
   <!-- Banners live OUTSIDE the views on purpose: a failed server start or a
@@ -110,7 +112,7 @@
       <span class="overdue-banner__sub" id="overdue-sub"></span>
     </span>
     <button class="btn btn--accent btn--sm" id="overdue-pay" type="button">Pay now</button>
-    <button class="btn btn--ghost btn--sm" id="overdue-manage" type="button">Manage card</button>
+    <button class="btn btn--ghost btn--sm" id="overdue-manage" type="button">Manage subscription</button>
   </div>
 
   <div class="update-banner" id="update-banner" hidden>
@@ -195,7 +197,7 @@
         <svg class="icon"><use href="#i-target" /></svg><span class="tab__label">Practice</span>
       </button>
 
-      <p class="rail__group">Broadcast</p>
+      <p class="rail__group">Overlays &amp; stream</p>
       <button class="tab" type="button" data-tab="overlays">
         <svg class="icon"><use href="#i-monitor" /></svg><span class="tab__label">Overlays</span>
       </button>
@@ -208,7 +210,7 @@
         <svg class="icon"><use href="#i-video" /></svg><span class="tab__label">Streamers</span>
       </button>
 
-      <p class="rail__group">League</p>
+      <p class="rail__group">Compete</p>
       <!-- No padlock: the tab has real content as of the reference-pace work.
            The league's own boards are still to come and the view says so, but a
            lock on a tab that scores every lap you have driven would be lying
@@ -253,8 +255,7 @@
           <div>
             <h1 class="view__title">Dashboard</h1>
             <p class="view__sub">
-              Your week, your overlays and the in-game layer at a glance. The
-              server's own state lives in the bar along the bottom.
+              Your driving this week and your on-screen overlays, at a glance.
             </p>
           </div>
           <!-- Hiding the checklist used to be one-way, and the tours have no
@@ -286,9 +287,9 @@
             <span class="obhead__count" id="onboard-count">—</span>
           </div>
           <p class="card__desc">
-            A short list, done once. Each one ticks itself when it is actually
-            done — click a row and it walks you through that part of the app,
-            control by control, with the page still live so you can follow along.
+            <span id="onboard-steps">Eleven</span> steps to get the most from Apex.
+            Each ticks itself when it's done — click a button and we'll walk you
+            through it.
           </p>
 
           <div class="obbar"><span class="obbar__fill" id="onboard-bar"></span></div>
@@ -359,7 +360,7 @@
                 <span class="stat__value" id="stat-pace">—</span>
               </span>
             </span>
-            <span class="stat__sub" id="stat-pace-sub"></span>
+            <span class="stat__sub" id="stat-pace-sub">Drive a clean lap to get one</span>
           </div>
         </div>
 
@@ -371,27 +372,13 @@
               Use each overlay as an <strong>OBS Browser Source</strong> for your
               stream, show it <strong>on screen in game</strong> — or both.
             </p>
+            <!-- One line, not three paragraphs: the hotkey is said in the open
+                 (not just in its tooltip) because the point is reaching edit
+                 mode without coming back to this window. The triple-screen
+                 note lives in the On-screen layer tour's Edit layout step. -->
             <p class="hero__hint">
-              In-game display needs the sim in <strong>Borderless / Windowed</strong>
-              mode (exclusive fullscreen draws over everything).
-            </p>
-            <!-- Said in the open, not just in the hotkey's tooltip: the key does
-                 something new as of v0.57.1, and the whole point is reaching edit
-                 mode without coming back to this window to find out it exists. -->
-            <p class="hero__hint">
-              The overlay hotkey <strong>cycles</strong> — press it to go
-              shown → off → <strong>edit layout</strong> → shown. So you can move
-              a widget without leaving the game.
-            </p>
-            <!-- Triples without Surround are three separate displays to Windows,
-                 and the layer used to be the middle one, so there was nowhere to
-                 drag a widget to. Worth saying plainly: the testers who hit it
-                 had already done the obvious thing (borderless windowed) and
-                 concluded the overlay could not do it. -->
-            <p class="hero__hint">
-              On <strong>triple screens</strong> the layer covers all three, with
-              or without NVIDIA Surround — in edit layout, drag any widget onto a
-              side monitor and it stays there.
+              Needs the game in <strong>Borderless</strong> or <strong>Windowed</strong>
+              mode. Your overlay hotkey cycles shown → off → <strong>edit layout</strong>.
             </p>
           </div>
           <div class="hero__actions">
@@ -436,10 +423,11 @@
               <span class="ingame-switch__label">Magnetic docking</span>
             </label>
             <div class="hero__buttons">
-              <button class="btn btn--accent" id="ig-edit-btn" type="button" disabled>Edit layout</button>
+              <button class="btn btn--accent" id="ig-edit-btn" type="button" disabled
+                      title="Turn on Show in game first">Edit layout</button>
               <button class="btn btn--ghost" id="ig-reset-btn" type="button">Reset layout</button>
               <button class="btn btn--ghost" id="ig-refresh-btn" type="button" disabled
-                      title="Frozen overlay? Rebuilds the in-game layer without stopping the server. Bindable to a key or button as “Refresh overlays”.">Refresh overlays</button>
+                      title="Frozen overlay? Rebuilds the in-game overlays without touching your OBS ones. Bindable to a key or button as “Refresh overlays”.">Refresh overlays</button>
             </div>
             <!-- One key walks all three states, so laying the overlay out never
                  means alt-tabbing back to this window mid-session. -->
@@ -460,7 +448,7 @@
             <svg class="icon"><use href="#i-activity" /></svg>This week
           </h2>
           <p class="card__desc" id="week-sub">
-            Rolling 7 days. Laps are counted whenever the server is running.
+            Rolling 7 days. Laps are counted whenever Apex is open.
           </p>
           <!-- Clean laps used to be a stat tile of its own. It reads better here
                anyway: it is a property OF the week, not a fourth headline. -->
@@ -471,7 +459,7 @@
           <div class="weekchart" id="week-chart"></div>
 
           <p class="weekempty" id="week-empty" hidden>
-            No laps recorded yet. Start the server, drive, and they'll appear here.
+            No laps yet this week. Drive a session in Le Mans Ultimate and they'll show up here.
           </p>
 
           <!-- Whether these laps have actually reached the league. Laps are kept
@@ -547,7 +535,9 @@
 
         <!-- ===================== OBS HELP ===================== -->
         <section class="card card--help">
-          <h2 class="card__title">Adding an overlay to OBS</h2>
+          <h2 class="card__title">
+            <svg class="icon"><use href="#i-video" /></svg>Adding an overlay to OBS
+          </h2>
           <ol class="help-steps">
             <li>In OBS, click <strong>+</strong> under Sources → <strong>Browser</strong>.</li>
             <li>Paste the overlay's URL (use <strong>Copy</strong> on the Overlays tab).</li>
@@ -569,11 +559,23 @@
           <div>
             <h1 class="view__title">Overlays</h1>
             <p class="view__sub">
-              <strong>OBS</strong> ticks an overlay's Browser-Source URL on;
-              <strong>In game</strong> shows it on screen when "Show in game" is
-              enabled on the Dashboard.
+              Every widget can go to two places: <strong>OBS</strong>, for your
+              stream, and <strong>In game</strong>, on your screen while you
+              drive. In-game widgets appear once <strong>Show in game</strong>
+              is on (Dashboard).
             </p>
           </div>
+        </div>
+
+        <!-- Said here because this is where people tick In game and then
+             wonder why nothing appears. The button flips the Dashboard's own
+             #ingame-toggle (control-panel.js), so there is one switch, not two. -->
+        <div class="credit ov-ingame-off" id="ov-ingame-off" hidden>
+          <span class="credit__icon"><svg class="icon"><use href="#i-monitor" /></svg></span>
+          <p class="credit__text">In-game overlays are off — turn on <strong>Show in game</strong></p>
+          <span class="credit__links">
+            <button class="btn btn--accent btn--sm" id="ov-ingame-on" type="button">Turn on Show in game</button>
+          </span>
         </div>
 
         <ul class="overlay-list" id="overlay-list"><!-- cards injected by JS --></ul>
@@ -2556,17 +2558,6 @@
             </label>
           </div>
         </section>
-
-        <!-- ATTRIBUTION. Copy and links are placeholders until the Alien-GT
-             details land; the block follows the same shape as the Ohne Speed
-             pace credit so the two read alike. -->
-        <div class="credit" id="training-credit">
-          <span class="credit__icon"><svg class="icon"><use href="#i-info" /></svg></span>
-          <p class="credit__text">
-            Ghost HUD is <strong id="training-credit-title">Powered by Alien-GT</strong>.
-            <span class="credit__meta" id="training-credit-meta"></span>
-          </p>
-        </div>
       </div>
     </section>
 
@@ -3566,10 +3557,7 @@
           <div>
             <h1 class="view__title">Settings</h1>
             <p class="view__sub">
-              Grouped so you only see one thing at a time: how the app runs, how
-              the overlays look and sound, what your keys and wheel do, and your
-              account. Changes apply live — in game and to OBS sources already
-              added.
+              Changes save automatically and apply straight away — in game and in OBS.
             </p>
           </div>
         </div>
@@ -3611,9 +3599,8 @@
               <svg class="icon"><use href="#i-activity" /></svg>Telemetry plugin
             </h2>
             <p class="card__desc">
-              Le Mans Ultimate publishes no live telemetry on its own. Apex installs
-              the shared-memory plugin into the game and switches it on for you — this
-              is where you can see that it actually worked.
+              Le Mans Ultimate needs a small plugin to share live data with Apex.
+              Apex installs and switches it on for you — you want three ticks below.
             </p>
           </div>
           <ul class="binding-list" id="plugin-checks"><!-- rows injected by JS --></ul>
@@ -3641,10 +3628,8 @@
               <svg class="icon"><use href="#i-folder" /></svg>Game folder
             </h2>
             <p class="card__desc">
-              Apex normally finds Le Mans Ultimate through Steam. If your install is
-              somewhere Steam does not list it, installing community setups and writing
-              the key bindings will fail while everything else keeps working — point
-              the app at the folder here and both start working again.
+              Apex normally finds Le Mans Ultimate through Steam. If it can't, choose
+              the game folder — it's needed to install setups and write key bindings.
             </p>
           </div>
           <ul class="binding-list" id="lmu-path-checks"><!-- rows injected by JS --></ul>
@@ -3701,16 +3686,22 @@
             </div>
           </section>
 
-          <!-- ---------------------- SERVER ---------------------- -->
+          <!-- ---------------------- ADVANCED ---------------------- -->
+          <!-- The overlay server's knobs. Drivers never need to know there is a
+               server, so the card is named for what it is to them: the
+               settings most people never touch. -->
           <section class="card">
             <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-server" /></svg>Server</h2>
+              <h2 class="card__title"><svg class="icon"><use href="#i-sliders-horizontal" /></svg>Advanced</h2>
+              <p class="card__desc">
+                Only change the port if another app is using it — your OBS links will change.
+              </p>
             </div>
             <div class="settings-grid">
               <label class="field">
-                <span class="field__label">Server port</span>
+                <span class="field__label">Port</span>
                 <input class="field__input" id="port-input" type="number" min="1" max="65535" step="1" />
-                <span class="field__hint">Overlays are served at 127.0.0.1:<span id="port-echo">17080</span></span>
+                <span class="field__hint">Your OBS links start 127.0.0.1:<span id="port-echo">17080</span></span>
               </label>
 
               <label class="field">
@@ -3728,7 +3719,7 @@
                   <input type="checkbox" id="demo-toggle" />
                   <span class="switch__track"><span class="switch__thumb"></span></span>
                 </span>
-                <span class="field__hint">Force simulated data (no sim / plugin needed)</span>
+                <span class="field__hint">Show sample data so you can try the overlays without the game running.</span>
               </label>
 
               <!-- A "Track limits threshold" slider lived here from v0.22.0. It
@@ -3747,9 +3738,8 @@
             <div class="card__head">
               <h2 class="card__title"><svg class="icon"><use href="#i-monitor" /></svg>Application</h2>
               <p class="card__desc">
-                How the app starts. The server, the in-game layer and lap
-                uploads keep running while the window is minimised — closing it
-                is what shuts everything down.
+                Minimising keeps Apex running in the background. Closing the
+                window shuts everything down, including your overlays.
               </p>
             </div>
             <div class="settings-grid">
@@ -3778,10 +3768,9 @@
                   <span class="switch__track"><span class="switch__thumb"></span></span>
                 </span>
                 <span class="field__hint">
-                  Sends your car to <strong>aio.apexandchillracing.co.uk</strong> while
-                  you drive, so the Team board can be opened in a browser on a
-                  tablet or another PC — sign in there with this account. Off,
-                  the site only shows a team you are in.
+                  Lets you watch your car live at
+                  <strong>aio.apexandchillracing.co.uk</strong> — on a tablet or another
+                  PC. Off: the site only shows a team you're in.
                 </span>
               </label>
 
@@ -3808,11 +3797,7 @@
                   <option value="kph">km/h — the sim's own</option>
                   <option value="mph">mph</option>
                 </select>
-                <span class="field__hint">
-                  Applies to every speed the overlays show — both
-                  <strong>Inputs</strong> panels and <strong>Motion</strong> —
-                  live, with no restart.
-                </span>
+                <span class="field__hint">Used by every overlay. Applies instantly.</span>
               </label>
 
               <label class="field">
@@ -3822,11 +3807,7 @@
                   <option value="f">°F</option>
                 </select>
                 <span class="field__hint">
-                  Applies to every temperature the overlays show — tyres, the
-                  Speedo dashes and <strong>Weather</strong> — live, with no
-                  restart. The tyre widget still judges its operating-window
-                  lamp against the sim's own optimum, so the colours mean the
-                  same thing either way.
+                  Used by every overlay. Tyre colours mean the same in either unit.
                 </span>
               </label>
 
@@ -3837,11 +3818,8 @@
                   <span class="rate-value"><span id="bg-echo">100</span> %</span>
                 </div>
                 <span class="field__hint">
-                  Fades the panel behind every widget — at <strong>0%</strong> the box,
-                  border and header are gone and only the data floats over the game.
-                  Applies live, in game and in OBS. Any single widget can opt out
-                  on its own card in <strong>Overlays</strong> — fade the set and
-                  keep one panel solid.
+                  How solid the panel behind each widget is — <strong>0%</strong> leaves
+                  just the numbers. You can override it per widget on <strong>Overlays</strong>.
                 </span>
               </label>
 
@@ -3852,12 +3830,8 @@
                   <span class="rate-value"><span id="text-echo">100</span> %</span>
                 </div>
                 <span class="field__hint">
-                  Scales the text in every widget together, keeping the size hierarchy
-                  intact. Turn it up until the critical values — position, laps left,
-                  delta, tyres — are readable at a glance from where you actually sit.
-                  Stops at <strong>120%</strong>, the point where the widest panels
-                  stop fitting their own text; to make a whole widget bigger, resize
-                  its OBS source or use the in-game layout editor.
+                  Bigger or smaller text in every widget, up to <strong>120%</strong>. To
+                  make a whole widget bigger, resize it in Edit layout or in OBS.
                 </span>
               </label>
 
@@ -3868,12 +3842,8 @@
                   <span class="rate-value"><span id="radar-icons-echo">50</span> %</span>
                 </div>
                 <span class="field__hint">
-                  How large the cars are drawn on the proximity radar. This is the
-                  radar's <strong>zoom</strong>: the icons are drawn at the cars' real
-                  footprint, so <strong>100%</strong> is the classic 18&nbsp;m range and
-                  <strong>50%</strong> shows 36&nbsp;m with half-size cars. Because the
-                  cars and the metres shrink together, icons touching still means cars
-                  touching at every setting.
+                  Radar zoom: <strong>100%</strong> shows 18&nbsp;m around you,
+                  <strong>50%</strong> shows 36&nbsp;m.
                 </span>
               </label>
             </div>
@@ -3892,10 +3862,8 @@
                   <span class="switch__track"><span class="switch__thumb"></span></span>
                 </span>
                 <span class="field__hint">
-                  Short tones for the things you cannot see coming with your eyes on
-                  the track — a track-limits warning, a penalty landing, the pit
-                  release. Synthesised, so nothing is downloaded and nothing is
-                  buffered.
+                  Short beeps for things you can't see coming — track-limit warnings,
+                  penalties, pit release.
                 </span>
               </label>
 
@@ -3906,8 +3874,7 @@
                   <span class="rate-value"><span id="audio-echo">60</span> %</span>
                 </div>
                 <span class="field__hint">
-                  Set it under your sim's own audio, not over it — the cue only has
-                  to be noticed. Drag to hear it.
+                  Set it below your game audio — it only needs to be noticed.
                   <button class="btn btn--ghost btn--sm" id="audio-test" type="button">Test</button>
                 </span>
               </label>
@@ -3919,10 +3886,8 @@
                   <span class="switch__track"><span class="switch__thumb"></span></span>
                 </span>
                 <span class="field__hint">
-                  Blooms a critical value in amber the moment it changes — a position
-                  gained, a lap of fuel lost, a brake-bias click landing. Burns
-                  <strong>red</strong> instead when the value that moved is already
-                  bad news: fuel short at the flag, a tyre past its limit.
+                  Briefly highlights a number when it changes — amber normally,
+                  <strong>red</strong> when it's bad news.
                 </span>
               </label>
 
@@ -3933,10 +3898,8 @@
                   <span class="switch__track"><span class="switch__thumb"></span></span>
                 </span>
                 <span class="field__hint">
-                  The MFD Control widget fades out after three seconds untouched,
-                  and comes straight back when you move the pit-menu cursor —
-                  the bound <strong>▲ ▼ + −</strong> buttons — or point at it.
-                  The pit menu on screen only while you're actually working it.
+                  Hides the MFD Control widget after 3 seconds untouched; it comes back
+                  when you use the pit-menu buttons.
                 </span>
               </label>
             </div>
@@ -3954,15 +3917,12 @@
                with no idea which one was meant is the whole failure it avoids. -->
           <section class="card" id="lmu-controls-card">
             <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-keyboard" /></svg>LMU controls</h2>
+              <h2 class="card__title"><svg class="icon"><use href="#i-circuit" /></svg>Game pit controls</h2>
               <p class="card__desc">
-                The overlay can only press what LMU has bound to a <strong>key</strong> —
-                a wheel button cannot be pressed from outside the game. This gives the
-                missing ones a key, chosen from Japanese and Brazilian keys that
-                <strong>do not exist on your keyboard</strong>, so nothing you (or OBS,
-                or Discord) already use can ever clash with them.
-                <br />
-                Anything you have already bound is left exactly as it is.
+                Apex can press the game's pit-menu and MFD controls for you, but only if
+                they're on a keyboard key — it can't press wheel buttons. One click gives
+                each missing control a spare key that isn't on your keyboard, so nothing
+                clashes. Anything you've already bound stays as it is.
               </p>
             </div>
             <!-- When every control already has a key the row-by-row list is 20+
@@ -3992,19 +3952,11 @@
           <!-- id for the checklist's arrival flash — see LMU controls above. -->
           <section class="card" id="bindings-card">
             <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-keyboard" /></svg>Bindings</h2>
+              <h2 class="card__title"><svg class="icon"><use href="#i-keyboard" /></svg>Your buttons</h2>
               <p class="card__desc">
-                Bind a key to any action. Bindings are <strong>global</strong>, so they
-                fire while the sim has focus — and a <strong>Stream Deck</strong> button
-                set to that key works too, since it just sends a keystroke.
-                <br />
-                Engineer <strong>Call …</strong> rows speak that fact over the radio
-                with no microphone — last lap, sectors, gaps, fuel, track-limit
-                points. Push-to-talk is still there for everything else.
-                <br />
-                There are no per-aid actions here: bind the four
-                <strong>Pit menu ▲ ▼ + −</strong> controls and they reach every row the
-                MFD shows, driving aids included.
+                Pick a key for each action — ask the engineer, call your last lap and
+                more. They work while you're in the game, and a <strong>Stream Deck</strong>
+                button that sends the same key works too.
               </p>
             </div>
             <ul class="binding-list" id="binding-list"><!-- rows injected by JS --></ul>
@@ -4090,9 +4042,7 @@
               <svg class="icon"><use href="#i-users" /></svg>Your communities
             </h2>
             <p class="card__desc">
-              What you share with each one is yours to set. An admin decides
-              what the channel is allowed to post; this decides what of yours it
-              is allowed to post about.
+              Choose what each community can post about you.
             </p>
           </div>
           <div id="discord-communities"></div>
@@ -4107,9 +4057,9 @@
               <svg class="icon"><use href="#i-send" /></svg>Your own channel
             </h2>
             <p class="card__desc">
-              Nothing to do with a league: your records, in a server you pick.
-              In Discord, open Channel settings → Integrations → Webhooks → New
-              webhook, then copy the URL.
+              Post your records to your own Discord server. In Discord: Channel
+              settings → Integrations → Webhooks → New webhook → Copy URL, then
+              <strong>Add a channel</strong> here.
             </p>
           </div>
           <div id="discord-personal"></div>
@@ -4127,6 +4077,76 @@
 
         <!-- ==================== ACCOUNT ==================== -->
         <div class="settings-pane" data-settingspane="account">
+
+        <div class="two-col">
+          <!-- ------------------- SUBSCRIPTION ------------------- -->
+          <!-- Hidden while signed out (there is no plan to show); everyone
+               signed in sees their standing here. Cancel, card changes and
+               invoices all live in Stripe's Customer Portal, opened in the
+               system browser — the app never renders payment UI. -->
+          <section class="card" id="sub-card" hidden>
+            <div class="card__head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-credit-card" /></svg>Subscription</h2>
+              <!-- Hidden by renderBilling for free-access accounts: they
+                   never pay, so the price would only confuse them. -->
+              <p class="card__desc" id="sub-desc">
+                <strong>£4.99/month</strong> after a 7-day free trial. Billing is
+                handled by Stripe in your browser — the app never sees your card.
+              </p>
+            </div>
+            <div class="settings-grid">
+              <div class="field">
+                <span class="field__label">Plan</span>
+                <span class="sub-plan__status" id="sub-plan-status">—</span>
+                <span class="field__hint" id="sub-hint"></span>
+                <span class="lmu-bind__actions">
+                  <button class="btn btn--ghost btn--sm" id="sub-manage-btn" type="button" hidden>
+                    Manage subscription
+                  </button>
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <!-- ------------------ ACCOUNT & PRIVACY ------------------ -->
+          <!-- Always visible: the Terms/Privacy documents must be reachable
+               without an account. Only the delete row follows the sign-in
+               state. Deletion itself is confirmed in the #delacct sheet and
+               performed server-side — see electron/main.js auth:deleteAccount. -->
+          <section class="card" id="privacy-card">
+            <div class="card__head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-shield" /></svg>Account &amp; privacy</h2>
+              <p class="card__desc">
+                The documents that govern the app, and — if you ever want it —
+                the way out with all your data.
+              </p>
+            </div>
+            <div class="settings-grid">
+              <div class="field">
+                <span class="field__label">Legal</span>
+                <span class="field__hint">The Terms of Use and Privacy Policy ship inside the app.</span>
+                <span class="lmu-bind__actions">
+                  <button class="btn btn--ghost btn--sm" id="legal-terms-btn" type="button">Terms of Use</button>
+                  <button class="btn btn--ghost btn--sm" id="legal-privacy-btn" type="button">Privacy Policy</button>
+                </span>
+              </div>
+              <div class="field" id="delete-account-field" hidden>
+                <span class="field__label">Delete account</span>
+                <span class="field__hint">
+                  Permanently erases your account and everything it owns on our
+                  servers — profile, laps, traces, setups, ratings, engineer
+                  questions, usage and billing records — and cancels any
+                  subscription. It cannot be undone.
+                </span>
+                <span class="lmu-bind__actions">
+                  <button class="btn btn--ghost btn--sm btn--danger" id="delete-account-btn" type="button">
+                    <svg class="icon"><use href="#i-trash-2" /></svg>Delete account &amp; data…
+                  </button>
+                </span>
+              </div>
+            </div>
+          </section>
+        </div>
 
         <!-- ------------------ PARTNER REFERRAL LINK ------------------ -->
         <!-- Only exists for drivers who have been issued a code (they are
@@ -4280,75 +4300,6 @@
                again. Never an empty disabled form. -->
           <p class="ref-apply__state" id="ref-apply-state" hidden></p>
         </section>
-
-        <div class="two-col">
-          <!-- ------------------- SUBSCRIPTION ------------------- -->
-          <!-- Hidden while signed out (there is no plan to show); everyone
-               signed in sees their standing here. Cancel, card changes and
-               invoices all live in Stripe's Customer Portal, opened in the
-               system browser — the app never renders payment UI. -->
-          <section class="card" id="sub-card" hidden>
-            <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-credit-card" /></svg>Subscription</h2>
-              <p class="card__desc">
-                Free for 7 days, then <strong>£4.99/month</strong>, billed
-                automatically until you cancel. Billing is handled by Stripe in
-                your browser — the app never sees your card.
-              </p>
-            </div>
-            <div class="settings-grid">
-              <div class="field">
-                <span class="field__label">Plan</span>
-                <span class="rate-value" id="sub-plan-status">—</span>
-                <span class="field__hint" id="sub-hint"></span>
-                <span class="lmu-bind__actions">
-                  <button class="btn btn--ghost btn--sm" id="sub-manage-btn" type="button" hidden>
-                    Manage subscription
-                  </button>
-                </span>
-              </div>
-            </div>
-          </section>
-
-          <!-- ------------------ ACCOUNT & PRIVACY ------------------ -->
-          <!-- Always visible: the Terms/Privacy documents must be reachable
-               without an account. Only the delete row follows the sign-in
-               state. Deletion itself is confirmed in the #delacct sheet and
-               performed server-side — see electron/main.js auth:deleteAccount. -->
-          <section class="card" id="privacy-card">
-            <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-shield" /></svg>Account &amp; privacy</h2>
-              <p class="card__desc">
-                The documents that govern the app, and — if you ever want it —
-                the way out with all your data.
-              </p>
-            </div>
-            <div class="settings-grid">
-              <div class="field">
-                <span class="field__label">Legal</span>
-                <span class="field__hint">The Terms of Use and Privacy Policy ship inside the app.</span>
-                <span class="lmu-bind__actions">
-                  <button class="btn btn--ghost btn--sm" id="legal-terms-btn" type="button">Terms of Use</button>
-                  <button class="btn btn--ghost btn--sm" id="legal-privacy-btn" type="button">Privacy Policy</button>
-                </span>
-              </div>
-              <div class="field" id="delete-account-field" hidden>
-                <span class="field__label">Delete account</span>
-                <span class="field__hint">
-                  Permanently erases your account and everything it owns on our
-                  servers — profile, laps, traces, setups, ratings, engineer
-                  questions, usage and billing records — and cancels any
-                  subscription. It cannot be undone.
-                </span>
-                <span class="lmu-bind__actions">
-                  <button class="btn btn--ghost btn--sm btn--danger" id="delete-account-btn" type="button">
-                    <svg class="icon"><use href="#i-trash-2" /></svg>Delete account &amp; data…
-                  </button>
-                </span>
-              </div>
-            </div>
-          </section>
-        </div>
         </div>
       </div>
     </section>
@@ -4392,7 +4343,7 @@
         <svg class="icon"><use href="#i-circle-dot" /></svg><span id="foot-feed-text">STOPPED</span>
       </span>
       <span class="foot__item foot__hide-sm" id="foot-source">—</span>
-      <span class="foot__item foot__mode foot__hide-sm">RACE MODE · lightweight</span>
+      <span class="foot__item foot__mode foot__hide-sm" hidden>RACE MODE · lightweight</span>
     </span>
     <span class="foot__group">
       <span class="foot__item foot__hide-sm" id="foot-url">—</span>

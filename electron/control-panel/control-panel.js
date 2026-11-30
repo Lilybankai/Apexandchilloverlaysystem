@@ -40,6 +40,8 @@
   const audioEcho = $('#audio-echo');
   const audioTest = $('#audio-test');
   const ingameToggle = $('#ingame-toggle');
+  const ovIngameOff = $('#ov-ingame-off');
+  const ovIngameOn = $('#ov-ingame-on');
   const ingameAutoToggle = $('#ingame-auto-toggle');
   const obsAutoToggle = $('#obs-auto-toggle');
   const ingameDockToggle = $('#ingame-dock-toggle');
@@ -150,7 +152,7 @@
   const FEED_LABEL = {
     live: 'LIVE',
     demo: 'DEMO DATA',
-    'no-data': 'NO DATA',
+    'no-data': 'WAITING FOR GAME',
     stopped: 'STOPPED',
   };
 
@@ -262,6 +264,12 @@
     igRefreshBtn.disabled = !canEdit;
     igEditBtn.textContent = editing ? 'Finish editing' : 'Edit layout';
     igEditBtn.setAttribute('data-active', String(editing));
+    // Disabled buttons still show their tooltip: say what unlocks it.
+    igEditBtn.title = !lastIngameEnabled
+      ? 'Turn on Show in game first'
+      : !lastStatus.running
+        ? 'Press Start first'
+        : '';
   }
 
   function renderStatus(status) {
@@ -270,6 +278,9 @@
     feedPill.setAttribute('data-feed', feed);
     feedText.textContent = FEED_LABEL[feed] || feed.toUpperCase();
     powerBtn.textContent = status.running ? 'Stop' : 'Start';
+    powerBtn.title = status.running
+      ? 'Stop the overlays and the live data feed'
+      : 'Start the overlays and live data';
     powerBtn.setAttribute('data-running', String(!!status.running));
 
     // Surface a start-up failure (e.g. busy port) as a persistent banner.
@@ -397,10 +408,10 @@
     setText(
       '#foot-source',
       !status.running
-        ? 'server stopped'
+        ? 'press Start for live data'
         : feed === 'demo'
-          ? 'simulated data'
-          : `rFactor 2 / LMU · ${rateRange.value} Hz`,
+          ? 'sample data'
+          : `Le Mans Ultimate · ${rateRange.value} Hz`,
     );
   }
 
@@ -457,6 +468,8 @@
     // Ships OFF, so the plain truthiness test rather than `!== false`.
     ingameDockToggle.checked = !!settings.ingameMagneticDock;
     lastIngameEnabled = !!settings.ingameEnabled;
+    // Overlays tab: say so when In game ticks cannot show anything yet.
+    if (ovIngameOff) ovIngameOff.hidden = lastIngameEnabled;
     if (!capturingHotkey) renderHotkey(settings.ingameToggleShortcut);
     syncIngameControls();
     renderVrSettings(settings);
@@ -1442,7 +1455,7 @@
       const to = formatDayStamp(byDay[byDay.length - 1].day);
       setText(
         '#week-sub',
-        `Rolling 7 days · ${from} – ${to}. Laps are counted whenever the server is running.`,
+        `Rolling 7 days · ${from} – ${to}. Laps are counted whenever Apex is open.`,
       );
     }
 
@@ -1870,7 +1883,7 @@
         ? `${best.percent.toFixed(1)}% · ${best.sheetClass} at ${paceWhere(best)}`
         : rows.length
           ? 'No lap could be matched to a reference yet.'
-          : '',
+          : 'Drive a clean lap to get one',
     );
 
     // --- The two RankBar cards ---
@@ -2693,7 +2706,7 @@
         break;
       case 'signed-out':
         // Not an error. Laps are safe locally and go up on the next sign-in.
-        text = 'Sign in to put your laps on the league boards.';
+        text = 'Sign in to put your laps on the leaderboards.';
         break;
       case 'offline':
         text = s.pending
@@ -2706,7 +2719,7 @@
       case 'ok':
         text = s.pending
           ? `${s.pending} still to upload.`
-          : `Laps synced to the league${s.lastOkAt ? ` · ${formatAgo(s.lastOkAt)}` : ''}.`;
+          : `Laps synced to the leaderboards${s.lastOkAt ? ` · ${formatAgo(s.lastOkAt)}` : ''}.`;
         break;
       default:
         text = 'Waiting to sync.';
@@ -3062,6 +3075,16 @@
       showToast('Press Start to show the overlays');
     }
   });
+
+  // The Overlays tab's "turn it on" button is the Dashboard switch, flipped:
+  // the same change handler runs, so the setting has one source of truth.
+  if (ovIngameOn) {
+    ovIngameOn.addEventListener('click', () => {
+      if (ingameToggle.checked) return;
+      ingameToggle.checked = true;
+      ingameToggle.dispatchEvent(new Event('change'));
+    });
+  }
 
   vrToggle.addEventListener('change', async () => {
     if (vrToggle.checked) CATALOG?.note('action:overlay.vr');
@@ -3702,9 +3725,8 @@
       lmuPathPick.className = 'btn btn--ghost btn--sm';
     } else {
       lmuPathStatus.textContent =
-        'Le Mans Ultimate was not found. Installing community setups and writing the key ' +
-        'bindings need the game’s folder — everything else works without it. Point the ' +
-        'app at it and both start working.';
+        'Le Mans Ultimate wasn’t found. Choose the game folder to install setups and ' +
+        'write key bindings — everything else works without it.';
       lmuPathPick.textContent = 'Choose the folder…';
       lmuPathPick.className = 'btn btn--accent';
     }
@@ -3805,6 +3827,7 @@
       lmuBindStatus.textContent =
         (plan && plan.error) || 'Le Mans Ultimate not found on this PC.';
       lmuBindApply.disabled = true;
+      lmuBindApply.hidden = true;
       lmuBindRestore.disabled = true;
       if (lmuBindToggle) lmuBindToggle.hidden = true;
       return;
@@ -3812,15 +3835,19 @@
     for (const row of plan.rows) lmuBindList.appendChild(lmuBindRow(row));
     lmuRowCount = plan.rows.length;
     lmuApplyCollapse(plan.toBind === 0 && !(plan.unbindable > 0));
+    // Nothing to bind, nothing to press: the status line says it's all done.
+    lmuBindApply.hidden = !(plan.toBind > 0);
 
     // Running > nothing-to-do > ready, in that order: the reason it is disabled
     // matters more to the operator than the fact that it is.
     if (plan.lmuRunning) {
-      lmuBindStatus.textContent = 'Close Le Mans Ultimate to apply.';
+      lmuBindStatus.textContent = plan.toBind > 0
+        ? 'Close Le Mans Ultimate to apply.'
+        : 'Every control Apex uses already has a key.';
       lmuBindApply.disabled = true;
       lmuBindRestore.disabled = true;
     } else if (plan.toBind === 0) {
-      lmuBindStatus.textContent = 'Everything the overlay drives already has a key.';
+      lmuBindStatus.textContent = 'Every control Apex uses already has a key.';
       lmuBindApply.disabled = true;
       lmuBindRestore.disabled = false;
     } else {
@@ -6762,6 +6789,12 @@
   }
 
   function applyTrainingVisibility() {
+    // Off beta there is only one mode, so the Race/Training switch and the
+    // footer's mode text say nothing a stable driver can act on: both hide.
+    const seg = document.getElementById('mode-seg');
+    if (seg) seg.hidden = !followingBeta;
+    const foot = document.querySelector('.foot__mode');
+    if (foot) foot.hidden = !followingBeta;
     const btn = document.querySelector('#mode-seg button[data-mode="training"]');
     if (btn) btn.disabled = !followingBeta;
     if (!followingBeta && panelMode !== 'race') {
@@ -7193,6 +7226,7 @@
   const subCard = $('#sub-card');
   const subPlanStatus = $('#sub-plan-status');
   const subHint = $('#sub-hint');
+  const subDesc = $('#sub-desc');
   const subManageBtn = $('#sub-manage-btn');
 
   /** Whether anyone is signed in, per the last auth push — decides the card. */
@@ -7218,6 +7252,8 @@
     if (!subCard) return;
     subCard.hidden = !authSignedIn || !b;
     if (subCard.hidden) return;
+    // The price and the trial mean nothing to an account that never pays.
+    if (subDesc) subDesc.hidden = b.source === 'free';
     let status = 'Not subscribed';
     let hint = 'Subscribe from the account screen to use the app.';
     if (b.source === 'free') {
@@ -7243,7 +7279,7 @@
       const owed = money(b.amountDuePence);
       status = owed ? `Payment overdue — ${owed}` : 'Payment overdue';
       hint = b.lockoutAt
-        ? `The charge failed. Pay by ${longDate(b.lockoutAt)} or the app locks.`
+        ? `The charge failed. Pay by ${longDate(b.lockoutAt)} to keep access.`
         : 'The last charge failed — update your card under Manage subscription to keep access.';
     }
     if (subPlanStatus) subPlanStatus.textContent = status;
@@ -7335,7 +7371,7 @@
     overduePay.addEventListener('click', async () => {
       const b = await window.apex.billing.status();
       if (b && b.invoiceUrl) window.apex.openInBrowser(b.invoiceUrl);
-      else showToast('No invoice to open — use Manage card instead.');
+      else showToast('No invoice to open — use Manage subscription instead.');
     });
   }
   if (overdueManage) {
