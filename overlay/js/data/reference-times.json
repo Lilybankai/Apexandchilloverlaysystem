@@ -14,8 +14,8 @@
       "youtubeUrl": "https://www.youtube.com/@ohne_speed",
       "note": "Reference lap times and the Alien→Offline band labels are Ohne Speed's work, used with credit. Apex AIO System only reads them."
     },
-    "sheetUpdated": "2026.09.22. 09:30 CEST",
-    "generatedAt": "2026-09-23T09:18:55.200Z",
+    "sheetUpdated": "2026.11.27. 13:28 CET",
+    "generatedAt": "2026-11-30T09:59:05.012Z",
     "generatedBy": "scripts/fetch-reference-times.js",
     "warning": "Generated file — edit reference-tracks.js and re-run, never this."
   },
@@ -695,61 +695,61 @@
   "times": {
     "bahrain_gp": {
       "LMGT3": {
-        "raceMs": 118910,
-        "hotlapMs": 118310,
-        "fastestMs": 118100,
-        "fastestCar": "BMW M4 (v1.41)",
+        "raceMs": 119040,
+        "hotlapMs": 118450,
+        "fastestMs": 118360,
+        "fastestCar": "Lamborghini Huracan EVO II (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 105400,
-        "hotlapMs": 104880,
-        "fastestMs": 104700,
-        "fastestCar": "Lamborghini SC63 (v1.41)",
+        "raceMs": 105180,
+        "hotlapMs": 104650,
+        "fastestMs": 104370,
+        "fastestCar": "Cadillac V-Series.R (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 113630,
-        "hotlapMs": 113070,
-        "fastestMs": 112730,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 113420,
+        "hotlapMs": 112850,
+        "fastestMs": 112680,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 106380,
-        "hotlapMs": 105850,
-        "fastestMs": 105850,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 105700,
+        "hotlapMs": 105180,
+        "fastestMs": 105180,
+        "fastestCar": "Oreca ELMS (v1.43)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 110400,
-        "hotlapMs": 109850,
-        "fastestMs": 109850,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 110030,
+        "hotlapMs": 109490,
+        "fastestMs": 109490,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 118680,
-        "hotlapMs": 118090,
-        "fastestMs": 117990,
-        "fastestCar": "Porsche RSR (v1.23)",
+        "raceMs": 118280,
+        "hotlapMs": 117700,
+        "fastestMs": 117480,
+        "fastestCar": "Aston Martin (v1.23)",
         "patch": "1.2+"
       }
     },
     "bahrain_endurance": {
       "LMGT3": {
-        "raceMs": 146280,
-        "hotlapMs": 145550,
-        "fastestMs": 145210,
-        "fastestCar": "Porsche 992 (v1.33)",
-        "patch": "1.3+"
+        "raceMs": 146040,
+        "hotlapMs": 145310,
+        "fastestMs": 145000,
+        "fastestCar": "Mercedes-AMG (v1.43)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 130670,
-        "hotlapMs": 130020,
-        "fastestMs": 129900,
-        "fastestCar": "Isotta Fraschini Tipo 6 (v1.41)",
+        "raceMs": 130440,
+        "hotlapMs": 129790,
+        "fastestMs": 129530,
+        "fastestCar": "Ferrari 499P (v1.41)",
         "patch": "1.4+"
       },
       "LMP3": {
@@ -767,10 +767,10 @@
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 135630,
-        "hotlapMs": 134960,
-        "fastestMs": 134960,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 135500,
+        "hotlapMs": 134820,
+        "fastestMs": 134820,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -783,24 +783,24 @@
     },
     "bahrain_outer": {
       "LMGT3": {
-        "raceMs": 72430,
-        "hotlapMs": 72070,
-        "fastestMs": 71860,
-        "fastestCar": "Corvette Z06 (v1.33)",
-        "patch": "1.3+"
+        "raceMs": 72360,
+        "hotlapMs": 72000,
+        "fastestMs": 71870,
+        "fastestCar": "Lamborghini Huracan EVO II (v1.41)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 64250,
-        "hotlapMs": 63930,
-        "fastestMs": 63790,
-        "fastestCar": "Ferrari 499P (v1.41)",
+        "raceMs": 64000,
+        "hotlapMs": 63690,
+        "fastestMs": 63430,
+        "fastestCar": "Cadillac V-Series.R (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 69550,
-        "hotlapMs": 69210,
-        "fastestMs": 69070,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 69330,
+        "hotlapMs": 68980,
+        "fastestMs": 68930,
+        "fastestCar": "Ligier JS P325 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
@@ -811,10 +811,10 @@
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 67330,
-        "hotlapMs": 66990,
-        "fastestMs": 66990,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 67160,
+        "hotlapMs": 66830,
+        "fastestMs": 66830,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -827,24 +827,24 @@
     },
     "bahrain_paddock": {
       "LMGT3": {
-        "raceMs": 81100,
-        "hotlapMs": 80700,
-        "fastestMs": 80590,
-        "fastestCar": "Porsche 992 (v1.33)",
-        "patch": "1.3+"
+        "raceMs": 81080,
+        "hotlapMs": 80670,
+        "fastestMs": 80600,
+        "fastestCar": "Mercedes-AMG (v1.43)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 71720,
-        "hotlapMs": 71360,
-        "fastestMs": 71250,
-        "fastestCar": "Peugeot 9x8 (wingless) (v1.41)",
+        "raceMs": 71520,
+        "hotlapMs": 71160,
+        "fastestMs": 70970,
+        "fastestCar": "Cadillac V-Series.R (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 77410,
-        "hotlapMs": 77030,
-        "fastestMs": 76870,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 77210,
+        "hotlapMs": 76820,
+        "fastestMs": 76700,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
@@ -855,10 +855,10 @@
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 74630,
-        "hotlapMs": 74260,
-        "fastestMs": 74260,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 74680,
+        "hotlapMs": 74310,
+        "fastestMs": 74310,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -871,37 +871,37 @@
     },
     "barcelona_gp": {
       "LMGT3": {
-        "raceMs": 100860,
-        "hotlapMs": 100360,
-        "fastestMs": 100110,
-        "fastestCar": "Ferrari 296 (v1.4)",
+        "raceMs": 100940,
+        "hotlapMs": 100440,
+        "fastestMs": 100250,
+        "fastestCar": "Lamborghini Huracan EVO II (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 88520,
-        "hotlapMs": 88080,
-        "fastestMs": 87870,
-        "fastestCar": "Lamborghini SC63 (v1.41)",
+        "raceMs": 88470,
+        "hotlapMs": 88030,
+        "fastestMs": 87680,
+        "fastestCar": "Genesis GMR-001 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 94390,
-        "hotlapMs": 93920,
-        "fastestMs": 93690,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 94570,
+        "hotlapMs": 94100,
+        "fastestMs": 93950,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 87940,
-        "hotlapMs": 87510,
-        "fastestMs": 87510,
+        "raceMs": 87760,
+        "hotlapMs": 87320,
+        "fastestMs": 87320,
         "fastestCar": "Oreca ELMS (v1.4)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 91710,
-        "hotlapMs": 91250,
-        "fastestMs": 91250,
+        "raceMs": 91630,
+        "hotlapMs": 91170,
+        "fastestMs": 91170,
         "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
@@ -915,38 +915,38 @@
     },
     "lemans_full": {
       "LMGT3": {
-        "raceMs": 234850,
-        "hotlapMs": 233690,
-        "fastestMs": 233480,
-        "fastestCar": "BMW M4 (v1.4)",
+        "raceMs": 234830,
+        "hotlapMs": 233660,
+        "fastestMs": 233400,
+        "fastestCar": "Aston Martin V8 Vantage EVO (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 203350,
-        "hotlapMs": 202340,
-        "fastestMs": 201970,
-        "fastestCar": "Peugeot 9x8 EVO (v1.41)",
+        "raceMs": 203250,
+        "hotlapMs": 202240,
+        "fastestMs": 201960,
+        "fastestCar": "Peugeot 9x8 EVO (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 223210,
-        "hotlapMs": 222090,
-        "fastestMs": 221940,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 223110,
+        "hotlapMs": 222000,
+        "fastestMs": 221740,
+        "fastestCar": "Ligier JS P325 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 204610,
-        "hotlapMs": 203590,
-        "fastestMs": 203590,
-        "fastestCar": "Oreca ELMS (v1.41)",
+        "raceMs": 204540,
+        "hotlapMs": 203520,
+        "fastestMs": 203520,
+        "fastestCar": "Oreca ELMS (v1.43)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 213830,
-        "hotlapMs": 212770,
-        "fastestMs": 212770,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 213380,
+        "hotlapMs": 212310,
+        "fastestMs": 212310,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -959,38 +959,38 @@
     },
     "lemans_straight": {
       "LMGT3": {
-        "raceMs": 219070,
-        "hotlapMs": 217980,
-        "fastestMs": 217370,
-        "fastestCar": "McLaren 720s EVO (v1.4)",
+        "raceMs": 219290,
+        "hotlapMs": 218200,
+        "fastestMs": 217910,
+        "fastestCar": "Mercedes-AMG (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 189800,
-        "hotlapMs": 188860,
-        "fastestMs": 188460,
-        "fastestCar": "Peugeot 9x8 EVO (v1.4)",
+        "raceMs": 189700,
+        "hotlapMs": 188760,
+        "fastestMs": 188410,
+        "fastestCar": "Peugeot 9x8 EVO (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 209480,
-        "hotlapMs": 208430,
+        "raceMs": 209360,
+        "hotlapMs": 208320,
         "fastestMs": 208040,
         "fastestCar": "Duqueine D09 (v1.41)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 190810,
-        "hotlapMs": 189860,
-        "fastestMs": 189860,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 190790,
+        "hotlapMs": 189840,
+        "fastestMs": 189840,
+        "fastestCar": "Oreca ELMS (v1.41)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 198690,
-        "hotlapMs": 197700,
-        "fastestMs": 197700,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 198700,
+        "hotlapMs": 197710,
+        "fastestMs": 197710,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -1003,38 +1003,38 @@
     },
     "cota_gp": {
       "LMGT3": {
-        "raceMs": 125910,
-        "hotlapMs": 125290,
-        "fastestMs": 125130,
-        "fastestCar": "Ford Mustang (v1.4)",
+        "raceMs": 125990,
+        "hotlapMs": 125360,
+        "fastestMs": 125230,
+        "fastestCar": "Porsche 992 (v1.4)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 112030,
-        "hotlapMs": 111470,
-        "fastestMs": 111250,
-        "fastestCar": "Cadillac V-Series.R (v1.41)",
+        "raceMs": 111970,
+        "hotlapMs": 111410,
+        "fastestMs": 111110,
+        "fastestCar": "Lamborghini SC63 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 119760,
-        "hotlapMs": 119170,
+        "raceMs": 119720,
+        "hotlapMs": 119130,
         "fastestMs": 118920,
         "fastestCar": "Ginetta G61-LT-P3 EVO (v1.41)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 112340,
-        "hotlapMs": 111780,
-        "fastestMs": 111780,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 111800,
+        "hotlapMs": 111240,
+        "fastestMs": 111240,
+        "fastestCar": "Oreca ELMS (v1.43)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 116250,
-        "hotlapMs": 115670,
-        "fastestMs": 115670,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 115940,
+        "hotlapMs": 115370,
+        "fastestMs": 115370,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -1047,24 +1047,24 @@
     },
     "cota_national": {
       "LMGT3": {
-        "raceMs": 90630,
-        "hotlapMs": 90180,
-        "fastestMs": 90000,
-        "fastestCar": "Corvette Z06 (v1.33)",
-        "patch": "1.3+"
+        "raceMs": 90360,
+        "hotlapMs": 89910,
+        "fastestMs": 89620,
+        "fastestCar": "Porsche 992 (v1.43)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 80800,
-        "hotlapMs": 80390,
-        "fastestMs": 80210,
-        "fastestCar": "Lamborghini SC63 (v1.4)",
+        "raceMs": 80650,
+        "hotlapMs": 80250,
+        "fastestMs": 80000,
+        "fastestCar": "Genesis GMR-001 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 85830,
-        "hotlapMs": 85400,
-        "fastestMs": 85140,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 85560,
+        "hotlapMs": 85130,
+        "fastestMs": 85020,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
@@ -1075,10 +1075,10 @@
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 83800,
-        "hotlapMs": 83380,
-        "fastestMs": 83380,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 83920,
+        "hotlapMs": 83500,
+        "fastestMs": 83500,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -1091,79 +1091,79 @@
     },
     "daytona_road": {
       "LMGT3": {
-        "raceMs": 105170,
+        "raceMs": 105180,
         "hotlapMs": 104650,
         "fastestMs": 104540,
-        "fastestCar": "Ford Mustang (v1.4)",
+        "fastestCar": "Lexus RC F (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 92880,
-        "hotlapMs": 92420,
-        "fastestMs": 92210,
-        "fastestCar": "Toyota TR010 (v1.4)",
+        "raceMs": 92760,
+        "hotlapMs": 92300,
+        "fastestMs": 92140,
+        "fastestCar": "Toyota TR010 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 100550,
-        "hotlapMs": 100050,
-        "fastestMs": 99970,
-        "fastestCar": "Duqueine D09 (v1.4)",
+        "raceMs": 100470,
+        "hotlapMs": 99970,
+        "fastestMs": 99910,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 93920,
-        "hotlapMs": 93450,
-        "fastestMs": 93450,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 93870,
+        "hotlapMs": 93410,
+        "fastestMs": 93410,
+        "fastestCar": "Oreca ELMS (v1.43)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 97630,
-        "hotlapMs": 97140,
-        "fastestMs": 97140,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 97550,
+        "hotlapMs": 97060,
+        "fastestMs": 97060,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 103720,
+        "raceMs": 103710,
         "patch": "N/A"
       }
     },
     "fuji_gp": {
       "LMGT3": {
-        "raceMs": 100080,
-        "hotlapMs": 99580,
-        "fastestMs": 99420,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.41)",
+        "raceMs": 100120,
+        "hotlapMs": 99620,
+        "fastestMs": 99500,
+        "fastestCar": "Lamborghini Huracan EVO II (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 88360,
-        "hotlapMs": 87920,
-        "fastestMs": 87790,
-        "fastestCar": "Lamborghini SC63 (v1.41)",
+        "raceMs": 88190,
+        "hotlapMs": 87750,
+        "fastestMs": 87580,
+        "fastestCar": "Cadillac V-Series.R (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 94940,
-        "hotlapMs": 94470,
-        "fastestMs": 94470,
-        "fastestCar": "Ginetta G61-LT-P3 EVO (v1.31)",
-        "patch": "1.3+"
+        "raceMs": 94580,
+        "hotlapMs": 94110,
+        "fastestMs": 93980,
+        "fastestCar": "Duqueine D09 (v1.41)",
+        "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 88820,
-        "hotlapMs": 88380,
-        "fastestMs": 88380,
-        "fastestCar": "Oreca ELMS (v1.41)",
+        "raceMs": 88770,
+        "hotlapMs": 88320,
+        "fastestMs": 88320,
+        "fastestCar": "Oreca ELMS (v1.43)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 91580,
-        "hotlapMs": 91120,
-        "fastestMs": 91120,
-        "fastestCar": "Oreca WEC (v1.41)",
+        "raceMs": 91670,
+        "hotlapMs": 91210,
+        "fastestMs": 91210,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -1176,25 +1176,25 @@
     },
     "fuji_classic": {
       "LMGT3": {
-        "raceMs": 96420,
-        "hotlapMs": 95940,
-        "fastestMs": 95750,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.32)",
-        "patch": "1.3+"
+        "raceMs": 96230,
+        "hotlapMs": 95750,
+        "fastestMs": 95620,
+        "fastestCar": "Porsche 992 (v1.43)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 84800,
-        "hotlapMs": 84370,
-        "fastestMs": 84280,
-        "fastestCar": "Toyota GR010 (v1.32)",
-        "patch": "1.3+"
+        "raceMs": 84350,
+        "hotlapMs": 83930,
+        "fastestMs": 83750,
+        "fastestCar": "Cadillac V-Series.R (v1.43)",
+        "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 90810,
-        "hotlapMs": 90360,
-        "fastestMs": 90260,
-        "fastestCar": "Ginetta G61-LT-P3 EVO (v1.32)",
-        "patch": "1.3+"
+        "raceMs": 90550,
+        "hotlapMs": 90100,
+        "fastestMs": 89840,
+        "fastestCar": "Duqueine D09 (v1.43)",
+        "patch": "1.4+"
       },
       "LMP2elms": {
         "raceMs": 84840,
@@ -1220,37 +1220,37 @@
     },
     "imola_gp": {
       "LMGT3": {
-        "raceMs": 102280,
-        "hotlapMs": 101770,
-        "fastestMs": 101650,
-        "fastestCar": "Corvette Z06 (v1.41)",
+        "raceMs": 102360,
+        "hotlapMs": 101850,
+        "fastestMs": 101720,
+        "fastestCar": "Corvette Z06 (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 89630,
-        "hotlapMs": 89180,
-        "fastestMs": 88960,
-        "fastestCar": "Lamborghini SC63 (v1.41)",
+        "raceMs": 89670,
+        "hotlapMs": 89230,
+        "fastestMs": 89040,
+        "fastestCar": "Lamborghini SC63 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 97380,
-        "hotlapMs": 96890,
-        "fastestMs": 96800,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 97310,
+        "hotlapMs": 96820,
+        "fastestMs": 96710,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
         "raceMs": 90610,
         "hotlapMs": 90160,
         "fastestMs": 90160,
-        "fastestCar": "Oreca ELMS (v1.41)",
+        "fastestCar": "Oreca ELMS (v1.42)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 94410,
-        "hotlapMs": 93940,
-        "fastestMs": 93940,
+        "raceMs": 94400,
+        "hotlapMs": 93930,
+        "fastestMs": 93930,
         "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
@@ -1264,68 +1264,68 @@
     },
     "interlagos_gp": {
       "LMGT3": {
-        "raceMs": 93560,
-        "hotlapMs": 93100,
-        "fastestMs": 92950,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.41)",
+        "raceMs": 93690,
+        "hotlapMs": 93220,
+        "fastestMs": 93090,
+        "fastestCar": "McLaren 720s EVO (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 82460,
-        "hotlapMs": 82050,
-        "fastestMs": 81810,
-        "fastestCar": "Lamborghini SC63 (v1.41)",
+        "raceMs": 82540,
+        "hotlapMs": 82130,
+        "fastestMs": 81980,
+        "fastestCar": "Genesis GMR-001 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 88560,
-        "hotlapMs": 88120,
-        "fastestMs": 87970,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 88630,
+        "hotlapMs": 88190,
+        "fastestMs": 88010,
+        "fastestCar": "Ginetta G61-LT-P3 EVO (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
         "raceMs": 83010,
-        "hotlapMs": 82600,
-        "fastestMs": 82600,
+        "hotlapMs": 82590,
+        "fastestMs": 82590,
         "fastestCar": "Oreca ELMS (v1.4)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 86110,
-        "hotlapMs": 85680,
-        "fastestMs": 85680,
-        "fastestCar": "Oreca WEC (v1.41)",
+        "raceMs": 86050,
+        "hotlapMs": 85620,
+        "fastestMs": 85620,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 92970,
+        "raceMs": 92960,
         "hotlapMs": 92500,
-        "fastestMs": 92470,
+        "fastestMs": 92460,
         "fastestCar": "Porsche RSR (v1.24)",
         "patch": "1.2+"
       }
     },
     "laguna_seca": {
       "LMGT3": {
-        "raceMs": 81860,
-        "hotlapMs": 81450,
-        "fastestMs": 81280,
-        "fastestCar": "Ferrari 296 (v1.4)",
+        "raceMs": 81840,
+        "hotlapMs": 81430,
+        "fastestMs": 81220,
+        "fastestCar": "Ferrari 296 (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 72720,
-        "hotlapMs": 72360,
-        "fastestMs": 72150,
-        "fastestCar": "Cadillac V-Series.R (v1.4)",
+        "raceMs": 72690,
+        "hotlapMs": 72330,
+        "fastestMs": 72100,
+        "fastestCar": "Lamborghini SC63 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 77600,
-        "hotlapMs": 77210,
-        "fastestMs": 77000,
-        "fastestCar": "Duqueine D09 (v1.4)",
+        "raceMs": 77840,
+        "hotlapMs": 77450,
+        "fastestMs": 77280,
+        "fastestCar": "Duqueine D09 (v1.42)",
         "patch": "1.4+"
       },
       "LMP2elms": {
@@ -1336,85 +1336,91 @@
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 74310,
-        "hotlapMs": 73940,
-        "fastestMs": 73940,
+        "raceMs": 74280,
+        "hotlapMs": 73910,
+        "fastestMs": 73910,
         "fastestCar": "Oreca WEC (v1.4)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 80050,
+        "raceMs": 80130,
         "patch": "N/A"
       }
     },
     "long_beach": {
       "LMGT3": {
-        "raceMs": 78630,
-        "hotlapMs": 78240,
-        "fastestMs": 77970,
-        "fastestCar": "Corvette Z06 (v1.42)",
+        "raceMs": 78770,
+        "hotlapMs": 78370,
+        "fastestMs": 78210,
+        "fastestCar": "Corvette Z06 (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 71080,
-        "hotlapMs": 70720,
-        "fastestMs": 70670,
-        "fastestCar": "Isotta Fraschini Tipo 6 (v1.42)",
+        "raceMs": 70900,
+        "hotlapMs": 70550,
+        "fastestMs": 70310,
+        "fastestCar": "Genesis GMR-001 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 75660,
-        "hotlapMs": 75290,
-        "fastestMs": 75160,
-        "fastestCar": "Duqueine D09 (v1.42)",
+        "raceMs": 75440,
+        "hotlapMs": 75070,
+        "fastestMs": 74990,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 70280,
-        "patch": "N/A"
+        "raceMs": 71930,
+        "hotlapMs": 71570,
+        "fastestMs": 71570,
+        "fastestCar": "Oreca ELMS (v1.43)",
+        "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 72960,
-        "patch": "N/A"
+        "raceMs": 73450,
+        "hotlapMs": 73090,
+        "fastestMs": 73090,
+        "fastestCar": "Oreca WEC (v1.42)",
+        "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 77460,
+        "raceMs": 78020,
         "patch": "N/A"
       }
     },
     "monza_gp": {
       "LMGT3": {
-        "raceMs": 108840,
-        "hotlapMs": 108300,
-        "fastestMs": 108110,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.41)",
+        "raceMs": 108940,
+        "hotlapMs": 108390,
+        "fastestMs": 108330,
+        "fastestCar": "Mercedes-AMG (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 94710,
-        "hotlapMs": 94240,
-        "fastestMs": 94050,
-        "fastestCar": "Genesis GMR-001 (v1.41)",
+        "raceMs": 94690,
+        "hotlapMs": 94210,
+        "fastestMs": 93980,
+        "fastestCar": "Lamborghini SC63 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 103450,
-        "hotlapMs": 102940,
-        "fastestMs": 102810,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 103320,
+        "hotlapMs": 102810,
+        "fastestMs": 102700,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 96140,
-        "hotlapMs": 95660,
-        "fastestMs": 95660,
+        "raceMs": 96060,
+        "hotlapMs": 95580,
+        "fastestMs": 95580,
         "fastestCar": "Oreca ELMS (v1.4)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 99740,
-        "hotlapMs": 99240,
-        "fastestMs": 99240,
+        "raceMs": 99590,
+        "hotlapMs": 99090,
+        "fastestMs": 99090,
         "fastestCar": "Oreca WEC (v1.4)",
         "patch": "1.4+"
       },
@@ -1428,39 +1434,39 @@
     },
     "monza_curva_grande": {
       "LMGT3": {
-        "raceMs": 99390,
-        "hotlapMs": 98900,
-        "fastestMs": 98790,
-        "fastestCar": "Mercedes-AMG (v1.41)",
+        "raceMs": 99260,
+        "hotlapMs": 98760,
+        "fastestMs": 98590,
+        "fastestCar": "BMW M4 (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 86340,
-        "hotlapMs": 85910,
-        "fastestMs": 85600,
-        "fastestCar": "Ferrari 499P (v1.41)",
+        "raceMs": 86190,
+        "hotlapMs": 85760,
+        "fastestMs": 85570,
+        "fastestCar": "Peugeot 9x8 (wingless) (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 94150,
-        "hotlapMs": 93680,
-        "fastestMs": 93540,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 93940,
+        "hotlapMs": 93470,
+        "fastestMs": 93340,
+        "fastestCar": "Ginetta G61-LT-P3 EVO (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 87500,
-        "hotlapMs": 87060,
-        "fastestMs": 87060,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 87370,
+        "hotlapMs": 86940,
+        "fastestMs": 86940,
+        "fastestCar": "Oreca ELMS (v1.41)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 90700,
-        "hotlapMs": 90250,
-        "fastestMs": 90250,
-        "fastestCar": "Oreca WEC (v1.2)",
-        "patch": "1.2+"
+        "raceMs": 90490,
+        "hotlapMs": 90040,
+        "fastestMs": 90040,
+        "fastestCar": "Oreca WEC (v1.4)",
+        "patch": "1.4+"
       },
       "GTE": {
         "raceMs": 97540,
@@ -1472,149 +1478,149 @@
     },
     "paul_ricard_gp": {
       "LMGT3": {
-        "raceMs": 123770,
-        "hotlapMs": 123160,
-        "fastestMs": 123000,
-        "fastestCar": "Ford Mustang (v1.41)",
+        "raceMs": 123520,
+        "hotlapMs": 122910,
+        "fastestMs": 122680,
+        "fastestCar": "Lamborghini Huracan EVO II (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 109070,
-        "hotlapMs": 108530,
-        "fastestMs": 108420,
-        "fastestCar": "Alpine A424 (v1.4)",
+        "raceMs": 108570,
+        "hotlapMs": 108030,
+        "fastestMs": 107770,
+        "fastestCar": "Lamborghini SC63 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 116890,
-        "hotlapMs": 116310,
+        "raceMs": 116880,
+        "hotlapMs": 116300,
         "fastestMs": 116080,
         "fastestCar": "Duqueine D09 (v1.41)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 109390,
-        "hotlapMs": 108850,
-        "fastestMs": 108850,
-        "fastestCar": "Oreca ELMS (v1.41)",
+        "raceMs": 109190,
+        "hotlapMs": 108640,
+        "fastestMs": 108640,
+        "fastestCar": "Oreca ELMS (v1.43)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 113400,
-        "hotlapMs": 112840,
-        "fastestMs": 112840,
-        "fastestCar": "Oreca WEC (v1.41)",
+        "raceMs": 113370,
+        "hotlapMs": 112800,
+        "fastestMs": 112800,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 123700,
-        "hotlapMs": 123080,
-        "fastestMs": 123080,
-        "fastestCar": "Porsche RSR (v1.2)",
+        "raceMs": 123130,
+        "hotlapMs": 122520,
+        "fastestMs": 122200,
+        "fastestCar": "Corvette C8.R (v1.21)",
         "patch": "1.2+"
       }
     },
     "paul_ricard_1a": {
       "LMGT3": {
-        "raceMs": 110620,
-        "hotlapMs": 110070,
-        "fastestMs": 109760,
-        "fastestCar": "Porsche 992 (v1.33)",
-        "patch": "1.3+"
+        "raceMs": 110440,
+        "hotlapMs": 109890,
+        "fastestMs": 109710,
+        "fastestCar": "Corvette Z06 (v1.43)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 96670,
-        "hotlapMs": 96190,
-        "fastestMs": 96000,
+        "raceMs": 96450,
+        "hotlapMs": 95970,
+        "fastestMs": 95840,
         "fastestCar": "BMW M Hybrid V8 (v1.41)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 104720,
-        "hotlapMs": 104200,
-        "fastestMs": 103860,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 104470,
+        "hotlapMs": 103950,
+        "fastestMs": 103790,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 97820,
-        "hotlapMs": 97330,
-        "fastestMs": 97330,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 97770,
+        "hotlapMs": 97290,
+        "fastestMs": 97290,
+        "fastestCar": "Oreca ELMS (v1.41)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 100650,
-        "hotlapMs": 100150,
-        "fastestMs": 100150,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 100610,
+        "hotlapMs": 100110,
+        "fastestMs": 100110,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 108160,
+        "raceMs": 108140,
         "patch": "N/A"
       }
     },
     "paul_ricard_1av2": {
       "LMGT3": {
-        "raceMs": 115530,
-        "hotlapMs": 114960,
-        "fastestMs": 114660,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.41)",
+        "raceMs": 115520,
+        "hotlapMs": 114950,
+        "fastestMs": 114790,
+        "fastestCar": "Lexus RC F (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 101230,
-        "hotlapMs": 100730,
-        "fastestMs": 100580,
-        "fastestCar": "Porsche 963 (v1.41)",
+        "raceMs": 101200,
+        "hotlapMs": 100700,
+        "fastestMs": 100490,
+        "fastestCar": "Genesis GMR-001 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 109410,
-        "hotlapMs": 108870,
-        "fastestMs": 108530,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 109110,
+        "hotlapMs": 108570,
+        "fastestMs": 108410,
+        "fastestCar": "Ginetta G61-LT-P3 EVO (v1.42)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 102120,
-        "hotlapMs": 101610,
-        "fastestMs": 101610,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 101750,
+        "hotlapMs": 101250,
+        "fastestMs": 101250,
+        "fastestCar": "Oreca ELMS (v1.42)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 105460,
-        "hotlapMs": 104930,
-        "fastestMs": 104930,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 105290,
+        "hotlapMs": 104760,
+        "fastestMs": 104760,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 113040,
+        "raceMs": 113010,
         "patch": "N/A"
       }
     },
     "paul_ricard_1av2_short": {
       "LMGT3": {
-        "raceMs": 106240,
-        "hotlapMs": 105710,
-        "fastestMs": 105590,
-        "fastestCar": "Corvette Z06 (v1.41)",
+        "raceMs": 106130,
+        "hotlapMs": 105600,
+        "fastestMs": 105290,
+        "fastestCar": "Lamborghini Huracan EVO II (v1.41)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 93810,
-        "hotlapMs": 93350,
-        "fastestMs": 93150,
-        "fastestCar": "Peugeot 9x8 (wingless) (v1.41)",
+        "raceMs": 93700,
+        "hotlapMs": 93230,
+        "fastestMs": 93060,
+        "fastestCar": "Cadillac V-Series.R (v1.41)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 101290,
-        "hotlapMs": 100790,
-        "fastestMs": 100540,
+        "raceMs": 100950,
+        "hotlapMs": 100450,
+        "fastestMs": 100290,
         "fastestCar": "Duqueine D09 (v1.41)",
         "patch": "1.4+"
       },
@@ -1626,30 +1632,30 @@
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 98020,
-        "hotlapMs": 97530,
-        "fastestMs": 97530,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 98190,
+        "hotlapMs": 97700,
+        "fastestMs": 97700,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 104590,
+        "raceMs": 104450,
         "patch": "N/A"
       }
     },
     "paul_ricard_3a": {
       "LMGT3": {
-        "raceMs": 79950,
-        "hotlapMs": 79550,
-        "fastestMs": 79280,
-        "fastestCar": "Porsche 992 (v1.33)",
-        "patch": "1.3+"
+        "raceMs": 79920,
+        "hotlapMs": 79520,
+        "fastestMs": 79160,
+        "fastestCar": "Porsche 992 (v1.41)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 70190,
-        "hotlapMs": 69840,
-        "fastestMs": 69730,
-        "fastestCar": "Peugeot 9x8 EVO (v1.41)",
+        "raceMs": 70090,
+        "hotlapMs": 69740,
+        "fastestMs": 69510,
+        "fastestCar": "Alpine A424 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
@@ -1670,48 +1676,48 @@
         "raceMs": 73180,
         "hotlapMs": 72820,
         "fastestMs": 72820,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 78120,
+        "raceMs": 78090,
         "patch": "N/A"
       }
     },
     "portimao_gp": {
       "LMGT3": {
-        "raceMs": 103410,
-        "hotlapMs": 102890,
-        "fastestMs": 102700,
-        "fastestCar": "Aston Martin V8 Vantage EVO (v1.41)",
+        "raceMs": 103550,
+        "hotlapMs": 103040,
+        "fastestMs": 102940,
+        "fastestCar": "Lamborghini Huracan EVO II (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 91110,
-        "hotlapMs": 90660,
-        "fastestMs": 90400,
-        "fastestCar": "Genesis GMR-001 (v1.41)",
+        "raceMs": 91040,
+        "hotlapMs": 90590,
+        "fastestMs": 90300,
+        "fastestCar": "Genesis GMR-001 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 98490,
-        "hotlapMs": 98000,
-        "fastestMs": 97760,
-        "fastestCar": "Duqueine D09 (v1.31)",
-        "patch": "1.3+"
+        "raceMs": 98000,
+        "hotlapMs": 97520,
+        "fastestMs": 97390,
+        "fastestCar": "Ginetta G61-LT-P3 EVO (v1.43)",
+        "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 92140,
-        "hotlapMs": 91690,
-        "fastestMs": 91690,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 91810,
+        "hotlapMs": 91350,
+        "fastestMs": 91350,
+        "fastestCar": "Oreca ELMS (v1.43)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 95160,
-        "hotlapMs": 94690,
-        "fastestMs": 94690,
-        "fastestCar": "Oreca WEC (v1.41)",
+        "raceMs": 94770,
+        "hotlapMs": 94300,
+        "fastestMs": 94300,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -1724,24 +1730,24 @@
     },
     "qatar_gp": {
       "LMGT3": {
-        "raceMs": 114520,
-        "hotlapMs": 113950,
-        "fastestMs": 113640,
-        "fastestCar": "Aston Martin V8 Vantage EVO (v1.41)",
+        "raceMs": 114410,
+        "hotlapMs": 113840,
+        "fastestMs": 113670,
+        "fastestCar": "Corvette Z06 (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 99610,
-        "hotlapMs": 99110,
-        "fastestMs": 98910,
-        "fastestCar": "BMW M Hybrid V8 (v1.41)",
+        "raceMs": 99640,
+        "hotlapMs": 99150,
+        "fastestMs": 98900,
+        "fastestCar": "Isotta Fraschini Tipo 6 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 106590,
-        "hotlapMs": 106060,
-        "fastestMs": 105760,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 106650,
+        "hotlapMs": 106120,
+        "fastestMs": 105750,
+        "fastestCar": "Duqueine D09 (v1.43)",
         "patch": "1.4+"
       },
       "LMP2elms": {
@@ -1768,38 +1774,38 @@
     },
     "qatar_short": {
       "LMGT3": {
-        "raceMs": 69130,
-        "hotlapMs": 68790,
-        "fastestMs": 68620,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.33)",
-        "patch": "1.3+"
+        "raceMs": 69030,
+        "hotlapMs": 68690,
+        "fastestMs": 68510,
+        "fastestCar": "McLaren 720s EVO (v1.43)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 59840,
-        "hotlapMs": 59540,
-        "fastestMs": 59350,
-        "fastestCar": "Alpine A424 (v1.41)",
+        "raceMs": 59640,
+        "hotlapMs": 59340,
+        "fastestMs": 59120,
+        "fastestCar": "Alpine A424 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 64830,
-        "hotlapMs": 64510,
-        "fastestMs": 64390,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 64760,
+        "hotlapMs": 64440,
+        "fastestMs": 64310,
+        "fastestCar": "Duqueine D09 (v1.42)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 59680,
-        "hotlapMs": 59380,
-        "fastestMs": 59380,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 59330,
+        "hotlapMs": 59030,
+        "fastestMs": 59030,
+        "fastestCar": "Oreca ELMS (v1.42)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 62210,
-        "hotlapMs": 61900,
-        "fastestMs": 61900,
-        "fastestCar": "Oreca WEC (v1.41)",
+        "raceMs": 61960,
+        "hotlapMs": 61650,
+        "fastestMs": 61650,
+        "fastestCar": "Oreca WEC (v1.42)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -1812,52 +1818,58 @@
     },
     "road_atlanta": {
       "LMGT3": {
-        "raceMs": 78430,
-        "hotlapMs": 78040,
-        "fastestMs": 77890,
-        "fastestCar": "BMW M4 (v1.42)",
+        "raceMs": 78350,
+        "hotlapMs": 77960,
+        "fastestMs": 77800,
+        "fastestCar": "BMW M4 (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 69090,
-        "hotlapMs": 68750,
-        "fastestMs": 68600,
-        "fastestCar": "Lamborghini SC63 (v1.42)",
+        "raceMs": 69030,
+        "hotlapMs": 68690,
+        "fastestMs": 68580,
+        "fastestCar": "Genesis GMR-001 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 73570,
-        "patch": "N/A"
+        "raceMs": 74080,
+        "hotlapMs": 73710,
+        "fastestMs": 73620,
+        "fastestCar": "Duqueine D09 (v1.43)",
+        "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 68600,
-        "patch": "N/A"
+        "raceMs": 68380,
+        "hotlapMs": 68040,
+        "fastestMs": 68040,
+        "fastestCar": "Oreca ELMS (v1.42)",
+        "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 71200,
-        "hotlapMs": 70840,
-        "fastestMs": 70840,
-        "fastestCar": "Oreca WEC (v1.42)",
+        "raceMs": 70600,
+        "hotlapMs": 70250,
+        "fastestMs": 70250,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 76670,
+        "raceMs": 76430,
         "patch": "N/A"
       }
     },
     "silverstone_gp_wec": {
       "LMGT3": {
-        "raceMs": 118120,
-        "hotlapMs": 117530,
-        "fastestMs": 117390,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.41)",
+        "raceMs": 118240,
+        "hotlapMs": 117660,
+        "fastestMs": 117530,
+        "fastestCar": "Corvette Z06 (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 102510,
-        "hotlapMs": 102000,
-        "fastestMs": 101790,
-        "fastestCar": "Isotta Fraschini Tipo 6 (v1.41)",
+        "raceMs": 102470,
+        "hotlapMs": 101960,
+        "fastestMs": 101750,
+        "fastestCar": "Isotta Fraschini Tipo 6 (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
@@ -1868,37 +1880,37 @@
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 102360,
-        "hotlapMs": 101860,
-        "fastestMs": 101860,
-        "fastestCar": "Oreca ELMS (v1.41)",
+        "raceMs": 102100,
+        "hotlapMs": 101590,
+        "fastestMs": 101590,
+        "fastestCar": "Oreca ELMS (v1.42)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 106920,
-        "hotlapMs": 106390,
-        "fastestMs": 106390,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 106880,
+        "hotlapMs": 106350,
+        "fastestMs": 106350,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 114800,
+        "raceMs": 114850,
         "patch": "N/A"
       }
     },
     "silverstone_national": {
       "LMGT3": {
-        "raceMs": 53260,
-        "hotlapMs": 52990,
-        "fastestMs": 52900,
-        "fastestCar": "Porsche 992 (v1.32)",
-        "patch": "1.3+"
+        "raceMs": 53010,
+        "hotlapMs": 52750,
+        "fastestMs": 52620,
+        "fastestCar": "Lamborghini Huracan EVO II (v1.43)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 46460,
-        "hotlapMs": 46230,
-        "fastestMs": 46110,
-        "fastestCar": "Porsche 963 (v1.41)",
+        "raceMs": 46240,
+        "hotlapMs": 46010,
+        "fastestMs": 45900,
+        "fastestCar": "Isotta Fraschini Tipo 6 (v1.42)",
         "patch": "1.4+"
       },
       "LMP3": {
@@ -1909,35 +1921,35 @@
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 46460,
-        "hotlapMs": 46230,
-        "fastestMs": 46230,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 46290,
+        "hotlapMs": 46060,
+        "fastestMs": 46060,
+        "fastestCar": "Oreca ELMS (v1.43)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 49330,
-        "hotlapMs": 49090,
-        "fastestMs": 49090,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 48100,
+        "hotlapMs": 47860,
+        "fastestMs": 47860,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 52020,
+        "raceMs": 51700,
         "patch": "N/A"
       }
     },
     "silverstone_international": {
       "LMGT3": {
-        "raceMs": 61300,
-        "hotlapMs": 60990,
-        "fastestMs": 60850,
-        "fastestCar": "Ferrari 296 (v1.32)",
-        "patch": "1.3+"
+        "raceMs": 61210,
+        "hotlapMs": 60910,
+        "fastestMs": 60770,
+        "fastestCar": "Corvette Z06 (v1.43)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 53580,
-        "hotlapMs": 53320,
+        "raceMs": 53570,
+        "hotlapMs": 53300,
         "fastestMs": 53220,
         "fastestCar": "Cadillac V-Series.R (v1.41)",
         "patch": "1.4+"
@@ -1957,51 +1969,51 @@
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 55510,
-        "hotlapMs": 55230,
-        "fastestMs": 55230,
-        "fastestCar": "Oreca WEC (v1.4)",
+        "raceMs": 55550,
+        "hotlapMs": 55270,
+        "fastestMs": 55270,
+        "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 59610,
+        "raceMs": 59600,
         "patch": "N/A"
       }
     },
     "sebring_full": {
       "LMGT3": {
-        "raceMs": 120230,
-        "hotlapMs": 119630,
-        "fastestMs": 119470,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.41)",
+        "raceMs": 120300,
+        "hotlapMs": 119700,
+        "fastestMs": 119580,
+        "fastestCar": "Ford Mustang (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 105950,
-        "hotlapMs": 105420,
-        "fastestMs": 105040,
-        "fastestCar": "Ferrari 499P (v1.41)",
-        "patch": "1.3+"
+        "raceMs": 105730,
+        "hotlapMs": 105200,
+        "fastestMs": 104880,
+        "fastestCar": "Ferrari 499P (v1.43)",
+        "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 114290,
-        "hotlapMs": 113720,
-        "fastestMs": 113520,
-        "fastestCar": "Ginetta G61-LT-P3 EVO (v1.32)",
-        "patch": "1.3+"
+        "raceMs": 113820,
+        "hotlapMs": 113250,
+        "fastestMs": 113180,
+        "fastestCar": "Ginetta G61-LT-P3 EVO (v1.41)",
+        "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 105730,
-        "hotlapMs": 105210,
-        "fastestMs": 105210,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 105640,
+        "hotlapMs": 105110,
+        "fastestMs": 105110,
+        "fastestCar": "Oreca ELMS (v1.43)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 110610,
-        "hotlapMs": 110060,
-        "fastestMs": 110060,
-        "fastestCar": "Oreca WEC (v1.41)",
+        "raceMs": 110120,
+        "hotlapMs": 109570,
+        "fastestMs": 109570,
+        "fastestCar": "Oreca WEC (v1.43)",
         "patch": "1.4+"
       },
       "GTE": {
@@ -2014,25 +2026,25 @@
     },
     "sebring_school": {
       "LMGT3": {
-        "raceMs": 62900,
-        "hotlapMs": 62580,
-        "fastestMs": 62350,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.32)",
-        "patch": "1.3+"
+        "raceMs": 62830,
+        "hotlapMs": 62520,
+        "fastestMs": 62360,
+        "fastestCar": "Porsche 992 (v1.43)",
+        "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 55480,
-        "hotlapMs": 55200,
-        "fastestMs": 55080,
-        "fastestCar": "Peugeot 9x8 (wingless) (v1.32)",
-        "patch": "1.3+"
+        "raceMs": 55440,
+        "hotlapMs": 55160,
+        "fastestMs": 55000,
+        "fastestCar": "Ferrari 499P (v1.43)",
+        "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 59310,
-        "hotlapMs": 59020,
-        "fastestMs": 59010,
-        "fastestCar": "Duqueine D09 (v1.32)",
-        "patch": "1.3+"
+        "raceMs": 59250,
+        "hotlapMs": 58960,
+        "fastestMs": 58940,
+        "fastestCar": "Ligier JS P325 (v1.43)",
+        "patch": "1.4+"
       },
       "LMP2elms": {
         "raceMs": 55130,
@@ -2042,9 +2054,9 @@
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 57560,
-        "hotlapMs": 57270,
-        "fastestMs": 57270,
+        "raceMs": 57260,
+        "hotlapMs": 56980,
+        "fastestMs": 56980,
         "fastestCar": "Oreca WEC (v1.41)",
         "patch": "1.4+"
       },
@@ -2058,46 +2070,46 @@
     },
     "spa_gp": {
       "LMGT3": {
-        "raceMs": 137590,
-        "hotlapMs": 136900,
-        "fastestMs": 136730,
-        "fastestCar": "Lamborghini Huracan EVO II (v1.4)",
+        "raceMs": 137650,
+        "hotlapMs": 136960,
+        "fastestMs": 136840,
+        "fastestCar": "Mercedes-AMG (v1.43)",
         "patch": "1.4+"
       },
       "LMH": {
-        "raceMs": 119970,
-        "hotlapMs": 119370,
+        "raceMs": 119920,
+        "hotlapMs": 119330,
         "fastestMs": 119260,
-        "fastestCar": "Genesis GMR-001 (v1.41)",
+        "fastestCar": "Cadillac V-Series.R (v1.43)",
         "patch": "1.4+"
       },
       "LMP3": {
-        "raceMs": 130350,
-        "hotlapMs": 129710,
-        "fastestMs": 129480,
-        "fastestCar": "Duqueine D09 (v1.41)",
+        "raceMs": 130370,
+        "hotlapMs": 129720,
+        "fastestMs": 129560,
+        "fastestCar": "Ginetta G61-LT-P3 EVO (v1.42)",
         "patch": "1.4+"
       },
       "LMP2elms": {
-        "raceMs": 121300,
-        "hotlapMs": 120700,
-        "fastestMs": 120700,
-        "fastestCar": "Oreca ELMS (v1.4)",
+        "raceMs": 121080,
+        "hotlapMs": 120480,
+        "fastestMs": 120480,
+        "fastestCar": "Oreca ELMS (v1.42)",
         "patch": "1.4+"
       },
       "LMP2wec": {
-        "raceMs": 125650,
-        "hotlapMs": 125020,
-        "fastestMs": 125020,
+        "raceMs": 125600,
+        "hotlapMs": 124970,
+        "fastestMs": 124970,
         "fastestCar": "Oreca WEC (v1.4)",
         "patch": "1.4+"
       },
       "GTE": {
-        "raceMs": 135640,
-        "hotlapMs": 134970,
-        "fastestMs": 134970,
-        "fastestCar": "Ferrari 488 (v1)",
-        "patch": "1.0+"
+        "raceMs": 136320,
+        "hotlapMs": 135640,
+        "fastestMs": 135460,
+        "fastestCar": "Porsche RSR (v1.41)",
+        "patch": "1.4+"
       }
     }
   },
