@@ -5,6 +5,45 @@
      app until it is renamed.
 -->
 
+## 1.3.17 — 2026-11-30
+
+Quality of life improvements, ready for launch.
+
+### Changed
+
+- **Up-to-date reference pace, and it stays that way.** Pace scores now use
+  Ohne Speed's latest LMU laptimes sheet (updated 27 November for LMU
+  v1.43). From now on Apex checks the sheet by itself and picks up new
+  times without an app update. The Leaderboard and Review show the date of
+  the sheet in use.
+- **A tidier, easier app.** Every page has had a polish: clearer wording
+  throughout, buttons and cards that line up, and pages that fit properly
+  on smaller and laptop screens. The Overlays page no longer cuts off
+  widgets at the right-hand edge.
+- **Clearer in-game overlays.** Easier-to-read labels and numbers, tyre
+  temperatures coloured by temperature, one lap count across Relative and
+  Standings, and a tidier default layout on a fresh install where no
+  widgets sit on top of each other.
+- **Simpler sign-up.** The sign-up and subscribe screens say exactly what
+  happens: 7 days free, the date your first payment is taken, and how to
+  cancel. Product news emails are now opt-in.
+- **Updated Terms and Privacy.** Our company details, a contact address
+  (apexandchillracing@outlook.com) and the services we use are all listed.
+
+### Fixed
+
+- **Track Limits shows its count in OBS.** It was hidden behind a red box
+  in browser sources.
+- **The Team tab works when Apex opens on it.** Before, the create and join
+  boxes stayed empty until you switched tabs.
+- **Schedule countdowns read as countdowns,** and the calendar starts at
+  this week.
+
+### Removed
+
+- **The Fuel Planner widget**, which had been switched off while it was
+  rebuilt.
+
 ## 1.3.16 — 2026-11-26
 
 Joining a new team works straight after leaving one.
