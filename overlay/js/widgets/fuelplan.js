@@ -1102,7 +1102,7 @@
     }
     if (!RD) {
       var m = root.querySelector('[data-role="mount"]');
-      if (m) m.innerHTML = '<div class="placeholder">racedata.js not loaded</div>';
+      if (m) m.innerHTML = '<div class="placeholder">Fuel planner unavailable</div>';
       return;
     }
     loadState();

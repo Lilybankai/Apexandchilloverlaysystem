@@ -87,15 +87,17 @@
   }
 
   /**
-   * `M:SS.mm` — two decimals, not the three the standings use. A projected lap
-   * is recomputed every frame off a live delta, so the thousandths never sit
-   * still; showing them makes a steady projection look like it is churning.
+   * `M:SS.mmm` — three decimals, the same as the speedo's PROJECTED figure and
+   * every other lap time on the overlay, so the two projections never disagree
+   * in how they are written.
    */
   function projTime(sec) {
     if (typeof sec !== "number" || sec <= 0) return "—";
     var m = Math.floor(sec / 60);
     var s = sec - m * 60;
-    return m + ":" + s.toFixed(2).padStart(5, "0");
+    // 59.9996 must carry into the minute, not print as "1:60.000".
+    if (Number(s.toFixed(3)) >= 60) { m += 1; s = 0; }
+    return m + ":" + s.toFixed(3).padStart(6, "0");
   }
 
   function setState(state) {

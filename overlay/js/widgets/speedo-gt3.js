@@ -1102,7 +1102,7 @@
       K.val(v.speed !== null ? v.speed + " " + v.unit : null, 110, 244, 22, PAP);
       K.val(v.bias, 110, 330, 26, "#fff");
       K.val(v.fuelL !== null ? v.fuelL.toFixed(1) : null, 700, 132, 26, "#fff");
-      K.val(v.fuelLaps !== null ? "≈" + v.fuelLaps.toFixed(1) + " LAPS" : null, 700, 244, 20, PAP);
+      K.val(v.fuelLaps !== null ? "~" + v.fuelLaps.toFixed(1) + " LAPS" : null, 700, 244, 20, PAP);
       K.val(v.current, 700, 330, 26, "#fff");
       K.val(v.best, 400, 400, 34, "#fff");
       K.val(v.last !== null ? "LAST  " + v.last : null, 400, 430, 16, "#8a94a0");

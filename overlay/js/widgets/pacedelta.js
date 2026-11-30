@@ -25,8 +25,9 @@
     { key: "Last", label: "LAST" },
   ];
   var ROWS = [
-    { prefix: "t", label: "Δt", title: "time @ position" },
-    { prefix: "v", label: "Δv", title: "progress @ time" },
+    // Both rows are seconds (types.ts PaceDeltas), so both say so.
+    { prefix: "t", label: "Δt (s)", title: "Time gained or lost at the same point on the lap, in seconds" },
+    { prefix: "v", label: "Δv (s)", title: "Track progress gained or lost at the same moment of the lap, in seconds" },
   ];
 
   var root, refEl;
@@ -107,7 +108,7 @@
         if (cells[k].textContent !== "—") cells[k].textContent = "—";
         cells[k].setAttribute("data-state", "none");
       });
-      if (refEl && refEl.textContent !== "no car") refEl.textContent = "no car";
+      if (refEl && refEl.textContent !== "WAITING FOR LMU") refEl.textContent = "WAITING FOR LMU";
       root.setAttribute("data-active", "false");
       return;
     }
@@ -122,7 +123,7 @@
 
     // Header meta: the session-best reference lap time we're comparing against.
     if (refEl) {
-      var txt = fmt.has(pd.refSessionSec) ? "best " + fmt.lapTime(pd.refSessionSec) : "vs BEST";
+      var txt = fmt.has(pd.refSessionSec) ? "BEST " + fmt.lapTime(pd.refSessionSec) : "vs BEST";
       if (refEl.textContent !== txt) refEl.textContent = txt;
     }
   }

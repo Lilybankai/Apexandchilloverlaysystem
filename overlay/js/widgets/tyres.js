@@ -269,6 +269,9 @@
     if (ref.lampCache === lamp) return;
     ref.lampCache = lamp;
     ref.led.setAttribute("data-lamp", lamp);
+    // On the cell too: when the big line is a temperature it takes the lamp's
+    // colour (see .tyre[data-big="temp"] in overlay.css), not the tread's.
+    ref.cell.setAttribute("data-lamp", lamp);
     // The window is judged in Celsius (see IN_WINDOW_C) but named in whatever
     // the driver reads, so the tooltip cannot quote the constant directly: ±8 C
     // is ±14 F, and printing "±8°" beside a Fahrenheit optimum would describe a
@@ -387,8 +390,15 @@
         ref.subCache = subStr;
         ref.sub.textContent = subStr;
       }
+      // What the big line is: a temperature is coloured by the window lamp, a
+      // tread figure by wear. A 112° tyre with fresh tread is not "green".
+      var big = view === "tread" ? "wear" : "temp";
+      if (ref.bigCache !== big) {
+        ref.bigCache = big;
+        ref.cell.setAttribute("data-big", big);
+      }
 
-      // Colour band always reflects remaining tread — meaningful either way.
+      // The band always reflects remaining tread, whatever the big line shows.
       var bucket = wearBucket(hasWear ? t.wear : -1);
       if (ref.bucket !== bucket) {
         var firstBucket = ref.bucket === undefined;

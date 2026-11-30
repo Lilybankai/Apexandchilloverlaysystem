@@ -462,7 +462,7 @@
     g.fillText(v.fuelL == null ? "—" : v.fuelL.toFixed(1) + " L", lx2, rb.y + 226);
     g.fillStyle = "#9fd3a8";
     g.font = "15px " + FM;
-    g.fillText(v.fuelLaps == null ? "" : "≈ " + v.fuelLaps.toFixed(1) + " LAPS", lx2, rb.y + 250);
+    g.fillText(v.fuelLaps == null ? "" : "~" + v.fuelLaps.toFixed(1) + " LAPS", lx2, rb.y + 250);
     g.fillStyle = "#93a1ae";
     g.font = "13px " + FM;
     g.fillText("POS", lx2, rb.y + 292);

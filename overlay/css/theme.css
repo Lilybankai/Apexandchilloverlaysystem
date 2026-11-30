@@ -63,7 +63,7 @@
   /* --- Text ---------------------------------------------------------- */
   --text-primary: #f4f6fb;
   --text-secondary: #aeb6c8;
-  --text-muted: #6b7387;
+  --text-muted: #8b94a9; /* was #6b7387: labels and units were too dim to read over a sim */
   --text-invert: #0a0b12;
 
   /* --- Status / data colours ---------------------------------------- */
@@ -143,7 +143,7 @@
    * desk monitor and on a triple-screen rig are not the same, so it is the
    * operator's call rather than a guess baked into this file. */
   --fs-scale: 1;
-  --fs-micro: calc(9px * var(--fs-scale));
+  --fs-micro: calc(10px * var(--fs-scale));
   --fs-label: calc(11px * var(--fs-scale));
   --fs-body: calc(12px * var(--fs-scale));
   --fs-data: calc(15px * var(--fs-scale));
@@ -331,7 +331,7 @@ html[data-panel-bg="translucent"] .panel .weather__icon,
 html[data-panel-bg="translucent"] .panel[data-panel-bg="solid"] {
   text-shadow: none;
   --text-secondary: #aeb6c8;
-  --text-muted: #6b7387;
+  --text-muted: #8b94a9;
 }
 html[data-panel-bg="translucent"] .panel[data-panel-bg="solid"] .weather__icon {
   filter: none;
