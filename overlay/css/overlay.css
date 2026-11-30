@@ -2181,6 +2181,10 @@
   border-radius: 2px;
   overflow: hidden;
 }
+/* display:grid above outranks the browser's [hidden] rule, so on a page with
+   no global [hidden] guard (the legacy all-in-one index.html) the hidden strip
+   drew a row of dashes in every view but the map. */
+.tyre__strip[hidden] { display: none; }
 .tyre__seg {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
