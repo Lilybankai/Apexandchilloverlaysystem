@@ -896,6 +896,9 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
     // was a page error in every shot: harmless to the tab being shot, but
     // noise that hides a real one.
     onTeamUpdate: noopUnsub, onTeamCloud: noopUnsub, onTeamRelay: noopUnsub, onDiscordState: noopUnsub,
+    // The Team tab starts itself when the panel opens on it (1.3.17), and
+    // apexTeam.shown() calls these first: no snapshot, no team.
+    teamSubscribe: P(null), teamCloudState: P(null), teamRefresh: P(null),
     getUpdateState: P({ state: 'none', current: 'dev', channel: 'stable', statusText: 'Up to date on the stable channel.' }),
     checkForUpdate: P({}), setUpdateChannel: P({}), downloadUpdate: P({}), installUpdate: P({}),
     // ?beta=1 pushes one update payload on the beta channel. Without it the
