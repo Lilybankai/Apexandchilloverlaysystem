@@ -4099,6 +4099,68 @@
     el.hidden = !text;
   }
 
+  /*
+   * Failed loads must not look like real zeros. Every admin call answers
+   * `{ ok:false, error }` when it fails, and the renderers used to be handed
+   * an empty list for it — so a timed-out roster read "No accounts yet." and a
+   * failed billing call "Nobody has subscribed yet.". These say what actually
+   * happened, in the card (or pane) it happened to, and put the normal empty
+   * text back on the next good load.
+   */
+
+  /** Why one admin call failed, or null if it worked (or was never made). */
+  function adminFailure(res) {
+    if (!res || res.ok) return null;
+    if (res.signedOut) return 'you are signed out';
+    const why = String(res.error || 'the server did not answer').trim().replace(/[.\s]+$/, '');
+    return why.charAt(0).toLowerCase() + why.slice(1);
+  }
+
+  function adminFailedText(reason) {
+    return `Couldn't load — ${reason}. Press Refresh.`;
+  }
+
+  /**
+   * Show (reason) or clear (null) a failed load in a card's empty-state line.
+   * `listSel` is emptied on failure so stale rows from an earlier load are not
+   * read as current.
+   */
+  function markAdminCard(emptySel, reason, listSel) {
+    const el = $(emptySel);
+    if (!el) return;
+    if (el.dataset.idleText === undefined) el.dataset.idleText = el.textContent;
+    if (reason) {
+      const list = listSel ? $(listSel) : null;
+      if (list) list.textContent = '';
+      el.textContent = adminFailedText(reason);
+      el.dataset.failed = 'true';
+      el.hidden = false;
+    } else if (el.dataset.failed) {
+      el.textContent = el.dataset.idleText;
+      delete el.dataset.failed;
+    }
+  }
+
+  /**
+   * A failure banner scoped to one Admin pane (created on first use, at the top
+   * of that pane), for panes whose numbers are tiles rather than a list with an
+   * empty line. Unlike #admin-msg it never sits over a pane that loaded.
+   */
+  function setAdminPaneMsg(pane, text) {
+    const host = document.querySelector(`.admin-pane[data-adminpane="${pane}"]`);
+    if (!host) return;
+    let el = host.querySelector(':scope > .admin-msg[data-pane-msg]');
+    if (!el) {
+      if (!text) return;
+      el = document.createElement('p');
+      el.className = 'admin-msg';
+      el.setAttribute('data-pane-msg', pane);
+      host.prepend(el);
+    }
+    el.textContent = text || '';
+    el.hidden = !text;
+  }
+
   function numberOr(n) {
     return Number.isFinite(Number(n)) ? String(Number(n)) : '—';
   }
@@ -4670,6 +4732,30 @@
     select.addEventListener('change', async () => {
       const next = select.value;
       const previous = reason || '';
+      // Ask before anything that changes whether they PAY — one stray scroll
+      // over this select used to move a driver on or off the paywall with no
+      // question. Swapping one free reason for another is bookkeeping, and
+      // goes straight through.
+      if (!next !== !previous) {
+        const who = row.name || 'this driver';
+        const ok = await window.apexConfirm(
+          next
+            ? {
+                title: 'Grant free access',
+                message: `Give ${who} free access (${FREE_REASONS[next] || next})? The app stops asking them to pay until you move them back to paying.`,
+                okLabel: 'Grant free access',
+              }
+            : {
+                title: 'Move to paying',
+                message: `Move ${who} to paying? Their free access ends and the app will ask them for £4.99 at next launch.`,
+                okLabel: 'Move to paying',
+              },
+        );
+        if (!ok) {
+          select.value = previous; // nothing happened; the control says so
+          return;
+        }
+      }
       select.disabled = true;
       try {
         const res = next
@@ -4804,6 +4890,9 @@
       remove.hidden = !has;
       existing.textContent = row.reply || '';
       box.placeholder = has ? 'Edit the reply…' : 'Reply to this driver…';
+      // Editing starts from what was sent, not from an empty box — retyping a
+      // reply to fix one word is how replies lose their other sentences.
+      if (has && !box.value) box.value = row.reply;
       send.textContent = has ? 'Update reply' : 'Send reply';
       if (has) {
         const when = row.replied_at ? new Date(row.replied_at) : null;
@@ -4858,6 +4947,12 @@
     });
 
     remove.addEventListener('click', async () => {
+      const ok = await window.apexConfirm({
+        title: 'Remove reply',
+        message: `Remove your reply to ${row.driver || 'this driver'}? They will no longer see it in the app.`,
+        okLabel: 'Remove reply',
+      });
+      if (!ok) return;
       send.disabled = true;
       remove.disabled = true;
       try {
@@ -4870,6 +4965,7 @@
         row.replied_at = null;
         row.replied_by = null;
         row.reply_seen_at = null;
+        box.value = '';
         paint();
         showToast('Reply removed.');
       } finally {
@@ -4915,7 +5011,7 @@
     }
     if (foot) {
       foot.textContent = owed
-        ? `${money(owed)} outstanding in total. Chasing is manual — the app locks them out on its own.`
+        ? `${money(owed)} outstanding. We don't chase automatically — the app locks access by itself when the grace period ends.`
         : 'The app locks these accounts out on its own once the window closes.';
     }
   }
@@ -5114,24 +5210,61 @@
             ? window.apex.admin.referralRequests()
             : Promise.resolve(null),
         ]);
+      // A failed call is said where it failed — in its own card, or at the top
+      // of its own pane — and its renderer is NOT handed an empty list, which
+      // is what made a failure read as "No accounts yet." Signed out is the
+      // one failure that is about the whole tab, so it keeps the tab banner.
       if (overview && overview.ok) {
         renderAdminOverview(overview.data);
+        setAdminPaneMsg('overview', '');
+      } else if (overview && overview.signedOut) {
+        setAdminMsg('Sign in as an admin to see usage.');
       } else if (overview) {
-        setAdminMsg(
-          overview.signedOut
-            ? 'Sign in as an admin to see usage.'
-            : overview.error || 'Usage numbers are unavailable right now.',
+        setAdminPaneMsg(
+          'overview',
+          `Usage numbers are unavailable right now — ${adminFailure(overview)}. Press Refresh.`,
         );
       }
-      renderAdminFeedback(feedback && feedback.ok ? feedback.rows : []);
-      renderAdminUsers(users && users.ok ? users.rows : []);
-      renderFreeAccess(free && free.ok ? free.data : null);
-      renderAdminBilling(billing && billing.ok ? billing.data : null);
+
+      const fbFail = adminFailure(feedback);
+      if (!fbFail) renderAdminFeedback(feedback && feedback.ok ? feedback.rows : []);
+      markAdminCard('#adm-feedback-empty', fbFail, '#adm-feedback-list');
+
+      const usersFail = adminFailure(users);
+      if (!usersFail) renderAdminUsers(users && users.ok ? users.rows : []);
+      else if ($('#adm-users-note')) $('#adm-users-note').hidden = true;
+      markAdminCard('#adm-users-empty', usersFail, '#adm-users-list');
+
+      const freeFail = adminFailure(free);
+      if (!freeFail) renderFreeAccess(free && free.ok ? free.data : null);
+      markAdminCard('#adm-codes-empty', freeFail, '#adm-codes-list');
+
+      const billFail = adminFailure(billing);
+      if (!billFail) renderAdminBilling(billing && billing.ok ? billing.data : null);
+      markAdminCard('#adm-bill-mix-empty', billFail, '#adm-bill-mix');
+      markAdminCard('#adm-mrr-empty', billFail, '#adm-mrr-chart');
+      markAdminCard('#adm-churn-empty', billFail, '#adm-churn-chart');
+      if (billFail) {
+        for (const sel of ['#adm-mrr-foot', '#adm-churn-foot']) if ($(sel)) $(sel).hidden = true;
+      }
+
       renderAdminPastDue(pastDue && pastDue.ok ? pastDue.rows : []);
       renderAdminCancellations(cancellations && cancellations.ok ? cancellations.rows : []);
-      renderAdminCorpus(corpus && corpus.ok ? corpus.data : null);
-      renderAdminUsage(analytics && analytics.ok ? analytics.data : null);
-      renderAdminReferrals(referrals && referrals.ok ? referrals.data : null);
+
+      const corpusFail = adminFailure(corpus);
+      if (!corpusFail) renderAdminCorpus(corpus && corpus.ok ? corpus.data : null);
+      markAdminCard('#adm-corpus-empty', corpusFail, '#adm-corpus-list');
+
+      // Usage is catalog-first: handed nothing, it draws every row at zero —
+      // the exact lie this avoids. A failure keeps whatever was last loaded
+      // (or the blank first state) under a banner in the Usage pane only.
+      const usageFail = adminFailure(analytics);
+      if (!usageFail) renderAdminUsage(analytics && analytics.ok ? analytics.data : null);
+      setAdminPaneMsg('usage', usageFail ? adminFailedText(usageFail) : '');
+
+      const refFail = adminFailure(referrals);
+      if (!refFail) renderAdminReferrals(referrals && referrals.ok ? referrals.data : null);
+      markAdminCard('#adm-ref-empty', refFail, '#adm-ref-list');
       renderReferralRequests(
         referralRequests && referralRequests.ok ? referralRequests.data : null,
       );
@@ -5837,6 +5970,22 @@
     if (empty) empty.hidden = rows.length > 0;
   }
 
+  /**
+   * "15 Sep 2026" — one date style across the Referrals pane. The server
+   * sends both ISO timestamps and bare "2026-09-10" days; a bare day is read
+   * as that calendar day rather than as UTC midnight shifted by the timezone.
+   * Month names are spelled out here because en-GB's short September is
+   * "Sept" in current Chromium.
+   */
+  const ADMIN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function adminDay(value) {
+    if (!value) return '';
+    const bare = /^(d{4})-(d{2})-(d{2})$/.exec(String(value));
+    const d = bare ? new Date(+bare[1], +bare[2] - 1, +bare[3]) : new Date(value);
+    if (Number.isNaN(d.getTime())) return String(value);
+    return `${d.getDate()} ${ADMIN_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  }
+
   /** One application: who, what they said, and the decision. */
   function buildReferralRequest(row) {
     const li = document.createElement('li');
@@ -5883,7 +6032,7 @@
     if (row.email) bits.push(row.email);
     else bits.push('no email address');
     if (row.wantedCode) bits.push(`wants ${row.wantedCode}`);
-    if (row.createdAt) bits.push(new Date(row.createdAt).toLocaleDateString());
+    if (row.createdAt) bits.push(adminDay(row.createdAt));
     meta.textContent = bits.join(' · ');
     msg.append(meta);
 
@@ -5891,7 +6040,7 @@
       const out = document.createElement('p');
       out.className = 'admin-item__meta';
       if (row.status === 'approved') {
-        out.append(document.createTextNode(`Approved ${row.decidedAt || ''} · ${row.code || ''} · `));
+        out.append(document.createTextNode(`Approved ${adminDay(row.decidedAt)} · ${row.code || ''} · `));
         /*
          * The state of the approval email, on the row.
          *
@@ -5916,7 +6065,7 @@
         if (row.emailError) mail.title = row.emailError;
         out.append(mail);
       } else {
-        out.textContent = `Declined ${row.decidedAt || ''}${
+        out.textContent = `Declined ${adminDay(row.decidedAt)}${
           row.declineReason ? ` — ${row.declineReason}` : ''
         }`;
       }
@@ -6249,7 +6398,9 @@
   /** Reload just the Free access card, after issuing or revoking. */
   async function refreshFreeAccess() {
     const res = await window.apex.admin.freeAccess();
-    renderFreeAccess(res && res.ok ? res.data : null);
+    const fail = adminFailure(res);
+    if (!fail) renderFreeAccess(res && res.ok ? res.data : null);
+    markAdminCard('#adm-codes-empty', fail, '#adm-codes-list');
   }
 
   /*
@@ -6547,12 +6698,16 @@
   async function refreshAdminFeedback() {
     const filter = $('#adm-fb-filter');
     const res = await window.apex.admin.feedback({ status: filter ? filter.value : '' });
-    renderAdminFeedback(res && res.ok ? res.rows : []);
+    const fail = adminFailure(res);
+    if (!fail) renderAdminFeedback(res && res.ok ? res.rows : []);
+    markAdminCard('#adm-feedback-empty', fail, '#adm-feedback-list');
   }
 
   async function refreshAdminUsers() {
     const res = await window.apex.admin.users(adminUsersQuery());
-    renderAdminUsers(res && res.ok ? res.rows : []);
+    const fail = adminFailure(res);
+    if (!fail) renderAdminUsers(res && res.ok ? res.rows : []);
+    markAdminCard('#adm-users-empty', fail, '#adm-users-list');
   }
 
   {

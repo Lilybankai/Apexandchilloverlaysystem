@@ -3492,7 +3492,7 @@
             <div class="field">
               <label class="field__label" for="adm-ref-owner">Who it is for</label>
               <input class="field__input" id="adm-ref-owner" type="text" maxlength="80"
-                     placeholder="Craig M." autocomplete="off" />
+                     placeholder="e.g. Craig M." autocomplete="off" />
             </div>
             <div class="field">
               <label class="field__label" for="adm-ref-email">Their account email</label>
@@ -3502,9 +3502,13 @@
             <div class="field">
               <label class="field__label" for="adm-ref-note">Note (staff only)</label>
               <input class="field__input" id="adm-ref-note" type="text" maxlength="200"
-                     placeholder="Twitch, ~400 viewers" autocomplete="off" />
+                     placeholder="e.g. Twitch, ~400 viewers" autocomplete="off" />
             </div>
-            <button class="btn btn--accent btn--sm" id="adm-ref-issue" type="button">Issue</button>
+            <!-- Full size, not btn--sm, and held to the inputs' height: the grid
+                 bottom-aligns its cells, and the small button sat short of the
+                 fields beside it. -->
+            <button class="btn btn--accent" id="adm-ref-issue" type="button"
+                    style="min-height: 35px">Issue</button>
           </div>
           <p class="admin-foot" id="adm-ref-issue-out" hidden></p>
           <p class="admin-foot">
