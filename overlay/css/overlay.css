@@ -3402,6 +3402,10 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
   text-align: center;
   animation: limits-consequence 0.5s ease-in-out infinite alternate;
 }
+/* display:flex above beats the browser's own [hidden] rule, so without this
+   the empty banner covered the widget on every page that has no global
+   [hidden] guard (the OBS single-widget page, the legacy all-in-one page). */
+.limits__banner[hidden] { display: none; }
 /* The wrapper is the positioning context for the banner above. */
 .limits { position: relative; }
 

@@ -20,6 +20,11 @@ body {
   background: transparent !important;
 }
 
+/* Same guard as ingame.css: a widget rule that sets `display` (flex, grid)
+   outranks the browser's own [hidden] rule, so an element the widget code
+   hid would still draw. */
+[hidden] { display: none !important; }
+
 /* The one widget on the page: cancel the stage's absolute anchoring.
 
    `position: relative` on the mount, not the default static: it is the last
