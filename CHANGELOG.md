@@ -3,6 +3,14 @@
 <!-- Unreleased — move under the next version heading when it is cut. The
      parser only reads "## x.y.z" headings, so nothing below is shown in the
      app until it is renamed.
+
+### Fixed
+
+- **In-game overlays the wrong size after using VR.** Turning on the VR
+  panel could leave the on-screen overlays drawn twice as big, with the
+  edit bar squashed against the right-hand edge of the screen. This stayed
+  after VR was switched off, even across a restart. The overlays now always
+  draw at their normal size, and updating fixes a PC already affected.
 -->
 
 ## 1.3.18-beta.1 — 2026-11-30

@@ -264,6 +264,17 @@ class VrOverlay {
         nodeIntegration: false,
         backgroundThrottling: false,
         zoomFactor: RENDER_SCALE,
+        // A session of its own, in memory only. Chromium keeps zoom PER HOST,
+        // not per window, and this page comes from the same 127.0.0.1 server as
+        // the in-game and training layers. In the default session the 2x zoom
+        // above leaked onto both of them, and Electron also saves it to disk. On
+        // one 2560x1440 screen at 100% the race layer then drew everything
+        // twice as big and laid out as if the screen were 1280 wide: the edit
+        // toolbar was squashed against the right edge and centred widgets sat on
+        // it. That outlived the VR session, and an app restart did not clear
+        // it. Nothing on this page uses storage or cookies, so a separate
+        // session costs nothing.
+        partition: 'apex-vr-panel',
       },
     });
     win.webContents.setFrameRate(FRAME_RATE);
