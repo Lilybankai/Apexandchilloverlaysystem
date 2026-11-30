@@ -260,6 +260,63 @@ check('every mail carries a text part', /text: mail\.text/.test(DISPATCH));
 check('replies reach a person', /reply_to: REPLY_TO/.test(DISPATCH));
 
 /* -------------------------------------------------------------------------- */
+console.log('\nMarketing consent (migration 0049)');
+/* -------------------------------------------------------------------------- */
+
+/*
+ * The announcement is marketing; the trial and nudge sequences and the outbox
+ * are not. 0049 makes `announce` need a fresh, unticked-box opt-in. The checks
+ * guard the two ways that quietly comes undone: a later redefinition of the due
+ * query that copies 0030 instead of 0049 (everyone mailed again), and the filter
+ * creeping onto the other campaigns (trial reminders stop reaching anyone).
+ */
+{
+  const CONSENT = fs
+    .readFileSync(path.join(ROOT, 'supabase/migrations/0049_announce_marketing_consent.sql'), 'utf8')
+    .replace(/\r\n/g, '\n');
+  const cte = (name) =>
+    (CONSENT.match(new RegExp(`${name} as \\(([\\s\\S]*?)\\n  \\),`)) || [])[1] || '';
+  const announce = cte('announce_base');
+  check('0049 redefines the due query', /create or replace function public\.email_lifecycle_due/.test(CONSENT));
+  check(
+    'the announcement needs marketing_opt_in = true',
+    /raw_user_meta_data ->> 'marketing_opt_in'[^\n]*= 'true'/.test(announce),
+  );
+  check(
+    'pre-ticked-box accounts do not count (created before the cut-over)',
+    /au\.created_at >= v_cfg\.marketing_consent_since/.test(announce) &&
+      /v_cfg\.marketing_consent_since is not null/.test(announce),
+  );
+  check(
+    'the trial and nudge sequences are not consent-filtered',
+    !!cte('trial_base') && !/marketing/.test(cte('trial_base')) && !/marketing/.test(cte('nudge_base')),
+  );
+  check('the opt-out still applies to everything', /and not ep\.lifecycle_opt_out/.test(CONSENT));
+  check('the staleness guard survived the copy', /now\(\) - v_cfg\.stale_after/.test(CONSENT));
+  check(
+    'the register box is unticked by default',
+    /<input class="chk" id="rg-opt" type="checkbox" \/>/.test(
+      fs.readFileSync(path.join(ROOT, 'electron/control-panel/auth.html'), 'utf8'),
+    ),
+  );
+  // Any LATER migration that redefines the due query must carry the filter on.
+  const later = fs
+    .readdirSync(path.join(ROOT, 'supabase/migrations'))
+    .filter((f) => f > '0049_announce_marketing_consent.sql' && f.endsWith('.sql'))
+    .filter((f) =>
+      /function public\.email_lifecycle_due/.test(
+        fs.readFileSync(path.join(ROOT, 'supabase/migrations', f), 'utf8'),
+      ),
+    );
+  for (const f of later) {
+    check(
+      `${f} keeps the announcement consent filter`,
+      /marketing_opt_in/.test(fs.readFileSync(path.join(ROOT, 'supabase/migrations', f), 'utf8')),
+    );
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 console.log('\nTransactional outbox (migration 0029)');
 /* -------------------------------------------------------------------------- */
 
