@@ -255,31 +255,37 @@
       // Docked into the speedo cluster's top-centre notch, on the same centre
       // line (both widgets are centred on vw/2, so x needs no coupling). The y
       // here is only a pre-measurement guess — the cluster's own default top
-      // (vh - 210) plus a 25.5px notch, less the delta's ~112px natural height.
+      // (vh - 240) plus a 25.5px notch, less the delta's ~112px natural height.
       // That height is not knowable before the widget is on screen and is wrong
       // at any text scale but 1.0, so seatDeltaDefault() measures the real
       // plateau after layout and corrects this. Keep the guess close anyway: it
       // is what shows for the frame or two before the correction lands.
-      delta: { x: Math.round(vw / 2 - 150), y: vh - 296, w: 300 },
-      // Below the delta pill, on the same centre line. Without an entry here it
-      // fell through to the {24, 24} fallback and spawned exactly on top of
-      // standings, where it looked like the overlay had failed to load.
-      pacedelta: { x: Math.round(vw / 2 - 170), y: 280, w: 340 },
-      // Centre band between the weather strip and the delta pill — race-start
-      // banners and flag calls belong on the driver's eyeline, and this is the
-      // one centre slot nothing else claims. (No entry = the {24,24} trap.)
-      racecontrol: { x: Math.round(vw / 2 - 170), y: 128, w: 340 },
-      // Right column, under the fuel panel. This one is read between stints
-      // rather than mid-corner, so it stays out of the centre band where the
-      // delta and pace-delta live. Not the left column, which `fuelplan`
-      // already claims at the same height. An id with no entry here falls
+      delta: { x: Math.round(vw / 2 - 150), y: vh - 326, w: 300 },
+      // Right of centre, above Reference Pace: the two pace readouts share a
+      // column. Not the centre line it used to share with Race Control, whose
+      // banner grows the panel from ~64px to ~155px and ran straight over it.
+      // (No entry = the {24,24} trap: it spawned on top of standings.)
+      pacedelta: { x: vw - 788, y: Math.round(vh * 0.36), w: 340 },
+      // Centre, directly under the weather strip (which ends ~203px) — race-start
+      // banners and flag calls belong on the driver's eyeline. y 212, not the
+      // 128 it shipped at, which put it on top of the weather panel.
+      racecontrol: { x: Math.round(vw / 2 - 170), y: 212, w: 340 },
+      // The spotter view: centred, 40% down, the gap between Race Control's
+      // banner and the delta. Had no entry, so it spawned on standings.
+      radar: { x: Math.round(vw / 2 - 94), y: Math.round(vh * 0.4), w: 188 },
+      // Top, between the weather strip and the relative table. Had no entry,
+      // so it spawned on standings too.
+      limits: { x: vw - 624, y: 24, w: 188 },
+      // Right of centre, under Pace Delta and left of the fuel column — read
+      // between stints, so out of the centre band. It used to sit at vw - 364,
+      // which is on top of the fuel panel. An id with no entry here falls
       // through to {24, 24} and spawns on top of standings, which reads as the
       // overlay having failed to load — the trap pacedelta and mfd both hit.
-      refpace: { x: vw - 364, y: Math.round(vh * 0.5), w: 340 },
+      refpace: { x: vw - 788, y: Math.round(vh * 0.52), w: 340 },
       relative: { x: vw - 424, y: 24, w: 400 },
-      // 290, not 250: the fuel panel's Tier 1 stats are sized to be read at a
-      // glance, which made it taller than the gap under the relative table.
-      fuel: { x: vw - 424, y: 290, w: 400 },
+      // 310, not 290: a full seven-row relative table is ~275px from y 24, and
+      // at 290 the fuel header sat under its last row.
+      fuel: { x: vw - 424, y: 310, w: 400 },
       // Wider than the readout widgets — it carries the setup fields. Left edge,
       // clear of the standings tower, so its inputs are reachable in edit mode.
       fuelplan: { x: 24, y: 300, w: 340 },
@@ -288,14 +294,21 @@
       // it is a cluster, read the way a real one is — straight ahead, in
       // peripheral vision. An id with no entry here spawns at {24, 24} on top
       // of standings, which reads as the overlay having failed to load.
-      speedo: { x: Math.round(vw / 2 - 245), y: vh - 210, w: 490 },
+      // vh - 240, not - 210: the Apex cluster is ~231px tall with its chip
+      // chin, and at - 210 the chin (TC/ABS/REGEN) hung off the bottom edge.
+      speedo: { x: Math.round(vw / 2 - 245), y: vh - 240, w: 490 },
       // 440, not 360: the GT steering wheel beside the bars took ~86px, and
       // the trace is the part that needs the width — it is a time axis.
-      pedals: { x: Math.round(vw / 2 - 220), y: vh - 220, w: 440 },
+      // Bottom-left, not centred: on the centre line it sat on the speedo
+      // cluster (both default on, both at the bottom edge). 300 wide is what
+      // the column left of `damage` has.
+      pedals: { x: 24, y: vh - 220, w: 300 },
       // Clear of `pedals` on purpose: the two are alternates and get compared
       // side by side, so spawning them on the same centre line would stack one
       // on the other and read as a widget that failed to load.
-      pedalsv: { x: 24, y: vh - 270, w: 300 },
+      // (Off by default since 1.3.17; directly above `pedals` in the same
+      // left-hand column, so switching it on beside them stacks nothing.)
+      pedalsv: { x: 24, y: vh - 420, w: 300 },
       // vh - 470, not vh - 420: promoting the seven motion channels out of 11px
       // secondary text grew the panel past the 420px it had been given, so it
       // spawned with its last row hanging off the bottom of the screen.
@@ -307,7 +320,9 @@
       // Right of the pedal trace and left of the tyre/motion column — the one
       // gap on a full screen wide enough for a circuit. Wider than the readout
       // widgets because a map that is narrow is a map you cannot read.
-      trackmap: { x: Math.round(vw / 2 + 190), y: vh - 300, w: 430 },
+      // vw/2 + 260 and 360 wide, not + 190 and 430: the speedo cluster runs to
+      // vw/2 + 245, and the old box overlapped it by ~55px.
+      trackmap: { x: Math.round(vw / 2 + 260), y: vh - 300, w: 360 },
       // Had no entry, so it fell through to the {24, 24} fallback and spawned on
       // top of standings — the same trap pacedelta hit above. Centre band, below
       // the pace-delta grid, where the driving-aid rows are reachable in

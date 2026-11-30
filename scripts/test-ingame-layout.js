@@ -997,7 +997,7 @@ async function run() {
     const r = loadLayer({ screens: g.screens, saved: {}, ids: ['relative', 'speedo'] });
     await settle();
     eq('race: relative default unchanged', r.layoutX('relative'), 1920 - 424);
-    eq('race: speedo default unchanged', r.layoutY('speedo'), 1080 - 210);
+    eq('race: speedo default unchanged', r.layoutY('speedo'), 1080 - 240);
     // A layer name the page does not know is the race layer, not a third one.
     const odd = loadLayer({ screens: g.screens, saved: {}, ids: ['relative'], search: '?layer=bogus' });
     await settle();
