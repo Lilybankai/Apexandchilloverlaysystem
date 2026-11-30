@@ -164,10 +164,25 @@ window.apexSchedule = (function () {
     head.append(meta, title, spots, actions);
     card.append(head);
 
-    const rounds = Array.isArray(league.races) ? league.races : [];
+    /* The clock outranks the feed. A calendar fetched yesterday still says
+       last night's round is Next, and a round that has started is never
+       Upcoming — so anything already under way is done here, and Next moves
+       on to the first round still to come. */
+    const now = Date.now();
+    const past = (r) => {
+      const t = Date.parse(r && r.startsAt);
+      return Number.isFinite(t) && t < now;
+    };
+    let rounds = (Array.isArray(league.races) ? league.races : []).map((r) =>
+      past(r) && r.status !== 'done' ? { ...r, status: 'done' } : r,
+    );
+    const stale = !!league.next && past(league.next);
+    const promoted = stale ? rounds.find((r) => r.status !== 'done') || null : null;
+    if (promoted) rounds = rounds.map((r) => (r === promoted ? { ...r, status: 'next' } : r));
+    const nextRound = stale ? promoted : league.next;
     const visible =
       skFilter === 'all' ? rounds : rounds.filter((r) => r.status !== 'done');
-    const next = league.next && visible.some((r) => r.id === league.next.id) ? league.next : null;
+    const next = nextRound && visible.some((r) => r.id === nextRound.id) ? nextRound : null;
 
     if (next) {
       const hero = document.createElement('div');
@@ -390,6 +405,22 @@ window.apexSchedule = (function () {
     /* storage disabled */
   }
 
+  /**
+   * The local zone in words a driver uses: "your local time (GMT)", not the
+   * IANA id "Europe/London". The short name comes from Intl, so it follows
+   * summer time (BST) by itself.
+   */
+  function dlZoneName() {
+    try {
+      const part = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
+        .formatToParts(new Date())
+        .find((p) => p.type === 'timeZoneName');
+      return part && part.value ? `your local time (${part.value})` : 'your local time';
+    } catch {
+      return 'your local time';
+    }
+  }
+
   /** The zone every time on this pane is drawn in. */
   function dlTimeZone() {
     return dlZone === 'utc' ? 'UTC' : undefined;
@@ -444,8 +475,9 @@ window.apexSchedule = (function () {
   }
 
   /**
-   * The countdown, in the game's own idiom: MM:SS inside the hour so the last
-   * minutes are readable at a glance, then H MM, then days.
+   * The countdown: `7m 05s` inside the hour, then `1h 44m`, then days — one
+   * unit-labelled idiom everywhere, because a bare `07:55` beside a start time
+   * read as a clock time rather than a countdown.
    *
    * The days step is not cosmetic. Special events are booked three and four
    * days out, and an hours-only countdown renders those as "76h 12m" — a number
@@ -464,7 +496,8 @@ window.apexSchedule = (function () {
     const s = total % 60;
     if (d > 0) return `${d}d ${String(h).padStart(2, '0')}h`;
     if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    if (m > 0) return `${m}m ${String(s).padStart(2, '0')}s`;
+    return `${s}s`;
   }
 
   /** id → true for every start currently belled. Filled by refreshReminders. */
@@ -562,7 +595,7 @@ window.apexSchedule = (function () {
     else if (ev.fixedSetup === false) facts.push('Open setup');
     if (ev.tyreSets) facts.push(`${ev.tyreSets} tyre sets`);
     if (ev.tyreWarmers === true) facts.push('Tyre warmers');
-    if (ev.maxPlayers) facts.push(`${ev.maxPlayers} car splits`);
+    if (ev.maxPlayers) facts.push(`${ev.maxPlayers}-car grid`);
     const row = dlEl('p', 'sk-facts');
     row.textContent = facts.join(' · ');
     return row;
@@ -599,6 +632,7 @@ window.apexSchedule = (function () {
 
     const text = dlEl('div', 'sk-now__text');
     const when = dlEl('div', 'sk-now__when');
+    when.append(dlEl('span', 'sk-now__in', 'Starts in'));
     when.append(dlClock(next.startsAt, 'sk-now__clock'));
     when.append(dlEl('span', 'sk-now__at', `${dlDay(next.startsAt)} ${dlTime(next.startsAt)}`));
     const bell = dlBell({
@@ -781,7 +815,7 @@ window.apexSchedule = (function () {
       zone.textContent =
         dlZone === 'utc'
           ? 'Times shown in UTC'
-          : `Times shown in ${Intl.DateTimeFormat().resolvedOptions().timeZone || 'your local time'}`;
+          : `Times shown in ${dlZoneName()}`;
     }
     const toggle = $('#dl-zone-toggle');
     if (toggle) toggle.textContent = dlZone === 'utc' ? 'Show local time' : 'Show UTC';
@@ -1058,12 +1092,28 @@ window.apexSchedule = (function () {
     const y = dlMonth.y;
     const m = dlMonth.m;
     const first = new Date(Date.UTC(y, m, 1));
+    const today = dlDayKey(new Date());
+    const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const lead = (first.getUTCDay() + 6) % 7; // Monday = 0
+    const cells = Math.ceil((lead + daysInMonth) / 7) * 7;
+    /* The month on screen holding today starts at today's week and runs five
+       weeks on, into the next month if need be: on the 30th a plain month grid
+       was four rows of days already gone and one row that mattered. */
+    const [ty, tm, td] = today.split('-').map(Number);
+    const rolling = ty === y && tm - 1 === m;
+    const skip = rolling ? Math.floor((lead + td - 1) / 7) * 7 : 0;
+    const end = rolling ? Math.max(cells, skip + 35) : cells;
+    const spills = rolling && end > lead + daysInMonth;
     if (label) {
-      label.textContent = first.toLocaleDateString(undefined, {
+      const name = (d, withYear) => d.toLocaleDateString(undefined, {
         month: 'long',
-        year: 'numeric',
+        ...(withYear ? { year: 'numeric' } : {}),
         timeZone: 'UTC',
       });
+      const after = new Date(Date.UTC(y, m + 1, 1));
+      label.textContent = spills
+        ? `${name(first, after.getUTCFullYear() !== y)} – ${name(after, true)}`
+        : name(first, true);
     }
 
     if (dows && !dows.childElementCount) {
@@ -1075,13 +1125,8 @@ window.apexSchedule = (function () {
       }
     }
 
-    const today = dlDayKey(new Date());
-    const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-    const lead = (first.getUTCDay() + 6) % 7; // Monday = 0
-    const cells = Math.ceil((lead + daysInMonth) / 7) * 7;
-
     grid.textContent = '';
-    for (let i = 0; i < cells; i += 1) {
+    for (let i = skip; i < end; i += 1) {
       const dayNo = i - lead + 1;
       const inMonth = dayNo >= 1 && dayNo <= daysInMonth;
       const date = new Date(Date.UTC(y, m, dayNo));
@@ -1093,7 +1138,9 @@ window.apexSchedule = (function () {
       cell.type = 'button';
       cell.className = 'sk-cell';
       cell.dataset.dlday = key;
-      if (!inMonth) cell.dataset.out = 'true';
+      // Days running on past the month's end are part of a rolling grid, not
+      // filler, so they are not greyed out.
+      if (!inMonth && !(rolling && dayNo > daysInMonth)) cell.dataset.out = 'true';
       if (key === today) cell.dataset.today = 'true';
       if (key === dlDayPick) cell.setAttribute('data-active', 'true');
 
@@ -1118,7 +1165,9 @@ window.apexSchedule = (function () {
           (n, t) => n + dlDailyOn(key, t).length,
           0,
         );
-        if (count) cell.append(dlEl('span', 'sk-cell__daily', `${count} races`));
+        // On hover only: the rotation is the same every day, so the same
+        // count printed in every cell said nothing about which day to pick.
+        if (count) cell.title = `${count} daily races`;
       }
       /* Nothing is drawn for a day outside the published week. A marker on
          every one of them is a month of shrugs, and on a day already gone it
