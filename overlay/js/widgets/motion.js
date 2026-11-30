@@ -309,7 +309,9 @@
       elVert = makeStat(stats, "VERT");
     }
     if (modeRot) {
-      elYaw = makeStat(stats, "YAW");
+      // The unit rides on the label: the value cell is ~70px at the default
+      // in-game width, and "−0.12 rad/s" wrapped there.
+      elYaw = makeStat(stats, "YAW rad/s");
       elSlip = makeStat(stats, "SLIP");
     }
     if (modeAtt) {
@@ -565,9 +567,15 @@
     el.textContent = text;
   }
 
+  /**
+   * Signed fixed-point text with a real minus sign (U+2212, the width of the
+   * plus) rather than a hyphen. Anything that rounds to zero prints unsigned —
+   * no "-0.0°" for a value a hair below zero.
+   */
   function signed(v, digits) {
-    var s = v.toFixed(digits);
-    return v > 0 ? "+" + s : s;
+    var s = Math.abs(v).toFixed(digits);
+    if (Number(s) === 0) return s;
+    return (v > 0 ? "+" : "−") + s;
   }
 
   function update(frame, ctx) {
@@ -580,7 +588,7 @@
     if (!m) {
       // Spectating, or no shared memory. Say why rather than drawing zeros,
       // which would look like a car sitting perfectly still at speed.
-      setText(headerMeta, "meta", "NO MOTION DATA");
+      setText(headerMeta, "meta", "WAITING FOR LMU");
       return;
     }
 
@@ -619,6 +627,8 @@
       setText(elVert, "vert", m.vertG.toFixed(2) + "g");
     }
     if (modeRot) {
+      // rad/s, the unit the provider publishes (types.ts MotionState.yawRate);
+      // the label above names it.
       setText(elYaw, "yaw", signed(m.yawRate, 2));
       setText(
         elSlip,

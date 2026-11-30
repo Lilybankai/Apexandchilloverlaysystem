@@ -139,3 +139,19 @@ body {
   width: calc(100vw - 12px);
   min-width: 474px;
 }
+
+/* The same fill-the-source rule for the widgets that otherwise size to their
+   own text and so CHANGE size as it changes: Race Control grew from 141px to
+   374px the moment a banner fired, an empty chat was 114px wide, and the pace
+   delta, reference pace, track map and MFD all jumped about with their
+   content. On an OBS source that is a panel resizing itself mid-stream. Here
+   the Browser Source width is the widget's width, so it holds still; the
+   operator sizes the source once. 12px is `.single-page`'s padding, as above. */
+.single-page #widget-racecontrol,
+.single-page #widget-chat,
+.single-page #widget-pacedelta,
+.single-page #widget-refpace,
+.single-page #widget-trackmap,
+.single-page #widget-mfd {
+  width: calc(100vw - 12px);
+}
