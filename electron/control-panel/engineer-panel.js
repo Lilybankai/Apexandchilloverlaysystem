@@ -133,6 +133,7 @@
     fuelTargetOff: 'Cancel the saving target',
     hybrid: 'Hybrid battery',
     pace: 'Pace score / predicted lap',
+    predictedLap: 'Predicted time for this lap',
     myAverage: 'Your clean-lap average vs your best',
     paceAlien: 'Alien race-pace target',
     paceCompetitive: 'Competitive race-pace target',
@@ -159,6 +160,7 @@
     radioQuiet: 'Radio silence — flags, penalties and box calls only',
     radioTalk: 'Radio back on',
     radioRepeat: 'Repeat the last line',
+    radioCheck: 'Radio check — "loud and clear"',
   };
 
   let last = null; // latest status payload
