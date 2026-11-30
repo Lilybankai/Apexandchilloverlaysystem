@@ -849,13 +849,13 @@ html, body {
    switch. */
 .admin-seg { margin: 0 0 18px; }
 .admin-pane { display: none; }
-.admin-pane[data-active="true"] { display: block; }
+.admin-pane[data-active="true"] { display: flex; flex-direction: column; gap: 16px; }
 
 /* Streamers sections — same pane pattern as Admin (display:none, not unbuilt,
    so every id stays queryable for the parity contract). */
 .streamers-seg { margin: 0 0 18px; }
 .streamers-pane { display: none; }
-.streamers-pane[data-active="true"] { display: block; }
+.streamers-pane[data-active="true"] { display: flex; flex-direction: column; gap: 16px; }
 
 /* Training tab: whether the training layer is up, between the head and its
    widget cards. Green while it is on screen. */
@@ -866,7 +866,7 @@ html, body {
 /* Settings sections — same one-pane-at-a-time pattern as the Streamers tab. */
 .settings-seg { margin: 0 0 18px; }
 .settings-pane { display: none; }
-.settings-pane[data-active="true"] { display: block; }
+.settings-pane[data-active="true"] { display: flex; flex-direction: column; gap: 16px; }
 
 /* StreamBot editor rows (commands / timers / alerts / goals): one grid row per
    entry, inputs inline, the delete tucked at the end — the sponsor list's
