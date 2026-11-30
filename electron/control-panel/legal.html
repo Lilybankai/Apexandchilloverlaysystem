@@ -10,6 +10,8 @@
   <title>Apex AIO System — Terms &amp; Privacy</title>
   <style>
     :root {
+      /* Dark native scrollbars on the dark page (light ones looked unfinished). */
+      color-scheme: dark;
       --bg: #060a12;
       --panel: #0b1120;
       --line: #1c2740;
@@ -83,6 +85,18 @@
     p, li { color: var(--dim); }
     strong { color: var(--text); font-weight: 600; }
     .updated { font-size: 12px; color: var(--dim); margin-top: 0; }
+    /* Who the trader is, above both documents: name, number, registered
+       office, contact. The consumer-law minimum, and the first thing a
+       reader of either document needs. */
+    .trader {
+      margin: 0;
+      padding: 10px 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
     table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 13px; }
     th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; color: var(--dim); }
     th { color: var(--text); background: var(--panel); }
@@ -94,6 +108,7 @@
        cannot be typed out is not a citation. Needed for real: the YouTube API
        Services compliance audit is submitted as PDFs of these documents. */
     @media print {
+      :root { color-scheme: light; }
       html, body { height: auto; }
       body { background: #fff; color: #000; display: block; overflow: visible; }
       header { position: static; background: #fff; border-bottom: 1px solid #999; min-height: 0; padding: 0 0 8px; }
@@ -121,8 +136,17 @@
 </header>
 <main>
 
+  <!-- The company number and registered office below are placeholder tokens,
+       filled in before release; node scripts/check-legal-placeholders.js fails
+       while either survives. -->
+  <p class="trader">
+    <strong>The Lilybank Agency Ltd</strong> · Company number {{COMPANY_NUMBER}} ·
+    Registered office: {{REGISTERED_ADDRESS}} · Contact:
+    <a href="mailto:support@apexandchillracing.co.uk">support@apexandchillracing.co.uk</a>
+  </p>
+
   <h2 id="terms">Terms of Use</h2>
-  <p class="updated">Last updated: 4 September 2026</p>
+  <p class="updated">Last updated: 30 November 2026</p>
 
   <p>These terms cover the <strong>Apex AIO System</strong> desktop application
   (previously called the Apex Overlay System) and the online services behind it.
@@ -132,7 +156,7 @@
 
   <h3>1. What the app is</h3>
   <p>Apex AIO System is a telemetry, overlay, race-engineer and streaming
-  toolkit for rFactor 2 and Le Mans Ultimate. It reads data the sim publishes
+  toolkit for Le Mans Ultimate. It reads data the sim publishes
   on your PC and turns it into overlays, lap records, leaderboards and stream
   features. It is an independent product: we are not affiliated with,
   endorsed by, or connected to Studio 397, Motorsport Games, or the makers of
@@ -146,13 +170,18 @@
   pick one you are happy showing publicly, and don't impersonate anyone.</p>
 
   <h3>3. Subscription and free access</h3>
-  <p>The app costs <strong>£4.99/month after a 7-day free trial</strong>,
-  billed by Stripe until you cancel. You can cancel any time from
-  Settings → Manage subscription; access runs to the end of the paid period,
-  and no refunds are given for partial months except where the law requires
-  them. League members and testers may be given free access with a voucher
-  code; free access is a courtesy we can withdraw. Prices can change — we will
-  tell you in advance, and you can cancel before a change applies.</p>
+  <p>The app costs <strong>£4.99 a month (VAT included) after a 7-day free
+  trial</strong>. The free trial is for your first subscription only. Your card
+  is taken at Stripe's checkout when the trial starts, and nothing is charged
+  during the trial: the first payment is taken on day 8, and then every month
+  until you cancel. Cancel before day 8 and you pay nothing.</p>
+  <p>You can cancel any time from Settings → Manage subscription. After the
+  trial, access runs to the end of the month you have paid for, and no refunds
+  are given for partial months except where the law requires them. A partner's
+  referral code takes 10% off every monthly payment. League members and testers
+  may be given free access with a league code; free access is a courtesy we can
+  withdraw. Prices can change — we will tell you in advance, and you can cancel
+  before a change applies.</p>
 
   <h3>4. Fair play and acceptable use</h3>
   <p>Leaderboards, shared setups and ratings only work if they are honest.
@@ -195,14 +224,11 @@
   rules — including their rules about automated messages. You are responsible
   for what the app posts to your channel on your instruction.</p>
 
-  <h3>8. Beta software, no warranty</h3>
-  <p>The app is under active development. It is provided <strong>as is</strong>,
-  without warranties of any kind: we don't promise it will be uninterrupted,
-  error-free, or compatible with every sim update. To the fullest extent the
-  law allows, we are not liable for indirect losses, lost data, or anything
-  arising from using the app; our total liability is limited to what you paid
-  us in the 12 months before the claim. Nothing in these terms limits
-  liability that cannot legally be limited.</p>
+  <h3>8. Updates and our liability</h3>
+  <p>We keep improving the app, and sim updates can occasionally break a
+  feature until we catch up. Your statutory rights as a consumer are not
+  affected. Beyond them, our total liability is limited to what you paid us in
+  the 12 months before the claim.</p>
 
   <h3>9. Ending things</h3>
   <p>You can stop using the app and delete your account at any time
@@ -213,17 +239,17 @@
   <p>We may update these terms as the app evolves; material changes will be
   announced in the app before they apply. These terms are governed by the law
   of England and Wales. Questions:
-  <strong>marketing@thelilybankagency.co.uk</strong>.</p>
+  <a href="mailto:support@apexandchillracing.co.uk">support@apexandchillracing.co.uk</a>.</p>
 
   <hr />
 
   <h2 id="privacy">Privacy Policy</h2>
-  <p class="updated">Last updated: 8 October 2026</p>
+  <p class="updated">Last updated: 30 November 2026</p>
 
   <p><strong>The Lilybank Agency Ltd</strong> is the data controller for the
   Apex AIO System. This policy says exactly what we collect, where it goes,
   and how to get rid of it. Contact:
-  <strong>marketing@thelilybankagency.co.uk</strong>.</p>
+  <a href="mailto:support@apexandchillracing.co.uk">support@apexandchillracing.co.uk</a>.</p>
 
   <h3>What we collect and why</h3>
   <table>
@@ -271,10 +297,12 @@
         <td>Car setups you publish (including the name and notes you write),
             your ratings, and which shared setups you downloaded.</td>
         <td>The setup-sharing feature. Legal basis: contract.</td></tr>
-    <tr><td>Race engineer</td>
+    <tr><td>Race engineer &amp; lap coach</td>
         <td>The transcribed text of each question you ask, a compact summary
-            of your live race situation at that moment, and the answer given.</td>
-        <td>Answering the question and improving the engineer. Legal basis:
+            of your live race situation at that moment, and the answer given.
+            For the lap coach: the measurements of the lap or session you asked
+            it to review, and the advice it gave.</td>
+        <td>Answering the question and improving the engineer and coach. Legal basis:
             contract / legitimate interest.</td></tr>
     <tr><td>Feedback</td>
         <td>Suggestions and bug reports you file, with your app version. A bug
@@ -384,8 +412,14 @@
     <tr><td>Supabase (AWS, EU — Ireland)</td><td>Accounts, database, cloud functions.</td></tr>
     <tr><td>Stripe</td><td>Payments. Stripe also keeps its own transaction records as a
         separate controller for financial-law compliance.</td></tr>
-    <tr><td>OpenRouter → AI model providers (OpenAI by default)</td>
-        <td>Generating race-engineer answers from your question + race summary.</td></tr>
+    <tr><td>OpenRouter → AI model providers (currently OpenAI and Anthropic)</td>
+        <td>Generating the race engineer's answers from your question + race
+            summary, and the lap coach's advice from the measurements of your
+            lap or session.</td></tr>
+    <tr><td>Resend</td><td>Sending account and service email: sign-up
+        confirmation, password reset codes, partner-code notices and the emails
+        during your trial (each with an unsubscribe link) — and app news only
+        if you opted in.</td></tr>
     <tr><td>GitHub</td><td>Hosting app downloads and auto-updates.</td></tr>
     <tr><td>Linear</td><td>Our issue tracker. Bug reports you file from the app,
         with any logs you attached, become an issue there; they are deleted
@@ -396,18 +430,22 @@
             <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy
             Policy</a> — see <a href="#youtube">YouTube API Services</a> above.</td></tr>
     <tr><td>Twitch</td><td>Only if you link it, from your PC directly.</td></tr>
+    <tr><td>Discord</td><td>Only where a league community or you connect a
+        Discord channel: lap records, personal bests and race results — with the
+        driver's display name, car and lap time — are posted to that
+        channel.</td></tr>
   </table>
 
   <h3>Retention</h3>
   <p>Everything tied to your account is kept while the account exists and
-  deleted when it is deleted. Engineer question logs are kept to improve the
+  deleted when it is deleted. Engineer question and coach logs are kept to improve the
   feature and are deleted with your account. Marketing emails are only sent
   if you opted in, and you can opt out any time.</p>
 
   <h3>Deleting your account — your right to erasure</h3>
   <p>Settings → <strong>Account &amp; privacy → Delete account &amp; data</strong>
   permanently deletes your account: your profile, laps, driving traces,
-  fuel and pit-stop records, published setups, ratings, downloads, engineer questions, usage records,
+  fuel and pit-stop records, published setups, ratings, downloads, engineer questions, coach reports, usage records,
   feedback and billing record are erased, and any live subscription is
   cancelled. This is immediate and cannot be undone. Files on your own PC
   (your local lap history and settings) stay yours — uninstalling the app or
@@ -416,7 +454,7 @@
   <h3>Your other rights</h3>
   <p>Under UK GDPR you can ask for a copy of your data, correct it, restrict
   or object to processing, and take your data elsewhere. Email
-  <strong>marketing@thelilybankagency.co.uk</strong> and we'll sort it. If
+  <a href="mailto:support@apexandchillracing.co.uk">support@apexandchillracing.co.uk</a> and we'll sort it. If
   you're unhappy with how we handle your data you can complain to the UK
   Information Commissioner's Office (<a href="https://ico.org.uk" target="_blank" rel="noopener">ico.org.uk</a>).</p>
 
