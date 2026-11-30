@@ -7966,6 +7966,7 @@
     // account you are signed into. The legal links above it always show.
     const deleteField = $('#delete-account-field');
     if (deleteField) deleteField.hidden = !signedIn;
+    renderNewsOptIn(signedIn ? user : null);
     // The Subscription card follows the account: appears on sign-in, goes with
     // it on sign-out, and re-reads the plan when the account changes.
     void refreshBilling();
@@ -7990,6 +7991,44 @@
   });
 
   signInBtn.addEventListener('click', () => window.apex.auth.showAuth());
+
+  // "Email me news" (Settings → Account & privacy). The switch shows what the
+  // SERVER will honour — user.marketingOptIn is auth.js marketingConsented,
+  // the same rule as the announce scheduler — so a pre-ticked box from an old
+  // sign-up shows as off, which is the truth.
+  const newsField = $('#news-optin-field');
+  const newsToggle = $('#news-optin-toggle');
+  const newsStatus = $('#news-optin-status');
+  let newsSaving = false;
+  function renderNewsOptIn(user) {
+    if (!newsField || !newsToggle) return;
+    newsField.hidden = !user || !window.apex.auth.setMarketingOptIn;
+    if (!user || newsSaving) return;
+    newsToggle.checked = !!user.marketingOptIn;
+  }
+  if (newsToggle) {
+    newsToggle.addEventListener('change', async () => {
+      const want = newsToggle.checked;
+      newsSaving = true;
+      newsToggle.disabled = true;
+      if (newsStatus) newsStatus.textContent = 'Saving…';
+      try {
+        const res = await window.apex.auth.setMarketingOptIn(want);
+        if (!res || !res.ok) {
+          newsToggle.checked = !want;
+          if (newsStatus) newsStatus.textContent = (res && res.error) || 'Could not save that. Try again.';
+          return;
+        }
+        if (newsStatus) newsStatus.textContent = want ? "You're on the list." : "You won't get news emails.";
+      } catch {
+        newsToggle.checked = !want;
+        if (newsStatus) newsStatus.textContent = 'Could not save that. Try again.';
+      } finally {
+        newsSaving = false;
+        newsToggle.disabled = false;
+      }
+    });
+  }
 
   window.apex.auth.onChange(renderAuth);
 

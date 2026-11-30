@@ -3,6 +3,17 @@
 <!-- Unreleased — move under the next version heading when it is cut. The
      parser only reads "## x.y.z" headings, so nothing below is shown in the
      app until it is renamed.
+
+### Added
+
+- **News emails switch.** Settings → Account now has an "Email me news"
+  switch, so you can choose whether we send you big app updates and league
+  news. Trial, billing and password emails come either way.
+
+### Changed
+
+- **The race engineer answers more of what you ask.** "Pace", "temperature"
+  and other one-word questions get the numbers instead of "no read".
 -->
 
 ## 1.3.18-beta.1 — 2026-11-30

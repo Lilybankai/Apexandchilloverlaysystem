@@ -496,6 +496,16 @@ html, body {
   color: var(--text-2);
 }
 
+/* A switch inside a settings field: sentence case, body size — the uppercase
+ * display label belongs to the hero's "Show in game". */
+.ingame-switch__label--quiet {
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 /* =============================== BANNERS ================================ */
 
 .update-banner,

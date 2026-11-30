@@ -96,7 +96,7 @@ console.log('\npublicUser — the shape the renderer receives');
   check('display name passed through', u.displayName === 'Carl Jones', u.displayName);
   check('initials from two words', u.initials === 'CJ', u.initials);
   check('primary sim passed through', u.primarySim === 'iRacing', u.primarySim);
-  check('opt-in coerced to boolean', u.marketingOptIn === true);
+  check('an unstamped opt-in from the old pre-ticked box reads OFF', u.marketingOptIn === false);
   check('email confirmed flag', u.emailConfirmed === true);
   const keys = Object.keys(u).sort().join(',');
   check(
@@ -104,6 +104,19 @@ console.log('\npublicUser — the shape the renderer receives');
     !('access_token' in u) && !('refresh_token' in u) && !/token/i.test(keys),
     keys,
   );
+}
+{
+  // marketingConsented — the same rule as the announce scheduler (0050).
+  const C = (meta, created) => auth.marketingConsented({ created_at: created, user_metadata: meta });
+  check('1.3.17+ sign-up with the box ticked: on', C({ marketing_opt_in: true }, '2026-11-30T12:00:00Z'));
+  check('pre-1.3.17 sign-up, pre-ticked true: off', !C({ marketing_opt_in: true }, '2026-10-01T12:00:00Z'));
+  check('old account, switched on in Settings: on',
+    C({ marketing_opt_in: true, marketing_opt_in_at: '2026-12-01T09:00:00Z' }, '2026-08-01T12:00:00Z'));
+  check('switched off in Settings: off',
+    !C({ marketing_opt_in: false, marketing_opt_in_at: '2026-12-01T09:00:00Z' }, '2026-12-01T08:00:00Z'));
+  check('a string "true" is not consent', !C({ marketing_opt_in: 'true' }, '2026-12-01T08:00:00Z'));
+  check('a garbage stamp is not consent', !C({ marketing_opt_in: true, marketing_opt_in_at: 'soon' }, '2026-08-01T00:00:00Z'));
+  check('setMarketingOptIn exported', typeof auth.setMarketingOptIn === 'function');
 }
 {
   // No display name yet (e.g. confirmation still pending) — fall back to the

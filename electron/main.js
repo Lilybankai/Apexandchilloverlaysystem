@@ -6738,6 +6738,12 @@ function registerIpc() {
     return res;
   });
 
+  ipcMain.handle('auth:setMarketingOptIn', async (_evt, on) => {
+    const res = await authService.setMarketingOptIn(on === true);
+    if (res.ok) pushAuth();
+    return res;
+  });
+
   ipcMain.handle('auth:resendConfirmation', (_evt, payload) =>
     authService.resendConfirmation(payload || {}),
   );

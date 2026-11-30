@@ -220,6 +220,27 @@ async function api(pathname, { method = 'POST', body, token, headers, timeoutMs 
  * The ONLY user shape the renderer ever sees — no tokens. `initials` is derived
  * here so the panel doesn't have to guess at name splitting.
  */
+/**
+ * When the register screen's marketing box stopped being pre-ticked (1.3.17,
+ * email_settings.marketing_consent_since — migration 0049). A `true` written
+ * before this came from the pre-ticked box and is not consent, so it must not
+ * show as "on" either: the switch would claim a choice the driver never made.
+ */
+const MARKETING_CONSENT_SINCE = Date.parse('2026-11-30T10:48:19Z');
+
+/**
+ * Has this driver actually chosen to get news emails? The same rule the
+ * server's announce_base applies (migration 0050): opted in, AND the choice was
+ * made with an unticked box — either at sign-up on 1.3.17+ or later from the
+ * Settings switch, which stamps marketing_opt_in_at.
+ */
+function marketingConsented(user) {
+  const meta = (user && user.user_metadata) || {};
+  if (meta.marketing_opt_in !== true) return false;
+  const at = Date.parse(meta.marketing_opt_in_at || user.created_at || '');
+  return Number.isFinite(at) && at >= MARKETING_CONSENT_SINCE;
+}
+
 function publicUser(user) {
   if (!user) return null;
   const meta = user.user_metadata || {};
@@ -237,7 +258,7 @@ function publicUser(user) {
     displayName: name,
     initials,
     primarySim: meta.primary_sim || '',
-    marketingOptIn: !!meta.marketing_opt_in,
+    marketingOptIn: marketingConsented(user),
     emailConfirmed: !!(user.email_confirmed_at || user.confirmed_at),
   };
 }
@@ -320,6 +341,8 @@ async function register({ email, password, displayName, primarySim, marketingOpt
         display_name: String(displayName).trim().slice(0, 60),
         primary_sim: sim,
         marketing_opt_in: !!marketingOptIn,
+        // When the choice was made — what the announce scheduler reads (0050).
+        ...(marketingOptIn ? { marketing_opt_in_at: new Date().toISOString() } : {}),
       },
     },
   });
@@ -553,6 +576,29 @@ async function functionsInvoke(fn, body, opts) {
 }
 
 /**
+ * The Settings → Account "Email me news" switch. Writes the choice AND the
+ * moment it was made to the account's metadata: the announce scheduler
+ * (migration 0050) treats a stamped choice as consent whatever the account's
+ * age, which is the only way a pre-1.3.17 account (pre-ticked box) can opt in.
+ * Trial, billing and password emails are not affected either way.
+ */
+async function setMarketingOptIn(on) {
+  const token = await accessToken();
+  if (!token) return { ok: false, signedOut: true, error: 'Not signed in.' };
+  const res = await api('/auth/v1/user', {
+    method: 'PUT',
+    token,
+    body: { data: { marketing_opt_in: !!on, marketing_opt_in_at: new Date().toISOString() } },
+  });
+  if (!res.ok) return { ok: false, error: res.error || 'Could not save that.' };
+  if (res.body && res.body.id && session) {
+    session.user = res.body;
+    writeStoredSession();
+  }
+  return { ok: true, state: stateForUi() };
+}
+
+/**
  * Called at startup: turn a remembered refresh token into a live session and
  * refresh the cached user. Safe (and cheap) to call when signed out.
  */
@@ -581,9 +627,11 @@ module.exports = {
   accessToken,
   rpc,
   functionsInvoke,
+  setMarketingOptIn,
   // Exported for the offline test script.
   parseRecoveryToken,
   publicUser,
+  marketingConsented,
   PRIMARY_SIMS,
   MIN_PASSWORD,
 };

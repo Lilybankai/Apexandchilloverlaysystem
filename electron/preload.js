@@ -560,6 +560,8 @@ contextBridge.exposeInMainWorld('apex', {
      * undo on the other side.
      */
     deleteAccount: () => ipcRenderer.invoke('auth:deleteAccount'),
+    /** Settings → Account "Email me news": true / false. Returns { ok, state } . */
+    setMarketingOptIn: (on) => ipcRenderer.invoke('auth:setMarketingOptIn', !!on),
     /**
      * Leave the account screens for the control panel — if the account is
      * entitled. Returns `{ ..., entitled, billing }`; when `entitled` is false

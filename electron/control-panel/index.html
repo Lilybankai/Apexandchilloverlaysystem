@@ -4295,6 +4295,27 @@
                   <button class="btn btn--ghost btn--sm" id="legal-privacy-btn" type="button">Privacy Policy</button>
                 </span>
               </div>
+              <!-- Marketing consent after sign-up (migration 0050). Off for
+                   every account that registered with the old pre-ticked box
+                   until the driver turns it on here — see auth.js
+                   marketingConsented. Signed-in only. -->
+              <div class="field" id="news-optin-field" hidden>
+                <span class="field__label">News emails</span>
+                <span class="field__hint">
+                  Now and then: big app updates and league news. Trial, billing and
+                  password emails come either way. Change your mind any time.
+                </span>
+                <span class="lmu-bind__actions">
+                  <label class="ingame-switch" for="news-optin-toggle">
+                    <span class="switch">
+                      <input type="checkbox" id="news-optin-toggle" />
+                      <span class="switch__track"><span class="switch__thumb"></span></span>
+                    </span>
+                    <span class="ingame-switch__label ingame-switch__label--quiet">Email me news</span>
+                  </label>
+                  <span class="field__hint" id="news-optin-status" role="status"></span>
+                </span>
+              </div>
               <div class="field" id="delete-account-field" hidden>
                 <span class="field__label">Delete account</span>
                 <span class="field__hint">
