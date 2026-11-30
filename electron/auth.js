@@ -162,9 +162,10 @@ function errorMessage(body, res) {
  * One REST call against the project. Resolves `{ ok, status, body }` and never
  * throws for an HTTP error; network failures become ok:false with a friendly
  * offline message, because "no internet" is the single most likely failure for
- * an app that lives next to a game. The message carries the real reason in
- * brackets — "offline" was also what a driver whose VPN is a system proxy saw,
- * back when this went out on Node's fetch, which ignores that proxy.
+ * an app that lives next to a game. The real reason goes to the log (it used to
+ * ride along in brackets on screen) — "offline" was also what a driver whose
+ * VPN is a system proxy saw, back when this went out on Node's fetch, which
+ * ignores that proxy, hence the message names the VPN.
  *
  * Every Supabase request the app makes comes through here (rpc, functions,
  * refresh), so this is the one place the network stack is chosen.
@@ -186,14 +187,15 @@ async function api(pathname, { method = 'POST', body, token, headers, timeoutMs 
     });
   } catch (err) {
     const offline = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    // The technical reason (net::ERR_…, the proxy that refused) goes to the log
+    // only — the line below is what a driver reads on the sign-in screen.
     console.warn(`[auth] ${pathname.split('?')[0]} failed: ${describeFetchError(err)}`);
     return {
       ok: false,
       status: 0,
       error: offline
-        ? 'The account service didn’t respond. Check your connection and try again.'
-        : 'Can’t reach the account service — you appear to be offline. You can still use the overlays offline.' +
-          ` (${describeFetchError(err)})`,
+        ? 'The Apex AIO servers didn’t respond. Check your internet connection and try again.'
+        : 'Can’t reach the Apex AIO servers. Check your internet connection (or VPN) and try again.',
     };
   }
 
