@@ -539,7 +539,9 @@ html, body { height: 100%; overflow: hidden; }
 .stat__icon .icon { width: 18px; height: 18px; }
 .stat__icon[data-accent="true"] { background: var(--grad); border-color: transparent; color: #fff; }
 
-.stat__body { min-width: 0; }
+/* Label over number, always: as inline spans a short label put the number
+   beside it ("ACTIVE TODAY —") and a long one pushed it underneath. */
+.stat__body { min-width: 0; display: flex; flex-direction: column; }
 
 .stat__label {
   font-family: var(--font-display);
