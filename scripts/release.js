@@ -25,6 +25,13 @@
  * and the `postrelease` hook (publish-notes.js) puts those notes on the release
  * page afterwards and verifies the prerelease flag landed the right way up.
  *
+ * Before packaging it re-bakes Ohne Speed's reference times
+ * (fetch-reference-times.js --if-changed), so every installer's fallback table
+ * is the latest sheet. That step WARNS and carries on with the committed table
+ * if the sheet cannot be fetched, or if a track label on it is unmapped (a
+ * rename that needs a human in reference-tracks.js) — it never fails a release.
+ * If the table changed, commit overlay/js/data/reference-times.json afterwards.
+ *
  * Needs `GH_TOKEN` for the publish step:
  *   GH_TOKEN=$(gh auth token) npm run release
  */
@@ -86,6 +93,41 @@ function run(label, script, scriptArgs, env) {
   });
 }
 
+/**
+ * Re-bake Ohne Speed's reference times, so the copy every installer ships as
+ * its offline/first-run fallback is the latest sheet (the app also refreshes it
+ * at runtime — electron/referenceUpdater.js). The one step that may fail
+ * WITHOUT failing the release: the committed table is a working table, and a
+ * Google outage or a renamed track on release day is no reason to hold a build.
+ *
+ *   exit 0  table written (or unchanged — `--if-changed` leaves the file alone)
+ *   exit 2  a sheet track label needs a human (rename / new circuit): WARNING,
+ *           ship the committed table, fix reference-tracks.js afterwards
+ *   other   fetch or sheet failure: WARNING, ship the committed table
+ *
+ * A changed table is left in the working tree for you to commit.
+ */
+function bakeReferenceTimes() {
+  console.log("\n  ── baking Ohne Speed's reference times");
+  try {
+    execFileSync(process.execPath, [path.join(__dirname, 'fetch-reference-times.js'), '--if-changed'], {
+      cwd: ROOT,
+      stdio: 'inherit',
+    });
+  } catch (err) {
+    const needsMapping = err && err.status === 2;
+    console.warn(
+      `\n  WARNING: reference times NOT refreshed — ${
+        needsMapping
+          ? 'the sheet has a track label reference-tracks.js does not map (see above).\n' +
+            '  A human needs to add or fix it; this release ships the committed table.'
+          : 'the sheet could not be fetched or read (see above).\n' +
+            '  This release ships the committed table.'
+      }\n  overlay/js/data/reference-times.json is unchanged.\n`,
+    );
+  }
+}
+
 console.log(
   `\n  Releasing ${version} to the ${channel.toUpperCase()} channel` +
     `${dryRun ? ' (dry run — nothing will be published)' : ''}.`,
@@ -108,6 +150,7 @@ run('compiling the server', TSC, ['-p', 'tsconfig.json']);
 // package without them, so this runs before the first packaging step.
 run('staging the bundled engineer assets', path.join(__dirname, 'stage-bundled.js'), []);
 run('baking the YouTube OAuth client', path.join(__dirname, 'write-oauth-client.js'), []);
+bakeReferenceTimes();
 run('writing the release notes', path.join(__dirname, 'release-notes.js'), [version]);
 // `--publish never` matters more than it looks. With a GH_TOKEN in the
 // environment electron-builder publishes from THIS run too — observed on

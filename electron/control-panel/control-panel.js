@@ -1991,7 +1991,10 @@
           ? credit.contributors.join(', ')
           : 'the community',
       );
-      setText('#pace-credit-updated', d.sheetUpdated ? `Sheet updated ${d.sheetUpdated}.` : '');
+      // `credit.updated` is the sheet's own date ("27 Nov 2026"); the raw banner
+      // text is the fallback for a main process older than the field.
+      const updated = credit.updated || d.sheetUpdated;
+      setText('#pace-credit-updated', updated ? `Sheet updated ${updated}.` : '');
       creditLinks = {
         '#pace-credit-sheet': credit.sheetUrl,
         '#pace-credit-discord': credit.discordUrl,
