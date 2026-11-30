@@ -1654,4 +1654,11 @@
       setBoardMenu(false);
     },
   };
+
+  // Boot order: control-panel.js restores the last tab BEFORE this file loads,
+  // so an app that reopens straight onto Team had its shown() call land on
+  // nothing, and the crew card (create / join with a code) stayed empty until
+  // the driver clicked away and back. Same self-start as setup-editor.js.
+  const teamViewEl = document.querySelector('.view[data-view="team"]');
+  if (teamViewEl && teamViewEl.getAttribute('data-active') === 'true') window.apexTeam.shown();
 })();

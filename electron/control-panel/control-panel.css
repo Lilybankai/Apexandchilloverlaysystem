@@ -1146,6 +1146,7 @@ html, body {
 /* Same 130px override as .ref-link__url — these are names and emails. */
 .ref-issue .field__input { width: 100%; font-family: var(--font-ui); }
 .ref-issue #adm-ref-code { font-family: var(--font-mono); text-transform: uppercase; }
+.ref-issue #adm-ref-code::placeholder { text-transform: none; }
 @media (max-width: 900px) {
   .ref-issue,
   .ref-issue--wide { grid-template-columns: 1fr 1fr; align-items: end; }

@@ -7230,7 +7230,10 @@ function openLegalWindow(section) {
     return { action: 'deny' };
   });
   legalWindow.webContents.on('will-navigate', (evt, url) => {
-    if (!url.startsWith('file:')) evt.preventDefault();
+    if (url.startsWith('file:')) return;
+    evt.preventDefault();
+    // The contact address is a mailto: link — hand it to the mail client.
+    if (url.startsWith('mailto:')) void shell.openExternal(url);
   });
   legalWindow.on('closed', () => {
     legalWindow = null;
