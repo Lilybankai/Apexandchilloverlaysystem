@@ -727,17 +727,17 @@ html, body { height: 100%; overflow: hidden; }
  * it) and becomes the card grid itself, so each <li> is one widget card.
  */
 
+/* As many columns as fit the column the cards are actually in. A fixed four
+ * (with breakpoints on the WINDOW width, which the rail eats into) ran the
+ * fourth card off the right edge at every size. */
 .overlay-list {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-
-@media (max-width: 1000px) { .overlay-list { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 620px) { .overlay-list { grid-template-columns: 1fr; } }
 
 /* A widget that is off in OBS keeps its card at full contrast — the card is
  * still the control surface. Only the descriptive text dims, which is what the
