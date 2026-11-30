@@ -621,7 +621,7 @@
 
           <ul class="sponsor-list" id="sponsor-list"></ul>
           <div class="sponsor-actions">
-            <button class="btn btn--ghost" id="sponsor-add">Add logos…</button>
+            <button class="btn btn--ghost" id="sponsor-add">Add logos</button>
             <span class="field__hint">PNG or SVG with a transparent background works best.</span>
           </div>
         </section>
@@ -919,9 +919,8 @@
             <div class="card__head">
               <h2 class="card__title">Streaming chat</h2>
               <p class="card__desc">
-                Show your YouTube and Twitch chat on screen with the
-                <strong>Chat</strong> overlay (Chat overlay pane) — and link the
-                accounts the bot speaks through.
+                Show your Twitch and YouTube chat on screen with the
+                <strong>Chat</strong> overlay, and link the accounts the bot posts as.
               </p>
             </div>
             <div class="settings-grid">
@@ -938,7 +937,7 @@
               <label class="field">
                 <span class="field__label">Twitch account (for the bot)</span>
                 <div class="chat-yt-row">
-                  <button class="btn btn--ghost" id="chat-tw-link" type="button">Link Twitch…</button>
+                  <button class="btn btn--ghost" id="chat-tw-link" type="button">Link Twitch</button>
                   <button class="btn btn--ghost btn--sm" id="chat-tw-unlink" type="button" hidden>Unlink</button>
                   <span class="field__hint" id="chat-tw-status"></span>
                 </div>
@@ -952,7 +951,7 @@
               <label class="field">
                 <span class="field__label">YouTube account</span>
                 <div class="chat-yt-row">
-                  <button class="btn btn--ghost" id="chat-yt-link" type="button">Link YouTube…</button>
+                  <button class="btn btn--ghost" id="chat-yt-link" type="button">Link YouTube</button>
                   <button class="btn btn--ghost btn--sm" id="chat-yt-unlink" type="button" hidden>Unlink</button>
                   <span class="field__hint" id="chat-yt-status"></span>
                 </div>
@@ -985,17 +984,17 @@
             <div class="settings-grid">
               <label class="field">
                 <span class="field__label">Cap per stream (optional)</span>
-                <input class="field__input" id="sb-budget-session" type="number" min="0" max="100000" step="1" />
+                <input class="field__input" id="sb-budget-session" type="number" min="0" max="100000" step="1" placeholder="0" />
                 <span class="field__hint">0 = no cap (default)</span>
               </label>
               <label class="field">
                 <span class="field__label">Cap per day (optional)</span>
-                <input class="field__input" id="sb-budget-daily" type="number" min="0" max="100000" step="1" />
+                <input class="field__input" id="sb-budget-daily" type="number" min="0" max="100000" step="1" placeholder="0" />
                 <span class="field__hint">0 = no cap (default) — the count resets daily</span>
               </label>
               <label class="field">
-                <span class="field__label">Min minutes between YouTube timers</span>
-                <input class="field__input" id="sb-budget-mininterval" type="number" min="1" max="1440" step="1" />
+                <span class="field__label">Minutes between timed messages (YouTube)</span>
+                <input class="field__input" id="sb-budget-mininterval" type="number" min="1" max="1440" step="1" placeholder="1" />
                 <span class="field__hint">Default 1 — raise it to space out timed messages</span>
               </label>
             </div>

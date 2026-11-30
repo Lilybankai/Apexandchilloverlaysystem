@@ -7596,7 +7596,9 @@
       if (!state.youTubeConfigured) {
         chatYtLink.hidden = true;
         chatYtUnlink.hidden = true;
-        chatYtStatus.textContent = 'Not available on this build.';
+        // YouTube chat is read through that sign-in, so unlike Twitch there
+        // is no anonymous fallback to promise here.
+        chatYtStatus.textContent = "YouTube sign-in isn't available right now, so YouTube chat can't be shown.";
       } else if (state.youTubeLinked) {
         chatYtLink.hidden = true;
         chatYtUnlink.hidden = false;
@@ -7619,7 +7621,7 @@
       if (!state.twitchConfigured) {
         chatTwLink.hidden = true;
         chatTwUnlink.hidden = true;
-        chatTwStatus.textContent = 'Not available on this build.';
+        chatTwStatus.textContent = "Twitch sign-in isn't available right now — reading your chat still works.";
       } else if (state.twitchAuthed) {
         chatTwLink.hidden = true;
         chatTwUnlink.hidden = false;
