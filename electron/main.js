@@ -7537,6 +7537,14 @@ app.whenReady().then(async () => {
   // of overlays switched on, and a launch is the only moment that is certain
   // to observe it. saveSettings() restates it on every change after this.
   reportEnabledOverlays();
+  // Ohne Speed's reference times: use the last fetched copy from the first
+  // score, then re-check the sheet 45 s in and every 12 h. Never throws, never
+  // blanks a table — see electron/referenceUpdater.js.
+  try {
+    require('./referenceUpdater').start({ userDataDir: app.getPath('userData') });
+  } catch (err) {
+    console.error('[refpace] reference auto-update not started:', err.message);
+  }
   // Before createWindow() too: initialPage() reads the cached entitlement.
   billingService.init({
     userDataDir: app.getPath('userData'),

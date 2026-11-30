@@ -118,7 +118,7 @@
     "test:damage": "node scripts/test-damage.js",
     "test:weather-sky": "node scripts/test-weather-sky.js",
     "test:radar": "node scripts/test-radar.js",
-    "test:refpace": "node scripts/test-referencepace.js",
+    "test:refpace": "node scripts/test-referencepace.js && node scripts/test-referencesheet.js",
     "test:session-headline": "node scripts/test-session-headline.js",
     "test:session-clock": "node scripts/test-session-clock.js",
     "test:pitstate": "node scripts/test-pitstate.js",
