@@ -18,7 +18,7 @@
  *   • SPEED and GEAR in the middle, the two Tier-1 readouts;
  *   • two WELLS carrying the four budgets — FUEL and VIRTUAL ENERGY on the left,
  *     PROJECTED LAP and the HYBRID BATTERY on the right, two of distance and two
- *     of pace, each with the "≈ n LAPS" line that turns a status into a decision;
+ *     of pace, each with the "~n LAPS" line that turns a status into a decision;
  *   • a chip strip in the chin: pit limiter, regen, and the TC map with its two
  *     sub-settings (power cut and slip) plus ABS. While the limiter is ON the
  *     whole illumination goes full-height brand purple (see {@link C_LIMITER})
@@ -309,7 +309,7 @@
    * The four budgets live in the two wells, at a size worth reading.
    *
    * They spent one release in a 66 px strip underneath, which fit a label and a
-   * value and then clipped every "≈ n LAPS" — the half of a fuel or energy read
+   * value and then clipped every "~n LAPS" — the half of a fuel or energy read
    * that actually changes a driver's plan, and the only part of it that is a
    * decision rather than a status. A well each gives all four a label, a value
    * and a sub-line with room to spare.
@@ -786,7 +786,7 @@
    *
    * Deliberate: the wash is mood lighting for the bezel, but the wells hold four
    * numbers a driver reads under load, and a rising green-to-red gradient behind
-   * "≈ 2.1 LAPS" is exactly the wrong place to spend contrast. The cluster lights
+   * "~2.1 LAPS" is exactly the wrong place to spend contrast. The cluster lights
    * up around them.
    */
   function drawWells(g) {
@@ -1444,7 +1444,7 @@
     // and the one worth announcing.
     ctx.crit(
       elFuelSub,
-      fmt.has(f.lapsRemaining) ? "≈" + f.lapsRemaining.toFixed(1) + " LAPS" : "—",
+      fmt.has(f.lapsRemaining) ? "~" + f.lapsRemaining.toFixed(1) + " LAPS" : "—",
     );
 
     var hasVe = typeof f.virtualEnergyPct === "number" && f.virtualEnergyPct >= 0;
@@ -1454,7 +1454,7 @@
       ctx.crit(
         elVeSub,
         typeof f.virtualEnergyLapsRemaining === "number" && f.virtualEnergyLapsRemaining >= 0
-          ? "≈" + f.virtualEnergyLapsRemaining.toFixed(1) + " LAPS"
+          ? "~" + f.virtualEnergyLapsRemaining.toFixed(1) + " LAPS"
           : "—",
       );
     }

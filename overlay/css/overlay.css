@@ -871,6 +871,16 @@
 .delta__value {
   position: absolute;
   inset: 0;
+  /* A solid backing hugging the number, centred on the track: the fill grows
+     out from the centre, so without one the digits straddle the fill's edge
+     and half of the number sits on red, half on the empty track. */
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  padding: 0 0.25em;
+  border-radius: var(--radius-sm);
+  background: rgba(10, 12, 18, 0.82);
+  line-height: 1.15;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1508,6 +1518,20 @@
   height: 12px;
   min-width: 0; /* let the track shrink; see minmax(0, 1fr) above */
 }
+/* The grid child is the bar's cell: a caption over the bar, so it says what
+   it is a level of. */
+.fuel__topcell { min-width: 0; }
+.fuel__topbar-label {
+  font-family: var(--font-display);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 3px;
+}
+.fuel__topcell[data-res="energy"] .fuel__topbar-label { color: var(--ac-cyan); }
 /* Each bar takes its budget's own colour — the same green/cyan split as the
    stripe on the cube it now sits beside, so a bar and its number are visibly
    one quantity. The fuel bar wore the house gradient while it lived in a block
@@ -1571,6 +1595,7 @@
   gap: 8px;
   margin-bottom: 8px;
 }
+.fuel__grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fuel__stat {
   background: var(--bg-panel-2);
   border-radius: var(--radius-sm);
