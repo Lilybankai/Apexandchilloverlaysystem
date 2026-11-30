@@ -593,10 +593,24 @@ html, body {
   border: 1px solid var(--line-2);
   border-radius: var(--radius-sm);
   color: var(--text);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 13px;
 }
 .field__input:focus { outline: 1px solid var(--cyan); }
+/* Monospace only where the characters themselves matter: numbers, ports,
+   codes and URLs. Words (selects, names, messages) read in the UI face. */
+.field__input[type="number"],
+.field__input[data-field="webhook"],
+#discord-join-code,
+#delacct-input { font-family: var(--font-mono); }
+/* A select is as wide as its longest option — a fixed 130px clipped
+   "Off · clean" and "Newest first". :where() keeps this at one class so every
+   width rule written for a particular select still wins. */
+:where(select).field__input {
+  width: fit-content;
+  min-width: 130px;
+  max-width: 100%;
+}
 
 .field__hint { font-size: 12px; color: var(--text-3); }
 
