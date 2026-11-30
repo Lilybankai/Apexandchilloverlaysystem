@@ -134,7 +134,23 @@ const GRAMMAR = [
   },
   { intent: 'bestLap', group: 'Pace & laps', phrases: ['best lap', 'my best lap', 'personal best'] },
   { intent: 'fieldFastest', group: 'Pace & laps', phrases: ['fastest lap', 'quickest lap', "who's got the fastest lap"] },
-  { intent: 'pace', group: 'Pace & laps', phrases: ["how's my pace", 'my pace', 'pace check', 'what am i on for'] },
+  // Bare "pace" / "current pace" / "lap pace" / "how's the pace" went to the
+  // cloud in the 2026-10/11 call log, which answered "No read on pace" about
+  // half the time with the pace score sitting in its summary. A question about
+  // ANOTHER car's pace ("pace of P5") is answered by matchPositionQuery first.
+  {
+    intent: 'pace',
+    group: 'Pace & laps',
+    phrases: [
+      "how's my pace", 'my pace', 'pace check', 'what am i on for', 'pace',
+      'current pace', 'lap pace', 'pace update', "how's the pace", 'how is the pace', 'how far off the pace',
+    ],
+  },
+  {
+    intent: 'predictedLap',
+    group: 'Pace & laps',
+    phrases: ['predicted lap', 'projected lap', 'predicted', 'projected', 'predicted time', 'projected time', 'lap prediction'],
+  },
   {
     intent: 'myAverage',
     group: 'Pace & laps',
@@ -174,6 +190,8 @@ const GRAMMAR = [
       'competitive time',
       'what pace to be competitive',
       'what pace do i need to be competitive',
+      // Bare 'pace' (the pace intent) would otherwise take these.
+      'what pace do i need', 'pace do i need', 'pace i need', 'what time do i need',
       'how far off competitive pace',
       // "Target lap time" is a pace question. Without these it fell to the
       // fuel target's "whats my target" or to lastLap's "lap time".
@@ -264,7 +282,9 @@ const GRAMMAR = [
     // call log that fell through to the cloud.
     // Bare singular "tyre" reached the cloud on 2026-08-31: the list had the
     // plural and every compound but not the one word a driver clips it to.
-    phrases: ['tyres', 'tyre', 'how are my tyres', 'my tyres', 'tyre status', 'tyre temps', 'tyre temp', 'tyre temperature', 'tyre temperatures', 'temps'],
+    // Bare "temperature(s)" mid-stint (2026-10-09, 2026-11-21) is the tyres;
+    // the weather list's 'track temperature' / 'air temperature' out-length it.
+    phrases: ['tyres', 'tyre', 'how are my tyres', 'my tyres', 'tyre status', 'tyre temps', 'tyre temp', 'tyre temperature', 'tyre temperatures', 'temps', 'temperature', 'temperatures'],
   },
   // Wear RATE and laps left, not temps — a different question from 'tyres'.
   {
@@ -385,13 +405,20 @@ const GRAMMAR = [
     phrases: ['talk to me', 'radio on', 'you can talk', 'radio back on', 'unmute', 'unmute engineer', 'unmute the engineer', 'you can speak'],
   },
   { intent: 'radioRepeat', group: 'Radio', phrases: ['repeat', 'repeat that', 'say again', 'say that again', 'come again'] },
+  // "Radio check" was the single most common cloud call in November: a round
+  // trip to answer what the PC can answer instantly. Never the cloud.
+  {
+    intent: 'radioCheck',
+    group: 'Radio',
+    phrases: ['radio check', 'mic check', 'radio test', 'can you hear me', 'do you copy', 'are you there', 'you there', 'still there'],
+  },
 ];
 
 /**
  * GRAMMAR intents that control the radio rather than ask a question — handled
  * by EngineerService.radioControl, never by engineerCommands, never the cloud.
  */
-const RADIO_CONTROL_INTENTS = new Set(['radioQuiet', 'radioTalk', 'radioRepeat']);
+const RADIO_CONTROL_INTENTS = new Set(['radioQuiet', 'radioTalk', 'radioRepeat', 'radioCheck']);
 
 /**
  * GRAMMAR intents the live practice coach answers (liveCoachVoice.ts), never
@@ -404,7 +431,7 @@ const COACH_INTENTS = new Set(['coachLap', 'coachLoss', 'coachWorkOn', 'coachCor
 const COACH_FALLBACK = { coachLap: 'lastLap' };
 
 /** The engineer's two-word acknowledgements — never what "repeat that" repeats. */
-const RADIO_ACKS = { radioQuiet: 'Copy, quiet.', radioTalk: 'Copy, back on.' };
+const RADIO_ACKS = { radioQuiet: 'Copy, quiet.', radioTalk: 'Copy, back on.', radioCheck: 'Loud and clear.' };
 const NOTHING_TO_REPEAT = 'Nothing to repeat.';
 const NOT_REPEATABLE = new Set(['Say again?', NOTHING_TO_REPEAT, ...Object.values(RADIO_ACKS)]);
 
@@ -686,6 +713,9 @@ function matchGrammarText(text) {
       .replace(/\b(10|\d)\b/g, (d) => DIGIT_WORDS[d] || d)
       .replace(/\btire\b/g, 'tyre')
       .replace(/\btires\b/g, 'tyres')
+      // Whisper hears "pace" as "pays" ("current pays", "alien pays" — four
+      // times in the 2026-10-29 log). Nothing a driver asks is about paying.
+      .replace(/\bpays\b/g, 'pace')
       .trim()} `;
   const haystack = norm(text);
   if (haystack.trim().length === 0) return null;
@@ -2414,6 +2444,10 @@ class EngineerService {
    * Returns the line spoken.
    */
   radioControl(intent) {
+    if (intent === 'radioCheck') {
+      this.speak(RADIO_ACKS.radioCheck);
+      return RADIO_ACKS.radioCheck;
+    }
     if (intent === 'radioQuiet' || intent === 'radioTalk') {
       const quiet = intent === 'radioQuiet';
       this.radioQuiet = quiet;

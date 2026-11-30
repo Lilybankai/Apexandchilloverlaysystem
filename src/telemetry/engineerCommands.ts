@@ -100,6 +100,9 @@ export type CommandIntent =
   | 'paceAlien'
   | 'paceCompetitive'
   | 'paceMidpack'
+  // "Projected lap" / "predicted lap": the live lap prediction on its own
+  // (2026-10-27/28 call log — the cloud answered "no read" with it in hand).
+  | 'predictedLap'
   // The driver's OWN clean average (2026-10-02): "what's my average" kept
   // failing in the field while "average of the car ahead" worked — the only
   // average Tier 1 could speak led with someone else.
@@ -150,6 +153,7 @@ export const COMMAND_INTENTS: readonly CommandIntent[] = [
   'paceAlien',
   'paceCompetitive',
   'paceMidpack',
+  'predictedLap',
   'myAverage',
   'catching',
   'defending',
@@ -1213,7 +1217,24 @@ export class EngineerCommands {
         if (known(predicted) && predicted! > 0) {
           return yes(`On for ${speakableLapTime(predicted!)} this lap.`);
         }
+        // No reference score and no live prediction (a track Ohne Speed's sheet
+        // doesn't cover, or between laps): the driver still asked for pace, so
+        // give the lap times we do have rather than "no read".
+        const me = frame.standings.find((e) => e.isPlayer);
+        if (me && known(me.lastLapSec) && me.lastLapSec > 0) {
+          const mine = this.averageOf(me.slotId);
+          const avg = mine && mine.count > 1 ? `, averaging ${speakableLapTime(mine.avg)}` : '';
+          return yes(`Last lap ${speakableLapTime(me.lastLapSec)}${avg}.`);
+        }
         return no('No pace read yet.');
+      }
+
+      case 'predictedLap': {
+        const predicted = frame.player?.paceDeltas?.predictedLapSec;
+        if (known(predicted) && predicted! > 0) {
+          return yes(`On for ${speakableLapTime(predicted!)} this lap.`);
+        }
+        return no('No prediction yet — it needs a timed lap to compare against.');
       }
 
       case 'paceAlien':

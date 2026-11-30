@@ -24,6 +24,10 @@ Quality of life improvements, ready for launch.
   temperatures coloured by temperature, one lap count across Relative and
   Standings, and a tidier default layout on a fresh install where no
   widgets sit on top of each other.
+- **A sharper race engineer.** Asking for your pace, tyre temperatures, a
+  radio check or your predicted lap is now answered instantly on your PC,
+  every time, instead of sometimes coming back with "no read". It also
+  understands "pays" when the radio hears "pace".
 - **Simpler sign-up.** The sign-up and subscribe screens say exactly what
   happens: 7 days free, the date your first payment is taken, and how to
   cancel. Product news emails are now opt-in.

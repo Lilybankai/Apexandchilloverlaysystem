@@ -1219,8 +1219,20 @@ function unit() {
     'session update', 'retired a car', 'round of the pack', 'and the next lap.',
     'box to retire the car.', 'overall', 'status.', 'and the', 'car at',
     'how many cars are pitting before me I had?',
-    'what time do I need on this track to be competitive',
   ]);
+  // 2026-11-30 call-log round: these used to reach the cloud, which fumbled
+  // them with the answer in its summary. Now answered on the PC.
+  for (const [q, want] of [
+    ['what time do I need on this track to be competitive', 'paceCompetitive'],
+    ['what pace do I need to do?', 'paceCompetitive'],
+    ['pace', 'pace'], ['pace.', 'pace'], ['lap pace', 'pace'], ['current pays,', 'pace'],
+    ['house the pace,', 'pace'], ["how's the pace", 'pace'], ['alien pays', 'paceAlien'],
+    ['projected lap,', 'predictedLap'], ['predicted lap,', 'predictedLap'],
+    ['temperature.', 'tyres'], ['track temperature', 'weather'],
+    ['radio check.', 'radioCheck'], ['mic check.', 'radioCheck'], ['can you hear me?', 'radioCheck'],
+  ]) {
+    check(`"${q}" → ${want}`, matchGrammarText(q) === want, String(matchGrammarText(q)));
+  }
   check(
     'echo needs five words — a driver repeating a call still gets through',
     radioNoise('box this lap', SPOKEN) === null,
