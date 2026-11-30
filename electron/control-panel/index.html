@@ -2725,8 +2725,8 @@
           <div>
             <h1 class="view__title">Suggestions</h1>
             <p class="view__sub">
-              Send an idea or report a bug straight from the app. It goes to the
-              league with your app version attached, so we can see it in context.
+              Send an idea or report a bug right from the app. It goes straight
+              to the Apex AIO team with your app version attached.
               If we reply, it pops up here the next time you open the app.
             </p>
           </div>
@@ -2764,9 +2764,13 @@
                 see what happened. Your Windows user name is removed first.</span>
             </label>
             <div class="field">
-              <button class="btn btn--accent" id="fb-submit" type="button">
-                <svg class="icon"><use href="#i-send" /></svg> Send
-              </button>
+              <!-- Wrapped so the column's stretch sizes the div, not the
+                   button: a full-width Send read as a banner. -->
+              <div>
+                <button class="btn btn--accent" id="fb-submit" type="button">
+                  <svg class="icon"><use href="#i-send" /></svg> Send
+                </button>
+              </div>
               <span class="field__hint" id="fb-status" data-state="idle"></span>
             </div>
           </div>
