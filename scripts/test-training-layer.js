@@ -51,6 +51,7 @@ class FakeWindow {
       handlers: wcHandlers,
       sent: [],
       reloads: 0,
+      zoom: 2,
       on(evt, fn) {
         wcHandlers[evt] = fn;
       },
@@ -59,6 +60,9 @@ class FakeWindow {
       },
       reload() {
         this.reloads++;
+      },
+      setZoomFactor(f) {
+        this.zoom = f;
       },
       isLoading: () => false,
       getOSProcessId: () => 4242,
@@ -190,6 +194,9 @@ console.log('\ntraining layer: built like the race layer');
   w.webContents.emit('did-finish-load');
   const sent = w.webContents.sent.map((s) => s[0]);
   check('a fresh page is told the appearance and the edit state', sent.includes('ingame:appearance') && sent.includes('ingame:edit'));
+  // Seeded at 2 above: the VR panel's zoom, saved against the shared 127.0.0.1
+  // host by older builds. The layer must come back to 1:1 on every load.
+  check('a fresh page is drawn at 1:1 whatever zoom the host has saved', w.webContents.zoom === 1, w.webContents.zoom);
 }
 
 console.log('\ntraining layer: the page hears when it is hidden');

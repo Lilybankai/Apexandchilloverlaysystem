@@ -2977,6 +2977,12 @@ function syncRaceLayerWindow(settings) {
     layerWatch.excuse(Date.now());
     applyAppearance();
     if (!overlayWin || overlayWin.isDestroyed()) return;
+    // The layer is always drawn at 1:1. Chromium keeps zoom per host and
+    // Electron saves it to disk, so a zoom set on any other 127.0.0.1 page
+    // reaches this one. Older builds left the VR panel's 2x zoom there (see
+    // the partition note in electron/vr/index.js). Resetting on every load
+    // also repairs a machine that still has that zoom saved.
+    overlayWin.webContents.setZoomFactor(1);
     overlayWin.webContents.send('ingame:edit', ingameEditing);
     overlayWin.webContents.send('ingame:interact', ingameInteractive);
   });

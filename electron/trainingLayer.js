@@ -165,6 +165,9 @@ function createTrainingLayer(deps) {
     w.webContents.on('did-finish-load', () => {
       watch.excuse(now());
       if (w.isDestroyed()) return;
+      // 1:1, whatever zoom the 127.0.0.1 host has saved: same reason as the
+      // race layer's reset in main.js (Chromium keeps zoom per host).
+      w.webContents.setZoomFactor(1);
       w.webContents.send('ingame:appearance', deps.appearance());
       w.webContents.send('ingame:edit', editing);
       // A fresh page assumes it is shown; one loaded hidden must hear otherwise.
