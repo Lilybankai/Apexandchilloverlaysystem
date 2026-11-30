@@ -26,7 +26,7 @@ const LEDE = {
   'reset-request':
     'Happens to everyone. Pop your email in and we will send a code to get you back on track.',
   'reset-verify':
-    'Happens to everyone. Pop your email in and we will send a code to get you back on track.',
+    'Check your inbox (and spam) for a 6-digit code. Paste it here with your new password.',
   'reset-done':
     'Back in business. Sign in with the new password and your laps and settings pick up where they left off.',
 };
@@ -153,7 +153,14 @@ async function submit(screen, button, run) {
   try {
     await run();
   } catch (err) {
-    setMessage(screen, 'error', `Something went wrong: ${err && err.message ? err.message : err}`);
+    // The detail is for the log, not the driver: a raw exception message on an
+    // account screen reads as a crash and gives them nothing to do.
+    console.error(`[auth] ${screen} failed:`, err);
+    setMessage(
+      screen,
+      'error',
+      'Something went wrong — please try again. If it keeps happening, use Report a problem.',
+    );
   } finally {
     busy(button, false);
     refreshRegisterGate();
@@ -251,15 +258,97 @@ async function enterOrSubscribe() {
   // entitled (or an old main without the flag): main swapped the page already.
 }
 
-/** Phrase the plan pitch: the trial is first-subscription-only. */
+const PRICE_PENCE = 499;
+const TRIAL_DAYS = 7;
+
+/** The last billing snapshot and referral seen, so either can re-render the pitch. */
+let subBilling = null;
+let subReferral = null;
+
+/** `499` → `£4.99`. */
+function pounds(pence) {
+  return `£${(pence / 100).toFixed(2)}`;
+}
+
+/** "7 December" — the day the first charge lands if the trial starts now. */
+function trialChargeDate() {
+  const d = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
+  // Non-breaking, so "7" and "December" never land on different lines.
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }).replace(' ', ' ');
+}
+
+/**
+ * Phrase the plan pitch: title, lede, button and the terms line under it.
+ *
+ * Trial or not follows the SERVER's rule, not a guess: create-checkout-session
+ * grants the 7-day trial only when the account has never had a Stripe
+ * subscription (`firstTime = !row.stripe_subscription_id`). The webhook mirrors
+ * Stripe's status onto that same row whenever a subscription exists, so a
+ * status of 'none' (or no row at all) is exactly "never subscribed" — the one
+ * case the trial is promised in. Anything else (canceled, unpaid, incomplete…)
+ * is somebody coming back, and gets no trial and no trial wording.
+ *
+ * The price shown is the one Stripe will charge: a live referral takes its
+ * percentage off, rounded to the penny the way Stripe rounds a coupon.
+ *
+ * `b` undefined = re-render with the last snapshot (a referral just changed).
+ */
 function renderSubscribe(b) {
-  const trial = !b || !b.status || b.status === 'none';
+  if (b !== undefined) subBilling = b;
+  const snap = subBilling;
+  const trial = !snap || !snap.status || snap.status === 'none';
+
+  const ref = subReferral;
+  const pct = ref ? Number(ref.percentOff) || 10 : 0;
+  const price = PRICE_PENCE - Math.round((PRICE_PENCE * pct) / 100);
+
+  // Built from nodes, not innerHTML: the referral owner's name is text an
+  // admin typed, and this page must never render markup from the database.
+  const strong = (text) => {
+    const el = document.createElement('strong');
+    el.textContent = text;
+    return el;
+  };
+  const priceNodes = [];
+  if (ref) {
+    const was = document.createElement('s');
+    was.className = 'sub-was';
+    was.textContent = pounds(PRICE_PENCE);
+    const why = ref.ownerName ? `${ref.ownerName}’s ${pct}% off` : `${pct}% off with your code`;
+    priceNodes.push(was, ' ', strong(`${pounds(price)} a month`), ` — ${why}`);
+  } else {
+    priceNodes.push(strong(`${pounds(PRICE_PENCE)} a month`));
+  }
+
+  const lede = $('#sub-lede');
+  lede.textContent = '';
+  if (trial) {
+    lede.append(
+      `${TRIAL_DAYS} days free, then `,
+      ...priceNodes,
+      `. Checkout asks for a card, but nothing is charged until ${trialChargeDate()}. ` +
+        'Cancel before then and you pay nothing — Settings → Manage subscription, any time.',
+    );
+  } else {
+    lede.append(
+      'Welcome back — pick up where you left off for ',
+      ...priceNodes,
+      '. Cancel any time from Settings → Manage subscription.',
+    );
+  }
+
+  $('#sub-title').textContent = trial ? 'Start your free trial' : 'Resubscribe';
   const btn = $('#sub-start-btn');
-  btn.dataset.label = trial ? 'Start 7-day free trial' : 'Subscribe — £4.99/month';
-  btn.textContent = btn.dataset.label;
-  $('#sub-lede').innerHTML = trial
-    ? 'Free for 7 days, then <strong>£4.99/month</strong> — billed automatically unless you cancel first.'
-    : 'Welcome back — pick up where you left off for <strong>£4.99/month</strong>. Cancel any time.';
+  btn.dataset.label = trial ? 'Start 7-day free trial' : `Subscribe — ${pounds(price)}/month`;
+  if (!btn.querySelector('.spinner')) btn.textContent = btn.dataset.label;
+
+  // The terms line names the action the button performs.
+  const terms = $('#sub-terms');
+  if (terms && terms.firstChild && terms.firstChild.nodeType === Node.TEXT_NODE) {
+    terms.firstChild.textContent = trial
+      ? 'By starting your trial you agree to the '
+      : 'By subscribing you agree to the ';
+  }
 }
 
 /** Ask the server again; walk through the moment the answer turns yes. */
@@ -318,8 +407,14 @@ async function renderReferral() {
   if (!r || !r.ok || !r.active) {
     el.hidden = true;
     el.textContent = '';
+    if (subReferral) {
+      subReferral = null;
+      renderSubscribe();
+    }
     return;
   }
+  subReferral = r;
+  renderSubscribe(); // the lede's price follows the discount
   const who = r.ownerName ? `${r.ownerName}’s code` : `Code ${r.code}`;
   const pct = Number(r.percentOff) || 10;
   // textContent, never innerHTML: ownerName is text an admin typed and this
@@ -344,19 +439,12 @@ $('#sub-code-form').addEventListener('submit', (evt) => {
       return;
     }
     // A REFERRAL does not let anyone in — it makes the subscription cheaper,
-    // and they still have to start it. So stay on this screen, say what the
-    // code did, and let them press the button. Only a LEAGUE code grants
-    // access, and only that one continues into the app.
+    // and they still have to start it. So stay on this screen and let them
+    // press the button. Only a LEAGUE code grants access, and only that one
+    // continues into the app. No banner here: renderReferral() puts the
+    // discount in the green line above the button and the new price in the
+    // lede, and a second green box saying the same thing was only noise.
     if (res.kind === 'referral') {
-      const who = res.ownerName ? `${res.ownerName}’s code` : 'That code';
-      const pct = Number(res.percentOff) || 10;
-      setMessage(
-        'subscribe',
-        'ok',
-        res.alreadyApplied
-          ? `${who} is already applied — ${pct}% off when you start.`
-          : `${who} applied. Start your trial and it comes off every month.`,
-      );
       $('#sub-code-input').value = '';
       await renderReferral();
       return;
@@ -384,10 +472,18 @@ window.addEventListener('focus', () => {
 /*  Register                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** The terms tick gates the submit — re-checked after every busy() unlock. */
+/**
+ * The terms tick used to gate the submit by greying the button out, which left
+ * people pressing a dead button with no idea why. The button now stays live and
+ * the submit handler says what is missing; this only takes that message down
+ * once the box is ticked. (Still called after every busy() unlock — harmless.)
+ */
 function refreshRegisterGate() {
-  const btn = $('#register-form button[type="submit"]');
-  if (btn && !btn.querySelector('.spinner')) btn.disabled = !$('#rg-agree').checked;
+  const box = $('[data-msg="register"]');
+  if ($('#rg-agree').checked && box && box.dataset.reason === 'terms') {
+    delete box.dataset.reason;
+    clearMessage('register');
+  }
 }
 
 $('#rg-agree').addEventListener('change', refreshRegisterGate);
@@ -395,6 +491,13 @@ $('#rg-agree').addEventListener('change', refreshRegisterGate);
 $('#register-form').addEventListener('submit', (evt) => {
   evt.preventDefault();
   const button = $('#register-form button[type="submit"]');
+
+  if (!$('#rg-agree').checked) {
+    setMessage('register', 'error', 'Tick the box to agree to the Terms of Use and Privacy Policy.');
+    $('[data-msg="register"]').dataset.reason = 'terms';
+    $('#rg-agree').focus();
+    return;
+  }
 
   // Local check first: a round trip to say "too short" is a waste of a second.
   if ($('#rg-pw').value.length < MIN_PASSWORD) {
