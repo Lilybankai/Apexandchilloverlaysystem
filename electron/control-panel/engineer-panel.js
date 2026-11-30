@@ -491,7 +491,16 @@
 
   /* ---- render ----------------------------------------------------------------- */
 
+  function showVoicesError() {
+    const p = document.createElement('p');
+    p.className = 'eng-status eng-status--warn';
+    p.textContent =
+      "Couldn't load the voice list. Restart Apex AIO — if it keeps happening, send us a note from Suggestions.";
+    voicesEl.replaceChildren(p);
+  }
+
   function render(s) {
+    if (!s) { showVoicesError(); return; }
     last = s;
     toggle.checked = !!s.enabled;
     if (s.readouts && readouts.value !== s.readouts) readouts.value = s.readouts;
@@ -516,7 +525,10 @@
     statusEl.textContent = text;
     statusEl.className = 'eng-status' + (tone ? ` eng-status--${tone}` : '');
 
-    voicesEl.replaceChildren(...s.voices.map((v) => voiceRow(v, s)));
+    // An empty card reads as "no voices exist"; say it failed instead.
+    const voices = Array.isArray(s.voices) ? s.voices : [];
+    if (voices.length) voicesEl.replaceChildren(...voices.map((v) => voiceRow(v, s)));
+    else showVoicesError();
     renderReclaim(s);
 
     renderMic(s);
@@ -816,6 +828,10 @@
   if (wrongBtn) wrongBtn.addEventListener('click', () => void rate('wrong'));
 
   api.onEngineerStatus(render);
-  void api.engineerStatus().then(render);
+  void api.engineerStatus().then(render, () => {
+    statusEl.textContent = "Couldn't reach the engineer. Restart Apex AIO.";
+    statusEl.className = 'eng-status eng-status--warn';
+    showVoicesError();
+  });
   void renderPtt();
 })();

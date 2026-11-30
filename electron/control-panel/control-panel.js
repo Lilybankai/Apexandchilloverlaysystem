@@ -1697,7 +1697,9 @@
    * `overlay/js/client.js`; there is no import between a renderer and the overlay
    * bundle, so this is a deliberate two-line copy.
    */
-  const CLASS_LABELS = { LMP2_ELMS: 'LMP2 ELMS' };
+  // GT3 is the canonical key (src/telemetry/carClass.ts) but the game calls the
+  // class LMGT3, and so does Review — one name on every tab.
+  const CLASS_LABELS = { LMP2_ELMS: 'LMP2 ELMS', GT3: 'LMGT3' };
   function classLabel(cls) {
     return CLASS_LABELS[cls] || cls || '';
   }
@@ -2113,12 +2115,12 @@
   /**
    * The wetness marker for one board row, or null when the row needs none.
    *
-   * Two different things wear the same chip, and the difference is the `?`:
+   * Two different things wear the same chip, and the difference is the text:
    *
    *  - On a damp or wet board it is the MEASURED peak wetness, so two laps on
    *    the same board can be told apart — 22% and 71% are both "wet" and are
    *    not the same afternoon.
-   *  - On the dry board it can only be a lap from before this build, which
+   *  - On the dry board it reads WET, and can only be a lap from before this build, which
    *    recorded that it was wet and not how wet. Those sit on the dry board
    *    because their band is unknowable (see migration 0021), and the chip is
    *    there so a time nobody can beat is at least explained rather than
@@ -2127,7 +2129,7 @@
   function boardWetChip(row) {
     if (row.legacy_wet) {
       return {
-        text: 'WET?',
+        text: 'WET',
         title:
           'Set in the wet. This lap is from a build that recorded only THAT it was wet, not how wet, so it cannot be placed on the wet board and is ranked here.',
       };
@@ -2324,12 +2326,27 @@
       rows.length ? `${rows.length} driver${rows.length === 1 ? '' : 's'}` : '',
     );
 
+    // No boards anywhere: a blank Track select and a Car class label with no
+    // chips under it are filters for nothing, so the sidebar and the column
+    // headings go and the card says how a board comes to exist.
+    const noBoards = !boardFilters.length;
+    const side = $('.lbside');
+    if (side) side.hidden = noBoards;
+    const main = $('.lbmain');
+    if (main) main.style.gridColumn = noBoards ? '1 / -1' : '';
+    const heads = $('.lbhead--board');
+    if (heads) heads.hidden = noBoards;
+
     const empty = $('#board-empty');
     if (empty) {
       if (!result || !result.ok) {
         empty.hidden = false;
         empty.textContent =
           (result && result.error) || 'The league boards could not be reached.';
+      } else if (noBoards) {
+        empty.hidden = false;
+        empty.textContent =
+          'No laps yet. Drive a clean lap in Le Mans Ultimate with Apex AIO running and the boards appear here.';
       } else if (!rows.length) {
         empty.hidden = false;
         // Which board is empty, not just that one is. On a circuit whose damp
@@ -7618,7 +7635,9 @@
       if (!state.youTubeConfigured) {
         chatYtLink.hidden = true;
         chatYtUnlink.hidden = true;
-        chatYtStatus.textContent = 'Not available on this build.';
+        // YouTube chat is read through that sign-in, so unlike Twitch there
+        // is no anonymous fallback to promise here.
+        chatYtStatus.textContent = "YouTube sign-in isn't available right now, so YouTube chat can't be shown.";
       } else if (state.youTubeLinked) {
         chatYtLink.hidden = true;
         chatYtUnlink.hidden = false;
@@ -7641,7 +7660,7 @@
       if (!state.twitchConfigured) {
         chatTwLink.hidden = true;
         chatTwUnlink.hidden = true;
-        chatTwStatus.textContent = 'Not available on this build.';
+        chatTwStatus.textContent = "Twitch sign-in isn't available right now — reading your chat still works.";
       } else if (state.twitchAuthed) {
         chatTwLink.hidden = true;
         chatTwUnlink.hidden = false;

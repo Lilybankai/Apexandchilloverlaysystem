@@ -623,7 +623,7 @@
 
           <ul class="sponsor-list" id="sponsor-list"></ul>
           <div class="sponsor-actions">
-            <button class="btn btn--ghost" id="sponsor-add">Add logos…</button>
+            <button class="btn btn--ghost" id="sponsor-add">Add logos</button>
             <span class="field__hint">PNG or SVG with a transparent background works best.</span>
           </div>
         </section>
@@ -921,9 +921,8 @@
             <div class="card__head">
               <h2 class="card__title">Streaming chat</h2>
               <p class="card__desc">
-                Show your YouTube and Twitch chat on screen with the
-                <strong>Chat</strong> overlay (Chat overlay pane) — and link the
-                accounts the bot speaks through.
+                Show your Twitch and YouTube chat on screen with the
+                <strong>Chat</strong> overlay, and link the accounts the bot posts as.
               </p>
             </div>
             <div class="settings-grid">
@@ -940,7 +939,7 @@
               <label class="field">
                 <span class="field__label">Twitch account (for the bot)</span>
                 <div class="chat-yt-row">
-                  <button class="btn btn--ghost" id="chat-tw-link" type="button">Link Twitch…</button>
+                  <button class="btn btn--ghost" id="chat-tw-link" type="button">Link Twitch</button>
                   <button class="btn btn--ghost btn--sm" id="chat-tw-unlink" type="button" hidden>Unlink</button>
                   <span class="field__hint" id="chat-tw-status"></span>
                 </div>
@@ -954,7 +953,7 @@
               <label class="field">
                 <span class="field__label">YouTube account</span>
                 <div class="chat-yt-row">
-                  <button class="btn btn--ghost" id="chat-yt-link" type="button">Link YouTube…</button>
+                  <button class="btn btn--ghost" id="chat-yt-link" type="button">Link YouTube</button>
                   <button class="btn btn--ghost btn--sm" id="chat-yt-unlink" type="button" hidden>Unlink</button>
                   <span class="field__hint" id="chat-yt-status"></span>
                 </div>
@@ -987,17 +986,17 @@
             <div class="settings-grid">
               <label class="field">
                 <span class="field__label">Cap per stream (optional)</span>
-                <input class="field__input" id="sb-budget-session" type="number" min="0" max="100000" step="1" />
+                <input class="field__input" id="sb-budget-session" type="number" min="0" max="100000" step="1" placeholder="0" />
                 <span class="field__hint">0 = no cap (default)</span>
               </label>
               <label class="field">
                 <span class="field__label">Cap per day (optional)</span>
-                <input class="field__input" id="sb-budget-daily" type="number" min="0" max="100000" step="1" />
+                <input class="field__input" id="sb-budget-daily" type="number" min="0" max="100000" step="1" placeholder="0" />
                 <span class="field__hint">0 = no cap (default) — the count resets daily</span>
               </label>
               <label class="field">
-                <span class="field__label">Min minutes between YouTube timers</span>
-                <input class="field__input" id="sb-budget-mininterval" type="number" min="1" max="1440" step="1" />
+                <span class="field__label">Minutes between timed messages (YouTube)</span>
+                <input class="field__input" id="sb-budget-mininterval" type="number" min="1" max="1440" step="1" placeholder="1" />
                 <span class="field__hint">Default 1 — raise it to space out timed messages</span>
               </label>
             </div>
@@ -1312,25 +1311,12 @@
         </section>
 
         <!-- Best-lap database and League boards both used to sit here. They are
-             built now — the card above IS them — so they came off the list. A
+             built now — the card above IS them — so they came off the list, as
+             did Sector compare and Pedal trace compare (Review's lap view). A
              roadmap that still promises what is already on the screen teaches
              people to stop reading it. -->
         <div class="soon__label">On the roadmap</div>
         <div class="ovgrid">
-          <div class="card ovcard">
-            <div class="ovcard__head">
-              <span class="ovIcon"><svg class="icon"><use href="#i-timer" /></svg></span>
-              <span class="ovcard__name">Sector compare</span>
-            </div>
-            <p class="ovcard__desc">Where the time actually went against a faster lap.</p>
-          </div>
-          <div class="card ovcard">
-            <div class="ovcard__head">
-              <span class="ovIcon"><svg class="icon"><use href="#i-activity" /></svg></span>
-              <span class="ovcard__name">Pedal trace compare</span>
-            </div>
-            <p class="ovcard__desc">Load P1's braking points next to yours, straight from the board.</p>
-          </div>
           <div class="card ovcard">
             <div class="ovcard__head">
               <span class="ovIcon"><svg class="icon"><use href="#i-trending-up" /></svg></span>
@@ -1396,7 +1382,8 @@
                  are the channels, and they apply to every bell. A Windows toast
                  is always on — it is the baseline and turning it off would
                  leave a bell that does nothing. -->
-            <span class="sk-remind">
+            <span class="sk-remind" role="group" aria-labelledby="dl-remind-label">
+              <span class="sk-remind__label" id="dl-remind-label" title="How a race reminder (the bell on each race) reaches you. A Windows notification always comes.">Reminders:</span>
               <label class="sk-remind__opt" title="Also show it on the in-game overlay — where you are if you registered and then hopped into a practice server">
                 <input type="checkbox" id="dl-overlay" /> On the overlay
               </label>
@@ -1533,9 +1520,8 @@
               <div>
                 <h2 class="card__title">Community setups</h2>
                 <p class="card__desc">
-                  Shared by the league, best first: a lap driven on the setup itself counts for most,
-                  then ratings, then how many drivers use it. A download lands in the game&rsquo;s own
-                  setup screen and in your library.
+                  League setups, best first — ranked by laps actually driven on them, then ratings.
+                  Downloads go straight into LMU&rsquo;s setup screen.
                 </p>
               </div>
               <div class="su-lib__actions">
@@ -1577,12 +1563,12 @@
               <div>
                 <h2 class="card__title">Setup library</h2>
                 <p class="card__desc">
-                  Saved tunes per track and car — load one into the garage, or share the .svm with a teammate.
+                  Saved tunes per track and car — load one into the garage, or share the setup file with a teammate.
                 </p>
               </div>
               <div class="su-lib__actions">
-                <button id="setup-lib-import" class="btn btn--ghost btn--sm" type="button">Import…</button>
-                <button id="setup-lib-save" class="btn btn--accent btn--sm" type="button" disabled>Save current setup…</button>
+                <button id="setup-lib-import" class="btn btn--ghost btn--sm" type="button">Import</button>
+                <button id="setup-lib-save" class="btn btn--accent btn--sm" type="button" disabled>Save current setup</button>
               </div>
             </div>
             <!-- Nudge to publish. Shown by setup-editor.js only when there are
@@ -1712,12 +1698,12 @@
             </div>
             <div class="su-pop__buttons su-pop__buttons--stack">
               <button id="setup-share-publish" class="btn btn--accent btn--sm" type="button">
-                Publish to the community…
+                Publish to the community
               </button>
               <button id="setup-share-copy" class="btn btn--ghost btn--sm" type="button">
                 Copy file — paste into Discord / WhatsApp
               </button>
-              <button id="setup-share-file" class="btn btn--ghost btn--sm" type="button">Save as file…</button>
+              <button id="setup-share-file" class="btn btn--ghost btn--sm" type="button">Save as file</button>
               <button id="setup-share-cancel" class="btn btn--ghost btn--sm" type="button">Cancel</button>
             </div>
           </div>
@@ -1799,12 +1785,11 @@
           <div>
             <h1 class="view__title">Engineer</h1>
             <p class="view__sub">
-              Press a wheel button and ask, or bind a callout — last lap, sectors,
-              gaps, fuel, track-limit points — to a key, a wheel button or a
-              Stream Deck and hear it without talking. Phrase-list questions are
-              answered instantly on this PC. Anything else becomes an advanced
-              question — your voice is understood on this machine and never leaves
-              it; only the written question goes out to fetch the answer.
+              Your race engineer on the radio. Press a wheel button and ask — gaps,
+              fuel, last lap, sectors — or bind any of those to a button and hear it
+              without speaking. Common questions are answered instantly on this PC.
+              Your voice never leaves it: for anything else, only the written
+              question is sent to fetch the answer.
             </p>
           </div>
           <button id="eng-radio-check" class="btn btn--ghost btn--sm" type="button"
@@ -2008,12 +1993,10 @@
                 </div>
                 <div class="field">
                   <span class="field__hint">
-                    <strong>Early days:</strong> advanced questions are still in
-                    development and not every question will get a good answer yet.
-                    To improve the engineer, your questions and its replies are
-                    saved to our database while we train it — and once we're happy
-                    with it, all of that saved engineer data will be deleted in its
-                    entirety.
+                    Advanced answers are new and won't always be right. To improve
+                    them we keep your questions, the race data sent with them and
+                    the engineer's replies for now, and will delete them all once
+                    it's tuned.
                   </span>
                 </div>
               </div>
@@ -2027,11 +2010,8 @@
               <div class="card__head">
                 <h2 class="card__title"><svg class="icon"><use href="#i-volume-2" /></svg>Voices</h2>
                 <p class="card__desc">
-                  Neural voices, spoken through the radio channel. <strong>Sample</strong>
-                  streams a short clip of the raw voice; a download is one-time
-                  (63–121&nbsp;MB), stored on this PC, and works offline from then on.
-                  Downloads survive app updates, and any voice you are not using
-                  can be given back.
+                  Pick a voice. <strong>Sample</strong> plays a short clip; downloads
+                  are one-off (63–121&nbsp;MB) and work offline.
                 </p>
               </div>
               <div id="eng-voices" class="eng-voices"></div>
@@ -2089,7 +2069,7 @@
              board's own controls. One strip, because vertical space on an
              engineer screen belongs to data. ──────────────────────────── -->
         <header class="team-hud">
-          <div class="team-hud__info" id="team-session"></div>
+          <div class="team-hud__info" id="team-session"><span class="team-hud__track">Team pit wall</span></div>
           <div class="team-hud__ctl">
             <nav class="seg seg--sm" id="team-source" aria-label="Whose car the pit wall shows" hidden>
               <button type="button" data-teamsource="my" data-active="true">My car</button>
@@ -2114,7 +2094,7 @@
               </select>
               <span id="relay-source-status" class="relay-source__status"></span>
             </label>
-            <span class="team-age" id="team-age" data-state="none">NO DATA</span>
+            <span class="team-age" id="team-age" data-state="none" hidden>NO DATA</span>
             <span class="team-hud__sep" aria-hidden="true"></span>
             <!-- The walkthrough opens by itself the first time this tab is
                  used; this is how it comes back afterwards. -->
@@ -2164,7 +2144,7 @@
 
         <div class="team-empty" id="team-empty">
           <svg class="icon"><use href="#i-users" /></svg>
-          <p>Waiting for telemetry. Start the overlay server on the Dashboard and join a session in Le Mans Ultimate — the pit wall lights up as soon as frames flow.</p>
+          <p>Nothing to show yet. Press <strong>Start</strong> (top right), then join a session in Le Mans Ultimate — the pit wall fills in as soon as you're on track. When a teammate is driving with Apex AIO running, switch to <strong>Team</strong> to watch their car.</p>
         </div>
 
         <!-- ── The board ─────────────────────────────────────────────────
@@ -2386,8 +2366,8 @@
       <div class="wrap wrap--wide">
         <div class="view__head">
           <div>
-            <h1>Review</h1>
-            <p>Every session you have driven, stint by stint, lap by lap, and every race
+            <h1 class="view__title">Review</h1>
+            <p class="view__sub">Every session you have driven, stint by stint, lap by lap, and every race
                with its race log. Read off this machine's own files — no account needed.</p>
           </div>
           <div class="view__head-actions">
@@ -2730,8 +2710,8 @@
           <div>
             <h1 class="view__title">Suggestions</h1>
             <p class="view__sub">
-              Send an idea or report a bug straight from the app. It goes to the
-              league with your app version attached, so we can see it in context.
+              Send an idea or report a bug right from the app. It goes straight
+              to the Apex AIO team with your app version attached.
               If we reply, it pops up here the next time you open the app.
             </p>
           </div>
@@ -2769,9 +2749,13 @@
                 see what happened. Your Windows user name is removed first.</span>
             </label>
             <div class="field">
-              <button class="btn btn--accent" id="fb-submit" type="button">
-                <svg class="icon"><use href="#i-send" /></svg> Send
-              </button>
+              <!-- Wrapped so the column's stretch sizes the div, not the
+                   button: a full-width Send read as a banner. -->
+              <div>
+                <button class="btn btn--accent" id="fb-submit" type="button">
+                  <svg class="icon"><use href="#i-send" /></svg> Send
+                </button>
+              </div>
               <span class="field__hint" id="fb-status" data-state="idle"></span>
             </div>
           </div>
