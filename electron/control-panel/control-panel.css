@@ -259,6 +259,17 @@ html, body {
 
 .btn--sm { padding: 6px 12px; font-size: 11px; }
 
+/* A button that leads with an icon: icon and label on one line. `.icon` is
+   display:block (hub.css), so in a plain inline-block button it took a line
+   of its own and the label sat under it. */
+.btn:has(> .icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+
 /* The one button family that must never look like the accent: destructive
    actions (delete account). Quiet until hovered, unmistakable when lit. */
 .btn--danger {
