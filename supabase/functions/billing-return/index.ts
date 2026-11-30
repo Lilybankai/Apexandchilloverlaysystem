@@ -16,42 +16,76 @@
 // custom domain, or a static page hosted anywhere else that we redirect to.
 // Deployed with JWT verification OFF — it's opened by a browser, not the app.
 
-const PAGES: Record<string, string> = {
-  success: [
-    "APEX AIO SYSTEM",
-    "",
-    "You're in.",
-    "",
-    'Your subscription is live. Head back to the Apex AIO app - it will',
-    'pick this up within a few seconds.',
-    '',
-    'You can close this tab.',
-  ].join('\n'),
-  cancel: [
-    'APEX AIO SYSTEM',
-    '',
-    'Checkout cancelled.',
-    '',
-    'No payment was taken. You can restart the subscription from the app',
-    'any time.',
-    '',
-    'You can close this tab.',
-  ].join('\n'),
-  portal: [
-    'APEX AIO SYSTEM',
-    '',
-    'All done.',
-    '',
-    'Any billing changes are saved. Head back to the Apex AIO app - it',
-    'will pick this up within a few seconds.',
-    '',
-    'You can close this tab.',
-  ].join('\n'),
-};
+// `?outcome=success&trial=1` is a first subscription (create-checkout-session
+// adds `trial=1` on the same firstTime rule that grants the 7-day trial), so
+// the page says the trial started and when the first charge lands instead of
+// "your subscription is live" — nothing has been charged yet.
+
+/** "7 December" for today + 7 days, UK time. ASCII only (see above). */
+function trialChargeDate(): string {
+  const d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  try {
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' });
+  } catch {
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+      'August', 'September', 'October', 'November', 'December'];
+    return `${d.getUTCDate()} ${months[d.getUTCMonth()]}`;
+  }
+}
+
+function page(outcome: string, trial: boolean): string {
+  switch (outcome) {
+    case 'success':
+      return trial
+        ? [
+            'APEX AIO SYSTEM',
+            '',
+            "You're in - your 7-day free trial has started.",
+            '',
+            `Nothing is charged until ${trialChargeDate()}. Head back to the Apex AIO`,
+            'app; it unlocks within a few seconds.',
+            '',
+            'Changed your mind? Cancel before then in the app under',
+            'Settings > Manage subscription and you pay nothing.',
+            '',
+            'You can close this tab.',
+          ].join('\n')
+        : [
+            'APEX AIO SYSTEM',
+            '',
+            "You're in - your subscription is active again.",
+            '',
+            'Head back to the Apex AIO app; it unlocks within a few seconds.',
+            '',
+            'You can close this tab.',
+          ].join('\n');
+    case 'cancel':
+      return [
+        'APEX AIO SYSTEM',
+        '',
+        'Checkout cancelled - nothing was charged.',
+        '',
+        'You can start again from the Apex AIO app whenever you like.',
+        '',
+        'You can close this tab.',
+      ].join('\n');
+    default:
+      return [
+        'APEX AIO SYSTEM',
+        '',
+        'All done - any changes to your subscription are saved.',
+        '',
+        'Head back to the Apex AIO app; it picks them up within a few seconds.',
+        '',
+        'You can close this tab.',
+      ].join('\n');
+  }
+}
 
 Deno.serve((req) => {
-  const outcome = new URL(req.url).searchParams.get('outcome') ?? 'portal';
-  const body = PAGES[outcome] ?? PAGES.portal;
+  const params = new URL(req.url).searchParams;
+  const outcome = params.get('outcome') ?? 'portal';
+  const body = page(outcome, params.get('trial') === '1');
   return new Response(body + '\n', {
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
   });

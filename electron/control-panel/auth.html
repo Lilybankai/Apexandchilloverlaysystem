@@ -29,17 +29,17 @@
 
     <div class="pitch">
       <h2 class="pitch__title">
-        Broadcast-grade<br /><span class="pitch__grad">Race overlays</span>
+        Your race engineer,<br /><span class="pitch__grad">overlays and pit wall</span>
       </h2>
       <p class="pitch__lede" id="pitch-lede"></p>
       <ul class="pitch__feats">
-        <li><span class="feat-dot"><svg class="icon"><use href="#i-monitor" /></svg></span>OBS-ready browser sources</li>
-        <li><span class="feat-dot"><svg class="icon"><use href="#i-zap" /></svg></span>Race &amp; Training modes</li>
-        <li><span class="feat-dot"><svg class="icon"><use href="#i-trophy" /></svg></span>Per-track lap leaderboards</li>
+        <li><span class="feat-dot"><svg class="icon"><use href="#i-mic" /></svg></span>A race engineer on your radio</li>
+        <li><span class="feat-dot"><svg class="icon"><use href="#i-monitor" /></svg></span>Overlays in-game and for OBS</li>
+        <li><span class="feat-dot"><svg class="icon"><use href="#i-trophy" /></svg></span>Shared setups and lap leaderboards</li>
       </ul>
     </div>
 
-    <div class="brand-foot">Racing League · AIO System</div>
+    <div class="brand-foot">Apex AIO System · by Apex &amp; Chill Racing</div>
   </aside>
 
   <!-- ========================= FORM SIDE (right) ======================== -->
@@ -67,7 +67,7 @@
           <div class="field__wrap field__wrap--icon field__wrap--eye">
             <span class="field__icon"><svg class="icon"><use href="#i-lock" /></svg></span>
             <input class="inp" id="si-pw" name="password" type="password"
-                   autocomplete="current-password" placeholder="••••••••" required />
+                   autocomplete="current-password" placeholder="Your password" required />
             <button class="eye" type="button" data-reveal="si-pw" aria-label="Show password">
               <svg class="icon"><use href="#i-eye" /></svg>
             </button>
@@ -85,7 +85,7 @@
       </form>
 
       <p class="form__foot">
-        New to Apex &amp; Chill?
+        New to Apex AIO?
         <button class="linkbtn" type="button" data-go="register">Create an account</button>
       </p>
     </section>
@@ -95,10 +95,15 @@
          subscription and no free-access grant. Payment happens on Stripe's
          hosted page in the system browser — this screen only starts it. -->
     <section class="form" data-screen="subscribe" hidden>
-      <h1 class="form__t">Activate your account</h1>
+      <!-- Title, lede and button are rewritten by renderSubscribe() in auth.js
+           from the billing snapshot (trial or resubscribe, referral price, the
+           date the first charge lands). This is the first-time wording, for
+           the moment before that runs. -->
+      <h1 class="form__t" id="sub-title">Start your free trial</h1>
       <p class="form__sub" id="sub-lede">
-        Free for 7 days, then <strong>£4.99/month</strong> — billed
-        automatically unless you cancel first.
+        7 days free, then <strong>£4.99 a month</strong>. Checkout asks for a
+        card, but nothing is charged until the trial ends. Cancel before then and
+        you pay nothing — Settings → Manage subscription, any time.
       </p>
 
       <div class="msg" data-msg="subscribe" role="alert" hidden></div>
@@ -113,8 +118,9 @@
       <button class="btn btn--accent btn--block" type="button" id="sub-start-btn"
               data-label="Start 7-day free trial">Start 7-day free trial</button>
       <p class="form__foot" style="margin-top: 10px">
-        Checkout opens in your browser — your card is handled by Stripe, never
-        by the app.
+        Secure checkout by Stripe opens in your browser — your card never
+        touches the app. <span id="sub-terms">By starting your trial you agree to
+        the <button class="linkbtn" type="button" data-legal="terms">Terms of Use</button>.</span>
       </p>
 
       <div class="divider"><span>got a code?</span></div>
@@ -129,11 +135,11 @@
           <div class="field__wrap field__wrap--icon">
             <span class="field__icon"><svg class="icon"><use href="#i-key" /></svg></span>
             <input class="inp inp--code" id="sub-code-input" name="code" type="text"
-                   placeholder="CRAIG or APEX-XXXX-XXXX" spellcheck="false" autocomplete="off" />
+                   placeholder="e.g. APEX-7KQ2-9XMD" spellcheck="false" autocomplete="off" />
           </div>
           <span class="field__hint">
-            Sent here by someone? Their code takes 10% off. Apex &amp; Chill
-            league racers ride free — ask a league admin for yours.
+            Partner code: 10% off every month. League code: the app is free while
+            you race with Apex &amp; Chill — ask a league admin.
           </span>
         </div>
         <button class="btn btn--ghost btn--block" type="submit" id="sub-code-btn"
@@ -150,7 +156,7 @@
     <!-- ------------------------- REGISTER ------------------------------ -->
     <section class="form" data-screen="register" hidden>
       <h1 class="form__t">Create account</h1>
-      <p class="form__sub">7 days free, then £4.99/month. League racers ride free.</p>
+      <p class="form__sub">7 days free, then £4.99/month. Got a league code? You’ll enter it on the next step.</p>
 
       <div class="msg" data-msg="register" role="alert" hidden></div>
 
@@ -160,8 +166,9 @@
           <div class="field__wrap field__wrap--icon">
             <span class="field__icon"><svg class="icon"><use href="#i-user" /></svg></span>
             <input class="inp" id="rg-name" name="displayName" type="text" autocomplete="nickname"
-                   placeholder="e.g. Carl Jones" maxlength="60" required />
+                   placeholder="e.g. Sam Rivers" maxlength="60" required />
           </div>
+          <span class="field__hint">Shown on leaderboards and shared setups.</span>
         </div>
 
         <div class="field">
@@ -183,10 +190,14 @@
               <svg class="icon"><use href="#i-eye" /></svg>
             </button>
           </div>
+          <span class="field__hint">At least 8 characters.</span>
         </div>
 
         <label class="check" for="rg-opt" style="margin: 2px 0 8px">
-          <input class="chk" id="rg-opt" type="checkbox" checked />
+          <!-- Unticked by default: marketing consent has to be a choice the
+               driver makes. email_lifecycle_due() (migration 0049) only sends
+               announcements to accounts that ticked this. -->
+          <input class="chk" id="rg-opt" type="checkbox" />
           Email me app updates &amp; league news
         </label>
         <label class="check" for="rg-agree" style="margin-bottom: 16px">
@@ -197,7 +208,9 @@
             <button class="linkbtn" type="button" data-legal="privacy">Privacy Policy</button></span>
         </label>
 
-        <button class="btn btn--accent btn--block" type="submit" data-label="Create account" disabled>
+        <!-- Never disabled for the terms box: a greyed-out button with no
+             reason on screen reads as broken. Submitting unticked says why. -->
+        <button class="btn btn--accent btn--block" type="submit" data-label="Create account">
           Create account
         </button>
       </form>
@@ -304,10 +317,13 @@
 
         <div class="field">
           <label class="lbl" for="rv-pw2">Confirm new password</label>
-          <div class="field__wrap field__wrap--icon">
+          <div class="field__wrap field__wrap--icon field__wrap--eye">
             <span class="field__icon"><svg class="icon"><use href="#i-lock" /></svg></span>
             <input class="inp" id="rv-pw2" name="password2" type="password" autocomplete="new-password"
                    placeholder="Repeat it" required />
+            <button class="eye" type="button" data-reveal="rv-pw2" aria-label="Show password">
+              <svg class="icon"><use href="#i-eye" /></svg>
+            </button>
           </div>
         </div>
 
