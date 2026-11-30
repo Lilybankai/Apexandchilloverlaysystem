@@ -2066,7 +2066,7 @@
              board's own controls. One strip, because vertical space on an
              engineer screen belongs to data. ──────────────────────────── -->
         <header class="team-hud">
-          <div class="team-hud__info" id="team-session"></div>
+          <div class="team-hud__info" id="team-session"><span class="team-hud__track">Team pit wall</span></div>
           <div class="team-hud__ctl">
             <nav class="seg seg--sm" id="team-source" aria-label="Whose car the pit wall shows" hidden>
               <button type="button" data-teamsource="my" data-active="true">My car</button>
@@ -2091,7 +2091,7 @@
               </select>
               <span id="relay-source-status" class="relay-source__status"></span>
             </label>
-            <span class="team-age" id="team-age" data-state="none">NO DATA</span>
+            <span class="team-age" id="team-age" data-state="none" hidden>NO DATA</span>
             <span class="team-hud__sep" aria-hidden="true"></span>
             <!-- The walkthrough opens by itself the first time this tab is
                  used; this is how it comes back afterwards. -->
@@ -2141,7 +2141,7 @@
 
         <div class="team-empty" id="team-empty">
           <svg class="icon"><use href="#i-users" /></svg>
-          <p>Waiting for telemetry. Start the overlay server on the Dashboard and join a session in Le Mans Ultimate — the pit wall lights up as soon as frames flow.</p>
+          <p>Nothing to show yet. Press <strong>Start</strong> (top right), then join a session in Le Mans Ultimate — the pit wall fills in as soon as you're on track. When a teammate is driving with Apex AIO running, switch to <strong>Team</strong> to watch their car.</p>
         </div>
 
         <!-- ── The board ─────────────────────────────────────────────────
