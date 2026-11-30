@@ -805,6 +805,9 @@ html, body {
   flex-wrap: wrap;
   gap: 10px;
 }
+/* A button beside a text box (Discord's Join / Create) is the box's height,
+   not a 20px chip floating at its middle. */
+.chat-yt-row > .field__input + .btn { align-self: stretch; }
 
 /* Wheel-button chips, one per bindable direction. Narrower than the key chip:
    they hold "btn 47", not an accelerator. */
