@@ -542,6 +542,7 @@
           ${best ? ` Best lap ${fix(best.percent, 1)}% (ringed): ${fix(spread, 1)} points between your best and your average.` : ''}
         </p>
         <p class="rv-pace__credit">${esc(avg.sheetClass)} race pace from Ohne Speed's LMU laptimes sheet${
+          p.updated ? ` (updated ${esc(p.updated)})` : ''}${
           avg.assumed ? ' · *LMP2 ruleset assumed' : ''}.</p>
       </div>`;
   }

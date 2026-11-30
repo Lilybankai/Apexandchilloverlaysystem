@@ -3937,6 +3937,8 @@ function sessionPaceFor(ref, session) {
     average: score(session.stats.averageMs),
     best: score(session.stats.bestMs),
     stints: session.stints.map((st) => score(st.stats.averageMs)),
+    // The sheet's own date, so the credit line can say how current it is.
+    updated: (ref.referenceCredit && ref.referenceCredit()?.updated) || null,
   };
 }
 
