@@ -705,6 +705,10 @@ html, body {
   border-top: 1px solid var(--line);
 }
 
+/* Alone in its card (Overlays' All-in-one page): the card is the frame, so
+   the divider and its spacing would only be a stray line along the top. */
+.card > .combined-row:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+
 .combined-row__text { display: flex; flex-direction: column; }
 .combined-row__label {
   font-family: var(--font-display);
