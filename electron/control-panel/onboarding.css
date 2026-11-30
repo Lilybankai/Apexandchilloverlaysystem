@@ -143,14 +143,18 @@
   color: var(--text-2);
 }
 
-/* The blocked-on-something sentence. Amber rather than red: none of these are
-   errors — they are "not yet", and half of them are fixed by launching a game. */
+/* The row's extra sentence. Quiet by default — most are friendly tips. Amber
+   (--warn) only when something is actually in the way: the game not found, LMU
+   still running, Show in game off, no voice yet. Not red: none of these are
+   errors — they are "not yet", and half are fixed by launching the game. */
 .obrow__note {
   margin-top: 2px;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--warn);
+  color: var(--text-3);
 }
+
+.obrow__note--warn { color: var(--warn); }
 
 /* Buttons sit on the row's first line rather than centred against three lines
    of text, so a column of them stays a column. */
@@ -237,4 +241,25 @@
     justify-self: start;
     margin-top: 6px;
   }
+}
+
+/* ------------------- other first-run surfaces (core) -------------------- */
+/*
+ * Small pieces outside the checklist that serve the same first-run moments.
+ * Kept here rather than in hub.css so the panel's shared stylesheet is not
+ * edited for two one-off rules.
+ */
+
+/* Overlays tab: "In-game overlays are off — turn on Show in game". Reuses the
+   .credit strip; it sits between the heading and the card grid. */
+.ov-ingame-off {
+  align-items: center;
+  margin: 0 0 16px;
+}
+
+/* Settings → Account: the plan reads as a sentence, not a readout. */
+.sub-plan__status {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
 }

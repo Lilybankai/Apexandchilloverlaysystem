@@ -132,13 +132,16 @@
           title: "Now let Apex press the sim's buttons",
           body:
             'Pit limiter, the MFD pages, fuel and tyre changes. Apex can only press what LMU has ' +
-            'bound to a KEY — a wheel button cannot be pressed from outside the game.',
+            'bound to a key — a wheel button cannot be pressed from outside the game.',
         },
         {
           id: 'lmu-apply',
           view: 'settings',
           pane: 'controls',
           anchor: '#lmu-bind-apply',
+          // The button hides when every control already has a key; the row
+          // it sits in (with the "already has a key" status) stands in.
+          altAnchor: '#lmu-controls-card .lmu-bind__actions',
           title: 'One click does all of it',
           body:
             'It gives the missing controls keys taken from Japanese and Brazilian layouts — keys ' +
@@ -155,7 +158,7 @@
           anchor: '#bindings-card',
           title: 'And now your own buttons',
           body:
-            'These are the keys YOU press mid-stint: ask the engineer, call your last lap, show the ' +
+            'These are the keys you press mid-stint: ask the engineer, call your last lap, show the ' +
             'gap ahead. They are global, so they fire while the sim has focus.',
         },
         {
@@ -262,7 +265,7 @@
           anchor: '#ig-hotkey',
           title: 'One key does three things',
           body:
-            'The overlay hotkey CYCLES: shown, off, edit layout, shown. That is how you get to edit ' +
+            'The overlay hotkey cycles: shown, off, edit layout, shown. That is how you get to edit ' +
             'mode without alt-tabbing back to this window mid-session.',
         },
         {
@@ -983,7 +986,11 @@
     e.icon.textContent = '';
     e.icon.appendChild(iconEl(tour.icon || 'info'));
     e.section.textContent = tour.title || '';
-    e.count.textContent = `${at + 1} of ${steps.length}`;
+    // Counted within the section the header names: "Settings … 1 of 6" says
+    // how much of THIS part is left, where "1 of 48" across the full tour only
+    // said it was long.
+    const inSection = steps.filter((s) => s.tour === step.tour);
+    e.count.textContent = `${inSection.indexOf(step) + 1} of ${inSection.length}`;
     e.title.textContent = step.title;
     e.body.textContent = step.body;
     e.note.textContent = step.note || '';
