@@ -730,8 +730,8 @@ export function referenceFor(
       // Long Beach and Road Atlanta on patch day — reads as exactly that.
       detail:
         circuit.layouts.length > 1
-          ? `No ${cls.sheetClass} reference for ${circuit.name} ${match.layout.name} yet.`
-          : `No ${cls.sheetClass} reference for ${circuit.name} yet.`,
+          ? `No ${sheetClassLabel(cls.sheetClass)} reference for ${circuit.name} ${match.layout.name} yet.`
+          : `No ${sheetClassLabel(cls.sheetClass)} reference for ${circuit.name} yet.`,
     };
   }
 
@@ -755,6 +755,14 @@ export function referenceFor(
       ...(entry.patch ? { patch: entry.patch } : {}),
     },
   };
+}
+
+/** The sheet's class keys, as a driver reads them (same map as the Reference Pace widget). */
+const SHEET_CLASS_LABELS: Record<string, string> = {
+  LMH: 'Hypercar', LMP2wec: 'LMP2 (WEC)', LMP2elms: 'LMP2 (ELMS)', LMP3: 'LMP3', GTE: 'GTE', LMGT3: 'GT3',
+};
+function sheetClassLabel(key: string): string {
+  return SHEET_CLASS_LABELS[key] || key;
 }
 
 /**
