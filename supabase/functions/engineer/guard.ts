@@ -540,3 +540,155 @@ export function noReadLine(verdict: GuardVerdict, previousAnswer?: string): stri
   const prev = String(previousAnswer || '').trim();
   return lines.find((l) => l !== prev) ?? lines[0]!;
 }
+
+// -----------------------------------------------------------------------------
+// The no-read check (v16, from the 270-call log of 2026-11-30).
+// -----------------------------------------------------------------------------
+// gpt-4o-mini's commonest failure is no longer a wrong figure — the number
+// guard covers that — it is a wrong REFUSAL: "pace" → "No read on pace, I'm
+// afraid." with pacePercent, paceBand, lastLapSec and myAvgLapSec sitting in
+// the summary (six calls, Oct–Nov); "temperature." → "No read on tyre
+// temperatures" with tyres + tyreCoreC present. A field legend in the prompt
+// did not stop it. So the server checks: a no-read to a question about one of
+// these topics, when the summary DOES carry that topic's fields, earns one
+// corrective retry, and — for pace and tyres — a plain line built from the
+// fields if the retry refuses again.
+
+/** A no-read in any of the wordings the model and noReadLine use. */
+const NO_READ_RE =
+  /\b(no (solid )?(read|reading|timing|data|number|figure|info)|(don't|do not|haven't|have not) (got|have)( a| any)? (read|reading|timing|data|number|figure|info)|can't give you (a|any) (reliable )?(figure|number|read))/i;
+
+export function isNoRead(answer: string): boolean {
+  return NO_READ_RE.test(String(answer || ''));
+}
+
+interface ReadTopic {
+  topic: 'pace' | 'tyres' | 'sectors' | 'fuel' | 'pit' | 'weather' | 'damage';
+  /** What the driver said. Whisper spellings included ("pays", "two attempts"). */
+  ask: RegExp;
+  /** A question that names the topic but asks something no field answers. */
+  not?: RegExp;
+  /** Fields that answer it — any one present makes a no-read wrong. */
+  fields: string[];
+}
+
+export const READ_TOPICS: ReadTopic[] = [
+  {
+    topic: 'pace',
+    ask: /\b(pace|pays|lap ?times?|my laps?|how fast|how quick|average|averaging|my time)\b/i,
+    not: /\b(predict|project|estimat|setup|set-up|need|needed|competitive|qualif|theoretical|optimal|ideal)/i,
+    fields: ['pacePercent', 'paceBand', 'paceBestLapSec', 'lastLapSec', 'myAvgLapSec', 'bestLapSec'],
+  },
+  {
+    topic: 'tyres',
+    ask: /\b(tyres?|tires?|temps?|temperatures?|pressures?|two attempts|tie attempts|tyre attempts|wear|tread|rubber)\b/i,
+    not: /\b(track temp|air temp|ambient)/i,
+    fields: ['tyres', 'tyreCoreC', 'tyrePressureKpa', 'tyreTreadPct', 'tyreWorstPct'],
+  },
+  {
+    topic: 'sectors',
+    ask: /\b(sectors?|splits?|s ?[123])\b/i,
+    not: /\bbest sectors?|purple|theoretical|optimal|ideal/i,
+    fields: ['lastSectorsSec', 'lastSectorsVsLeaderSec'],
+  },
+  {
+    topic: 'fuel',
+    ask: /\b(fuel|petrol|gas|energy|litres?|liters?|ve)\b/i,
+    fields: ['fuelL', 'fuelLaps', 'energyPct', 'energyLaps', 'refuelToFinishL', 'fuelToFlag', 'fuelDeltaL'],
+  },
+  {
+    topic: 'pit',
+    ask: /\b(pit ?loss|pit ?stop|box|boxing|come out|rejoin)\b/i,
+    fields: ['pitLossSec', 'pitExitPosition'],
+  },
+  {
+    topic: 'weather',
+    ask: /\b(weather|rain|raining|wet|dry|track temp|air temp|grip)\b/i,
+    fields: ['weather', 'rain', 'trackTempC', 'airTempC'],
+  },
+  {
+    topic: 'damage',
+    ask: /\b(damage|damaged|repairs?|broken)\b/i,
+    fields: ['damage', 'repairSec'],
+  },
+];
+
+export interface WrongNoRead {
+  topic: ReadTopic['topic'];
+  /** The topic's fields that ARE in the summary, with their values. */
+  present: Json;
+}
+
+/**
+ * Is this answer a no-read that the summary contradicts? Not when the question
+ * names another car (a no-read on P8's fuel is the right answer: the sheet has
+ * no fuel for rivals), and not when the summary says telemetry is stale.
+ */
+export function wrongNoRead(question: string, answer: string, summary: Json): WrongNoRead | null {
+  if (!isNoRead(answer)) return null;
+  const s = isObj(summary) ? summary : {};
+  if (s.connected === false) return null;
+  const q = String(question || '');
+  const others = questionTargets(q, s).filter((t) => !targetPool(t, s).isSelf);
+  if (others.length) return null;
+  for (const t of READ_TOPICS) {
+    if (!t.ask.test(q) || (t.not && t.not.test(q))) continue;
+    const present: Json = {};
+    for (const f of t.fields) {
+      const v = s[f];
+      if (v !== undefined && v !== null && v !== '') present[f] = v;
+    }
+    if (Object.keys(present).length) return { topic: t.topic, present };
+  }
+  return null;
+}
+
+/** The retry instruction for a wrong no-read. A user turn, like correction(). */
+export function noReadCorrection(w: WrongNoRead): string {
+  return (
+    `PIT WALL CHECK — not the driver. You said you had no read, but the summary DOES answer this (${w.topic}): ` +
+    `${JSON.stringify(w.present)}. Answer the driver's question from these fields, figures exactly as written, ` +
+    'no arithmetic. Reply with the one radio line only, figures in digits.'
+  );
+}
+
+const CORNERS = ['front-left', 'front-right', 'rear-left', 'rear-right'];
+
+/**
+ * A plain line built from the fields when the retry refuses too — pace and
+ * tyres only, the two topics drivers ask by a single word. null = keep the
+ * no-read. Every figure is copied from the (clockified) summary, so the number
+ * guard passes it by construction.
+ */
+export function fieldRead(w: WrongNoRead): string | null {
+  const p = w.present;
+  const str = (v: unknown) => (typeof v === 'number' ? String(v) : typeof v === 'string' ? v : '');
+  if (w.topic === 'pace') {
+    const parts: string[] = [];
+    if (str(p.lastLapSec)) parts.push(`Last lap ${str(p.lastLapSec)}`);
+    if (str(p.myAvgLapSec)) parts.push(`averaging ${str(p.myAvgLapSec)}`);
+    else if (str(p.bestLapSec)) parts.push(`best ${str(p.bestLapSec)}`);
+    let line = parts.join(', ');
+    if (str(p.paceBand) && typeof p.pacePercent === 'number') {
+      const band = str(p.paceBand).toLowerCase();
+      line += `${line ? ' — ' : ''}${line ? 'that' : 'That'}'s ${band} pace, ${p.pacePercent}% of the reference`;
+    }
+    return line ? `${line}.` : null;
+  }
+  if (w.topic === 'tyres') {
+    // engineerSummary's tyreBand: "in the window" | "fronts over, rears under"
+    // | "temps available" (cores known, optimal not — no verdict to give).
+    const verdict = str(p.tyres) === 'temps available' ? '' : str(p.tyres);
+    const raw = Array.isArray(p.tyreCoreC) ? (p.tyreCoreC as unknown[]) : null;
+    const core = raw && raw.length === 4 && raw.every((c) => typeof c === 'number') ? raw : null;
+    if (verdict) {
+      const lead = /^fronts?\b/i.test(verdict)
+        ? verdict.charAt(0).toUpperCase() + verdict.slice(1)
+        : `Tyres are ${verdict}`;
+      return core ? `${lead}, cores ${core.join(', ')} degrees.` : `${lead}.`;
+    }
+    if (core) return `Tyre cores ${core.map((c, i) => `${CORNERS[i]} ${c}`).join(', ')} degrees.`;
+    return null;
+  }
+  return null;
+}
