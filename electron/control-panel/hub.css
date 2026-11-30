@@ -60,6 +60,8 @@ html, body { height: 100%; overflow: hidden; }
  * display scale). Outside that window -- a browser, the web pit wall, the
  * screenshot harness -- the env() fallbacks make it 0 and nothing moves. */
 :root {
+  /* Native controls — scrollbars, select popups, the date picker — draw dark. */
+  color-scheme: dark;
   --caption-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   --topbar-pad: 16px;
 }
@@ -382,6 +384,9 @@ html, body { height: 100%; overflow: hidden; }
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  /* Room for the scrollbar is kept whether or not this pane needs one, so a
+     short pane and a long one put the page in the same place. */
+  scrollbar-gutter: stable;
   padding: 20px;
 }
 
