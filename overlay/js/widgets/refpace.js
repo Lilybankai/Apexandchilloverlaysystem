@@ -63,6 +63,24 @@
   var els = {};
   var showLadder = true;
 
+  /**
+   * The reference sheet's class keys (the columns of reference-times.json) as
+   * a driver names the class. "LMP2wec" is a data key, not a label. The race
+   * engineer speaks the same keys (SHEET_CLASS_SPOKEN, engineerCommands.ts).
+   */
+  var CLASS_LABELS = {
+    LMH: "Hypercar",
+    LMP2wec: "LMP2 (WEC)",
+    LMP2elms: "LMP2 (ELMS)",
+    LMP3: "LMP3",
+    GTE: "GTE",
+    LMGT3: "GT3",
+  };
+
+  function classLabel(key) {
+    return CLASS_LABELS[key] || key;
+  }
+
   function div(cls, text) {
     var d = document.createElement("div");
     d.className = cls;
@@ -184,7 +202,7 @@
       setText(els.you.value, "—");
       setText(els.ref.value, "—");
       setText(els.gap.value, "—");
-      setText(metaEl, "no car");
+      setText(metaEl, "WAITING FOR LMU");
       return;
     }
 
@@ -197,9 +215,11 @@
     // part of the match was assumed rather than established.
     var layout = ps.via === "only" ? "" : ps.layoutName;
     var context = ps.sheetClass
-      ? ps.sheetClass + (layout ? " · " + layout : "")
+      ? classLabel(ps.sheetClass) + (layout ? " · " + layout : "")
       : "no reference";
-    setText(metaEl, ps.assumed ? context + " ?" : context);
+    // An assumed match is said in the tooltip below, not with a bare "?"
+    // on the header, which read as a rendering fault.
+    setText(metaEl, context);
     if (metaEl) {
       // Always titled, not only when hedged: the meta truncates at narrow panel
       // widths, so the tooltip is where the full context lives either way.

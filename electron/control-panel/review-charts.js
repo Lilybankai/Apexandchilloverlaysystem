@@ -2821,7 +2821,7 @@
       bands.push({
         // Yellow and sky blue, the colours the Inputs overlay draws them in, so
         // a driver who has watched them live reads them here without a key.
-        label: 'TC / ABS — pedal the aid took away',
+        label: 'TC / ABS intervention',
         weight: 0.6,
         min: 0,
         max: 100,

@@ -7,7 +7,9 @@
  *
  * Everything numeric here comes from **Ohne Speed's LMU laptimes spreadsheet**
  * (times contributed by beAlien, Go and Hymo), baked into
- * `overlay/js/data/reference-times.json` by `scripts/fetch-reference-times.js`.
+ * `overlay/js/data/reference-times.json` by `scripts/fetch-reference-times.js`,
+ * and refreshed at runtime by `electron/referenceUpdater.js` into a userData
+ * copy — whichever carries the newer sheet date is used (see `load`).
  * The Alien → Offline band labels are theirs too. This module only reads their
  * table; the attribution travels with the data and is surfaced in the UI, and
  * {@link referenceCredit} exists so no screen can show a score without being
@@ -122,7 +124,13 @@ export interface RefEntry {
 }
 
 interface RefTable {
-  doc: { credit: ReferenceCredit; sheetUpdated: string; generatedAt: string };
+  doc: {
+    credit: ReferenceCredit;
+    sheetUpdated: string;
+    /** The same moment as ISO with its offset; absent in tables baked before 1.3.17. */
+    sheetUpdatedAt?: string;
+    generatedAt: string;
+  };
   bands: PaceBand[];
   classes: Record<string, RefClass>;
   circuits: RefCircuit[];
@@ -130,7 +138,7 @@ interface RefTable {
 }
 
 /**
- * Where the generated table might be, in order.
+ * Where the shipped (baked) table might be, in order.
  *
  * Two candidates rather than one because this module is loaded from three very
  * different places: `node dist/server/index.js` from the repo root, the Electron
@@ -144,42 +152,175 @@ const CANDIDATES = [
   path.join(process.cwd(), 'overlay', 'js', 'data', 'reference-times.json'),
 ];
 
+/**
+ * The copy the app fetched itself (electron/referenceUpdater.js), in userData.
+ * Set by the main process at launch; `null` under the server-only and test
+ * harnesses, where the baked table is the whole story.
+ */
+let cachePath: string | null = null;
+
 let table: RefTable | null = null;
+let tableSource: 'cache' | 'baked' | null = null;
 let loadTried = false;
+
+/** Read and shape-check one table file, or `null`. Never throws. */
+function readTable(file: string): RefTable | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as RefTable;
+    if (parsed && parsed.times && parsed.circuits && parsed.bands && parsed.doc) return parsed;
+  } catch {
+    /* missing or corrupt */
+  }
+  return null;
+}
+
+/** The table this install shipped with, or `null`. Re-read on every call. */
+export function readBakedReferenceTable(): RefTable | null {
+  for (const file of CANDIDATES) {
+    const t = readTable(file);
+    if (t) return t;
+  }
+  return null;
+}
+
+function stamp(value: string | undefined): number {
+  const t = Date.parse(value || '');
+  return Number.isFinite(t) ? t : 0;
+}
+
+/**
+ * Whether the fetched copy should be used over the shipped one.
+ *
+ * Newest by the SHEET's own date — not by when either file was written — with
+ * the generation time only breaking a tie (Ohne can edit a row without moving
+ * the banner date; a fetch after the bake then holds the newer numbers, and a
+ * bake after the fetch holds the same ones or newer).
+ *
+ * And only if it still covers everything the shipped table does. The fetched
+ * copy is placed with the circuit map of the install that fetched it, so after
+ * an app update that maps a new layout an old cache would lack it; the shipped
+ * table wins until the updater re-fetches with the new map, seconds later.
+ */
+export function preferFetchedTable(cached: RefTable | null, baked: RefTable | null): boolean {
+  if (!cached) return false;
+  if (!baked) return true;
+  const c = stamp(cached.doc.sheetUpdatedAt);
+  const b = stamp(baked.doc.sheetUpdatedAt);
+  if (!c) return false;
+  if (c < b) return false;
+  if (c === b && stamp(cached.doc.generatedAt) <= stamp(baked.doc.generatedAt)) return false;
+  const layouts = new Set(cached.circuits.flatMap((ci) => ci.layouts.map((l) => l.id)));
+  for (const ci of baked.circuits) {
+    for (const l of ci.layouts) if (!layouts.has(l.id)) return false;
+  }
+  for (const [layoutId, byClass] of Object.entries(baked.times)) {
+    for (const cls of Object.keys(byClass || {})) {
+      if (!cached.times[layoutId]?.[cls]) return false;
+    }
+  }
+  return true;
+}
 
 /**
  * Load the table once, or give up quietly.
  *
  * A missing or corrupt file must degrade to "no scores" rather than throwing:
  * this is read on the hot path of every telemetry frame, and a data file is not
- * worth taking the overlay down for.
+ * worth taking the overlay down for. Of the shipped copy and the fetched one,
+ * the newer sheet wins ({@link preferFetchedTable}); either alone is used.
  */
 function load(): RefTable | null {
   if (loadTried) return table;
   loadTried = true;
-  for (const file of CANDIDATES) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as RefTable;
-      if (parsed && parsed.times && parsed.circuits && parsed.bands) {
-        table = parsed;
-        return table;
-      }
-    } catch {
-      /* try the next candidate */
-    }
+  const baked = readBakedReferenceTable();
+  const cached = cachePath ? readTable(cachePath) : null;
+  if (cached && preferFetchedTable(cached, baked)) {
+    table = cached;
+    tableSource = 'cache';
+  } else if (baked) {
+    table = baked;
+    tableSource = 'baked';
+  } else {
+    table = null;
+    tableSource = null;
   }
-  return null;
+  return table;
 }
 
 /** Force a reload — for the tests, which point at a fixture. */
 export function resetReferenceTable(): void {
   table = null;
+  tableSource = null;
   loadTried = false;
 }
 
-/** The attribution block, or `null` when the table is missing. */
-export function referenceCredit(): ReferenceCredit | null {
-  return load()?.doc?.credit ?? null;
+/**
+ * Where the main process keeps the fetched copy. Takes effect on the next read;
+ * `null` goes back to the shipped table alone.
+ */
+export function setReferenceCachePath(file: string | null): void {
+  cachePath = file;
+  resetReferenceTable();
+}
+
+/** Which table is in use, and the sheet date it carries. */
+export interface ReferenceTableInfo {
+  source: 'cache' | 'baked' | null;
+  sheetUpdated: string;
+  sheetUpdatedAt: string;
+  generatedAt: string;
+}
+
+export function referenceTableInfo(): ReferenceTableInfo {
+  const t = load();
+  return {
+    source: tableSource,
+    sheetUpdated: t?.doc?.sheetUpdated ?? '',
+    sheetUpdatedAt: t?.doc?.sheetUpdatedAt ?? '',
+    generatedAt: t?.doc?.generatedAt ?? '',
+  };
+}
+
+/**
+ * Re-read after the updater wrote a new copy — in place, so the next score
+ * uses it. Returns which table is now in use.
+ */
+export function reloadReferenceTable(): ReferenceTableInfo {
+  resetReferenceTable();
+  return referenceTableInfo();
+}
+
+/** The table in use, for the updater's "not older than what we have" check. */
+export function currentReferenceTable(): RefTable | null {
+  return load();
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * `"2026-11-27T13:28:00+01:00"` → `"27 Nov 2026"`. Read off the ISO text, not
+ * through a Date, so it is the calendar day the SHEET states whatever this PC's
+ * time zone. `''` when there is nothing to read.
+ */
+export function formatSheetDate(iso: string | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return '';
+  const month = MONTHS[Number(m[2]) - 1];
+  return month ? `${Number(m[3])} ${month} ${m[1]}` : '';
+}
+
+/**
+ * The attribution block, or `null` when the table is missing.
+ *
+ * `updated` is the sheet's date as a driver reads it ("27 Nov 2026"), so a
+ * credit line can say how fresh the numbers are; every other field is the
+ * sheet's credit exactly as the table carries it.
+ */
+export function referenceCredit(): (ReferenceCredit & { updated: string }) | null {
+  const t = load();
+  const credit = t?.doc?.credit;
+  if (!credit) return null;
+  return { ...credit, updated: formatSheetDate(t?.doc?.sheetUpdatedAt) };
 }
 
 /** When the source sheet was last updated, as the sheet itself states it. */
@@ -589,8 +730,8 @@ export function referenceFor(
       // Long Beach and Road Atlanta on patch day — reads as exactly that.
       detail:
         circuit.layouts.length > 1
-          ? `No ${cls.sheetClass} reference for ${circuit.name} ${match.layout.name} yet.`
-          : `No ${cls.sheetClass} reference for ${circuit.name} yet.`,
+          ? `No ${sheetClassLabel(cls.sheetClass)} reference for ${circuit.name} ${match.layout.name} yet.`
+          : `No ${sheetClassLabel(cls.sheetClass)} reference for ${circuit.name} yet.`,
     };
   }
 
@@ -614,6 +755,14 @@ export function referenceFor(
       ...(entry.patch ? { patch: entry.patch } : {}),
     },
   };
+}
+
+/** The sheet's class keys, as a driver reads them (same map as the Reference Pace widget). */
+const SHEET_CLASS_LABELS: Record<string, string> = {
+  LMH: 'Hypercar', LMP2wec: 'LMP2 (WEC)', LMP2elms: 'LMP2 (ELMS)', LMP3: 'LMP3', GTE: 'GTE', LMGT3: 'GT3',
+};
+function sheetClassLabel(key: string): string {
+  return SHEET_CLASS_LABELS[key] || key;
 }
 
 /**

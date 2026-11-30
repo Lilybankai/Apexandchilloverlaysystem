@@ -1083,7 +1083,9 @@
     // leader's (telemetry/lapsToFlag, SessionState.lapsRemaining).
     var est = session.lapsRemaining;
     return {
-      primary: "LAP " + intVal(myLap),
+      // No player row and no lap from the sim either (the field has not landed
+      // yet): "LAP 0" over an empty table reads as broken, so name the session.
+      primary: has(myLap) && myLap > 0 ? "LAP " + intVal(myLap) : sessionLabel(session.type),
       clock: clock,
       note: has(est) && est > 0 ? lapsLeftText(Math.round(est), true) : "",
       urgent: urgent,
@@ -1177,6 +1179,9 @@
    * @returns {string} The header text.
    */
   function positionMeta(frame, mode) {
+    // No field yet (between sessions, before the first frame from the sim):
+    // "1 / 0" over an empty table reads as a broken count.
+    if (!(frame.session.numCars > 0)) return "—";
     var overall = intVal(frame.player.position) + " / " + intVal(frame.session.numCars);
     if ((mode || posMode) !== "class") return overall;
     var me = playerRow(frame);
@@ -1208,7 +1213,11 @@
     // and before the flag drops, which session is about to run.
     var laps = lapsMetaEl;
     if (laps && frame.session) {
-      var cur = frame.session.currentLap;
+      // The driver's OWN lap, the same count the standings strip and the fuel
+      // panel show (see sessionHeadline) — not session.currentLap, which is
+      // the overall leader's and in a multiclass race is a Hypercar's.
+      var done = playerLapsCompleted(frame);
+      var cur = has(done) ? done + 1 : frame.session.currentLap;
       var tot = frame.session.totalLaps;
       var text;
       if (frame.session.notStarted) {
@@ -1220,12 +1229,18 @@
         var len = sessionLength(frame.session);
         if (len) text += " " + len;
       } else if (has(tot) && tot > 0) {
-        text = "LAP " + fmt.intVal(cur) + "/" + tot;
+        // Clamped like the standings strip: the lap home after the flag
+        // reads 40/40, not 41/40.
+        text = "LAP " + fmt.intVal(has(cur) ? Math.min(cur, tot) : cur) + "/" + tot;
       } else if (has(frame.session.timeRemainingSec)) {
         var mins = Math.max(0, Math.floor(frame.session.timeRemainingSec / 60));
         text = mins + " MIN";
-      } else {
+      } else if (has(cur) && cur > 0) {
         text = "LAP " + fmt.intVal(cur);
+      } else {
+        // Nothing to count yet (no field): name the session, as the standings
+        // strip does, rather than "LAP 0".
+        text = sessionLabel(frame.session.type);
       }
       // Steps once a lap (or once a minute on the timed variant), so it blooms.
       crit(laps, text);

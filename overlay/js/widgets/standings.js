@@ -782,9 +782,9 @@
     var colgroup = document.createElement("colgroup");
     // pos, ±, driver(rest), gap, last, best, VE, pit — the order the cells are
     // appended in createRow, and it has to stay in step with it (as does the
-    // heading row in createHead). The seven fixed columns total 321px, so the
-    // driver name gets whatever the panel is wider than that: ~153px at the old
-    // 474 default, ~239px at the 560 the in-game layer now starts at (see
+    // heading row in createHead). The seven fixed columns total 327px, so the
+    // driver name gets whatever the panel is wider than that: ~147px at the old
+    // 474 default, ~233px at the 560 the in-game layer now starts at (see
     // defaultsFor in ingame.js), of which the class tag, brand badge and DR/SR
     // pair hold ~82px before a letter is drawn. The three time columns are sized
     // for a full "1:58.492" — undersize them and the tenths silently clip off
@@ -797,11 +797,14 @@
     // right gutter that stands it off the panel edge, matching the inset the
     // class subheader and the fastest-lap banner use (see .standings__pit).
     //
+    // POS is 32, not 26: the "POS" heading (micro text, 0.1em tracking, 5px
+    // padding each side) needs ~29px and was clipped to "PO".
+    //
     // Given in em, not px — see BASE_PX at the top of the file for why.
     // Index 5 is the AVG column, 0 until the setting turns it on (update()).
     // Indices 8 and 9 are IR and IR±, 0 until a frame carries iRatings; 7 (VE)
     // goes to 0 on an iRacing frame. See update().
-    var widths = [26, 28, 0, GAP_PX[3], 70, 0, 70, VE_PX, 0, 0, 23];
+    var widths = [32, 28, 0, GAP_PX[3], 70, 0, 70, VE_PX, 0, 0, 23];
     for (var c = 0; c < widths.length; c++) {
       var col = document.createElement("col");
       if (widths[c] > 0) col.style.width = (widths[c] / BASE_PX).toFixed(3) + "em";

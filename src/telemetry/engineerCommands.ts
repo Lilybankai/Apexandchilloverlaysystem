@@ -277,6 +277,25 @@ function known(n: number | undefined): n is number {
   return typeof n === 'number' && n !== UNKNOWN_VALUE && Number.isFinite(n);
 }
 
+/**
+ * A reference sheet's class key, as said over the radio. The keys are the
+ * columns of Ohne Speed's sheet (overlay/js/data/reference-times.json) — data
+ * keys, not names: "LMP2wec" read aloud is gibberish. The Reference Pace
+ * widget maps the same keys to its own written labels (widgets/refpace.js).
+ */
+const SHEET_CLASS_SPOKEN: Record<string, string> = {
+  LMH: 'Hypercar',
+  LMP2wec: 'LMP2 WEC',
+  LMP2elms: 'LMP2 ELMS',
+  LMP3: 'LMP3',
+  GTE: 'GTE',
+  LMGT3: 'GT3',
+};
+
+function spokenSheetClass(key: string): string {
+  return SHEET_CLASS_SPOKEN[key] ?? key;
+}
+
 /** One target-time answer shared by the Alien, Competitive and Midpack intents. */
 function referencePaceAnswer(
   frame: TelemetryFrame,
@@ -286,11 +305,12 @@ function referencePaceAnswer(
   const target = referencePaceTarget(score, id);
   if (!score || !target) return null;
 
+  const cls = score.sheetClass ? spokenSheetClass(score.sheetClass) : '';
   const identity =
-    score.sheetClass && score.layoutName
-      ? ` for ${score.sheetClass} at ${score.layoutName}`
-      : score.sheetClass
-        ? ` for ${score.sheetClass}`
+    cls && score.layoutName
+      ? ` for ${cls} at ${score.layoutName}`
+      : cls
+        ? ` for ${cls}`
         : score.layoutName
           ? ` at ${score.layoutName}`
           : '';

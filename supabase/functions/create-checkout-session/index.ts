@@ -139,7 +139,9 @@ Deno.serve(async (req) => {
         ...(referral ? { referral_code: referral } : {}),
       },
     },
-    success_url: `${RETURN_URL}?outcome=success`,
+    // `trial=1` lets the return page say "your free trial has started" rather
+    // than "your subscription is live" — it is the same firstTime rule as above.
+    success_url: `${RETURN_URL}?outcome=success${firstTime ? '&trial=1' : ''}`,
     cancel_url: `${RETURN_URL}?outcome=cancel`,
     integration_identifier: 'apex-desktop-checkout-rvqkhzwd',
   };

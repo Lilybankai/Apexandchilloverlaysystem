@@ -731,7 +731,7 @@ function unit() {
       /4\.0 off alien race pace/.test(a.text), a.text);
   a = engP.answer('paceAlien');
   check('paceAlien: target + driver delta',
-    a.ok && /Alien race pace for LMGT3 at Grand Prix is 1 40\.0/.test(a.text) &&
+    a.ok && /Alien race pace for GT3 at Grand Prix is 1 40\.0/.test(a.text) &&
       /4\.0 seconds to find/.test(a.text), a.text);
   a = engP.answer('paceCompetitive');
   check('paceCompetitive: 101 percent target + delta',

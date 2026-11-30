@@ -13,6 +13,10 @@
  * ========================================================================= */
 
 :root {
+  /* Dark native controls: scrollbars, checkbox chrome, autofill. Without it
+     Chromium draws light-grey scrollbars on this dark page. */
+  color-scheme: dark;
+
   /* Brand ramp — logo-native stops, as used across the desktop app. */
   --ac-logo-blue: #309be1;
   --ac-logo-cyan: #26bbf4;
@@ -338,6 +342,18 @@ button { font-family: inherit; }
   font-family: var(--font-display);
   font-size: 16px;
   letter-spacing: 0.18em;
+}
+/* The spacing is for the code once typed; on the "e.g." hint it reads as
+   s p a c e d  o u t  prose. */
+.inp--code::placeholder {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  letter-spacing: normal;
+}
+
+/* The full price, struck through, ahead of the referral price in the lede. */
+.sub-was {
+  color: var(--text-muted);
 }
 
 .eye {

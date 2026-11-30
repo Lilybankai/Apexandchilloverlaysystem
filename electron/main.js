@@ -130,7 +130,7 @@ const OVERLAY_CATALOG = [
   },
   { id: 'relative', label: 'Relative / Timing', description: 'Nearest cars, live delta' },
   { id: 'delta', label: 'Delta', description: 'Live gap to your best lap' },
-  { id: 'pacedelta', label: 'Pace Delta', description: 'Δt + Δv vs session/all-time/last (Pacelogic-style)' },
+  { id: 'pacedelta', label: 'Pace Delta', description: 'Time and speed gained or lost against your best laps' },
   {
     id: 'refpace',
     label: 'Reference Pace',
@@ -140,35 +140,19 @@ const OVERLAY_CATALOG = [
     // tracks and classes. See overlayOnThisChannel.
     sims: ['lmu'],
   },
-  { id: 'weather', label: 'Weather', description: 'Current conditions + forecast' },
+  { id: 'weather', label: 'Weather', description: 'Current conditions and forecast' },
   { id: 'fuel', label: 'Fuel Calculator', description: 'Per-lap use, laps left, pit window' },
-  // Interactive planner + fuel-ratio control: like the MFD it has clickable
-  // inputs, so it defaults out of the locked, click-through in-game layer and
-  // belongs in a browser tab / OBS source where the setup fields work.
-  {
-    id: 'fuelplan',
-    label: 'Fuel Planner',
-    description: 'Pre-race fuel/VE plan, live stint timer, fuel-ratio control (LMU only)',
-    ingameDefault: false,
-    sims: ['lmu'],
-    // A banner across this card on the Overlays screen. The field is generic
-    // rather than a fuelplan special case, so the next widget to be reworked
-    // says so by adding one line here and nothing in the renderer.
-    //
-    // It is worth having at all because a rebuilt widget is invisible to
-    // everyone who already made up their mind about the old one: a driver who
-    // turned the planner off a season ago never opens its card again, and the
-    // release notes only reach whoever reads them. The card is where the
-    // decision to use a widget is actually made, so that is where the news
-    // belongs. Remove the line when it stops being news.
-    banner: 'Rebuilt',
-  },
+  // The Fuel Planner (`fuelplan`) is deliberately not listed: it is hidden
+  // from every channel. Its page (widget.html?w=fuelplan) still loads, so an
+  // OBS source someone already made keeps working; nothing in the panel or the
+  // in-game layer offers it. Cards can still carry a `banner: '<text>'` line
+  // (generic: the card renderer draws it for any entry) to flag a rebuilt widget.
   { id: 'tyres', label: 'Tyre Temps', description: 'Four-corner temperatures' },
   {
     id: 'speedo',
     label: 'Speedo Cluster',
     description:
-      'Speed, revs, gear + fuel, energy and hybrid battery — the panel lights up with the revs',
+      'Speed, revs and gear, plus fuel, energy and hybrid battery — the panel lights up with the revs',
     // The Browser-Source size this widget WANTS, shown on its card.
     //
     // Generic machinery, like `banner`/`designs`: any widget can declare one
@@ -213,17 +197,17 @@ const OVERLAY_CATALOG = [
       { id: 'amg', label: 'GT3 — Mercedes-AMG' },
     ],
   },
-  { id: 'pedals', label: 'Pedal Inputs', description: 'Throttle / brake / clutch trace' },
-  { id: 'pedalsv', label: 'Pedal Inputs (Vertical)', description: 'Rising pedal levels + steering-angle arc' },
-  { id: 'motion', label: 'Motion (G / Rotation / Attitude)', description: 'Traction circle, yaw + slip, pitch + roll' },
+  { id: 'pedals', label: 'Pedal Inputs', description: 'Throttle, brake and clutch trace' },
+  { id: 'pedalsv', label: 'Pedal Inputs (Vertical)', description: 'Pedal levels as rising bars, plus the steering angle', ingameDefault: false },
+  { id: 'motion', label: 'Motion (G / Rotation / Attitude)', description: 'G-forces, how the car is turning and sliding, pitch and roll', ingameDefault: false },
   // iRacing publishes no per-component damage: there the panel carries its repair
   // flags, meatball, fast repairs, tow clock and the live pit service instead.
-  { id: 'damage', label: 'Damage & Repair', description: "What's broken, and the sim's own repair time (LMU); repairs needed, fast repairs, tow and pit service (iRacing)" },
+  { id: 'damage', label: 'Damage & Repair', description: "What's broken and the sim's own repair time in LMU; repairs needed, fast repairs, tow and pit service in iRacing" },
   { id: 'radar', label: 'Proximity Radar', description: 'Spotter view — cars alongside, ahead and behind' },
   {
     id: 'trackmap',
     label: 'Track Map',
-    description: 'The circuit in 2.5-D with every car on it — learned from your first lap',
+    description: 'The circuit with every car on it — learned from your first lap',
   },
   {
     id: 'limits',
@@ -235,7 +219,7 @@ const OVERLAY_CATALOG = [
   {
     id: 'racecontrol',
     label: 'Race Control',
-    description: 'Start lights, green flag, yellows, blue / black / meatball flags, and the pit-limiter prompts',
+    description: 'Start lights, green flag, yellows, blue, black and meatball flags, and the pit-limiter prompts',
   },
   // A clickable control page, not a HUD graphic: it belongs in a browser tab
   // (or an OBS source as a readout), never the locked, click-through in-game
@@ -243,7 +227,7 @@ const OVERLAY_CATALOG = [
   {
     id: 'mfd',
     label: 'MFD Control',
-    description: 'Set pit strategy from the overlay — open in a browser to click (LMU only)',
+    description: 'Set pit strategy from the overlay — open in a browser to click',
     ingameDefault: false,
     sims: ['lmu'],
     // Same generic machinery as the speedo's designs: the card grows a DESIGN
@@ -284,7 +268,7 @@ const OVERLAY_CATALOG = [
   {
     id: 'chat',
     label: 'Stream Chat',
-    description: 'YouTube + Twitch chat on screen — link your accounts in the Accounts pane',
+    description: 'YouTube and Twitch chat on screen — link your accounts on the Streamers tab',
     ingameDefault: false,
     group: 'streaming',
   },
@@ -4157,6 +4141,8 @@ function sessionPaceFor(ref, session) {
     average: score(session.stats.averageMs),
     best: score(session.stats.bestMs),
     stints: session.stints.map((st) => score(st.stats.averageMs)),
+    // The sheet's own date, so the credit line can say how current it is.
+    updated: (ref.referenceCredit && ref.referenceCredit()?.updated) || null,
   };
 }
 
@@ -7664,7 +7650,10 @@ function openLegalWindow(section) {
     return { action: 'deny' };
   });
   legalWindow.webContents.on('will-navigate', (evt, url) => {
-    if (!url.startsWith('file:')) evt.preventDefault();
+    if (url.startsWith('file:')) return;
+    evt.preventDefault();
+    // The contact address is a mailto: link — hand it to the mail client.
+    if (url.startsWith('mailto:')) void shell.openExternal(url);
   });
   legalWindow.on('closed', () => {
     legalWindow = null;
@@ -7971,6 +7960,14 @@ app.whenReady().then(async () => {
   // of overlays switched on, and a launch is the only moment that is certain
   // to observe it. saveSettings() restates it on every change after this.
   reportEnabledOverlays();
+  // Ohne Speed's reference times: use the last fetched copy from the first
+  // score, then re-check the sheet 45 s in and every 12 h. Never throws, never
+  // blanks a table — see electron/referenceUpdater.js.
+  try {
+    require('./referenceUpdater').start({ userDataDir: app.getPath('userData') });
+  } catch (err) {
+    console.error('[refpace] reference auto-update not started:', err.message);
+  }
   // Before createWindow() too: initialPage() reads the cached entitlement.
   billingService.init({
     userDataDir: app.getPath('userData'),

@@ -194,7 +194,13 @@
   };
 
   /** `LMP2_ELMS` → `LMP2 ELMS`: the file's class ids, as the log's text prints them. */
-  const className = (c) => String(c || '').replace(/_/g, ' ').trim();
+  // The game's own name for the class: results files say GT3, LMU says LMGT3.
+  // LMU only — an iRacing log's GT3 is iRacing's GT3 (IR_MODE is read at
+  // render time, after its declaration below; the panel reloads on a sim switch).
+  const className = (c) => {
+    const t = String(c || '').replace(/_/g, ' ').trim();
+    return !IR_MODE && /^GT3$/i.test(t) ? 'LMGT3' : t;
+  };
 
   const pos = (p) => (known(p) ? `P${p}` : dash);
 
@@ -371,7 +377,8 @@
   /** `P16 / P4`: the overall place, and the class place in a multiclass race. */
   function placePair(overall, cls, multiclass) {
     if (!known(overall)) return '';
-    return multiclass && known(cls) ? `P${overall} <em>/ P${cls}</em>` : `P${overall}`;
+    // `multiclass` is the class's name, so the second figure says what it is.
+    return multiclass && known(cls) ? `P${overall} <em>· P${cls} ${esc(multiclass)}</em>` : `P${overall}`;
   }
 
   /** One race card: circuit, when, where it finished, and what it cost. */
@@ -386,7 +393,7 @@
     else if (mine && st && st.tone === 'bad') badge = `<span class="rl-badge" data-tone="bad">${esc(st.word)}</span>`;
     else if (clean) badge = '<span class="rl-badge" data-tone="ok">Clean</span>';
     const started = mine && known(row.gridPosition)
-      ? `Started P${row.gridPosition}${multi && known(row.gridClassPosition) ? ` / P${row.gridClassPosition}` : ''}` : '';
+      ? `Started P${row.gridPosition}${multi && known(row.gridClassPosition) ? ` · P${row.gridClassPosition} ${cls}` : ''}` : '';
     // Laps on a line of their own, then what the race cost, wrapping as it must.
     const cost = mine
       ? (IR_MODE
@@ -396,7 +403,7 @@
         ]
         : [
           row.contacts ? plural(row.contacts, 'contact', 'contacts') : '',
-          row.limits ? plural(row.limits, 'limit', 'limits') : '',
+          row.limits ? plural(row.limits, 'track limit', 'track limits') : '',
           row.penalties ? plural(row.penalties, 'penalty', 'penalties') : '',
         ]).filter(Boolean).join(' · ')
       : '';
@@ -917,7 +924,7 @@
       <section class="rv-card rl-event" data-empty="true">
         <h3>Event details</h3>
         <p class="rv-card__note">${clean
-          ? 'A clean race: no contacts, no limits calls, no penalties. Pick any line in the timeline to see it here.'
+          ? 'A clean race: no contacts, no track-limit warnings, no penalties. Pick any line in the timeline to see it here.'
           : 'Pick a line in the timeline, or a marker on the chart, to see it here.'}</p>
       </section>`;
     }

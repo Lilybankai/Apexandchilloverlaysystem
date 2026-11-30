@@ -60,6 +60,8 @@ html, body { height: 100%; overflow: hidden; }
  * display scale). Outside that window -- a browser, the web pit wall, the
  * screenshot harness -- the env() fallbacks make it 0 and nothing moves. */
 :root {
+  /* Native controls — scrollbars, select popups, the date picker — draw dark. */
+  color-scheme: dark;
   --caption-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   --topbar-pad: 16px;
 }
@@ -489,6 +491,9 @@ html[data-sim="iracing"] [data-sims]:not([data-sims~="iracing"]) {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  /* Room for the scrollbar is kept whether or not this pane needs one, so a
+     short pane and a long one put the page in the same place. */
+  scrollbar-gutter: stable;
   padding: 20px;
 }
 
@@ -646,7 +651,9 @@ html[data-sim="iracing"] [data-sims]:not([data-sims~="iracing"]) {
 .stat__icon .icon { width: 18px; height: 18px; }
 .stat__icon[data-accent="true"] { background: var(--grad); border-color: transparent; color: #fff; }
 
-.stat__body { min-width: 0; }
+/* Label over number, always: as inline spans a short label put the number
+   beside it ("ACTIVE TODAY —") and a long one pushed it underneath. */
+.stat__body { min-width: 0; display: flex; flex-direction: column; }
 
 .stat__label {
   font-family: var(--font-display);
@@ -834,17 +841,17 @@ html[data-sim="iracing"] [data-sims]:not([data-sims~="iracing"]) {
  * it) and becomes the card grid itself, so each <li> is one widget card.
  */
 
+/* As many columns as fit the column the cards are actually in. A fixed four
+ * (with breakpoints on the WINDOW width, which the rail eats into) ran the
+ * fourth card off the right edge at every size. */
 .overlay-list {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-
-@media (max-width: 1000px) { .overlay-list { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 620px) { .overlay-list { grid-template-columns: 1fr; } }
 
 /* A widget that is off in OBS keeps its card at full contrast — the card is
  * still the control surface. Only the descriptive text dims, which is what the

@@ -259,6 +259,17 @@ html, body {
 
 .btn--sm { padding: 6px 12px; font-size: 11px; }
 
+/* A button that leads with an icon: icon and label on one line. `.icon` is
+   display:block (hub.css), so in a plain inline-block button it took a line
+   of its own and the label sat under it. */
+.btn:has(> .icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+
 /* The one button family that must never look like the accent: destructive
    actions (delete account). Quiet until hovered, unmistakable when lit. */
 .btn--danger {
@@ -322,12 +333,14 @@ html, body {
   background: var(--grad);
 }
 
+/* Reads as a card title, like every other card on the page. */
 .hero__title {
   margin: 0 0 6px;
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .hero__desc { margin: 0; color: var(--text-2); max-width: 480px; }
@@ -582,10 +595,24 @@ html, body {
   border: 1px solid var(--line-2);
   border-radius: var(--radius-sm);
   color: var(--text);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 13px;
 }
 .field__input:focus { outline: 1px solid var(--cyan); }
+/* Monospace only where the characters themselves matter: numbers, ports,
+   codes and URLs. Words (selects, names, messages) read in the UI face. */
+.field__input[type="number"],
+.field__input[data-field="webhook"],
+#discord-join-code,
+#delacct-input { font-family: var(--font-mono); }
+/* A select is as wide as its longest option — a fixed 130px clipped
+   "Off · clean" and "Newest first". :where() keeps this at one class so every
+   width rule written for a particular select still wins. */
+:where(select).field__input {
+  width: fit-content;
+  min-width: 130px;
+  max-width: 100%;
+}
 
 .field__hint { font-size: 12px; color: var(--text-3); }
 
@@ -679,6 +706,10 @@ html, body {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+
+/* Alone in its card (Overlays' All-in-one page): the card is the frame, so
+   the divider and its spacing would only be a stray line along the top. */
+.card > .combined-row:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
 
 .combined-row__text { display: flex; flex-direction: column; }
 .combined-row__label {
@@ -774,6 +805,9 @@ html, body {
   flex-wrap: wrap;
   gap: 10px;
 }
+/* A button beside a text box (Discord's Join / Create) is the box's height,
+   not a 20px chip floating at its middle. */
+.chat-yt-row > .field__input + .btn { align-self: stretch; }
 
 /* Wheel-button chips, one per bindable direction. Narrower than the key chip:
    they hold "btn 47", not an accelerator. */
@@ -838,13 +872,13 @@ html, body {
    switch. */
 .admin-seg { margin: 0 0 18px; }
 .admin-pane { display: none; }
-.admin-pane[data-active="true"] { display: block; }
+.admin-pane[data-active="true"] { display: flex; flex-direction: column; gap: 16px; }
 
 /* Streamers sections — same pane pattern as Admin (display:none, not unbuilt,
    so every id stays queryable for the parity contract). */
 .streamers-seg { margin: 0 0 18px; }
 .streamers-pane { display: none; }
-.streamers-pane[data-active="true"] { display: block; }
+.streamers-pane[data-active="true"] { display: flex; flex-direction: column; gap: 16px; }
 
 /* Training tab: whether the training layer is up, between the head and its
    widget cards. Green while it is on screen. */
@@ -855,7 +889,7 @@ html, body {
 /* Settings sections — same one-pane-at-a-time pattern as the Streamers tab. */
 .settings-seg { margin: 0 0 18px; }
 .settings-pane { display: none; }
-.settings-pane[data-active="true"] { display: block; }
+.settings-pane[data-active="true"] { display: flex; flex-direction: column; gap: 16px; }
 
 /* StreamBot editor rows (commands / timers / alerts / goals): one grid row per
    entry, inputs inline, the delete tucked at the end — the sponsor list's
@@ -1112,6 +1146,7 @@ html, body {
 /* Same 130px override as .ref-link__url — these are names and emails. */
 .ref-issue .field__input { width: 100%; font-family: var(--font-ui); }
 .ref-issue #adm-ref-code { font-family: var(--font-mono); text-transform: uppercase; }
+.ref-issue #adm-ref-code::placeholder { text-transform: none; }
 @media (max-width: 900px) {
   .ref-issue,
   .ref-issue--wide { grid-template-columns: 1fr 1fr; align-items: end; }

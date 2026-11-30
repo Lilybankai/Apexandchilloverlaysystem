@@ -120,9 +120,9 @@
       id: 'lmu-keys',
       gate: lmuOnly,
       icon: 'circuit',
-      title: "Give the sim's own controls a key",
+      title: "Let Apex use the game's pit controls",
       lead:
-        'Pit limiter, MFD pages, fuel and tyre changes — Apex can only press what LMU has bound to a KEY, ' +
+        'Pit limiter, MFD pages, fuel and tyre changes — Apex can only press what LMU has bound to a key, ' +
         'and a wheel button cannot be pressed from outside the game. One click binds the missing ones.',
       cta: 'Bind them',
       view: 'settings',
@@ -142,7 +142,7 @@
       icon: 'keyboard',
       title: 'Bind your own buttons',
       lead:
-        'The keys YOU press mid-stint — ask the engineer, call your last lap, show the gap ahead. ' +
+        'The keys you press mid-stint — ask the engineer, call your last lap, show the gap ahead. ' +
         'They fire while the sim has focus, and a Stream Deck button set to the same key works too.',
       cta: 'Bind a key',
       view: 'settings',
@@ -210,10 +210,12 @@
       lead:
         'A live two-way editor for the car the sim is holding right now — every page the game has, ' +
         'plus your own library and setups other drivers have published.',
-      cta: 'Show me round',
+      cta: 'Show me around',
       view: 'setups',
       focus: '#setup-status',
       tour: 'setups',
+      // Its note is a friendly tip, not a blocker — painted quietly.
+      tip: true,
       // The one row that cannot be measured from state, so it asks the honest
       // question instead: has this driver been walked round the tab? The tab is
       // useful with nothing saved and nothing downloaded, so "have you got a
@@ -231,10 +233,12 @@
       lead:
         'One board of live widgets for a team endurance race — and the three things every '
         + 'team-mate has to have before the pit wall can see their car.',
-      cta: 'Show me round',
+      cta: 'Show me around',
       view: 'team',
       focus: '#team-dash',
       tour: 'team',
+      // Its note is a friendly tip, not a blocker — painted quietly.
+      tip: true,
       // Beta-gated, like the tab itself. A row nagging about a page that is
       // not in this build is the exact failure `note` exists to avoid, and no
       // note can fix it — there is nothing the driver could do. So the row is
@@ -257,10 +261,12 @@
       lead:
         'Le Mans Ultimate’s own daily, weekly and special races in your own time zone — and '
         + 'a bell that tells you five, two and one minute before the one you want starts.',
-      cta: 'Show me round',
+      cta: 'Show me around',
       view: 'schedule',
       focus: '#sk-source',
       tour: 'schedule',
+      // Its note is a friendly tip, not a blocker — painted quietly.
+      tip: true,
       // Nothing to switch on, so there is no state that could answer this. The
       // same honest question as the Setups, Team and Review rows: a driver who
       // has never opened the tab is exactly who the row is for.
@@ -277,11 +283,13 @@
       lead:
         'Post your records — and your race results — into a Discord channel: your league’s, '
         + 'or your own server. Only laps that actually take a record are ever posted.',
-      cta: 'Show me round',
+      cta: 'Show me around',
       view: 'settings',
       pane: 'discord',
       focus: '#discord-join-code',
       tour: 'discord',
+      // Its note is a friendly tip, not a blocker — painted quietly.
+      tip: true,
       // It posts as you, into somebody else's channel, so it needs an account —
       // and a row pointing at a signed-out pane could not be acted on.
       gate: (s) => s.signedIn !== false,
@@ -298,10 +306,12 @@
       lead:
         'Every lap this PC has recorded is already waiting — sessions, stints, the lap sheet, and '
         + 'any lap with telemetry opened against another one on the same screen.',
-      cta: 'Show me round',
+      cta: 'Show me around',
       view: 'review',
       focus: '#rv-sessions',
       tour: 'review',
+      // Its note is a friendly tip, not a blocker — painted quietly.
+      tip: true,
       // Nothing to set up and nothing to switch on, so there is no state that
       // could answer this — the same honest question as the Setups and Team
       // rows. Having driven laps is not the tick either: a driver with two
@@ -332,6 +342,7 @@
       cta: step.cta,
       done: !!step.check(s),
       note: (step.note && step.note(s)) || null,
+      tip: !!step.tip,
     }));
     const done = rows.filter((r) => r.done).length;
     return { rows, done, total: rows.length, complete: done === rows.length };
@@ -521,6 +532,7 @@
     els = {
       root,
       count: document.getElementById('onboard-count'),
+      steps: document.getElementById('onboard-steps'),
       bar: document.getElementById('onboard-bar'),
       list: document.getElementById('onboard-list'),
       tour: document.getElementById('onboard-tour'),
@@ -545,12 +557,17 @@
     return svg;
   }
 
+  /** The intro's count, in words: "Eleven steps…" reads; "11 steps…" is a form. */
+  const STEP_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+
   /** Text nodes only — none of this comes from a file or from the network. */
   function paint(result) {
     const e = lookup();
     if (!e) return;
 
     e.count.textContent = `${result.done} of ${result.total} done`;
+    // The intro counts the rows actually listed — gated rows drop out of it.
+    if (e.steps) e.steps.textContent = STEP_WORDS[result.total] || String(result.total);
     e.bar.style.width = `${Math.round((result.done / result.total) * 100)}%`;
     e.done.hidden = !result.complete;
 
@@ -579,7 +596,8 @@
       body.appendChild(lead);
       if (row.note) {
         const note = document.createElement('span');
-        note.className = 'obrow__note';
+        // Orange only when something is in the way; a tip reads quietly.
+        note.className = row.tip ? 'obrow__note' : 'obrow__note obrow__note--warn';
         note.textContent = row.note;
         body.appendChild(note);
       }

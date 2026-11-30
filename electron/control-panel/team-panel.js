@@ -960,6 +960,7 @@
   // ── Age pill — the page must wear its data age visibly ──────────────────
   function renderAge() {
     if (!els.age) return;
+    els.age.hidden = false;
     if (teamView()) {
       const a = relay && relay.active;
       if (!a || !relay.at) {
@@ -985,6 +986,9 @@
     if (!snap) {
       els.age.dataset.state = 'none';
       els.age.textContent = 'NO DATA';
+      // The empty state below already says there is nothing yet; a NO DATA
+      // pill beside the title only repeats it.
+      els.age.hidden = true;
       return;
     }
     const ageSec = Math.max(0, (Date.now() - snap.at) / 1000);
@@ -1046,6 +1050,7 @@
 
     if (!teams.length) {
       setCard(els.crew, `
+        <p class="team-note">A team shares one pit wall: whoever is in the car, everyone else sees their timing, fuel and tyres live.</p>
         <div class="team-crew__forms">
           <div class="team-crew__form field">
             <div>
@@ -1423,7 +1428,11 @@
     const has = !!s;
     if (els.empty) els.empty.hidden = has;
     if (els.live) els.live.hidden = !has;
-    if (!has) return;
+    if (!has) {
+      // A titled strip rather than an empty bar: the session fills it later.
+      setCard(els.session, '<span class="team-hud__track">Team pit wall</span>');
+      return;
+    }
     renderSession(s.session);
     renderBoard(s);
   }
@@ -1645,4 +1654,11 @@
       setBoardMenu(false);
     },
   };
+
+  // Boot order: control-panel.js restores the last tab BEFORE this file loads,
+  // so an app that reopens straight onto Team had its shown() call land on
+  // nothing, and the crew card (create / join with a code) stayed empty until
+  // the driver clicked away and back. Same self-start as setup-editor.js.
+  const teamViewEl = document.querySelector('.view[data-view="team"]');
+  if (teamViewEl && teamViewEl.getAttribute('data-active') === 'true') window.apexTeam.shown();
 })();

@@ -34,9 +34,9 @@
  * neither is ever inferred from the other.
  *
  * **Nothing on this widget cycles.** Below the cubes both budgets are shown in
- * full, at once: the FUEL block (per lap, laps left, to finish, margin at the
- * flag) and, on cars that run one, the VIRTUAL ENERGY block with the same four
- * figures in its own units. This used to rotate the two every 20 seconds, which
+ * full, at once: the FUEL block (per lap, to finish, margin at the flag) and,
+ * on cars that run one, the VIRTUAL ENERGY block with the same three figures in
+ * its own units. Laps left and the quantity in the car are the cubes above. This used to rotate the two every 20 seconds, which
  * meant that half the time the number a driver looked down for was the one not
  * on screen — and a fuel call is made in the two seconds before the pit entry,
  * not whenever the rotation next comes round. A car with no energy budget loses
@@ -115,14 +115,25 @@
    * shared figure would be wrong for one of them. This is the same pairing the
    * car's own dash makes ("83.0L (37.6 laps)"), kept per budget.
    */
-  function makeTopRow(parent, res, label) {
+  function makeTopRow(parent, res, label, barLabel) {
+    // The bar's own caption, so it does not read as an unexplained stripe.
+    // The cell (not the bar) is the grid child, and carries `data-res` so the
+    // energy row still drops out whole on a car with no energy budget.
+    var cell = document.createElement("div");
+    cell.className = "fuel__topcell";
+    cell.setAttribute("data-res", res);
+    var cap = document.createElement("div");
+    cap.className = "fuel__topbar-label";
+    cap.textContent = barLabel;
     var bar = document.createElement("div");
     bar.className = "bar fuel__topbar";
     bar.setAttribute("data-res", res);
     var fill = document.createElement("div");
     fill.className = "bar__fill";
     bar.appendChild(fill);
-    parent.appendChild(bar);
+    cell.appendChild(cap);
+    cell.appendChild(bar);
+    parent.appendChild(cell);
     bars[res] = fill;
     // "LAPS", not "FUEL LAPS": at a narrow panel width the label is the first
     // thing to run out of room, and the row it sits in already says which budget
@@ -221,17 +232,18 @@
     // its width when the widget is narrowed.
     topBox = document.createElement("div");
     topBox.className = "fuel__top";
-    makeTopRow(topBox, "fuel", "FUEL");
-    makeTopRow(topBox, "energy", "ENERGY");
+    makeTopRow(topBox, "fuel", "FUEL", "FUEL TANK");
+    makeTopRow(topBox, "energy", "ENERGY", "VIRTUAL ENERGY");
     mount.appendChild(topBox);
 
     // The fuel block, headed so it cannot be confused with the energy block
     // below it — both are on screen together now.
     makeSectionHead(mount, "FUEL", "fuel");
+    // Laps left is the LAPS cube above, and the fuel to add is the margin with
+    // its sign flipped, so neither is repeated here.
     var fuelGrid = document.createElement("div");
-    fuelGrid.className = "fuel__grid";
+    fuelGrid.className = "fuel__grid fuel__grid--3";
     makeStat(fuelGrid, "perLap", "Per Lap", false);
-    makeStat(fuelGrid, "lapsLeft", "Laps Left", true);
     makeStat(fuelGrid, "toFinish", "To Finish", false);
     makeStat(fuelGrid, "margin", "Margin", true);
     mount.appendChild(fuelGrid);
@@ -241,11 +253,12 @@
     // (heading included) on a car with no energy budget — there is nothing to say
     // about it, and an empty block reads as an exhausted one.
     energyHead = makeSectionHead(mount, "VIRTUAL ENERGY", "energy");
+    // Same three as the fuel block: remaining and laps left are the ENERGY
+    // and LAPS cubes above.
     var energyGrid = document.createElement("div");
-    energyGrid.className = "fuel__grid";
-    makeStat(energyGrid, "veRemain", "Remaining", true);
+    energyGrid.className = "fuel__grid fuel__grid--3";
     makeStat(energyGrid, "vePerLap", "Per Lap", false);
-    makeStat(energyGrid, "veLapsLeft", "Laps Left", true);
+    makeStat(energyGrid, "veToFinish", "To Finish", false);
     makeStat(energyGrid, "veMargin", "Margin", true);
     mount.appendChild(energyGrid);
     grids.energy = energyGrid;
@@ -260,7 +273,7 @@
     var margin = document.createElement("div");
     margin.className = "fuel__margin";
     refuelEl = document.createElement("span");
-    refuelEl.textContent = "Refuel —";
+    refuelEl.textContent = "";
     pitEl = document.createElement("span");
     pitEl.textContent = "";
     margin.appendChild(refuelEl);
@@ -324,9 +337,9 @@
       if (!overlapEl.hidden) overlapEl.hidden = true;
       return;
     }
-    var txt = "⚡ " + n + " of " + m + " ahead pit first";
+    var txt = "⚡ " + n + " of " + m + " cars ahead must pit before you";
     if (typeof f.veLapsInHandVsNext === "number" && f.veLapsInHandVsNext > 0) {
-      txt += " · +" + f.veLapsInHandVsNext.toFixed(1) + " laps in hand";
+      txt += " · +" + f.veLapsInHandVsNext.toFixed(1) + " laps more range";
     }
     if (cache.overlap !== txt) {
       cache.overlap = txt;
@@ -419,38 +432,30 @@
     }
 
     setStat("perLap", fmt.liters(f.perLapAvgLiters), "L");
-    setStat("lapsLeft", fmt.intVal(f.lapsRemaining), null);
     setStat("toFinish", fmt.liters(f.fuelToFinishLiters), "L");
     setMargin("margin", f.fuelDeltaLiters, f.perLapAvgLiters, fmt, "L");
-    pulseOnStep(stats.lapsLeft, "lapsLeftStep", f.lapsRemaining);
 
     // The energy block, in its own units, beside the fuel one rather than
     // instead of it — on an LMU hypercar energy is usually what ends the stint,
     // but which of the two bites first is exactly the question being asked.
     if (hasEnergy) {
-      setStat("veRemain", f.virtualEnergyPct.toFixed(1), "%");
       setStat(
         "vePerLap",
         typeof f.virtualEnergyPerLapPct === "number" ? f.virtualEnergyPerLapPct.toFixed(1) : "—",
         typeof f.virtualEnergyPerLapPct === "number" ? "%" : null
       );
-      setStat(
-        "veLapsLeft",
-        typeof f.virtualEnergyLapsRemaining === "number"
-          ? f.virtualEnergyLapsRemaining.toFixed(1)
-          : "—",
-        null
-      );
+      // The margin is remaining minus what the finish needs (FuelState), so
+      // the need is the one figure back out of the two.
+      var veNeed =
+        typeof f.virtualEnergyDeltaPct === "number"
+          ? Math.max(0, f.virtualEnergyPct - f.virtualEnergyDeltaPct)
+          : null;
+      setStat("veToFinish", veNeed != null ? veNeed.toFixed(1) : "—", veNeed != null ? "%" : null);
       setMargin("veMargin", f.virtualEnergyDeltaPct, f.virtualEnergyPerLapPct, fmt, "%");
-      pulseOnStep(stats.veRemain, "veRemainStep", f.virtualEnergyPct);
-      pulseOnStep(stats.veLapsLeft, "veLapsLeftStep", f.virtualEnergyLapsRemaining);
     }
 
-    // Bottom line: refuel-to-finish + pit window.
-    var refuel = fmt.has(f.refuelToFinishLiters)
-      ? "Refuel +" + f.refuelToFinishLiters.toFixed(1) + " L"
-      : "Refuel —";
-    if (cache.refuel !== refuel) { cache.refuel = refuel; refuelEl.textContent = refuel; }
+    // Bottom line: the pit window. (What to refuel is the fuel margin above
+    // with its sign flipped, so it is not printed twice.)
 
     var pit = fmt.has(f.pitWindowOpenLap) ? "Pit window: L" + Math.round(f.pitWindowOpenLap) : "";
     if (cache.pit !== pit) { cache.pit = pit; pitEl.textContent = pit; }

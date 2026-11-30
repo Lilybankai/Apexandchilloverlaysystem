@@ -1419,15 +1419,16 @@
   font-size: 10px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--text-2);
   background: transparent;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-2);
   border-radius: 999px;
   padding: 2px 8px;
   cursor: pointer;
-  /* Quiet until the row is under the pointer: forty of these down a sheet of
-     lap times would be forty things competing with the times themselves. */
-  opacity: 0.32;
+  /* Quieter until the row is under the pointer: forty of these down a sheet
+     of lap times would be forty things competing with the times themselves.
+     Not so quiet it cannot be read, though (0.32 was near-invisible). */
+  opacity: 0.7;
   transition: opacity 110ms linear, border-color 110ms linear, color 110ms linear;
 }
 
@@ -2860,7 +2861,7 @@
 .rvx-mylap__no { font-family: var(--font-mono); color: var(--text-3); }
 .rvx-mylap b { font-family: var(--font-mono); font-size: 14px; font-weight: 600; }
 .rvx-mylap b[data-rank='session'] { color: var(--rv-session-best); }
-.rvx-mylap .rv-refbtn { opacity: 0.85; }
+.rvx-mylap .rv-refbtn { opacity: 1; }
 
 /* ---- narrower ---- */
 @container rvdetail (max-width: 1100px) {

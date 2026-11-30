@@ -140,6 +140,8 @@
    */
   function setHeroSeconds(el, key, text, sec) {
     setText(el, key, text);
+    // A dash is "no figure", not a cost: muted, not the repair figure's red.
+    setAttr(el, key + "_empty", "data-empty", text === "—" ? "true" : "false");
     if (!el || !octx || !octx.critPulse) return;
     if (typeof sec !== "number" || !isFinite(sec) || sec < 0) return;
     var step = Math.round(sec);
@@ -324,7 +326,8 @@
 
       var unit = document.createElement("span");
       unit.className = "damage__hero-unit";
-      unit.textContent = "sec";
+      // "s", like every other duration on the widget ("expect 19.6–20.6s").
+      unit.textContent = "s";
 
       elHeroTag = document.createElement("span");
       elHeroTag.className = "damage__hero-tag";
@@ -409,7 +412,7 @@
       elStopNum.textContent = "—";
       elStopUnit = document.createElement("span");
       elStopUnit.className = "damage__hero-unit";
-      elStopUnit.textContent = "sec";
+      elStopUnit.textContent = "s";
       elStopTag = document.createElement("span");
       elStopTag.className = "damage__hero-tag";
       elStopTag.textContent = "TO RELEASE";
@@ -678,9 +681,9 @@
       // No repair screen: spectating, between sessions, or a provider without
       // the endpoint (rF2). Say so rather than rendering zeros, which would
       // read as a pristine car and could talk a driver out of pitting.
-      setText(headerMeta, "meta", stopMeta || "NO DATA");
+      setText(headerMeta, "meta", stopMeta || "WAITING FOR LMU");
       if (stopMeta) setAttr(headerMeta, "metastate", "data-state", "alarm");
-      if (elHeroNum) setText(elHeroNum, "hero", "—");
+      if (elHeroNum) setHeroSeconds(elHeroNum, "hero", "—", -1);
       if (!stopMeta) {
         if (elClean) elClean.hidden = true;
         if (elTyre) elTyre.hidden = true;

@@ -173,6 +173,15 @@
       .replace(/"/g, '&quot;');
   }
 
+  /**
+   * A class as the game names it. Laps carry LMU's `LMGT3`, but a race read
+   * from the results file (and the boards) say `GT3` — one name on screen.
+   */
+  function clsName(c) {
+    const t = String(c || '').replace(/_/g, ' ').trim();
+    return /^GT3$/i.test(t) ? 'LMGT3' : t;
+  }
+
   /** `1:46.695`. The one format every timing screen in the sport agrees on. */
   function fmtLap(ms) {
     if (!known(ms) || ms <= 0) return dash;
@@ -422,7 +431,7 @@
             ${mapSvg(outlines[row.mapKey], 'rl-map--card')}
             <span class="rl-rcard__name">
               <b>${esc(row.track || 'Unknown circuit')}</b>
-              <i>${esc([row.car, row.carClass].filter(Boolean).join(' · ') || typeName(row.sessionType))}</i>
+              <i>${esc([row.car, clsName(row.carClass)].filter(Boolean).join(' · ') || typeName(row.sessionType))}</i>
             </span>
             <span class="rvx-type" data-type="${typeKey(row.sessionType)}">${esc(typeName(row.sessionType))}</span>
           </span>
@@ -538,6 +547,7 @@
           ${best ? ` Best lap ${fix(best.percent, 1)}% (ringed): ${fix(spread, 1)} points between your best and your average.` : ''}
         </p>
         <p class="rv-pace__credit">${esc(avg.sheetClass)} race pace from Ohne Speed's LMU laptimes sheet${
+          p.updated ? ` (updated ${esc(p.updated)})` : ''}${
           avg.assumed ? ' · *LMP2 ruleset assumed' : ''}.</p>
       </div>`;
   }
@@ -708,7 +718,7 @@
 
   function headerHtml(s) {
     const wet = s.stints.some((st) => st.laps.some((l) => l.wet));
-    const bits = [s.car, s.carClass, typeName(s.sessionType),
+    const bits = [s.car, clsName(s.carClass), typeName(s.sessionType),
       `${s.stints.length} stint${s.stints.length === 1 ? '' : 's'}`].filter(Boolean);
     return `
       <section class="rv-card rvx-head">
@@ -735,7 +745,7 @@
    */
   function raceHeaderHtml(r) {
     const at = new Date(r.startedAt * 1000).toISOString();
-    const cls = String(r.carClass || '').replace(/_/g, ' ').trim();
+    const cls = clsName(r.carClass);
     return `
       <section class="rv-card rvx-head">
         <div class="rvx-head__row">
@@ -763,7 +773,7 @@
    */
   function raceResultHtml(r) {
     if (!r || r.slot === null || r.slot === undefined) return '';
-    const cls = String(r.carClass || '').replace(/_/g, ' ').trim();
+    const cls = clsName(r.carClass);
     const place = (label, grid, fin) => {
       const moved = known(grid) && known(fin) ? grid - fin : null;
       return `
@@ -814,7 +824,7 @@
   /** "Own record +1.250s", or that this was it. */
   function recordNote(s) {
     if (!known(s.stats.bestMs)) return 'No clean lap in this session';
-    if (s.pbHere || !known(s.pbMs)) return `<span class="rvx-good">Your best here${s.carClass ? ` in ${esc(s.carClass)}` : ''}</span>`;
+    if (s.pbHere || !known(s.pbMs)) return `<span class="rvx-good">Your best here${s.carClass ? ` in ${esc(clsName(s.carClass))}` : ''}</span>`;
     return `Own record <b class="rvx-loss">${fmtDelta(s.stats.bestMs - s.pbMs)}</b>`;
   }
 
@@ -876,7 +886,7 @@
     return `
       <section class="rv-card rvx-card" data-boardcard="peek">
         <div class="rvx-card__head">
-          <h3>${esc(s && s.carClass ? `${s.carClass} leaderboard` : 'Leaderboard')}</h3>
+          <h3>${esc(s && s.carClass ? `${clsName(s.carClass)} leaderboard` : 'Leaderboard')}</h3>
           <button type="button" class="rv-refbtn" data-rvtab="compare">Compare</button>
         </div>
         ${body}
@@ -906,7 +916,7 @@
         <section class="rv-card rvx-card">
           <div class="rvx-card__head">
             <h3>Your progress at ${esc(s.track || 'this circuit')}</h3>
-            <span class="rv-legend"><span>Last 30 days · ${esc(s.carClass || 'this class')}</span></span>
+            <span class="rv-legend"><span>Last 30 days · ${esc(clsName(s.carClass) || 'this class')}</span></span>
           </div>
           ${s.trend.length > 1
             ? '<div class="rv-chart rv-chart--trend"><canvas></canvas></div>'
@@ -1014,7 +1024,7 @@
         ${rows ? `
         <div class="rv-sheet__scroll rvx-laps__scroll">
           <table class="rv-sheet rvx-laptable">
-            <thead><tr><th>Lap</th><th>Lap time</th><th>Δ best</th><th>S1</th><th>S2</th><th>S3</th><th>Fuel L</th><th>VE %</th><th>Status</th><th>vs</th></tr></thead>
+            <thead><tr><th>Lap</th><th>Lap time</th><th>Δ best</th><th>S1</th><th>S2</th><th>S3</th><th>Fuel L</th><th title="Virtual energy used">VE %</th><th>Status</th><th title="Compare against this lap">vs</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>` : '<p class="rv-card__note">No laps of that kind in this stint.</p>'}
@@ -1172,8 +1182,7 @@
         <div class="rvx-compare__main">${boardCardHtml(false)}</div>
         <section class="rv-card rvx-card rvx-compare__mine">
           <div class="rvx-card__head"><h3>Your laps with telemetry</h3></div>
-          <p class="rv-card__note">Press vs on a lap here or a driver on the board, then open any lap: it is
-            laid over the one you picked, corner by corner. A driver's lap stays pinned to this circuit.</p>
+          <p class="rv-card__note">Pick a lap or a board driver to compare with, then open one of your laps.</p>
           ${mine || '<p class="rv-card__note">No lap in this session recorded telemetry.</p>'}
         </section>
       </div>`;
@@ -1799,7 +1808,7 @@
     const s = current;
     const pin = pinFor(s);
     const note = boardNote();
-    const title = `Leaderboard · ${esc([s && s.carClass, s && s.track].filter(Boolean).join(' at '))}`;
+    const title = `Leaderboard · ${esc([s && clsName(s.carClass), s && s.track].filter(Boolean).join(' at '))}`;
 
     let body = '';
     if (note) {
@@ -1947,7 +1956,7 @@
                 title="Zoom in" aria-label="Zoom in"><span>+</span></button>
         <button type="button" class="btn btn--ghost btn--sm" data-zoom="reset"
                 title="Back to the whole lap"${whole ? ' disabled' : ''}>
-          <span>Whole lap</span>
+          <span>Reset zoom</span>
         </button>
       </div>`;
   }
@@ -2090,8 +2099,8 @@
       who = `<i class="rv-swatch" data-halo="vs"></i><span>${esc(theirs)} — the only line here</span>
         <em>your lap was recorded before Apex captured the driven line, so your marker follows the centreline and your braking shows only in the readout</em>`;
     } else if (on.mine) {
-      who = `<i class="rv-swatch" data-halo="you"></i><span>You — the only line here</span>
-        <em>${view.vs ? `${esc(theirs)}'s lap was recorded before the driven line was captured, so their braking shows only in the readout` : 'the bar across the line is where you first braked for the corner'}</em>`;
+      who = `<i class="rv-swatch" data-halo="you"></i><span>You</span>
+        <em>${view.vs ? `${esc(theirs)}'s lap was recorded before the driven line was captured, so their braking shows only in the readout` : 'Bars mark where you first brake for each corner'}</em>`;
     } else {
       who = '<em>recorded before Apex captured the driven line — the marker follows the centreline and the pedals show on the charts</em>';
     }
@@ -2187,7 +2196,7 @@
             ${view.vsError ? `<span class="rv-cmp--none">${esc(view.vsError)}</span>` : ''}
             <button type="button" class="btn btn--ghost btn--sm" data-lapboard aria-expanded="${String(lapBoardOpen)}"
                     title="Choose who to compare against — the leaderboard for this circuit, or another lap of this session">
-              <svg class="icon"><use href="#i-list-ordered" /></svg><span>${view.vs ? 'Change' : 'Compare with…'}</span>
+              <svg class="icon"><use href="#i-list-ordered" /></svg><span>${view.vs ? 'Change' : 'Compare with'}</span>
             </button>
           </span>
 
@@ -2210,10 +2219,6 @@
             <div class="rv-readwrap">${readoutHtml(view)}</div>
             <div class="rv-vitals">
               <span title="Highest speed anywhere on the lap"><b>V-max</b> ${speedOf(d.vMaxKph)} ${speedUnitLabel()}</span>
-              <span title="Points the trace holds"><b>Samples</b> ${d.count}${d.truncated ? ' (capped)' : ''}</span>
-              <span title="Where the circuit shape came from"><b>Circuit</b> ${
-                view.map ? `${view.map.points.length} pts${view.map.builtin ? ', bundled' : ', learned'}` : dash
-              }</span>
               ${view.elevation ? `<span><b>Elevation</b> ${Math.round(view.elevation)} m rise</span>` : ''}
             </div>
             ${mapMode === 'inputs' ? brakeTableHtml(view) : ''}

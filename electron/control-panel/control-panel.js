@@ -51,6 +51,8 @@
   const audioEcho = $('#audio-echo');
   const audioTest = $('#audio-test');
   const ingameToggle = $('#ingame-toggle');
+  const ovIngameOff = $('#ov-ingame-off');
+  const ovIngameOn = $('#ov-ingame-on');
   const ingameAutoToggle = $('#ingame-auto-toggle');
   const obsAutoToggle = $('#obs-auto-toggle');
   const ingameDockToggle = $('#ingame-dock-toggle');
@@ -162,7 +164,7 @@
   const FEED_LABEL = {
     live: 'LIVE',
     demo: 'DEMO DATA',
-    'no-data': 'NO DATA',
+    'no-data': 'WAITING FOR GAME',
     stopped: 'STOPPED',
   };
 
@@ -274,6 +276,12 @@
     igRefreshBtn.disabled = !canEdit;
     igEditBtn.textContent = editing ? 'Finish editing' : 'Edit layout';
     igEditBtn.setAttribute('data-active', String(editing));
+    // Disabled buttons still show their tooltip: say what unlocks it.
+    igEditBtn.title = !lastIngameEnabled
+      ? 'Turn on Show in game first'
+      : !lastStatus.running
+        ? 'Press Start first'
+        : '';
   }
 
   function renderStatus(status) {
@@ -282,6 +290,9 @@
     feedPill.setAttribute('data-feed', feed);
     feedText.textContent = FEED_LABEL[feed] || feed.toUpperCase();
     powerBtn.textContent = status.running ? 'Stop' : 'Start';
+    powerBtn.title = status.running
+      ? 'Stop the overlays and the live data feed'
+      : 'Start the overlays and live data';
     powerBtn.setAttribute('data-running', String(!!status.running));
 
     // Surface a start-up failure (e.g. busy port) as a persistent banner.
@@ -426,10 +437,10 @@
     setText(
       '#foot-source',
       !status.running
-        ? 'server stopped'
+        ? 'press Start for live data'
         : feed === 'demo'
-          ? 'simulated data'
-          : `${IS_LMU ? 'rFactor 2 / LMU' : 'iRacing'} · ${rateRange.value} Hz`,
+          ? 'sample data'
+          : `${IS_LMU ? 'Le Mans Ultimate' : 'iRacing'} · ${rateRange.value} Hz`,
     );
   }
 
@@ -487,6 +498,8 @@
     // Ships OFF, so the plain truthiness test rather than `!== false`.
     ingameDockToggle.checked = !!settings.ingameMagneticDock;
     lastIngameEnabled = !!settings.ingameEnabled;
+    // Overlays tab: say so when In game ticks cannot show anything yet.
+    if (ovIngameOff) ovIngameOff.hidden = lastIngameEnabled;
     if (!capturingHotkey) renderHotkey(settings.ingameToggleShortcut);
     syncIngameControls();
     renderVrSettings(settings);
@@ -1519,7 +1532,7 @@
       const to = formatDayStamp(byDay[byDay.length - 1].day);
       setText(
         '#week-sub',
-        `Rolling 7 days · ${from} – ${to}. Laps are counted whenever the server is running.`,
+        `Rolling 7 days · ${from} – ${to}. Laps are counted whenever Apex is open.`,
       );
     }
 
@@ -1765,8 +1778,12 @@
    * `overlay/js/client.js`; there is no import between a renderer and the overlay
    * bundle, so this is a deliberate two-line copy.
    */
-  const CLASS_LABELS = { LMP2_ELMS: 'LMP2 ELMS' };
-  function classLabel(cls) {
+  // GT3 is the canonical key (src/telemetry/carClass.ts) but the game calls the
+  // class LMGT3, and so does Review — one name on every tab. LMU's names only:
+  // an iRacing board's classes are iRacing's own and pass through as they are.
+  const CLASS_LABELS = { LMP2_ELMS: 'LMP2 ELMS', GT3: 'LMGT3' };
+  function classLabel(cls, sim = 'lmu') {
+    if (sim !== 'lmu') return cls || '';
     return CLASS_LABELS[cls] || cls || '';
   }
 
@@ -1951,7 +1968,7 @@
         ? `${best.percent.toFixed(1)}% · ${best.sheetClass} at ${paceWhere(best)}`
         : rows.length
           ? 'No lap could be matched to a reference yet.'
-          : '',
+          : 'Drive a clean lap to get one',
     );
 
     // --- The two RankBar cards ---
@@ -2072,7 +2089,10 @@
           ? credit.contributors.join(', ')
           : 'the community',
       );
-      setText('#pace-credit-updated', d.sheetUpdated ? `Sheet updated ${d.sheetUpdated}.` : '');
+      // `credit.updated` is the sheet's own date ("27 Nov 2026"); the raw banner
+      // text is the fallback for a main process older than the field.
+      const updated = credit.updated || d.sheetUpdated;
+      setText('#pace-credit-updated', updated ? `Sheet updated ${updated}.` : '');
       creditLinks = {
         '#pace-credit-sheet': credit.sheetUrl,
         '#pace-credit-discord': credit.discordUrl,
@@ -2218,12 +2238,12 @@
     /**
      * The wetness marker for one board row, or null when the row needs none.
      *
-     * Two different things wear the same chip, and the difference is the `?`:
+     * Two different things wear the same chip, and the difference is the text:
      *
      *  - On a damp or wet board it is the MEASURED peak wetness, so two laps on
      *    the same board can be told apart — 22% and 71% are both "wet" and are
      *    not the same afternoon.
-     *  - On the dry board it can only be a lap from before this build, which
+     *  - On the dry board it reads WET, and can only be a lap from before this build, which
      *    recorded that it was wet and not how wet. Those sit on the dry board
      *    because their band is unknowable (see migration 0021), and the chip is
      *    there so a time nobody can beat is at least explained rather than
@@ -2232,7 +2252,7 @@
     function wetChip(row) {
       if (row.legacy_wet) {
         return {
-          text: 'WET?',
+          text: 'WET',
           title:
             'Set in the wet. This lap is from a build that recorded only THAT it was wet, not how wet, so it cannot be placed on the wet board and is ranked here.',
         };
@@ -2286,7 +2306,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'clschip';
-        btn.textContent = classLabel(cls);
+        btn.textContent = classLabel(cls, sim);
         btn.setAttribute('data-active', String(cls === pick.carClass));
         btn.addEventListener('click', () => {
           pick.carClass = cls;
@@ -2427,7 +2447,7 @@
       setText(
         ids.title,
         pick.carClass && track
-          ? `${classLabel(pick.carClass)} · ${track.track_name}${surface}`
+          ? `${classLabel(pick.carClass, sim)} · ${track.track_name}${surface}`
           : cfg.title || 'Leaderboard',
       );
       setText(ids.count, rows.length ? `${rows.length} driver${rows.length === 1 ? '' : 's'}` : '');
@@ -2440,6 +2460,14 @@
       if (welcome) welcome.hidden = !nothingYet;
       const head = ids.head ? $(ids.head) : null;
       if (head) head.hidden = nothingYet;
+      // No welcome screen (LMU's board): a blank Track select and a Car class
+      // label with no chips under it are filters for nothing, so the sidebar
+      // goes, the list takes the full width and the line below says how a
+      // board comes to exist (cfg.emptyText).
+      const side = ids.side ? $(ids.side) : null;
+      if (side) side.hidden = nothingYet && !welcome;
+      const listCard = ids.main ? $(ids.main) : null;
+      if (listCard) listCard.style.gridColumn = nothingYet && !welcome ? '1 / -1' : '';
 
       const empty = $(ids.empty);
       if (empty) {
@@ -2448,6 +2476,9 @@
           empty.textContent = (result && result.error) || 'The league boards could not be reached.';
         } else if (nothingYet && welcome) {
           empty.hidden = true;
+        } else if (nothingYet && cfg.emptyText) {
+          empty.hidden = false;
+          empty.textContent = cfg.emptyText;
         } else if (!rows.length) {
           empty.hidden = false;
           // Which board is empty, not just that one is. On a circuit whose damp
@@ -2836,7 +2867,13 @@
       refnote: '#board-refnote',
       cmpnote: '#board-cmpnote',
       hint: '#board-hint',
+      // Scoped: the iRacing board's markup uses the same classes.
+      side: '[data-view="leaderboard"] .lbside',
+      main: '[data-view="leaderboard"] .lbmain',
+      head: '[data-view="leaderboard"] .lbhead--board',
     },
+    emptyText:
+      'No laps yet. Drive a clean lap in Le Mans Ultimate with Apex AIO running and the boards appear here.',
     notes: { filter: 'action:board.filter', compare: 'action:board.compare' },
     onFocus: () => renderLbRank(),
   });
@@ -2907,7 +2944,7 @@
         break;
       case 'signed-out':
         // Not an error. Laps are safe locally and go up on the next sign-in.
-        text = 'Sign in to put your laps on the league boards.';
+        text = 'Sign in to put your laps on the leaderboards.';
         break;
       case 'offline':
         text = s.pending
@@ -2920,7 +2957,7 @@
       case 'ok':
         text = s.pending
           ? `${s.pending} still to upload.`
-          : `Laps synced to the league${s.lastOkAt ? ` · ${formatAgo(s.lastOkAt)}` : ''}.`;
+          : `Laps synced to the leaderboards${s.lastOkAt ? ` · ${formatAgo(s.lastOkAt)}` : ''}.`;
         break;
       default:
         text = 'Waiting to sync.';
@@ -3281,6 +3318,16 @@
       showToast('Press Start to show the overlays');
     }
   });
+
+  // The Overlays tab's "turn it on" button is the Dashboard switch, flipped:
+  // the same change handler runs, so the setting has one source of truth.
+  if (ovIngameOn) {
+    ovIngameOn.addEventListener('click', () => {
+      if (ingameToggle.checked) return;
+      ingameToggle.checked = true;
+      ingameToggle.dispatchEvent(new Event('change'));
+    });
+  }
 
   vrToggle.addEventListener('change', async () => {
     if (vrToggle.checked) CATALOG?.note('action:overlay.vr');
@@ -3921,9 +3968,8 @@
       lmuPathPick.className = 'btn btn--ghost btn--sm';
     } else {
       lmuPathStatus.textContent =
-        'Le Mans Ultimate was not found. Installing community setups and writing the key ' +
-        'bindings need the game’s folder — everything else works without it. Point the ' +
-        'app at it and both start working.';
+        'Le Mans Ultimate wasn’t found. Choose the game folder to install setups and ' +
+        'write key bindings — everything else works without it.';
       lmuPathPick.textContent = 'Choose the folder…';
       lmuPathPick.className = 'btn btn--accent';
     }
@@ -4025,6 +4071,7 @@
       lmuBindStatus.textContent =
         (plan && plan.error) || 'Le Mans Ultimate not found on this PC.';
       lmuBindApply.disabled = true;
+      lmuBindApply.hidden = true;
       lmuBindRestore.disabled = true;
       if (lmuBindToggle) lmuBindToggle.hidden = true;
       return;
@@ -4032,15 +4079,19 @@
     for (const row of plan.rows) lmuBindList.appendChild(lmuBindRow(row));
     lmuRowCount = plan.rows.length;
     lmuApplyCollapse(plan.toBind === 0 && !(plan.unbindable > 0));
+    // Nothing to bind, nothing to press: the status line says it's all done.
+    lmuBindApply.hidden = !(plan.toBind > 0);
 
     // Running > nothing-to-do > ready, in that order: the reason it is disabled
     // matters more to the operator than the fact that it is.
     if (plan.lmuRunning) {
-      lmuBindStatus.textContent = 'Close Le Mans Ultimate to apply.';
+      lmuBindStatus.textContent = plan.toBind > 0
+        ? 'Close Le Mans Ultimate to apply.'
+        : 'Every control Apex uses already has a key.';
       lmuBindApply.disabled = true;
       lmuBindRestore.disabled = true;
     } else if (plan.toBind === 0) {
-      lmuBindStatus.textContent = 'Everything the overlay drives already has a key.';
+      lmuBindStatus.textContent = 'Every control Apex uses already has a key.';
       lmuBindApply.disabled = true;
       lmuBindRestore.disabled = false;
     } else {
@@ -4318,6 +4369,68 @@
   function setAdminMsg(text) {
     const el = $('#admin-msg');
     if (!el) return;
+    el.textContent = text || '';
+    el.hidden = !text;
+  }
+
+  /*
+   * Failed loads must not look like real zeros. Every admin call answers
+   * `{ ok:false, error }` when it fails, and the renderers used to be handed
+   * an empty list for it — so a timed-out roster read "No accounts yet." and a
+   * failed billing call "Nobody has subscribed yet.". These say what actually
+   * happened, in the card (or pane) it happened to, and put the normal empty
+   * text back on the next good load.
+   */
+
+  /** Why one admin call failed, or null if it worked (or was never made). */
+  function adminFailure(res) {
+    if (!res || res.ok) return null;
+    if (res.signedOut) return 'you are signed out';
+    const why = String(res.error || 'the server did not answer').trim().replace(/[.\s]+$/, '');
+    return why.charAt(0).toLowerCase() + why.slice(1);
+  }
+
+  function adminFailedText(reason) {
+    return `Couldn't load — ${reason}. Press Refresh.`;
+  }
+
+  /**
+   * Show (reason) or clear (null) a failed load in a card's empty-state line.
+   * `listSel` is emptied on failure so stale rows from an earlier load are not
+   * read as current.
+   */
+  function markAdminCard(emptySel, reason, listSel) {
+    const el = $(emptySel);
+    if (!el) return;
+    if (el.dataset.idleText === undefined) el.dataset.idleText = el.textContent;
+    if (reason) {
+      const list = listSel ? $(listSel) : null;
+      if (list) list.textContent = '';
+      el.textContent = adminFailedText(reason);
+      el.dataset.failed = 'true';
+      el.hidden = false;
+    } else if (el.dataset.failed) {
+      el.textContent = el.dataset.idleText;
+      delete el.dataset.failed;
+    }
+  }
+
+  /**
+   * A failure banner scoped to one Admin pane (created on first use, at the top
+   * of that pane), for panes whose numbers are tiles rather than a list with an
+   * empty line. Unlike #admin-msg it never sits over a pane that loaded.
+   */
+  function setAdminPaneMsg(pane, text) {
+    const host = document.querySelector(`.admin-pane[data-adminpane="${pane}"]`);
+    if (!host) return;
+    let el = host.querySelector(':scope > .admin-msg[data-pane-msg]');
+    if (!el) {
+      if (!text) return;
+      el = document.createElement('p');
+      el.className = 'admin-msg';
+      el.setAttribute('data-pane-msg', pane);
+      host.prepend(el);
+    }
     el.textContent = text || '';
     el.hidden = !text;
   }
@@ -4893,6 +5006,30 @@
     select.addEventListener('change', async () => {
       const next = select.value;
       const previous = reason || '';
+      // Ask before anything that changes whether they PAY — one stray scroll
+      // over this select used to move a driver on or off the paywall with no
+      // question. Swapping one free reason for another is bookkeeping, and
+      // goes straight through.
+      if (!next !== !previous) {
+        const who = row.name || 'this driver';
+        const ok = await window.apexConfirm(
+          next
+            ? {
+                title: 'Grant free access',
+                message: `Give ${who} free access (${FREE_REASONS[next] || next})? The app stops asking them to pay until you move them back to paying.`,
+                okLabel: 'Grant free access',
+              }
+            : {
+                title: 'Move to paying',
+                message: `Move ${who} to paying? Their free access ends and the app will ask them for £4.99 at next launch.`,
+                okLabel: 'Move to paying',
+              },
+        );
+        if (!ok) {
+          select.value = previous; // nothing happened; the control says so
+          return;
+        }
+      }
       select.disabled = true;
       try {
         const res = next
@@ -5027,6 +5164,9 @@
       remove.hidden = !has;
       existing.textContent = row.reply || '';
       box.placeholder = has ? 'Edit the reply…' : 'Reply to this driver…';
+      // Editing starts from what was sent, not from an empty box — retyping a
+      // reply to fix one word is how replies lose their other sentences.
+      if (has && !box.value) box.value = row.reply;
       send.textContent = has ? 'Update reply' : 'Send reply';
       if (has) {
         const when = row.replied_at ? new Date(row.replied_at) : null;
@@ -5081,6 +5221,12 @@
     });
 
     remove.addEventListener('click', async () => {
+      const ok = await window.apexConfirm({
+        title: 'Remove reply',
+        message: `Remove your reply to ${row.driver || 'this driver'}? They will no longer see it in the app.`,
+        okLabel: 'Remove reply',
+      });
+      if (!ok) return;
       send.disabled = true;
       remove.disabled = true;
       try {
@@ -5093,6 +5239,7 @@
         row.replied_at = null;
         row.replied_by = null;
         row.reply_seen_at = null;
+        box.value = '';
         paint();
         showToast('Reply removed.');
       } finally {
@@ -5138,7 +5285,7 @@
     }
     if (foot) {
       foot.textContent = owed
-        ? `${money(owed)} outstanding in total. Chasing is manual — the app locks them out on its own.`
+        ? `${money(owed)} outstanding. We don't chase automatically — the app locks access by itself when the grace period ends.`
         : 'The app locks these accounts out on its own once the window closes.';
     }
   }
@@ -5337,24 +5484,61 @@
             ? window.apex.admin.referralRequests()
             : Promise.resolve(null),
         ]);
+      // A failed call is said where it failed — in its own card, or at the top
+      // of its own pane — and its renderer is NOT handed an empty list, which
+      // is what made a failure read as "No accounts yet." Signed out is the
+      // one failure that is about the whole tab, so it keeps the tab banner.
       if (overview && overview.ok) {
         renderAdminOverview(overview.data);
+        setAdminPaneMsg('overview', '');
+      } else if (overview && overview.signedOut) {
+        setAdminMsg('Sign in as an admin to see usage.');
       } else if (overview) {
-        setAdminMsg(
-          overview.signedOut
-            ? 'Sign in as an admin to see usage.'
-            : overview.error || 'Usage numbers are unavailable right now.',
+        setAdminPaneMsg(
+          'overview',
+          `Usage numbers are unavailable right now — ${adminFailure(overview)}. Press Refresh.`,
         );
       }
-      renderAdminFeedback(feedback && feedback.ok ? feedback.rows : []);
-      renderAdminUsers(users && users.ok ? users.rows : []);
-      renderFreeAccess(free && free.ok ? free.data : null);
-      renderAdminBilling(billing && billing.ok ? billing.data : null);
+
+      const fbFail = adminFailure(feedback);
+      if (!fbFail) renderAdminFeedback(feedback && feedback.ok ? feedback.rows : []);
+      markAdminCard('#adm-feedback-empty', fbFail, '#adm-feedback-list');
+
+      const usersFail = adminFailure(users);
+      if (!usersFail) renderAdminUsers(users && users.ok ? users.rows : []);
+      else if ($('#adm-users-note')) $('#adm-users-note').hidden = true;
+      markAdminCard('#adm-users-empty', usersFail, '#adm-users-list');
+
+      const freeFail = adminFailure(free);
+      if (!freeFail) renderFreeAccess(free && free.ok ? free.data : null);
+      markAdminCard('#adm-codes-empty', freeFail, '#adm-codes-list');
+
+      const billFail = adminFailure(billing);
+      if (!billFail) renderAdminBilling(billing && billing.ok ? billing.data : null);
+      markAdminCard('#adm-bill-mix-empty', billFail, '#adm-bill-mix');
+      markAdminCard('#adm-mrr-empty', billFail, '#adm-mrr-chart');
+      markAdminCard('#adm-churn-empty', billFail, '#adm-churn-chart');
+      if (billFail) {
+        for (const sel of ['#adm-mrr-foot', '#adm-churn-foot']) if ($(sel)) $(sel).hidden = true;
+      }
+
       renderAdminPastDue(pastDue && pastDue.ok ? pastDue.rows : []);
       renderAdminCancellations(cancellations && cancellations.ok ? cancellations.rows : []);
-      renderAdminCorpus(corpus && corpus.ok ? corpus.data : null);
-      renderAdminUsage(analytics && analytics.ok ? analytics.data : null);
-      renderAdminReferrals(referrals && referrals.ok ? referrals.data : null);
+
+      const corpusFail = adminFailure(corpus);
+      if (!corpusFail) renderAdminCorpus(corpus && corpus.ok ? corpus.data : null);
+      markAdminCard('#adm-corpus-empty', corpusFail, '#adm-corpus-list');
+
+      // Usage is catalog-first: handed nothing, it draws every row at zero —
+      // the exact lie this avoids. A failure keeps whatever was last loaded
+      // (or the blank first state) under a banner in the Usage pane only.
+      const usageFail = adminFailure(analytics);
+      if (!usageFail) renderAdminUsage(analytics && analytics.ok ? analytics.data : null);
+      setAdminPaneMsg('usage', usageFail ? adminFailedText(usageFail) : '');
+
+      const refFail = adminFailure(referrals);
+      if (!refFail) renderAdminReferrals(referrals && referrals.ok ? referrals.data : null);
+      markAdminCard('#adm-ref-empty', refFail, '#adm-ref-list');
       renderReferralRequests(
         referralRequests && referralRequests.ok ? referralRequests.data : null,
       );
@@ -6060,6 +6244,22 @@
     if (empty) empty.hidden = rows.length > 0;
   }
 
+  /**
+   * "15 Sep 2026" — one date style across the Referrals pane. The server
+   * sends both ISO timestamps and bare "2026-09-10" days; a bare day is read
+   * as that calendar day rather than as UTC midnight shifted by the timezone.
+   * Month names are spelled out here because en-GB's short September is
+   * "Sept" in current Chromium.
+   */
+  const ADMIN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function adminDay(value) {
+    if (!value) return '';
+    const bare = /^(d{4})-(d{2})-(d{2})$/.exec(String(value));
+    const d = bare ? new Date(+bare[1], +bare[2] - 1, +bare[3]) : new Date(value);
+    if (Number.isNaN(d.getTime())) return String(value);
+    return `${d.getDate()} ${ADMIN_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  }
+
   /** One application: who, what they said, and the decision. */
   function buildReferralRequest(row) {
     const li = document.createElement('li');
@@ -6106,7 +6306,7 @@
     if (row.email) bits.push(row.email);
     else bits.push('no email address');
     if (row.wantedCode) bits.push(`wants ${row.wantedCode}`);
-    if (row.createdAt) bits.push(new Date(row.createdAt).toLocaleDateString());
+    if (row.createdAt) bits.push(adminDay(row.createdAt));
     meta.textContent = bits.join(' · ');
     msg.append(meta);
 
@@ -6114,7 +6314,7 @@
       const out = document.createElement('p');
       out.className = 'admin-item__meta';
       if (row.status === 'approved') {
-        out.append(document.createTextNode(`Approved ${row.decidedAt || ''} · ${row.code || ''} · `));
+        out.append(document.createTextNode(`Approved ${adminDay(row.decidedAt)} · ${row.code || ''} · `));
         /*
          * The state of the approval email, on the row.
          *
@@ -6139,7 +6339,7 @@
         if (row.emailError) mail.title = row.emailError;
         out.append(mail);
       } else {
-        out.textContent = `Declined ${row.decidedAt || ''}${
+        out.textContent = `Declined ${adminDay(row.decidedAt)}${
           row.declineReason ? ` — ${row.declineReason}` : ''
         }`;
       }
@@ -6472,7 +6672,9 @@
   /** Reload just the Free access card, after issuing or revoking. */
   async function refreshFreeAccess() {
     const res = await window.apex.admin.freeAccess();
-    renderFreeAccess(res && res.ok ? res.data : null);
+    const fail = adminFailure(res);
+    if (!fail) renderFreeAccess(res && res.ok ? res.data : null);
+    markAdminCard('#adm-codes-empty', fail, '#adm-codes-list');
   }
 
   /*
@@ -6770,12 +6972,16 @@
   async function refreshAdminFeedback() {
     const filter = $('#adm-fb-filter');
     const res = await window.apex.admin.feedback({ status: filter ? filter.value : '' });
-    renderAdminFeedback(res && res.ok ? res.rows : []);
+    const fail = adminFailure(res);
+    if (!fail) renderAdminFeedback(res && res.ok ? res.rows : []);
+    markAdminCard('#adm-feedback-empty', fail, '#adm-feedback-list');
   }
 
   async function refreshAdminUsers() {
     const res = await window.apex.admin.users(adminUsersQuery());
-    renderAdminUsers(res && res.ok ? res.rows : []);
+    const fail = adminFailure(res);
+    if (!fail) renderAdminUsers(res && res.ok ? res.rows : []);
+    markAdminCard('#adm-users-empty', fail, '#adm-users-list');
   }
 
   {
@@ -7002,6 +7208,12 @@
   }
 
   function applyTrainingVisibility() {
+    // Off beta there is only one mode, so the Race/Training switch and the
+    // footer's mode text say nothing a stable driver can act on: both hide.
+    const seg = document.getElementById('mode-seg');
+    if (seg) seg.hidden = !followingBeta;
+    const foot = document.querySelector('.foot__mode');
+    if (foot) foot.hidden = !followingBeta;
     const btn = document.querySelector('#mode-seg button[data-mode="training"]');
     if (btn) btn.disabled = !followingBeta;
     if (!followingBeta && panelMode !== 'race') {
@@ -7545,6 +7757,7 @@
   const subCard = $('#sub-card');
   const subPlanStatus = $('#sub-plan-status');
   const subHint = $('#sub-hint');
+  const subDesc = $('#sub-desc');
   const subManageBtn = $('#sub-manage-btn');
 
   /** Whether anyone is signed in, per the last auth push — decides the card. */
@@ -7570,6 +7783,8 @@
     if (!subCard) return;
     subCard.hidden = !authSignedIn || !b;
     if (subCard.hidden) return;
+    // The price and the trial mean nothing to an account that never pays.
+    if (subDesc) subDesc.hidden = b.source === 'free';
     let status = 'Not subscribed';
     let hint = 'Subscribe from the account screen to use the app.';
     if (b.source === 'free') {
@@ -7595,7 +7810,7 @@
       const owed = money(b.amountDuePence);
       status = owed ? `Payment overdue — ${owed}` : 'Payment overdue';
       hint = b.lockoutAt
-        ? `The charge failed. Pay by ${longDate(b.lockoutAt)} or the app locks.`
+        ? `The charge failed. Pay by ${longDate(b.lockoutAt)} to keep access.`
         : 'The last charge failed — update your card under Manage subscription to keep access.';
     }
     if (subPlanStatus) subPlanStatus.textContent = status;
@@ -7687,7 +7902,7 @@
     overduePay.addEventListener('click', async () => {
       const b = await window.apex.billing.status();
       if (b && b.invoiceUrl) window.apex.openInBrowser(b.invoiceUrl);
-      else showToast('No invoice to open — use Manage card instead.');
+      else showToast('No invoice to open — use Manage subscription instead.');
     });
   }
   if (overdueManage) {
@@ -7934,7 +8149,9 @@
       if (!state.youTubeConfigured) {
         chatYtLink.hidden = true;
         chatYtUnlink.hidden = true;
-        chatYtStatus.textContent = 'Not available on this build.';
+        // YouTube chat is read through that sign-in, so unlike Twitch there
+        // is no anonymous fallback to promise here.
+        chatYtStatus.textContent = "YouTube sign-in isn't available right now, so YouTube chat can't be shown.";
       } else if (state.youTubeLinked) {
         chatYtLink.hidden = true;
         chatYtUnlink.hidden = false;
@@ -7957,7 +8174,7 @@
       if (!state.twitchConfigured) {
         chatTwLink.hidden = true;
         chatTwUnlink.hidden = true;
-        chatTwStatus.textContent = 'Not available on this build.';
+        chatTwStatus.textContent = "Twitch sign-in isn't available right now — reading your chat still works.";
       } else if (state.twitchAuthed) {
         chatTwLink.hidden = true;
         chatTwUnlink.hidden = false;

@@ -144,22 +144,32 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
   if (new URLSearchParams(location.search).get('lap')
       || new URLSearchParams(location.search).get('ref')) {
     const stopAt = Date.now() + 5000;
+    // The newest entry can be a race with only a race log, and a session opens
+    // on its summary: Open lives on Laps & stints. So pick the first session
+    // with laps, then that tab, once each, before looking for the button.
+    let nudged = 0;
     const tick = () => {
-      const row = document.querySelector('tr[data-open]');
+      const row = document.querySelector('[data-open]');
+      if (!row && nudged < 2) {
+        const el = nudged === 0
+          ? document.querySelector('[data-session]')
+          : document.querySelector('[data-rvtab="laps"]');
+        if (el) { el.click(); nudged += 1; }
+      }
       if (row) {
         // ?ref=12 first picks lap 12 on the SHEET as the comparison, which is
         // the path a driver actually takes — the picker inside the lap view is
         // the fallback, not the way in.
         const q2 = new URLSearchParams(location.search);
         const ref = q2.get('ref');
-        const btn = ref && document.querySelector('tr[data-lap="' + ref + '"] [data-ref]');
+        const btn = ref && document.querySelector('tr[data-sellap="' + ref + '"] [data-ref]');
         if (btn) {
           btn.click();
           // ?ref on its own shoots the SESSION screen with a reference chosen,
           // which is the state the sheet is in between the two clicks.
           if (!q2.get('lap')) return;
           setTimeout(() => {
-            const again = document.querySelector('tr[data-open]');
+            const again = document.querySelector('[data-open]');
             if (again) again.click();
             setTimeout(compare, 400);
           }, 200);

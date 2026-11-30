@@ -960,6 +960,16 @@
 .delta__value {
   position: absolute;
   inset: 0;
+  /* A solid backing hugging the number, centred on the track: the fill grows
+     out from the centre, so without one the digits straddle the fill's edge
+     and half of the number sits on red, half on the empty track. */
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  padding: 0 0.25em;
+  border-radius: var(--radius-sm);
+  background: rgba(10, 12, 18, 0.92);
+  line-height: 1.15;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1612,6 +1622,20 @@
   height: 12px;
   min-width: 0; /* let the track shrink; see minmax(0, 1fr) above */
 }
+/* The grid child is the bar's cell: a caption over the bar, so it says what
+   it is a level of. */
+.fuel__topcell { min-width: 0; }
+.fuel__topbar-label {
+  font-family: var(--font-display);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 3px;
+}
+.fuel__topcell[data-res="energy"] .fuel__topbar-label { color: var(--ac-cyan); }
 /* Each bar takes its budget's own colour — the same green/cyan split as the
    stripe on the cube it now sits beside, so a bar and its number are visibly
    one quantity. The fuel bar wore the house gradient while it lived in a block
@@ -1675,6 +1699,7 @@
   gap: 8px;
   margin-bottom: 8px;
 }
+.fuel__grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fuel__stat {
   background: var(--bg-panel-2);
   border-radius: var(--radius-sm);
@@ -2198,6 +2223,16 @@
 .tyre[data-wear="low"] .tyre__wear { color: var(--warn); }
 .tyre[data-wear="crit"] .tyre__band { background: var(--pos-loss); }
 .tyre[data-wear="crit"] .tyre__wear { color: var(--pos-loss); }
+/* …but only while the big line IS a tread figure. When it is a temperature
+   (every view but tread) it takes the operating-window lamp's colour, so a
+   112° tyre reads hot rather than green-for-good-tread. In the window, or with
+   no optimum to judge against, it is plain text. Later in the file than the
+   wear rules above, with the same specificity, so it wins. */
+.tyre[data-big="temp"] .tyre__wear { color: var(--text-primary); }
+.tyre[data-big="temp"][data-lamp="freezing"] .tyre__wear { color: #6ea3f0; }
+.tyre[data-big="temp"][data-lamp="cold"] .tyre__wear { color: var(--ac-cyan); }
+.tyre[data-big="temp"][data-lamp="hot"] .tyre__wear { color: var(--warn); }
+.tyre[data-big="temp"][data-lamp="burning"] .tyre__wear { color: var(--pos-loss); }
 
 /* Corner label row: position on the left, operating-window lamp on the right.
    The lamp keeps this spot in every view — including the map, where there is no
@@ -2250,6 +2285,10 @@
   border-radius: 2px;
   overflow: hidden;
 }
+/* display:grid above outranks the browser's [hidden] rule, so on a page with
+   no global [hidden] guard (the legacy all-in-one index.html) the hidden strip
+   drew a row of dashes in every view but the map. */
+.tyre__strip[hidden] { display: none; }
 .tyre__seg {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -2585,12 +2624,15 @@
   color: var(--pos-loss);
   font-variant-numeric: tabular-nums;
 }
+.damage__hero-num[data-empty="true"] { color: var(--text-muted); }
+.damage__hero-num[data-empty="true"] + .damage__hero-unit { visibility: hidden; }
+/* "s", set tight against the figure so "19.6s" reads the way every other
+   duration on the widget is written. */
 .damage__hero-unit {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--fs-body);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  margin-left: -4px;
   color: var(--text-secondary);
 }
 /* Pushed right and baseline-aligned to the unit, so the eye reads
@@ -2721,7 +2763,11 @@
 /* --- component rows ------------------------------------------------------ */
 .damage__row {
   display: grid;
-  grid-template-columns: 52px 1fr 42px;
+  /* Sized off the label font so it follows the text-size slider: "SUSP RR"
+     measures 52.06px at 11px, and the old fixed 52px wrapped it onto two
+     lines. Not max-content — each row is its own grid, so that would start
+     every bar at a different x. */
+  grid-template-columns: calc(var(--fs-label) * 5.2) 1fr 42px;
   align-items: center;
   gap: 8px;
   margin-bottom: 5px;
@@ -2731,6 +2777,7 @@
   font-family: var(--font-display);
   font-size: var(--fs-label);
   font-weight: 700;
+  white-space: nowrap;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -3558,6 +3605,10 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
   text-align: center;
   animation: limits-consequence 0.5s ease-in-out infinite alternate;
 }
+/* display:flex above beats the browser's own [hidden] rule, so without this
+   the empty banner covered the widget on every page that has no global
+   [hidden] guard (the OBS single-widget page, the legacy all-in-one page). */
+.limits__banner[hidden] { display: none; }
 /* The wrapper is the positioning context for the banner above. */
 .limits { position: relative; }
 
@@ -4420,7 +4471,9 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
   letter-spacing: 0.05em;
   padding: calc(2px * var(--sp-scale, 1)) calc(5px * var(--sp-scale, 1));
   border-radius: 3px;
-  color: var(--text-muted);
+  /* Secondary, not muted: an unlit TC/ABS/REGEN chip still has to be
+     readable as a label — muted text on the dark chin all but vanished. */
+  color: var(--text-secondary);
   /* Through --panel-alpha like every other surface in the cluster (the canvas
      does the same to the shell and the wells): an UNLIT chip is a slot, not a
      reading, and a row of black pills left floating under a cluster the operator

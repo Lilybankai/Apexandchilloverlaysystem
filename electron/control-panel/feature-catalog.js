@@ -61,7 +61,7 @@
     { id: 'practice', label: 'Practice review', gated: 'beta' },
     // Folded into Review on 2026-10-19: no tab to visit any more, and its
     // history stays under its own id.
-    { id: 'racelog', label: 'Race log (own tab, until 1.3.12)', retired: true },
+    { id: 'racelog', label: 'Race log (retired)', retired: true },
     { id: 'overlays', label: 'Overlays' },
     { id: 'vr', label: 'VR headset', gated: 'beta' },
     { id: 'streamers', label: 'Streamers' },

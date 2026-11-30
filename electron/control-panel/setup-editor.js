@@ -1413,7 +1413,7 @@
     if (res && res.ok) {
       elShareCopy.textContent = 'Copied — paste into the chat with Ctrl+V';
     } else {
-      elShareCopy.textContent = 'Copy failed — use “Save as file…” instead';
+      elShareCopy.textContent = 'Copy failed — use “Save as file” instead';
     }
   });
 
@@ -1911,7 +1911,7 @@
       elComEmpty.hidden = false;
       elComEmpty.textContent =
         comRows.length === 0
-          ? 'Nothing shared yet — be the first: Share a saved setup, then “Publish to the community”.'
+          ? 'Nothing shared yet — be the first: share a saved setup, then “Publish to the community”.'
           : following
             ? `Nothing shared for ${lastState.car || 'this car'} at ${lastState.trackName || lastState.trackFolder} yet — you could be first, or untick “Follow my car & track” to browse everything.`
             : 'Nothing matches these filters.';
@@ -1946,7 +1946,7 @@
   /* ---- share nudge --------------------------------------------------------- */
 
   // The nudge's CTA opens the share dialog for the newest saved setup, which is
-  // the shortest path to "Publish to the community…".
+  // the shortest path to "Publish to the community".
   if (elNudgeShare) {
     elNudgeShare.addEventListener('click', () => {
       if (!libEntries.length) return;
