@@ -588,7 +588,7 @@
     if (!m) {
       // Spectating, or no shared memory. Say why rather than drawing zeros,
       // which would look like a car sitting perfectly still at speed.
-      setText(headerMeta, "meta", "WAITING FOR LMU");
+      setText(headerMeta, "meta", "WAITING FOR THE SIM");
       return;
     }
 

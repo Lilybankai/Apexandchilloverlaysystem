@@ -681,7 +681,7 @@
       // No repair screen: spectating, between sessions, or a provider without
       // the endpoint (rF2). Say so rather than rendering zeros, which would
       // read as a pristine car and could talk a driver out of pitting.
-      setText(headerMeta, "meta", stopMeta || "WAITING FOR LMU");
+      setText(headerMeta, "meta", stopMeta || "WAITING FOR THE SIM");
       if (stopMeta) setAttr(headerMeta, "metastate", "data-state", "alarm");
       if (elHeroNum) setHeroSeconds(elHeroNum, "hero", "—", -1);
       if (!stopMeta) {

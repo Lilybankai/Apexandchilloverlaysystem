@@ -108,7 +108,7 @@
         if (cells[k].textContent !== "—") cells[k].textContent = "—";
         cells[k].setAttribute("data-state", "none");
       });
-      if (refEl && refEl.textContent !== "WAITING FOR LMU") refEl.textContent = "WAITING FOR LMU";
+      if (refEl && refEl.textContent !== "WAITING FOR THE SIM") refEl.textContent = "WAITING FOR THE SIM";
       root.setAttribute("data-active", "false");
       return;
     }

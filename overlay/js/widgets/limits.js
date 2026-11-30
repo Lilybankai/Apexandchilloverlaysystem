@@ -295,7 +295,7 @@
     // so rather than showing a clean sheet nobody has earned.
     if (!tl) {
       setLap(false);
-      blank("WAITING FOR LMU");
+      blank("WAITING FOR THE SIM");
       return;
     }
 

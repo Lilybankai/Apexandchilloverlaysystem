@@ -202,7 +202,7 @@
       setText(els.you.value, "—");
       setText(els.ref.value, "—");
       setText(els.gap.value, "—");
-      setText(metaEl, "WAITING FOR LMU");
+      setText(metaEl, "WAITING FOR THE SIM");
       return;
     }
 

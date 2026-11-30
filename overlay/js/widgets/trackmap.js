@@ -1236,7 +1236,7 @@
     canvas.className = "trackmap__canvas";
     statusEl = document.createElement("div");
     statusEl.className = "trackmap__status";
-    statusEl.textContent = "WAITING FOR LMU";
+    statusEl.textContent = "WAITING FOR THE SIM";
     wrap.appendChild(canvas);
     wrap.appendChild(statusEl);
     mount.appendChild(wrap);
@@ -1251,7 +1251,7 @@
   function update(frame) {
     var map = frame && frame.trackMap;
     if (!map) {
-      setStatus("WAITING FOR LMU");
+      setStatus("WAITING FOR THE SIM");
       if (gctx) gctx.clearRect(0, 0, cssW, cssH);
       return;
     }
