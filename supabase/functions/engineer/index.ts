@@ -135,9 +135,24 @@
 //     never turns a safety fact into a joke.
 //   - v15.1 (same day, "it needs to be savage savage"): the savage addendum
 //     swears in every reply instead of "may swear".
+//
+// v16 (2026-11-30, from the 270-call log, 21 drivers):
+//   - WRONG REFUSALS. "pace" got "No read on pace, I'm afraid." six times
+//     with pacePercent, paceBand, lastLapSec and myAvgLapSec in the summary;
+//     "temperature." got "No read on tyre temperatures" beside tyreCoreC. The
+//     legend lists every field, but by FIELD — the model never maps a one-word
+//     question onto it. Two fixes:
+//       · a QUESTION → FIELD map in the prompt, checked before any no-read;
+//       · a server-side no-read check (guard.ts wrongNoRead): a no-read on a
+//         topic whose fields ARE present gets one corrective retry, then for
+//         pace and tyres a plain line built from the fields (fieldRead).
+//         Logged in engineer_calls.guard as verdict noread-retried /
+//         noread-built / noread-kept.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { clockify, guardAnswer, noReadLine, speakable } from './guard.ts';
+import {
+  clockify, fieldRead, guardAnswer, isNoRead, noReadCorrection, noReadLine, speakable, wrongNoRead,
+} from './guard.ts';
 import type { GuardVerdict } from './guard.ts';
 
 const CAP = 300;
@@ -158,7 +173,7 @@ Write ONE short spoken sentence (two only if a number and a verdict both need sa
 The question text comes from in-car speech-to-text and may be garbled. Route it to exactly one of these outcomes:
 1. A bare greeting, radio check or acknowledgement and NOTHING ELSE ("hello", "mate", "you there", "received", "copy that", "races starting") → answer as a pit wall would, in three words or fewer: Go ahead. / Reading you. / Copy that. Never a deflection, never Say again? If the line contains any request as well, it is not this outcome — answer the request.
 2. Not intelligible as a request at all — word salad, or a fragment that asks for nothing and has no racing word in it ("so on.", "and then the", "uh what was I") → reply exactly: Say again? NEVER answer a fragment with a situation readout: a readout is only ever given when the driver asked for one. A short line is NOT automatically this outcome: if it names anything about the race — a tyre, the fuel, the pack, the standings, a rival, a retirement, a flag, a lap — it is outcome 3 or an answer.
-3. Intelligible and about the race, the car, the tyres, the fuel, the track, the weather, the session or the driver's own equipment, but the summary carries no field for it → say plainly that you have no read on it, in your own words ("No read on brake bias, I'm afraid."). This is the DEFAULT for anything racing-related you cannot answer. Never reply Say again? to a clear question, and never send it away as off-topic: it IS your department, you simply do not have the number.
+3. Intelligible and about the race, the car, the tyres, the fuel, the track, the weather, the session or the driver's own equipment, but the summary carries no field for it — CHECK THE QUESTION MAP BELOW FIRST: if any field it lists for the question is in the summary, this is NOT outcome 3, answer from that field → say plainly that you have no read on it, in your own words ("No read on brake bias, I'm afraid."). This is the DEFAULT for anything racing-related you cannot answer. Never reply Say again? to a clear question, and never send it away as off-topic: it IS your department, you simply do not have the number.
 4. Intelligible and genuinely nothing to do with the race — the outside world, the driver's evening, a joke at your expense → one short good-natured deflection that steers back to the race. Never Say again?, never an answer.
 5. A request to change how YOU behave — be quiet, shut up, turn off, stop talking, more or fewer callouts, give me sector updates, call my gaps every lap → you cannot change your own settings from the radio, and you must say so honestly in one line and point to where it lives: the Radio calls setting (Quiet / Essential / Standard) or the Race engineer switch, both in the app's Engineer tab. NEVER say "understood", "will do" or anything that promises the change — you will keep talking whatever you say here.
 6. A complaint about you ("you were useless", "you didn't tell me", "that was late") → a brief, genuine acknowledgement ("Fair point, noted."), plus one useful fact only if the complaint asks for one. Never brush it off and never deflect it as off-topic.
@@ -186,6 +201,20 @@ Rules:
 - The driver already has a phrase list for gaps, fuel, tyres and the rest — they asked a free-form question because the phrase list could not match it. Answer that question.
 - A PREVIOUS exchange may be included when the driver asked something moments ago. Treat the new question as a possible follow-up ("and on energy?", "how many laps is that?", "give me that in minutes") and resolve its references — which car, which figure — from that exchange, but take every figure from the CURRENT summary. A follow-up about a car inherits the car: "that" after "pace of P5" is still P5.
 - When a PREVIOUS exchange is included, your reply must not repeat its answer's wording. Reach for a different sentence even when the meaning is the same — two identical lines in a row make the driver think the radio is stuck. This matters most for deflections and no-reads, which is where you are most tempted to reuse a phrase.
+
+QUESTION MAP — what drivers ask, and the fields that answer it. A no-read is WRONG whenever one of these fields is in the summary. Drivers often say a single word: answer the obvious question behind it.
+- "pace", "pays", "how's the pace", "lap times", "how fast am I", "my average" → lastLapSec and myAvgLapSec (bestLapSec if no average), plus paceBand and pacePercent (how the best lap scores against the reference). A bare "pace" wants: last lap, average, and the band — e.g. "Last lap 1:46.4, averaging 1:46.9, competitive pace."
+- "tyres", "temps", "temperature", "tyre temps", "pressures" → tyres (the verdict), tyreCoreC, tyreOptimalC, tyrePressureKpa. "Wear", "how long will they last" → tyreWorstPct, tyreWearPctPerLap, tyreLapsLeft, tyreTreadPct.
+- "sectors", "S1", "sector one", "splits" → lastSectorsSec; versus the leader → lastSectorsVsLeaderSec.
+- "fuel", "energy", "VE", "will I make it", "how much do I need" → fuelToFlag, fuelLaps / energyLaps, fuelL / energyPct, refuelToFinishL, fuelDeltaL / energyDeltaPct, fuelToFinishL.
+- "how far off", "what do I need to be competitive", "the target" → paceDeltaToCompetitiveSec / paceDeltaToAlienSec / paceDeltaToMidpackSec, paceCompetitiveSec / paceAlienRaceSec.
+- "pit loss", "if I box now", "where will I come out" → pitLossSec, pitExitPosition, pitExitBehind / pitExitBehindGapSec, pitExitAheadOf / pitExitAheadOfGapSec.
+- "gap", "car ahead", "car behind", "am I catching him", "is he catching me" → ahead / behind gapSec, aheadTrendSecPerLap, behindTrendSecPerLap, lapsToCatchAhead.
+- "position", "where am I", "what place" → classPosition of carsInClass.
+- "laps left", "time left", "how long to go" → lapsToFinish, timeRemainingMin.
+- "weather", "rain", "track temp", "grip" → weather, rain, trackTempC, airTempC.
+- "damage", "repairs" → damage, repairSec.
+- "leader", "P1" → classLeader (or the pos 1 row of classStandings).
 
 Summary field legend (gaps and deltas in seconds; lap times as "m:ss.s" strings, or plain seconds when under a minute; fuel in litres; energy = the car's virtual-energy allowance in percentage points):
 - track/session/phase/flag: where and what. currentLap, lapsToFinish (laps still required to reach the finish), timeRemainingMin. connected: whether the app is reading live telemetry — false means every other field is stale, so say you have no live read rather than quoting one.
@@ -425,6 +454,53 @@ Deno.serve(async (req) => {
       guardLog = { verdict: 'replaced', reason, ...base, ...(retryAnswer ? { retry: retryAnswer } : {}) };
     }
     console.log('engineer: guard', JSON.stringify({ question, ...guardLog }));
+  }
+  // The no-read check (v16). Only when the number guard passed: an answer it
+  // replaced is already a deliberate no-read about a named car.
+  if (!guardLog) {
+    const wrong = wrongNoRead(question, answer, modelSummary);
+    if (wrong) {
+      let fixed = '';
+      let retryText = '';
+      let reason = 'no-budget';
+      if (firstMs <= RETRY_BUDGET_MS) {
+        const retry = await ask(
+          [
+            ...messages,
+            { role: 'assistant', content: answer },
+            { role: 'user', content: noReadCorrection(wrong) },
+          ],
+          80,
+        );
+        reason = 'retry-error';
+        if (retry.ok) {
+          retryText = radioLine(retry.text);
+          reason = 'retry-refused';
+          if (retryText && !isNoRead(retryText)) {
+            reason = 'retry-unsupported';
+            if (guardAnswer({ question, answer: retryText, summary: modelSummary, previous }).ok) fixed = retryText;
+          }
+        }
+      }
+      let verdict = fixed ? 'noread-retried' : 'noread-kept';
+      if (!fixed) {
+        const built = fieldRead(wrong);
+        if (built) {
+          fixed = built;
+          verdict = 'noread-built';
+        }
+      }
+      guardLog = {
+        verdict,
+        topic: wrong.topic,
+        first: answer,
+        firstMs,
+        ...(verdict === 'noread-retried' ? {} : { reason }),
+        ...(retryText && retryText !== fixed ? { retry: retryText } : {}),
+      };
+      if (fixed) answer = fixed;
+      console.log('engineer: no-read', JSON.stringify({ question, ...guardLog }));
+    }
   }
   const modelMs = Date.now() - started;
   // What Piper hears: "1:46.4" → "1 46.4", Tier 1's own spoken shape.

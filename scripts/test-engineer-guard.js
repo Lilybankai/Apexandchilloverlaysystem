@@ -219,6 +219,61 @@ console.log('\n4) the same questions against a v5 summary with the class timing 
   check('lapped answer in laps passes', gv.ok, show(gv.unsupported));
 }
 
+// 5. The no-read check (v16): the wrong refusals from the 2026-11-30 log.
+{
+  console.log('\n5. wrongNoRead / fieldRead');
+  const sum = G.clockify({
+    connected: true, classPosition: 4, carsInClass: 12,
+    lastLapSec: 106.4, myAvgLapSec: 106.9, myAvgLaps: 5, bestLapSec: 105.8,
+    pacePercent: 101.2, paceBand: 'Competitive', paceBestLapSec: 105.8,
+    tyres: 'fronts over, rears in the window', tyreCoreC: [92, 93, 84, 85], tyreOptimalC: 85,
+    lastSectorsSec: [31.2, 40.1, 35.1], fuelL: 40, fuelLaps: 8, fuelToFlag: 'good',
+    weather: 'dry', damage: 'none',
+    classStandings: [{ pos: 8, name: 'Saillard', car: '8', last: 107.1 }],
+  });
+  const refusals = [
+    ['pace', "No read on pace, I'm afraid.", 'pace'],
+    ['house the pace,', "No read on pace, I'm afraid.", 'pace'],
+    ['pays', "No read on that, mate.", 'pace'],
+    ['temperature.', "No read on tyre temperatures, I'm afraid. Your driving's still a bit shit, though.", 'tyres'],
+    ["what's my sector one?", "No read on sector times, I'm afraid.", 'sectors'],
+    ['how much fuel have I got', "I haven't got a read on fuel.", 'fuel'],
+    ['any damage?', "No data on damage.", 'damage'],
+  ];
+  for (const [q, a, topic] of refusals) {
+    const w = G.wrongNoRead(q, a, sum);
+    check(`"${q}" → wrong no-read (${topic})`, w && w.topic === topic, show(w));
+  }
+  const fine = [
+    ['does P8 have enough fuel to make it to the end?', "No timing on P8's fuel from here, I'm afraid.", 'named car: rivals carry no fuel'],
+    ['pace', 'Last lap 1:46.4, averaging 1:46.9.', 'not a no-read'],
+    ['projected lap', "No read on projected lap, I'm afraid.", 'no field predicts a lap'],
+    ['what pace do I need to be competitive', "No read on that.", 'the target, not the pace — a separate topic'],
+    ['brake bias', "No read on brake bias, I'm afraid.", 'no topic'],
+  ];
+  for (const [q, a, why] of fine) check(`"${q}" left alone (${why})`, G.wrongNoRead(q, a, sum) === null);
+  check('stale telemetry: no-read stands',
+    G.wrongNoRead('pace', "No read on pace.", { ...sum, connected: false }) === null);
+  check('no pace fields: no-read stands',
+    G.wrongNoRead('pace', "No read on pace.", { classPosition: 4, connected: true }) === null);
+
+  const pace = G.fieldRead(G.wrongNoRead('pace', 'No read on pace.', sum));
+  check('pace line built from the fields', pace === "Last lap 1:46.4, averaging 1:46.9 — that's competitive pace, 101.2% of the reference.", pace);
+  check('…and the number guard passes it', G.guardAnswer({ question: 'pace', answer: pace, summary: sum }).ok);
+  check('…and Piper reads it', /Last lap 1 46\.4/.test(G.speakable(pace)), G.speakable(pace));
+  const tyres = G.fieldRead(G.wrongNoRead('temperature.', 'No read on tyre temperatures.', sum));
+  check('tyre line built from the fields', tyres === 'Fronts over, rears in the window, cores 92, 93, 84, 85 degrees.', tyres);
+  check('…and the number guard passes it', G.guardAnswer({ question: 'temperature.', answer: tyres, summary: sum }).ok);
+  const window = G.fieldRead(G.wrongNoRead('tyres', 'No read.', { tyres: 'in the window' }));
+  check('verdict only', window === 'Tyres are in the window.', window);
+  const coresOnly = G.fieldRead(G.wrongNoRead('tyre temps', 'No read.', { tyres: 'temps available', tyreCoreC: [80, 81, 82, 83] }));
+  check('cores, no optimal', coresOnly === 'Tyre cores front-left 80, front-right 81, rear-left 82, rear-right 83 degrees.', coresOnly);
+  check('sectors: retry only, never a built line',
+    G.fieldRead(G.wrongNoRead('sector one', 'No read on sectors.', sum)) === null);
+  check('isNoRead: the guard\'s own fallback lines count', G.isNoRead("No solid number on that, I'm afraid.") && G.isNoRead("I can't give you a reliable figure on that one."));
+  check('isNoRead: an answer does not', !G.isNoRead('Last lap 1:46.4.') && !G.isNoRead('No damage, tyres in the window.'));
+}
+
 if (fail) {
   console.log(`\n${fail} failed, ${pass} passed`);
   process.exit(1);
