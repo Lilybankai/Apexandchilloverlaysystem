@@ -5,6 +5,10 @@
      app until it is renamed.
 -->
 
+## 1.3.18-beta.3 — 2026-12-01
+
+In iRacing, the tyre reading moves into the iRacing Pit panel.
+
 ### Changed
 
 - **iRacing: tyre wear and temperatures moved to the iRacing Pit panel.**
