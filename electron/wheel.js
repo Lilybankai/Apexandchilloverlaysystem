@@ -253,6 +253,17 @@ function createWheelService(opts) {
   const log = typeof o.log === 'function' ? o.log : (line) => console.log(line);
   const env = o.env || process.env;
   const exists = o.exists || fs.existsSync;
+  // Whether this account may use the app at all (signed in + entitled). MyFFB
+  // must gate with the app like the overlay server does, or an unentitled
+  // install would keep force feedback by simply never signing in.
+  const allowedFn = typeof o.allowed === 'function' ? o.allowed : () => true;
+  const allowed = () => {
+    try {
+      return allowedFn() === true;
+    } catch {
+      return false;
+    }
+  };
   let appRef = o.app || null;
   const app = () => {
     if (!appRef) appRef = require('electron').app;
@@ -593,7 +604,7 @@ function createWheelService(opts) {
 
   /** Whether MyFFB should be running, by the last settings seen. */
   function wanted() {
-    return armed && available && enabled;
+    return armed && available && enabled && allowed();
   }
 
   /**

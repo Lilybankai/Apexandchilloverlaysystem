@@ -2041,12 +2041,27 @@ function pushAuth() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('auth:changed', authStateForUi());
   }
+  syncWheelGate();
 }
 
 /** Push the entitlement snapshot so the Settings card tracks billing changes. */
 function pushBilling(snap) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('billing:changed', snap);
+  }
+  syncWheelGate();
+}
+
+/**
+ * Sign-in or entitlement changed: MyFFB starts or stops with the gate (the
+ * service re-reads `allowed`). Fenced: these pushes can run before the
+ * service exists, and must never fail on it.
+ */
+function syncWheelGate() {
+  try {
+    wheelService.sync(loadSettings());
+  } catch {
+    /* not up yet */
   }
 }
 
@@ -2971,6 +2986,9 @@ const wheelService = wheelFfb.createWheelService({
   loadSettings,
   saveSettings,
   resourcesPath: process.resourcesPath,
+  // Same gate as the panel and the overlay server: signed in and entitled.
+  // Re-checked on every auth/billing push (pushAuth, pushBilling).
+  allowed: () => authService.stateForUi().signedIn && billingService.entitledNow(),
   log: (line) => console.log(line),
   // Already throttled to 10 Hz by the service.
   onState: (state) => {

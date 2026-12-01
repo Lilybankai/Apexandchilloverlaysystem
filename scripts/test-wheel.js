@@ -84,7 +84,7 @@ const STABLE = '1.3.18';
  * A service wired to the fake. `mode` may be changed between spawns via
  * h.mode = '...'; every spawn is recorded with its exe, args and options.
  */
-function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', statusMs = 100, env } = {}) {
+function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', statusMs = 100, env, allowed } = {}) {
   const logFile = path.join(TMP, `log-${Date.now()}-${Math.random().toString(36).slice(2)}.ndjson`);
   const h = {
     mode,
@@ -117,6 +117,7 @@ function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', 
     onState: (s) => h.pushes.push({ at: Date.now(), state: s.state, status: s.status, s }),
     log: (line) => h.logs.push(line),
     timing: { backoffMs: [100, 200, 300], killAfterMs: 400, ...timing },
+    allowed,
     spawn: (exe, args, opts) => {
       h.spawns.push({ exe, args, opts, at: Date.now() });
       return cp.spawn(process.execPath, [FAKE, ...args], {
@@ -568,8 +569,30 @@ async function main() {
     const rel = fs.readFileSync(path.join(ROOT, 'docs', 'RELEASING.md'), 'utf8');
     check('RELEASING.md says to rebuild MyFFB from Lilybankai/lmuffb', /Lilybankai\/lmuffb/.test(rel) && /MyFFB/.test(rel));
   }
+  console.log('\n13) the account gate: signed in + entitled, like the overlay server');
+  {
+    let ok = false;
+    const h = harness({ settings: { wheel: { enabled: true } }, allowed: () => ok });
+    h.svc.arm(h.store);
+    await new Promise((r) => setTimeout(r, 150));
+    check('not entitled: never spawns', h.spawns.length === 0, h.spawns.length);
+    ok = true;
+    h.svc.sync(h.store);
+    check('entitled (pushAuth/pushBilling sync): spawns', h.spawns.length === 1, h.spawns.length);
+    check('…and runs', await waitFor(() => h.svc.getState().state === 'running'));
+    ok = false;
+    h.svc.sync(h.store);
+    check('entitlement lost: stops', await waitFor(() => h.svc.getState().state === 'off'));
+    const h2 = harness({ settings: { wheel: { enabled: true } }, allowed: () => { throw new Error('auth not up'); } });
+    h2.svc.arm(h2.store);
+    await new Promise((r) => setTimeout(r, 100));
+    check('a throwing gate counts as not allowed', h2.spawns.length === 0);
+    await h.svc.stop();
+  }
   {
     const mainSrc = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8');
+    check('main passes the account gate', /allowed: \(\) => authService\.stateForUi\(\)\.signedIn && billingService\.entitledNow\(\)/.test(mainSrc));
+    check('auth + billing pushes re-sync the wheel', /function pushAuth\(\)[\s\S]{0,200}syncWheelGate\(\)/.test(mainSrc) && /function pushBilling\(snap\)[\s\S]{0,200}syncWheelGate\(\)/.test(mainSrc));
     check('defaultSettings has wheel: { enabled: false }', /wheel: \{ enabled: false \}/.test(mainSrc));
     check('loadSettings normalises wheel', /wheel: wheelFfb\.normalizeWheel\(stored\.wheel\)/.test(mainSrc));
     check('saveSettings keeps MyFFB in step', /wheelService\.sync\(settings\)/.test(mainSrc));
