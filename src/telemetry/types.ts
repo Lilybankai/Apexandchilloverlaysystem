@@ -677,6 +677,12 @@ export interface TyreSet {
    * data is live.
    */
   readingAgeSec?: number;
+  /**
+   * **iRacing only.** Dry tyre sets still available this session
+   * (`TireSetsAvailable`), live on track. Omitted when the session has no tyre
+   * limit (the sim reports 255) or the variable is absent.
+   */
+  setsLeft?: number;
 }
 
 /**

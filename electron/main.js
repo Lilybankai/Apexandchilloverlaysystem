@@ -147,7 +147,17 @@ const OVERLAY_CATALOG = [
   // OBS source someone already made keeps working; nothing in the panel or the
   // in-game layer offers it. Cards can still carry a `banner: '<text>'` line
   // (generic: the card renderer draws it for any entry) to flag a rebuilt widget.
-  { id: 'tyres', label: 'Tyre Temps', description: 'Four-corner temperatures' },
+  {
+    id: 'tyres',
+    label: 'Tyre Temps',
+    description: 'Four-corner temperatures',
+    // LMU only (2026-12-01, Carl). iRacing refreshes tyre temps and wear only
+    // while the car sits in its pit stall, so on track this widget held one
+    // frozen reading for a whole stint. That reading now lives in the iRacing
+    // Pit panel's "Last pit reading" block (widgets/irpit.js), which comes up
+    // by itself on pit road — exactly when the numbers are fresh.
+    sims: ['lmu'],
+  },
   {
     id: 'speedo',
     label: 'Speedo Cluster',
@@ -247,7 +257,7 @@ const OVERLAY_CATALOG = [
   {
     id: 'irpit',
     label: 'iRacing Pit',
-    description: 'Fuel, tyres, pressures, fast repair and tear-off for the next stop, and the stop as it happens (iRacing)',
+    description: 'Fuel, tyres, pressures, fast repair and tear-off for the next stop, the stop as it happens, and the last pit tyre reading (iRacing)',
     ingameDefault: false,
     sims: ['iracing'],
     // When it shows (2026-11-10, Carl): by default it comes up by itself on pit
