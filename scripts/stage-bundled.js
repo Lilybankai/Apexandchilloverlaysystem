@@ -32,6 +32,11 @@
  *
  *   build/bundled/piper/     engine + English phoneme data + Alan (~77 MB)
  *   build/bundled/whisper/   whisper-cli tree + base.en          (~168 MB)
+ *   build/bundled/wheel/     MyFFB.exe, the Wheel tab's FFB engine (< 1 MB)
+ *
+ * MyFFB is not downloaded: it is built from Lilybankai/lmuffb (`build.bat`)
+ * and copied in from MYFFB_EXE, or else from an `lmuffb` checkout found next
+ * to (or inside) this repo — see findMyffb below and docs/RELEASING.md.
  *
  * electron-builder maps both into the installer as extraResources, and its
  * afterPack hook REFUSES to build if they are missing — a package without its
@@ -53,11 +58,39 @@ const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'build', 'bundled');
 const OUT_PIPER = path.join(OUT, 'piper');
 const OUT_WHISPER = path.join(OUT, 'whisper');
+const OUT_WHEEL = path.join(OUT, 'wheel');
 
 const TOOLS_PIPER = path.join(ROOT, 'tools', 'piper', 'piper');
 const TOOLS_WHISPER = path.join(ROOT, 'tools', 'whisper');
 
 const checkOnly = process.argv.includes('--check');
+
+/**
+ * Where to copy MyFFB.exe from. MYFFB_EXE wins; otherwise the first lmuffb
+ * build found at `<dir>/lmuffb/build/MyFFB.exe` for <dir> in: this repo, its
+ * parent (lmuffb as a sibling), and — when this is a git worktree — the main
+ * checkout and its parent. Nothing here names a user or a drive.
+ */
+function findMyffb() {
+  if (process.env.MYFFB_EXE) return process.env.MYFFB_EXE;
+  const roots = [ROOT, path.dirname(ROOT)];
+  try {
+    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    const mainCheckout = path.dirname(path.resolve(common));
+    roots.push(mainCheckout, path.dirname(mainCheckout));
+  } catch {
+    /* not a git checkout (a source zip): the first two roots are all there is */
+  }
+  for (const r of roots) {
+    const exe = path.join(r, 'lmuffb', 'build', 'MyFFB.exe');
+    if (fs.existsSync(exe)) return exe;
+  }
+  return null;
+}
 
 /**
  * The voice the installer ships — the default engineer. The other five stay
@@ -121,6 +154,11 @@ function verify(root) {
   if (!findNamed(wDir, 'whisper-cli.exe') && !findNamed(wDir, 'main.exe')) {
     problems.push('whisper/whisper-cli.exe missing');
   }
+  // The Wheel tab's FFB engine. A package without it boots the tab into
+  // "missing-exe" for every beta tester; refuse the build instead.
+  if (!fs.existsSync(path.join(root, 'wheel', 'MyFFB.exe'))) {
+    problems.push('wheel/MyFFB.exe missing (build Lilybankai/lmuffb, or set MYFFB_EXE)');
+  }
 
   // The models ship again from v0.93.0 — see the header. A package without
   // them boots a first install into "download or stay mute", which is exactly
@@ -171,7 +209,7 @@ function fail(problems) {
 if (checkOnly) {
   const problems = verify(OUT);
   if (problems.length) fail(problems);
-  console.log('[bundled] build/bundled verified — engine, default voice and whisper all present.');
+  console.log('[bundled] build/bundled verified — engine, default voice, whisper and MyFFB all present.');
   process.exit(0);
 }
 
@@ -187,6 +225,7 @@ console.log('[bundled] staging build/bundled…');
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT_PIPER, { recursive: true });
 fs.mkdirSync(OUT_WHISPER, { recursive: true });
+fs.mkdirSync(OUT_WHEEL, { recursive: true });
 
 // Piper: the engine plus the ONE bundled voice. The tools cache holds every
 // voice ever spiked plus the full espeak dictionary set; the other voices stay
@@ -211,6 +250,20 @@ for (const f of fs.readdirSync(dictDir)) {
 fs.cpSync(path.join(TOOLS_WHISPER, 'bin'), path.join(OUT_WHISPER, 'bin'), { recursive: true });
 fs.cpSync(path.join(TOOLS_WHISPER, 'ggml-base.en.bin'), path.join(OUT_WHISPER, 'ggml-base.en.bin'));
 
+// MyFFB: the exe, plus the linker's side-by-side manifest when the build left
+// one. Static CRT (/MT), so no runtime DLLs; vJoyInterface.dll is the vJoy
+// install's own and is loaded from Program Files at runtime, never shipped.
+const myffb = findMyffb();
+if (myffb && fs.existsSync(myffb)) {
+  fs.cpSync(myffb, path.join(OUT_WHEEL, 'MyFFB.exe'));
+  if (fs.existsSync(`${myffb}.manifest`)) {
+    fs.cpSync(`${myffb}.manifest`, path.join(OUT_WHEEL, 'MyFFB.exe.manifest'));
+  }
+  console.log(`[bundled] MyFFB.exe from ${myffb}`);
+} else {
+  console.error(`[bundled] MyFFB.exe not found${process.env.MYFFB_EXE ? ` at MYFFB_EXE=${process.env.MYFFB_EXE}` : ''}`);
+}
+
 const problems = verify(OUT);
 if (problems.length) fail(problems);
 
@@ -228,7 +281,7 @@ const size = (dir) => {
   return Math.round(total / 1e6);
 };
 console.log(
-  `[bundled] staged — piper ${size(OUT_PIPER)} MB, whisper ${size(OUT_WHISPER)} MB ` +
+  `[bundled] staged — piper ${size(OUT_PIPER)} MB, whisper ${size(OUT_WHISPER)} MB, wheel ${size(OUT_WHEEL)} MB ` +
     '(engine + default voice + base.en; the other voices stay in-app downloads). ' +
     'electron-builder picks these up as extraResources.',
 );

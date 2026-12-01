@@ -262,6 +262,29 @@ is the release history.
   paid GitHub plan, and this account has one. On a free plan, taking the repo
   private takes the pit wall down with it.
 
+## The bundled MyFFB.exe (Wheel tab)
+
+The Wheel tab (beta) runs `MyFFB.exe`, the force-feedback engine from
+**Lilybankai/lmuffb**, as a hidden child process. It ships inside the installer
+at `resources\wheel\MyFFB.exe`, and `afterPack` refuses to build without it.
+
+**Rebuild it from Lilybankai/lmuffb before every release that carries the Wheel
+tab.** Apex and MyFFB talk over a versioned protocol (`docs/wheel-contract.md`),
+and nothing rebuilds or checks the exe for you: a stale `build\MyFFB.exe`
+ships whatever protocol it was last built with.
+
+1. In the lmuffb checkout: `git pull`, then `build.bat` (MSVC Build Tools and
+   LMU's SharedMemoryInterface header). Output: `lmuffb\build\MyFFB.exe`.
+2. `scripts/stage-bundled.js` (run by `npm run release`) copies it into
+   `build/bundled/wheel/`. It takes `MYFFB_EXE` if set, otherwise the first
+   `lmuffb\build\MyFFB.exe` it finds inside this repo, beside it, or (from a
+   git worktree) inside or beside the main checkout. It fails if there is none.
+3. `afterPack` signs it with the other bundled binaries. The lmuffb build never
+   signs it, so an installer packed without credentials ships it unsigned.
+
+`APEX_MYFFB_EXE` overrides the exe the app runs (dev, or a tester pointed at a
+fresh build); it is not used by the build.
+
 ## Code signing
 
 Windows builds are signed with **Azure Trusted Signing** (account `apex26`,
