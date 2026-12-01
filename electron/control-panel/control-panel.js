@@ -7139,6 +7139,20 @@
   }
 
   /**
+   * The Wheel tab (force feedback through MyFFB, docs/wheel-contract.md) is
+   * beta-channel only, on VR's signal. Main applies the same rule to MyFFB
+   * itself (wheelOnThisChannel), so hiding the tab is not the only guard.
+   */
+  function applyWheelTabVisibility() {
+    const tab = tabButtons.find((t) => t.dataset.tab === 'wheel');
+    if (tab) tab.hidden = !followingBeta;
+    if (!followingBeta) {
+      const wheelView = views.find((v) => v.dataset.view === 'wheel');
+      if (wheelView && wheelView.getAttribute('data-active') === 'true') showView('dashboard');
+    }
+  }
+
+  /**
    * The Practice tab is beta-channel only, on Fuel's signal: Carl held it out
    * of the 1.3.8 stable release. Main applies the same rule to the review
    * notice and the pending review (practiceOnThisChannel), so a stable driver
@@ -7563,6 +7577,11 @@
     } else {
       window.APEX_VR_GUIDE?.cancelAutoOpen();
     }
+    // The Wheel tab listens to MyFFB's 10 Hz status only while it is open.
+    // Optional-chained: wheel-panel.js loads after this file, and on the launch
+    // that opens straight onto Wheel it calls shown() itself.
+    if (target === 'wheel') window.apexWheel?.shown();
+    else window.apexWheel?.hidden();
     try {
       localStorage.setItem(TAB_STORAGE_KEY, target);
     } catch {
@@ -9035,6 +9054,7 @@
     applyUpdatesCardVisibility();
     applyFuelTabVisibility();
     applyVrTabVisibility();
+    applyWheelTabVisibility();
     applyPracticeTabVisibility();
     // Review's Coach sub-tab (beta) answers to the same signal.
     window.apexFollowingBeta = followingBeta;

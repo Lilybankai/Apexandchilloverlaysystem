@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="practice-habits.css" />
   <link rel="stylesheet" href="engineer-panel.css" />
   <link rel="stylesheet" href="schedule-panel.css" />
+  <link rel="stylesheet" href="wheel-panel.css" />
   <!-- Training ▸ Chase picker (training-reference.js). -->
   <link rel="stylesheet" href="training-reference.css" />
   <!-- Get started checklist. Last, because its arrival flash ([data-pulse])
@@ -193,6 +194,12 @@
       </button>
       <button class="tab" type="button" data-tab="setups" data-sims="lmu">
         <svg class="icon"><use href="#i-sliders-horizontal" /></svg><span class="tab__label">Setups</span>
+      </button>
+      <!-- Force feedback through MyFFB (docs/wheel-contract.md). Beta-only, on
+           the VR tab's gate (applyWheelTabVisibility), and for both sims, so no
+           data-sims. Hidden in the markup for the same reason as Fuel. -->
+      <button class="tab" type="button" data-tab="wheel" hidden>
+        <svg class="icon"><use href="#i-steering-wheel" /></svg><span class="tab__label">Wheel</span>
       </button>
       <!-- Beta-channel feature for now: hidden until the update state says the
            user follows beta (control-panel.js applyFuelTabVisibility). Hidden
@@ -879,6 +886,223 @@
               </div>
             </footer>
           </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================== WHEEL ================================ -->
+    <!-- Force feedback through MyFFB, which Apex runs hidden (docs/wheel-
+         contract.md §7). Only the frame is static: the slider rows, toggles and
+         wheel list are built by wheel-panel.js from wheel-logic.js's table,
+         which copies MyFFB's own kSliders. Everything talks to
+         window.apex.wheel; with no bridge the page says so and stops. -->
+    <section class="view" data-view="wheel">
+      <div class="wrap wh">
+        <div class="view__head">
+          <div>
+            <h1 class="view__title">Wheel <span class="chip" data-tone="cyan">Beta</span></h1>
+            <p class="view__sub">
+              Force feedback for your wheelbase, built from LMU or iRacing
+              telemetry. Apex runs MyFFB for you in the background.
+            </p>
+          </div>
+          <div class="view__head-actions">
+            <!-- Brings the checklist back once it has hidden itself. -->
+            <button class="btn btn--ghost btn--sm" id="wh-setup-open" type="button" hidden>
+              <svg class="icon"><use href="#i-clipboard-list" /></svg><span>Setup steps</span>
+            </button>
+          </div>
+        </div>
+
+        <section class="card wh-unavail" id="wh-unavail" hidden>
+          <h2 class="card__title"><svg class="icon"><use href="#i-steering-wheel" /></svg>Not available</h2>
+          <p class="card__desc" id="wh-unavail-text"></p>
+        </section>
+
+        <div class="wh-body" id="wh-body">
+          <!-- Status strip: the switch, what MyFFB says, and the live output. -->
+          <section class="card wh-status" id="wh-status">
+            <div class="wh-status__top">
+              <label class="ingame-switch" for="wh-toggle">
+                <span class="switch">
+                  <input type="checkbox" id="wh-toggle" />
+                  <span class="switch__track"><span class="switch__thumb"></span></span>
+                </span>
+                <span class="ingame-switch__label">Force feedback</span>
+              </label>
+              <span class="chip wh-chip" id="wh-chip" data-tone="muted">Off</span>
+              <p class="wh-status__line" id="wh-line" aria-live="polite">Off.</p>
+            </div>
+            <div class="wh-banner" id="wh-banner" hidden>
+              <svg class="icon"><use href="#i-alert" /></svg>
+              <span class="wh-banner__text" id="wh-banner-text"></span>
+              <button class="btn btn--sm" id="wh-retry" type="button">Try again</button>
+            </div>
+            <div class="wh-learn" id="wh-learn" hidden>
+              <span class="wh-learn__text">Learning torque direction — drive a few corners</span>
+              <span class="wh-learn__bar"><span class="wh-learn__fill" id="wh-learn-fill"></span></span>
+              <span class="wh-learn__pct" id="wh-learn-pct">0%</span>
+            </div>
+            <div class="wh-facts" id="wh-facts">
+              <div class="wh-fact"><span class="wh-fact__label">Game</span><span class="wh-fact__value" id="wh-game">—</span></div>
+              <div class="wh-fact"><span class="wh-fact__label">Wheel</span><span class="wh-fact__value" id="wh-wheel">—</span></div>
+              <div class="wh-fact"><span class="wh-fact__label">vJoy</span><span class="wh-fact__value" id="wh-vjoy">—</span></div>
+              <div class="wh-fact"><span class="wh-fact__label">Rotation</span><span class="wh-fact__value" id="wh-rot">—</span></div>
+            </div>
+            <div class="wh-meter" id="wh-meter-row">
+              <span class="wh-meter__label">Output</span>
+              <span class="wh-meter__track" id="wh-meter">
+                <span class="wh-meter__fill" id="wh-meter-fill"></span>
+                <span class="wh-meter__centre"></span>
+              </span>
+              <span class="wh-meter__value" id="wh-meter-value">+0%</span>
+              <span class="wh-meter__clip" id="wh-clip">Clipping 0.0%</span>
+            </div>
+          </section>
+
+          <!-- Setup checklist: shown until all five are done. -->
+          <section class="card wh-setup" id="wh-setup">
+            <div class="wh-card-head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-clipboard-list" /></svg>Set up your wheel</h2>
+              <span class="wh-count" id="wh-setup-count">0 of 5 done</span>
+              <button class="btn btn--ghost btn--sm" id="wh-setup-hide" type="button" hidden>Hide</button>
+            </div>
+            <p class="wh-gate" id="wh-gate">
+              <svg class="icon"><use href="#i-info" /></svg>
+              <span>Forces stay off until you calibrate direction (step 4).</span>
+            </p>
+            <ol class="wh-steps">
+              <li class="wh-step" data-step="wheel">
+                <span class="wh-step__mark" aria-hidden="true"></span>
+                <div class="wh-step__body">
+                  <h3 class="wh-step__title">Pick your wheel</h3>
+                  <p class="wh-step__desc" id="wh-wheel-desc">The wheelbase MyFFB should drive.</p>
+                  <div class="wh-step__row">
+                    <select class="field__input field__input--wide" id="wh-wheel-select" aria-label="Your wheel"></select>
+                    <button class="btn btn--ghost btn--sm" id="wh-wheels-refresh" type="button">Look again</button>
+                  </div>
+                </div>
+              </li>
+              <li class="wh-step" data-step="vjoy">
+                <span class="wh-step__mark" aria-hidden="true"></span>
+                <div class="wh-step__body">
+                  <h3 class="wh-step__title">Install vJoy</h3>
+                  <p class="wh-step__desc" id="wh-vjoy-desc">
+                    A free virtual joystick. The game steers with it, and MyFFB
+                    feeds it from your real wheel.
+                  </p>
+                  <div class="wh-step__row">
+                    <button class="btn btn--ghost btn--sm" id="wh-vjoy-get" type="button">
+                      <svg class="icon"><use href="#i-external-link" /></svg><span>Get vJoy</span>
+                    </button>
+                    <button class="btn btn--ghost btn--sm" id="wh-reconnect" type="button">Reconnect</button>
+                  </div>
+                </div>
+              </li>
+              <li class="wh-step" data-step="bind">
+                <span class="wh-step__mark" aria-hidden="true"></span>
+                <div class="wh-step__body">
+                  <h3 class="wh-step__title" id="wh-bind-title">Bind steering to vJoy</h3>
+                  <ul class="wh-bind" data-game="lmu">
+                    <li>In LMU's <strong>Controls</strong>, bind <strong>Steering</strong> to the <strong>vJoy Device X axis</strong>. Turn your real wheel to bind it.</li>
+                    <li>Leave pedals, paddles and buttons on your real devices.</li>
+                    <li><strong>Steering wheel range from vehicle</strong>: on. <strong>Maximum rotation from driver</strong>: off, with maximum rotation at its highest.</li>
+                  </ul>
+                  <ul class="wh-bind" data-game="iracing">
+                    <li>In iRacing's controls, bind and calibrate <strong>Steering</strong> on the <strong>vJoy Device X axis</strong>.</li>
+                    <li>Calibrate it as a <strong id="wh-bind-rot">900°</strong> wheel, the same as your wheel rotation (step 5).</li>
+                    <li>iRacing's own force feedback isn't used, so it doesn't matter what it's set to.</li>
+                  </ul>
+                  <div class="wh-step__row">
+                    <button class="btn btn--ghost btn--sm" id="wh-bind-done" type="button">I've done this</button>
+                  </div>
+                </div>
+              </li>
+              <li class="wh-step" data-step="calibrate">
+                <span class="wh-step__mark" aria-hidden="true"></span>
+                <div class="wh-step__body">
+                  <h3 class="wh-step__title">Calibrate direction</h3>
+                  <p class="wh-step__desc">
+                    Hands off the wheel, car stationary. MyFFB gives the wheel a
+                    small push to learn which way it turns.
+                  </p>
+                  <div class="wh-step__row">
+                    <button class="btn btn--accent btn--sm" id="wh-calibrate" type="button">Calibrate</button>
+                    <span class="wh-step__result" id="wh-calib-result" aria-live="polite"></span>
+                  </div>
+                </div>
+              </li>
+              <li class="wh-step" data-step="rotation">
+                <span class="wh-step__mark" aria-hidden="true"></span>
+                <div class="wh-step__body">
+                  <h3 class="wh-step__title">Set wheel rotation</h3>
+                  <p class="wh-step__desc">
+                    The same as the maximum rotation in your wheel's own software
+                    (Pit House, Fanatec, Simucube…).
+                  </p>
+                  <div class="wh-step__row">
+                    <input class="field__range" id="wh-rotation" type="range" min="180" max="1080" step="10" aria-label="Wheel rotation" />
+                    <span class="rate-value" id="wh-rotation-value">—</span>
+                    <button class="btn btn--ghost btn--sm" id="wh-rotation-done" type="button">That's right</button>
+                  </div>
+                </div>
+              </li>
+            </ol>
+          </section>
+
+          <p class="wh-offnote" id="wh-offnote" hidden>
+            Feel, auto-tune and advanced settings show here while force feedback is on.
+          </p>
+
+          <!-- The settings. Built from MyFFB's own settings push, and shown
+               only while it runs: a page of locked sliders helps nobody. -->
+          <div class="wh-settings" id="wh-settings" hidden>
+
+            <section class="card" id="wh-feel">
+              <h2 class="card__title"><svg class="icon"><use href="#i-sliders-horizontal" /></svg>Feel</h2>
+              <p class="card__desc">The same sliders as Assetto Corsa EVO's force feedback pages.</p>
+              <div class="wh-grid" id="wh-feel-grid"></div>
+            </section>
+
+            <section class="card" id="wh-real">
+              <h2 class="card__title"><svg class="icon"><use href="#i-activity" /></svg>Real-car feel</h2>
+              <p class="card__desc">What a real car tells you through the rim, added on top.</p>
+              <p class="wh-irnote" id="wh-real-ir" hidden>
+                <svg class="icon"><use href="#i-info" /></svg>
+                <span>Some of these are LMU only — iRacing doesn't publish tyre slip.</span>
+              </p>
+              <div class="wh-grid" id="wh-real-grid"></div>
+            </section>
+
+            <section class="card" id="wh-auto">
+              <div class="wh-card-head">
+                <h2 class="card__title"><svg class="icon"><use href="#i-gauge" /></svg>Auto-tune</h2>
+                <button class="btn btn--ghost btn--sm" id="wh-forget" type="button">Forget this car</button>
+              </div>
+              <p class="card__desc" id="wh-auto-car">Learns each car as you drive and remembers it.</p>
+              <div class="wh-toggles" id="wh-auto-list"></div>
+            </section>
+
+            <details class="card wh-adv" id="wh-adv">
+              <summary class="wh-adv__sum">
+                <span class="card__title"><svg class="icon"><use href="#i-settings" /></svg>Advanced</span>
+                <span class="wh-adv__hint">Torque, stability, safety and tests</span>
+                <svg class="icon wh-adv__chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="wh-grid" id="wh-adv-grid"></div>
+              <div class="wh-toggles" id="wh-adv-toggles"></div>
+              <div class="wh-tests">
+                <div class="wh-test">
+                  <button class="btn btn--ghost btn--sm" id="wh-test-pulse" type="button">Test pulse</button>
+                  <span class="field__hint" id="wh-test-hint">A short push that should turn the wheel right. Hold it lightly.</span>
+                </div>
+                <div class="wh-test">
+                  <button class="btn btn--ghost btn--sm" id="wh-record" type="button">Record 30 s</button>
+                  <span class="field__hint" id="wh-record-status">Saves a log of every signal, for when something feels wrong.</span>
+                </div>
+              </div>
+            </details>
+          </div>
         </div>
       </div>
     </section>
@@ -4746,6 +4970,10 @@
      control-panel.js the first time the Training tab opens. -->
 <script src="training-reference.js"></script>
 <script src="vr-guide.js"></script>
+<!-- Wheel tab: the pure half (slider table, status words, checklist rules —
+     also require()d by scripts/test-wheel-panel.js), then the page. -->
+<script src="wheel-logic.js"></script>
+<script src="wheel-panel.js"></script>
 <!-- The engineer's microphone rules (window.APEX_MIC) — shared with main. -->
 <script src="mic-picker.js"></script>
 <script src="engineer-panel.js"></script>

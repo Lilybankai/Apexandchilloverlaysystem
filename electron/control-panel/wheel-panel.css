@@ -1,0 +1,436 @@
+/* =========================================================================
+ * wheel-panel.css — the Wheel tab (docs/wheel-contract.md §7)
+ * -------------------------------------------------------------------------
+ * Built from the panel's own parts: .card, .chip, .switch, .field__range,
+ * .rate-value, .btn — the VR tab's slider grid and the stat tile's labels.
+ * Only the pieces nothing else has are new here: the output meter, the
+ * setup steps, and the greyed "LMU only" rows. No blur, no images.
+ * ========================================================================= */
+
+[data-view="wheel"] .view__title .chip { margin-left: 8px; vertical-align: middle; }
+
+.wh-body,
+.wh-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Status tones the shared chip does not carry (it has cyan/purple/muted). */
+.wh .chip[data-tone="ok"] {
+  color: var(--ok);
+  border-color: rgba(53, 208, 127, 0.45);
+  background: rgba(53, 208, 127, 0.1);
+}
+.wh .chip[data-tone="warn"] {
+  color: var(--warn);
+  border-color: rgba(255, 176, 32, 0.45);
+  background: rgba(255, 176, 32, 0.1);
+}
+.wh .chip[data-tone="bad"] {
+  color: var(--bad);
+  border-color: rgba(255, 84, 112, 0.45);
+  background: rgba(255, 84, 112, 0.1);
+}
+
+/* A card header with something on its right: a count, a button. */
+.wh-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.wh-card-head .card__title { margin: 0; }
+.wh-card-head > :last-child:not(.card__title) { margin-left: auto; }
+.wh-card-head .wh-count + .btn { margin-left: 8px; }
+
+/* ------------------------------ status strip ------------------------------ */
+
+.wh-status { position: relative; overflow: hidden; }
+/* The stat tile's gradient rail: this card is the tab's headline. */
+.wh-status::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--cyan), var(--purple));
+}
+
+.wh-status__top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.wh-status__line {
+  margin: 0;
+  flex: 1 1 240px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.wh-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 84, 112, 0.5);
+  background: var(--panel-2);
+}
+.wh-banner .icon { width: 16px; height: 16px; color: var(--bad); flex: 0 0 auto; }
+.wh-banner__text { flex: 1; min-width: 0; color: var(--text); font-size: 13px; }
+
+.wh-learn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(38, 187, 244, 0.4);
+  background: rgba(38, 187, 244, 0.06);
+  font-size: 13px;
+}
+.wh-learn__text { flex: 1 1 auto; min-width: 0; }
+.wh-learn__bar {
+  flex: 0 0 160px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+.wh-learn__fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--grad);
+  transition: width 200ms ease;
+}
+.wh-learn__pct {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-2);
+  min-width: 36px;
+  text-align: right;
+}
+
+.wh-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.wh-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+/* The stat tile's label. */
+.wh-fact__label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.wh-fact__value {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wh-fact__value[data-tone="bad"] { color: var(--bad); }
+
+/* The output meter: -1..1 from a centre line. */
+.wh-meter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.wh-meter__label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  flex: 0 0 auto;
+}
+.wh-meter__track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.wh-meter__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0;
+  background: var(--cyan);
+  transition: left 90ms linear, width 90ms linear;
+}
+.wh-meter__fill[data-limit="true"] { background: var(--bad); }
+.wh-meter__centre {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text-2);
+}
+.wh-meter__value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--text);
+  min-width: 48px;
+  text-align: right;
+}
+.wh-meter__clip {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--text-3);
+  min-width: 108px;
+  text-align: right;
+}
+.wh-meter__clip[data-high="true"] { color: var(--warn); }
+
+/* ------------------------------ setup steps ------------------------------- */
+
+.wh-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.wh-gate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 176, 32, 0.45);
+  background: rgba(255, 176, 32, 0.07);
+  color: var(--text);
+  font-size: 13px;
+}
+.wh-gate .icon { width: 15px; height: 15px; color: var(--warn); flex: 0 0 auto; }
+
+.wh-steps {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  counter-reset: whstep;
+  display: flex;
+  flex-direction: column;
+}
+.wh-step {
+  counter-increment: whstep;
+  display: flex;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.wh-step:first-child { border-top: 0; padding-top: 4px; }
+
+/* The step number, or a tick once it is done. */
+.wh-step__mark {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line-2);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+}
+.wh-step__mark::before { content: counter(whstep); }
+.wh-step[data-done="true"] .wh-step__mark {
+  background: var(--grad);
+  border-color: transparent;
+  color: #fff;
+}
+.wh-step[data-done="true"] .wh-step__mark::before { content: "\2713"; font-size: 13px; }
+.wh-step[data-done="true"] .wh-step__title { color: var(--text-2); }
+
+.wh-step__body { flex: 1 1 auto; min-width: 0; }
+.wh-step__title {
+  margin: 3px 0 4px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.wh-step__desc { margin: 0; font-size: 13px; color: var(--text-2); max-width: 70ch; }
+.wh-step__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.wh-step__row .field__input { min-width: 240px; }
+.wh-step__result { font-size: 13px; color: var(--text-2); }
+.wh-step__result[data-tone="ok"] { color: var(--ok); }
+.wh-step__result[data-tone="bad"] { color: var(--bad); }
+
+.wh-bind {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text-2);
+  max-width: 76ch;
+}
+.wh-bind li { margin: 3px 0; }
+.wh-bind strong { color: var(--text); font-weight: 600; }
+
+/* ---------------------------- slider + switch ----------------------------- */
+
+.wh-offnote {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.wh-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px 28px;
+  margin-top: 14px;
+}
+
+.wh-slider { gap: 4px; min-width: 0; }
+.wh-slider__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wh-slider__value { min-width: 0; text-align: right; color: var(--text); }
+/* .field__range is flex: 1 for a row; in this column it would stretch to the
+   tallest neighbour and drop its thumb below the ones beside it. */
+.wh-slider .field__range { flex: 0 0 auto; max-width: none; width: 100%; margin: 4px 0; }
+.wh-slider__hint { line-height: 1.35; }
+.wh-slider__ir { display: none; font-size: 12px; color: var(--warn); }
+.wh-slider[data-blocked="true"] .field__label,
+.wh-slider[data-blocked="true"] .wh-slider__value,
+.wh-slider[data-blocked="true"] .field__range { opacity: 0.4; }
+/* Greyed: the reason replaces the description rather than stacking under it. */
+.wh-slider[data-blocked="true"] .wh-slider__hint { display: none; }
+.wh-slider[data-blocked="true"] .wh-slider__ir { display: block; }
+
+.wh-irnote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--warn);
+}
+.wh-irnote .icon { width: 14px; height: 14px; flex: 0 0 auto; }
+
+/* Two columns, always: four auto-tuners and three advanced switches would
+   leave one orphaned on a row of three. */
+.wh-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 28px;
+  margin-top: 14px;
+}
+.wh-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  cursor: pointer;
+}
+.wh-toggle .switch { flex: 0 0 auto; margin-top: 1px; }
+.wh-toggle__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wh-toggle__label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.wh-toggle__sub { font-size: 12px; color: var(--text-3); line-height: 1.35; }
+.wh-toggle__sub[data-learned="true"] { color: var(--ok); }
+.wh-toggle[data-blocked="true"] { cursor: default; }
+.wh-toggle[data-blocked="true"] .switch,
+.wh-toggle[data-blocked="true"] .wh-toggle__label { opacity: 0.4; }
+.wh-toggle[data-blocked="true"] .wh-toggle__sub { color: var(--warn); }
+
+#wh-auto .card__desc { margin-top: 2px; }
+.wh .btn[data-armed="true"] { border-color: var(--bad); color: var(--bad); }
+
+/* -------------------------------- advanced -------------------------------- */
+
+.wh-adv > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.wh-adv > summary::-webkit-details-marker { display: none; }
+.wh-adv > summary .card__title { margin: 0; }
+.wh-adv__hint { font-size: 13px; color: var(--text-3); }
+.wh-adv__chev {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  color: var(--text-2);
+  transition: transform 140ms ease;
+}
+.wh-adv[open] .wh-adv__chev { transform: rotate(180deg); }
+.wh-adv > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; border-radius: 4px; }
+
+.wh-tests {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.wh-test { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wh-test .btn { min-width: 120px; }
+
+@media (max-width: 900px) {
+  .wh-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wh-toggles { grid-template-columns: minmax(0, 1fr); }
+  .wh-learn__bar { flex-basis: 90px; }
+}
+
+/* A recording's saved path is long and has no spaces to break at. */
+#wh-record-status { overflow-wrap: anywhere; }
