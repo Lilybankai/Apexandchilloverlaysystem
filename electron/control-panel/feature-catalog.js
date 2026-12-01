@@ -54,6 +54,7 @@
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'engineer', label: 'Race Engineer' },
     { id: 'setups', label: 'Setups' },
+    { id: 'wheel', label: 'Wheel (force feedback)', gated: 'beta' },
     { id: 'fuel', label: 'Fuel & Strategy', gated: 'beta' },
     { id: 'training', label: 'Training (Ghost HUD)', gated: 'beta' },
     { id: 'team', label: 'Team' },
@@ -119,6 +120,8 @@
     { slug: 'action:overlay.refresh', tab: 'overlays', label: 'Refreshed a frozen in-game layer' },
     { slug: 'action:overlay.vr', tab: 'vr', label: 'Turned the VR headset panel on' },
     { slug: 'action:vr.mfd', tab: 'vr', label: 'Summoned the MFD in the headset' },
+    { slug: 'action:wheel.on', tab: 'wheel', label: 'Switched wheel force feedback on' },
+    { slug: 'action:wheel.calibrate', tab: 'wheel', label: 'Calibrated the wheel direction' },
 
     // Race engineer.
     { slug: 'action:engineer.ask', tab: 'engineer', label: 'Asked the engineer a question' },
