@@ -5,6 +5,39 @@
      app until it is renamed.
 -->
 
+## 1.3.18-beta.4 — 2026-12-01
+
+A first look at force feedback in Apex: the new Wheel tab. **It is an alpha,
+in the very early stages. Please read the warning below before you switch it
+on.**
+
+### Added
+
+- **Wheel tab: force feedback (ALPHA, very early stages).** This is an alpha
+  release of brand-new force feedback that drives your wheelbase directly.
+  You need to be very cautious with it to prevent any sporadic wheel
+  movements:
+  - Switch it on with the car stationary and your hands off the wheel.
+  - Turn your wheelbase's maximum strength down in its own software (Pit
+    House, Fanatec, Simucube…) for your first runs.
+  - Leave the Output limit low (it starts at 30%) and only raise it a little
+    at a time.
+  - Keep the Force feedback switch within reach. Switching it off, or
+    closing Apex, drops the force to zero straight away.
+  - If the wheel ever moves on its own, switch it off and send us a Report a
+    problem.
+
+  So far it has only been tried on a MOZA R9, and expect things to change
+  from beta to beta. What it does: Apex builds the force feedback itself from
+  Le Mans Ultimate or iRacing telemetry, with the same sliders as Assetto
+  Corsa EVO's force feedback pages, plus real-car effects and auto-tuning
+  that learns each car. A setup checklist walks you through it. You pick your
+  wheel, install vJoy (a free virtual joystick the game steers with), bind
+  steering to vJoy in the game and calibrate the force direction. No force is
+  sent until you have calibrated. In iRacing, the steering force also stays
+  off for your first few corners while it learns which way iRacing's torque
+  pushes, and the effects that need tyre slip data are Le Mans Ultimate only.
+
 ## 1.3.18-beta.3 — 2026-12-01
 
 In iRacing, the tyre reading moves into the iRacing Pit panel.

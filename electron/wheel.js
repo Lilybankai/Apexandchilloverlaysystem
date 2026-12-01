@@ -1,0 +1,780 @@
+/**
+ * electron/wheel.js — the Wheel tab's main-process half: MyFFB as a child.
+ * -----------------------------------------------------------------------------
+ * MyFFB.exe (repo Lilybankai/lmuffb) builds force feedback from LMU / iRacing
+ * telemetry at ~1 kHz and drives the wheelbase. Apex runs it with `--apex`: no
+ * window, NDJSON commands on its stdin, NDJSON events on its stdout. The whole
+ * contract is docs/wheel-contract.md; this file is section 6 of it.
+ *
+ * What lives here, so main.js only has to wire it in:
+ *
+ *   - the gate (`wheelOnThisChannel`, the same rule as VR's) and the one Apex
+ *     setting (`wheel: { enabled }`), normalised like every other setting;
+ *   - finding the exe (APEX_MYFFB_EXE, then the packaged resources, then the
+ *     dev staging folder);
+ *   - spawning it hidden, reading its stdout line by line (a line can arrive
+ *     in pieces, and two can arrive in one chunk), keeping the last hello /
+ *     settings / status / wheels for the tab;
+ *   - restarting it when it crashes, with a ladder of waits, and giving up
+ *     when it keeps crashing;
+ *   - stopping it: `quit`, then a kill if it has not gone in 2 s — and before
+ *     the app quits, because the installer cannot replace a running MyFFB.exe;
+ *   - the IPC the tab talks to, with every renderer input allow-listed.
+ *
+ * Nothing here may block the main thread. Apex has frozen on main twice from
+ * exactly this kind of work (a sync reg.exe spawn under readLmuKeybinds, and
+ * DirectInput EnumDevices behind a dead USB HID). All device work is MyFFB's;
+ * this side only spawns, writes lines and parses lines. The status stream is
+ * 10 Hz from MyFFB and the pushes to the renderer are throttled to the same.
+ *
+ * Electron is optional: everything takes an injected `app`, `spawn` and
+ * timing so scripts/test-wheel.js can drive it from plain Node against a fake
+ * MyFFB (scripts/fixtures/fake-myffb.js).
+ */
+
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const childProcess = require('node:child_process');
+const updateChannel = require('./updateChannel');
+
+/* -------------------------------------------------------------------------- */
+/*  Gate and setting                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The Wheel tab is a beta feature. Same rule as `vrOnThisChannel` in main.js
+ * and the panel's `followingBeta`: the beta channel chosen, or a beta build
+ * running. "Is this a beta" is decided by updateChannel.js and nowhere else.
+ */
+function wheelOnThisChannel(settings, runningVersion) {
+  return (
+    !!settings &&
+    (settings.updateChannel === 'beta' || updateChannel.isPrereleaseVersion(runningVersion))
+  );
+}
+
+/** The one Apex-side wheel setting. Everything else is MyFFB's, in myffb.ini. */
+function normalizeWheel(stored) {
+  return { enabled: !!(stored && typeof stored === 'object' && stored.enabled === true) };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  What the renderer may send (contract sections 2 and 4)                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Every setting key from contract §4, with the type MyFFB stores. Float ranges
+ * are MyFFB's own `kSliders` table (lmuffb src/main.cpp): a value outside them
+ * is a renderer bug, and masterLimit is the output safety cap, so it is refused
+ * rather than forwarded. MyFFB may clamp as well; this is the first fence.
+ */
+const SETTING_SPECS = Object.freeze({
+  ffbGain: { type: 'number', min: 0, max: 2 },
+  dynamicDamping: { type: 'number', min: 0, max: 1 },
+  minimumDamper: { type: 'number', min: 0, max: 1 },
+  damperGain: { type: 'number', min: 0, max: 1 },
+  curbs: { type: 'number', min: 0, max: 2 },
+  road: { type: 'number', min: 0, max: 2 },
+  slips: { type: 'number', min: 0, max: 2 },
+  abs: { type: 'number', min: 0, max: 2 },
+  audio: { type: 'number', min: 0, max: 2 },
+  refTorqueNm: { type: 'number', min: 3, max: 60 },
+  refTorqueIrNm: { type: 'number', min: 3, max: 60 },
+  smoothingMs: { type: 'number', min: 0, max: 30 },
+  centerBoost: { type: 'number', min: 0, max: 0.3 },
+  prediction: { type: 'number', min: 0, max: 1 },
+  hsDamping: { type: 'number', min: 0, max: 1 },
+  lowSpeedDamping: { type: 'number', min: 0, max: 1 },
+  parkingForce: { type: 'number', min: 0, max: 1 },
+  masterLimit: { type: 'number', min: 0, max: 1 },
+  useGameFfb: { type: 'boolean' },
+  invert: { type: 'boolean' },
+  vjoyPassthrough: { type: 'boolean' },
+  vjoyId: { type: 'int', min: 1, max: 16 },
+  oversteerCue: { type: 'number', min: 0, max: 2 },
+  understeer: { type: 'number', min: 0, max: 1 },
+  lockups: { type: 'number', min: 0, max: 2 },
+  wheelspin: { type: 'number', min: 0, max: 2 },
+  surfaceFx: { type: 'number', min: 0, max: 2 },
+  impacts: { type: 'number', min: 0, max: 2 },
+  autoStrength: { type: 'boolean' },
+  wobbleGuard: { type: 'boolean' },
+  autoUndersteer: { type: 'boolean' },
+  autoOversteer: { type: 'boolean' },
+  autoRotation: { type: 'boolean' },
+  baseRotation: { type: 'number', min: 180, max: 1080 },
+  rotGT: { type: 'number', min: 180, max: 1080 },
+  rotProto: { type: 'number', min: 180, max: 1080 },
+  softLock: { type: 'number', min: 0, max: 1 },
+  dirSign: { type: 'int', min: -1, max: 1 },
+  irTorqueSign: { type: 'int', min: -1, max: 1 },
+  deviceGuid: { type: 'string', maxLength: 128 },
+  deviceMatch: { type: 'string', maxLength: 128 },
+});
+
+/** Slider values arrive as floats from a range input; forgive rounding dust. */
+const RANGE_EPSILON = 1e-6;
+
+/**
+ * The commands the tab may send, and how each one's args are checked. `quit`
+ * is deliberately absent: stopping MyFFB is the enabled switch's job, and a
+ * renderer-sent quit would leave the service thinking MyFFB crashed.
+ * `enable` is the live "FFB on" switch (contract §2), not Apex's wheel.enabled.
+ */
+const COMMANDS = Object.freeze({
+  calibrate: () => ({}),
+  testPulse: () => ({}),
+  forgetCar: () => ({}),
+  listWheels: () => ({}),
+  reconnect: () => ({}),
+  record: (args) => {
+    const seconds = args && args.seconds;
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0 || seconds > 600) {
+      throw new Error('wheel: record needs { seconds } between 0 and 600');
+    }
+    return { seconds };
+  },
+  enable: (args) => {
+    const on = args && args.on;
+    if (typeof on !== 'boolean') throw new Error('wheel: enable needs { on: true|false }');
+    return { on };
+  },
+});
+
+/** A `set` from the renderer, checked against §4. Returns the clean value or throws. */
+function validateSetting(key, value) {
+  if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(SETTING_SPECS, key)) {
+    throw new Error(`wheel: unknown setting "${String(key).slice(0, 40)}"`);
+  }
+  const spec = SETTING_SPECS[key];
+  if (spec.type === 'boolean') {
+    if (typeof value !== 'boolean') throw new Error(`wheel: ${key} must be true or false`);
+    return value;
+  }
+  if (spec.type === 'string') {
+    if (typeof value !== 'string' || value.length > spec.maxLength || /[\u0000-\u001f]/.test(value)) {
+      throw new Error(`wheel: ${key} must be a short string`);
+    }
+    return value;
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`wheel: ${key} must be a number`);
+  }
+  if (spec.type === 'int' && !Number.isInteger(value)) {
+    throw new Error(`wheel: ${key} must be a whole number`);
+  }
+  if (value < spec.min - RANGE_EPSILON || value > spec.max + RANGE_EPSILON) {
+    throw new Error(`wheel: ${key} must be between ${spec.min} and ${spec.max}`);
+  }
+  return Math.min(spec.max, Math.max(spec.min, value));
+}
+
+/** A `command` from the renderer: the message to send, or throws. */
+function validateCommand(name, args) {
+  if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(COMMANDS, name)) {
+    throw new Error(`wheel: unknown command "${String(name).slice(0, 40)}"`);
+  }
+  return { type: name, ...COMMANDS[name](args) };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Finding MyFFB.exe                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Where MyFFB.exe may be, in order: the APEX_MYFFB_EXE override (dev, or a
+ * tester pointed at a fresh build), the installer's copy in resources/wheel,
+ * and in dev the folder scripts/stage-bundled.js fills.
+ */
+function exeCandidates({ env = process.env, isPackaged = false, resourcesPath = '', repoRoot } = {}) {
+  const out = [];
+  if (env && typeof env.APEX_MYFFB_EXE === 'string' && env.APEX_MYFFB_EXE.trim()) {
+    out.push(env.APEX_MYFFB_EXE.trim());
+  }
+  if (isPackaged && resourcesPath) out.push(path.join(resourcesPath, 'wheel', 'MyFFB.exe'));
+  if (!isPackaged) {
+    out.push(path.join(repoRoot || path.join(__dirname, '..'), 'build', 'bundled', 'wheel', 'MyFFB.exe'));
+  }
+  return out;
+}
+
+/** The first candidate that exists, or null. One stat per candidate; no scan. */
+function resolveExe(opts, exists = fs.existsSync) {
+  for (const p of exeCandidates(opts)) {
+    try {
+      if (exists(p)) return p;
+    } catch {
+      /* unreadable path: try the next */
+    }
+  }
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  The service                                                               */
+/* -------------------------------------------------------------------------- */
+
+const DEFAULTS = Object.freeze({
+  /** Waits before restart 1, 2, 3, … (the last repeats). Contract §6. */
+  backoffMs: [2000, 10000, 30000],
+  /** This many crashes inside crashWindowMs and MyFFB stays stopped. */
+  maxCrashes: 3,
+  crashWindowMs: 10 * 60 * 1000,
+  /** After `quit`, how long MyFFB gets before it is killed. */
+  killAfterMs: 2000,
+  /** Renderer pushes: at most one per this many ms (10 Hz). */
+  pushIntervalMs: 100,
+  /** A stdout line longer than this is junk; drop it rather than grow forever. */
+  maxLineBytes: 1 << 20,
+});
+
+/** Exit code MyFFB uses when another copy holds its mutex (contract §1). */
+const EXIT_ALREADY_RUNNING = 3;
+
+/**
+ * @param {object} opts
+ * @param {object} [opts.app]            Electron's app (getPath, getVersion, isPackaged); lazily required
+ * @param {Function} [opts.spawn]        child_process.spawn stand-in (tests)
+ * @param {() => object} opts.loadSettings
+ * @param {(s: object) => void} opts.saveSettings
+ * @param {(state: object) => void} [opts.onState]   push to the renderer (already throttled)
+ * @param {(line: string) => void} [opts.log]
+ * @param {string} [opts.resourcesPath]  process.resourcesPath when packaged
+ * @param {object} [opts.env]            environment for exe lookup + the child
+ * @param {Function} [opts.exists]       fs.existsSync stand-in
+ * @param {object} [opts.timing]         overrides for DEFAULTS (tests use short waits)
+ */
+function createWheelService(opts) {
+  const o = opts || {};
+  const timing = { ...DEFAULTS, ...(o.timing || {}) };
+  const spawnFn = o.spawn || childProcess.spawn;
+  const log = typeof o.log === 'function' ? o.log : (line) => console.log(line);
+  const env = o.env || process.env;
+  const exists = o.exists || fs.existsSync;
+  // Whether this account may use the app at all (signed in + entitled). MyFFB
+  // must gate with the app like the overlay server does, or an unentitled
+  // install would keep force feedback by simply never signing in.
+  const allowedFn = typeof o.allowed === 'function' ? o.allowed : () => true;
+  const allowed = () => {
+    try {
+      return allowedFn() === true;
+    } catch {
+      return false;
+    }
+  };
+  let appRef = o.app || null;
+  const app = () => {
+    if (!appRef) appRef = require('electron').app;
+    return appRef;
+  };
+  const version = () => {
+    try {
+      return app().getVersion();
+    } catch {
+      return '';
+    }
+  };
+
+  /* ---- what the tab sees ---- */
+  const last = {
+    hello: null,
+    settings: null,
+    status: null,
+    wheels: null,
+    calibration: null,
+    recorded: null,
+  };
+  let state = 'off';
+  let lastError = null;
+  let available = false;
+  let enabled = false;
+
+  /* ---- process bookkeeping ---- */
+  let armed = false; // main has finished booting; before this, sync only records
+  let child = null; // the live ChildProcess, if any
+  let run = null; // per-spawn record: { child, requested, startedAt, killTimer, stopWaiters }
+  let restartTimer = null;
+  let respawnAfterStop = false; // switched back on while a stop was in flight
+  let crashes = []; // timestamps of crashes inside the window
+  let ladder = 0; // consecutive crashes, for the backoff wait
+  let stderrTail = [];
+
+  /* ---- throttled push ---- */
+  let lastPushAt = 0;
+  let pushTimer = null;
+  function snapshot() {
+    return {
+      available,
+      enabled,
+      state,
+      hello: last.hello,
+      settings: last.settings,
+      status: last.status,
+      wheels: last.wheels,
+      lastError,
+      // Additive to contract §6: results the tab has to show and that are not
+      // otherwise in the stream (a failed calibration, a finished recording).
+      calibration: last.calibration,
+      recorded: last.recorded,
+    };
+  }
+  function pushNow() {
+    pushTimer = null;
+    lastPushAt = Date.now();
+    if (typeof o.onState !== 'function') return;
+    try {
+      o.onState(snapshot());
+    } catch {
+      /* a closed window is not the service's problem */
+    }
+  }
+  /** Coalesce: the newest state always goes out, never more than 10 Hz. */
+  function changed() {
+    if (pushTimer) return;
+    const wait = lastPushAt + timing.pushIntervalMs - Date.now();
+    if (wait <= 0) pushNow();
+    else pushTimer = setTimeout(pushNow, wait);
+  }
+
+  function setState(next, error) {
+    if (error !== undefined) lastError = error;
+    if (state === next && error === undefined) return;
+    state = next;
+    changed();
+  }
+
+  /* ---- writing to MyFFB ---- */
+  function send(msg) {
+    if (!child || !child.stdin || child.stdin.destroyed || !child.stdin.writable) return false;
+    try {
+      child.stdin.write(`${JSON.stringify(msg)}\n`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /* ---- reading from MyFFB ---- */
+  function onMessage(msg) {
+    if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
+    switch (msg.type) {
+      case 'hello':
+        last.hello = msg;
+        if (msg.ok === true) {
+          if (msg.protocol !== 1) log(`[wheel] MyFFB speaks protocol ${msg.protocol}, Apex expects 1`);
+          if (state === 'starting') setState('running', null);
+        } else {
+          // already-running is confirmed by exit code 3; record the reason now.
+          lastError = typeof msg.error === 'string' ? msg.error : 'MyFFB refused to start';
+        }
+        changed();
+        break;
+      case 'settings':
+        if (msg.settings && typeof msg.settings === 'object') {
+          last.settings = msg.settings;
+          changed();
+        }
+        break;
+      case 'status':
+        last.status = msg;
+        changed();
+        break;
+      case 'wheels':
+        last.wheels = Array.isArray(msg.list) ? msg.list : [];
+        changed();
+        break;
+      case 'calibration':
+        last.calibration = msg;
+        changed();
+        break;
+      case 'recorded':
+        last.recorded = typeof msg.path === 'string' ? msg.path : null;
+        changed();
+        break;
+      case 'log':
+        log(`[wheel] MyFFB ${msg.level || 'info'}: ${String(msg.msg || '').slice(0, 500)}`);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
+   * Line framing for a pipe. A chunk can end mid-line (the rest comes in the
+   * next chunk) or carry several lines; only complete lines are parsed. A line
+   * that never ends is dropped once it passes maxLineBytes.
+   */
+  function lineReader(onLine) {
+    let buf = '';
+    return {
+      push(chunk) {
+        buf += chunk;
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).replace(/\r$/, '');
+          buf = buf.slice(nl + 1);
+          if (line.trim()) onLine(line);
+        }
+        if (buf.length > timing.maxLineBytes) buf = '';
+      },
+    };
+  }
+
+  /* ---- lifecycle ---- */
+  function clearRestart() {
+    if (restartTimer) {
+      clearTimeout(restartTimer);
+      restartTimer = null;
+    }
+  }
+
+  function settingsDir() {
+    return path.join(app().getPath('userData'), 'wheel');
+  }
+
+  function spawnNow() {
+    clearRestart();
+    if (child) return;
+    let isPackaged = false;
+    try {
+      isPackaged = !!app().isPackaged;
+    } catch {
+      /* no Electron (tests) */
+    }
+    const exe = resolveExe(
+      { env, isPackaged, resourcesPath: o.resourcesPath || process.resourcesPath || '', repoRoot: o.repoRoot },
+      exists,
+    );
+    if (!exe) {
+      setState('missing-exe', 'MyFFB.exe was not found');
+      return;
+    }
+    let dir;
+    try {
+      dir = settingsDir();
+      fs.mkdirSync(dir, { recursive: true });
+    } catch (err) {
+      setState('crashed', `cannot prepare the wheel settings folder: ${err.message}`);
+      return;
+    }
+
+    let proc;
+    try {
+      proc = spawnFn(exe, ['--apex', '--settings-dir', dir], {
+        cwd: path.dirname(exe),
+        env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+    } catch (err) {
+      onCrash(`could not start MyFFB: ${err.message}`);
+      return;
+    }
+    child = proc;
+    const me = { child: proc, requested: false, startedAt: Date.now(), killTimer: null, stopWaiters: [], done: false };
+    run = me;
+    stderrTail = [];
+    last.hello = null;
+    last.status = null;
+    setState('starting', null);
+
+    // A pipe error (EPIPE on a dying child) must never become an uncaught
+    // exception in main.
+    if (proc.stdin) proc.stdin.on('error', () => {});
+    if (proc.stdout) {
+      proc.stdout.setEncoding('utf8');
+      proc.stdout.on('error', () => {});
+      const reader = lineReader((line) => {
+        if (run !== me) return; // a late line from a child already replaced
+        let msg;
+        try {
+          msg = JSON.parse(line);
+        } catch {
+          return; // not ours to understand; MyFFB's logging goes to stderr
+        }
+        onMessage(msg);
+      });
+      proc.stdout.on('data', (chunk) => reader.push(chunk));
+    }
+    if (proc.stderr) {
+      proc.stderr.setEncoding('utf8');
+      proc.stderr.on('error', () => {});
+      const reader = lineReader((line) => {
+        stderrTail.push(line.slice(0, 300));
+        if (stderrTail.length > 5) stderrTail.shift();
+        log(`[wheel] ${line.slice(0, 500)}`);
+      });
+      proc.stderr.on('data', (chunk) => reader.push(chunk));
+    }
+
+    // 'close' is the normal end (stdio drained, so a last hello is parsed
+    // before the exit code is acted on). 'exit' arms a fallback in case a
+    // grandchild keeps the pipes open; 'error' covers a spawn that failed.
+    let exitFallback = null;
+    const finish = (code, signal, spawnError) => {
+      if (me.done) return;
+      me.done = true;
+      if (exitFallback) clearTimeout(exitFallback);
+      onExit(me, code, signal, spawnError);
+    };
+    proc.on('close', (code, signal) => finish(code, signal));
+    proc.on('exit', (code, signal) => {
+      if (!me.done) exitFallback = setTimeout(() => finish(code, signal), 1000);
+    });
+    proc.on('error', (err) => {
+      // After a successful spawn this is a kill/write failure: 'close' follows.
+      if (proc.pid === undefined) finish(null, null, err);
+    });
+  }
+
+  function onExit(me, code, signal, spawnError) {
+    if (me.killTimer) clearTimeout(me.killTimer);
+    if (run === me) {
+      run = null;
+      child = null;
+    }
+    const waiters = me.stopWaiters.splice(0);
+    for (const w of waiters) w();
+    // Status is live data: a stale "sending forces" must not outlive the
+    // process. hello / settings / wheels stay for the tab to show.
+    if (last.status) {
+      last.status = null;
+      changed();
+    }
+
+    const ranMs = Date.now() - me.startedAt;
+    if (me.requested) {
+      log(`[wheel] MyFFB stopped (code ${code}${signal ? `, ${signal}` : ''})`);
+      if (respawnAfterStop && wanted()) {
+        respawnAfterStop = false;
+        spawnNow(); // switched back on while it was stopping
+      } else {
+        respawnAfterStop = false;
+        setState('off', null);
+      }
+      return;
+    }
+    if (code === EXIT_ALREADY_RUNNING) {
+      log('[wheel] another MyFFB is already running; not starting ours');
+      setState('already-running', 'MyFFB is already running (close the other copy, then switch Wheel on again)');
+      return;
+    }
+    if (code === 0) {
+      // Not a crash by the contract (exit 0 is MyFFB's normal end), but we did
+      // not ask for it: say so and stay down rather than respawn in a loop.
+      log('[wheel] MyFFB exited by itself (code 0)');
+      setState('off', 'MyFFB stopped by itself');
+      return;
+    }
+    if (ranMs >= timing.crashWindowMs) ladder = 0; // a long healthy run resets the ladder
+    const tail = stderrTail.length ? ` — ${stderrTail[stderrTail.length - 1]}` : '';
+    const why = spawnError
+      ? `could not start MyFFB: ${spawnError.message}`
+      : `MyFFB crashed (exit ${code === null ? signal || 'unknown' : code})${tail}`;
+    onCrash(why);
+  }
+
+  /**
+   * A crash: wait and restart, climbing the 2 s / 10 s / 30 s ladder — unless
+   * this makes maxCrashes inside the window, in which case stay stopped and
+   * say "crashed" until the driver switches Wheel on again.
+   */
+  function onCrash(why) {
+    const now = Date.now();
+    crashes = crashes.filter((t) => now - t < timing.crashWindowMs);
+    crashes.push(now);
+    log(`[wheel] ${why}`);
+    if (crashes.length >= timing.maxCrashes) {
+      log(`[wheel] ${crashes.length} crashes in ${Math.round(timing.crashWindowMs / 60000)} min; leaving MyFFB stopped`);
+      setState('crashed', why);
+      return;
+    }
+    const waitMs = timing.backoffMs[Math.min(ladder, timing.backoffMs.length - 1)];
+    ladder += 1;
+    setState('starting', `${why}; restarting in ${Math.round(waitMs / 100) / 10} s`);
+    clearRestart();
+    restartTimer = setTimeout(() => {
+      restartTimer = null;
+      if (wanted() && !child) spawnNow();
+      else if (!wanted()) setState('off', null);
+    }, waitMs);
+  }
+
+  /** Whether MyFFB should be running, by the last settings seen. */
+  function wanted() {
+    return armed && available && enabled && allowed();
+  }
+
+  /**
+   * Ask MyFFB to stop: `quit`, end of stdin (its own "Apex is gone" path),
+   * then a kill if it is still there after killAfterMs. Resolves on exit.
+   */
+  function stopChild() {
+    clearRestart();
+    const me = run;
+    if (!me || me.done) return Promise.resolve();
+    return new Promise((resolve) => {
+      me.stopWaiters.push(resolve);
+      if (me.requested) return; // already stopping; just wait with the others
+      me.requested = true;
+      respawnAfterStop = false;
+      send({ type: 'quit' });
+      try {
+        me.child.stdin.end();
+      } catch {
+        /* already closed */
+      }
+      me.killTimer = setTimeout(() => {
+        if (me.done) return;
+        log(`[wheel] MyFFB did not quit within ${timing.killAfterMs} ms; killing it`);
+        try {
+          me.child.kill();
+        } catch {
+          /* gone already */
+        }
+      }, timing.killAfterMs);
+    });
+  }
+
+  /**
+   * Bring the process in line with settings. Called on every settings save, so
+   * it must be cheap and idempotent. `retry` (the driver switching Wheel on)
+   * is the only thing that leaves crashed / already-running / missing-exe.
+   */
+  function sync(settings, { retry = false } = {}) {
+    if (settings && typeof settings === 'object') {
+      const nextAvailable = wheelOnThisChannel(settings, version());
+      const nextEnabled = normalizeWheel(settings.wheel).enabled;
+      if (nextAvailable !== available || nextEnabled !== enabled) {
+        available = nextAvailable;
+        enabled = nextEnabled;
+        changed();
+      }
+    }
+    if (!armed) return;
+    if (!wanted()) {
+      clearRestart();
+      crashes = [];
+      ladder = 0;
+      if (run) void stopChild();
+      else if (state !== 'off') setState('off', null);
+      return;
+    }
+    if (run && run.requested) {
+      respawnAfterStop = true; // on again before the old one has gone
+      return;
+    }
+    if (retry && ['crashed', 'already-running', 'missing-exe', 'off'].includes(state) && !run) {
+      crashes = [];
+      ladder = 0;
+      spawnNow();
+      return;
+    }
+    if (state === 'off' && !run && !restartTimer) spawnNow();
+  }
+
+  /* ---- public API ---- */
+  const service = {
+    /** Main finished booting: start honouring settings. */
+    arm(settings) {
+      armed = true;
+      sync(settings || o.loadSettings());
+    },
+    sync: (settings) => sync(settings),
+    getState: () => snapshot(),
+
+    /** Persist wheel.enabled and start or stop MyFFB. Resolves to the state. */
+    async setEnabled(on) {
+      if (typeof on !== 'boolean') throw new Error('wheel: setEnabled needs true or false');
+      const current = o.loadSettings();
+      if (on && !wheelOnThisChannel(current, version())) {
+        sync(current);
+        return snapshot();
+      }
+      const next = { ...current, wheel: { ...normalizeWheel(current.wheel), enabled: on } };
+      // main's saveSettings calls sync too; the retry below is what lets a
+      // driver recover from crashed / already-running by flipping the switch.
+      o.saveSettings(next);
+      sync(next, { retry: on });
+      return snapshot();
+    },
+
+    /** Forward one setting change. Throws on a bad key/value or no MyFFB. */
+    async set(key, value) {
+      const clean = validateSetting(key, value);
+      if (!child) throw new Error('wheel: MyFFB is not running');
+      if (!send({ type: 'set', key, value: clean })) throw new Error('wheel: MyFFB is not accepting input');
+    },
+
+    /** Forward one allow-listed command. Throws on a bad name/args or no MyFFB. */
+    async command(name, args) {
+      const msg = validateCommand(name, args);
+      if (!child) throw new Error('wheel: MyFFB is not running');
+      if (!send(msg)) throw new Error('wheel: MyFFB is not accepting input');
+    },
+
+    /**
+     * Stop MyFFB now (quit, kill after the timeout); resolves once it has
+     * exited. State goes to "off" — the next sync starts it again if the
+     * settings still want it.
+     */
+    stop: () => stopChild(),
+    isRunning: () => !!run && !run.done,
+
+    /** The four handlers from contract §6. */
+    registerIpc(ipcMain) {
+      ipcMain.handle('wheel:getState', () => snapshot());
+      ipcMain.handle('wheel:setEnabled', (_evt, on) => service.setEnabled(on));
+      ipcMain.handle('wheel:set', (_evt, key, value) => service.set(key, value));
+      ipcMain.handle('wheel:command', (_evt, name, args) => service.command(name, args));
+    },
+
+    /**
+     * Stop MyFFB before the app goes. The quit is held (once) until MyFFB has
+     * exited: on stdin EOF it zeroes the force itself, and the NSIS installer
+     * of an update cannot replace resources\wheel\MyFFB.exe while it runs. The
+     * hold is bounded by killAfterMs. will-quit is the backstop for a path
+     * that skipped before-quit: it can only send quit and close stdin.
+     */
+    installQuitHooks(electronApp) {
+      let released = false;
+      electronApp.on('before-quit', (evt) => {
+        armed = false;
+        clearRestart();
+        if (released || !service.isRunning()) return;
+        evt.preventDefault();
+        released = true;
+        void stopChild().then(() => electronApp.quit());
+      });
+      electronApp.on('will-quit', () => {
+        armed = false;
+        clearRestart();
+        if (run && !run.done && !run.requested) {
+          run.requested = true;
+          send({ type: 'quit' });
+          try {
+            run.child.stdin.end();
+          } catch {
+            /* closed */
+          }
+        }
+      });
+    },
+  };
+  return service;
+}
+
+module.exports = {
+  createWheelService,
+  wheelOnThisChannel,
+  normalizeWheel,
+  validateSetting,
+  validateCommand,
+  exeCandidates,
+  resolveExe,
+  SETTING_SPECS,
+  COMMAND_NAMES: Object.keys(COMMANDS),
+  EXIT_ALREADY_RUNNING,
+};

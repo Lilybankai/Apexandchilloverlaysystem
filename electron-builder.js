@@ -211,26 +211,33 @@ async function afterPack(context) {
     'whisper/bin/Release/whisper-cli.exe',
     'whisper/ggml-base.en.bin',
     'sidecars/voice-player.ps1',
+    // The Wheel tab's FFB engine (beta). Without it the tab reports
+    // "missing-exe" on every install that took this build.
+    'wheel/MyFFB.exe',
   ];
   for (const probe of probes) {
     if (!fs.existsSync(path.join(resources, probe))) {
       throw new Error(
-        `bundled engineer assets missing from the package (${probe}) — ` +
+        `bundled assets missing from the package (${probe}) — ` +
           'run `node scripts/stage-bundled.js` and rebuild',
       );
     }
   }
 
   if (canSign) {
-    console.log('  • signing bundled engineer binaries (piper, whisper, sidecars)');
+    console.log('  • signing bundled binaries (piper, whisper, sidecars, wheel)');
     signFolderWithTrustedSigning(path.join(resources, 'piper'));
     signFolderWithTrustedSigning(path.join(resources, 'whisper'));
+    // MyFFB.exe drives a wheelbase and is spawned by the app: exactly the
+    // "unknown exe started by an app" shape AV heuristics flag when unsigned.
+    // The lmuffb build never signs it; this is the only place it gets signed.
+    signFolderWithTrustedSigning(path.join(resources, 'wheel'), 'exe');
     // .ps1 takes Authenticode like an exe does — verified against the live
     // signing account before this was wired in.
     signFolderWithTrustedSigning(path.join(resources, 'sidecars'), 'ps1');
   } else {
     console.warn(
-      '  WARNING  bundled piper/whisper binaries are UNSIGNED (no credentials) —\n' +
+      '  WARNING  bundled piper/whisper/MyFFB binaries are UNSIGNED (no credentials) —\n' +
         '           fine for a local pack, not for anything published.',
     );
   }
@@ -307,6 +314,13 @@ module.exports = {
     {
       from: 'electron/sidecars',
       to: 'sidecars',
+    },
+    // The Wheel tab's MyFFB.exe (built from Lilybankai/lmuffb), staged by
+    // scripts/stage-bundled.js, signed + probed in afterPack. electron/wheel.js
+    // runs it from resources/wheel/MyFFB.exe.
+    {
+      from: 'build/bundled/wheel',
+      to: 'wheel',
     },
   ],
   afterPack,
