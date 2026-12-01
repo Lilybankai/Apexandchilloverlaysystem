@@ -1,0 +1,160 @@
+# Wheel tab — the contract between its three parts
+
+Status: v1, 2026-12-01. Beta-only feature. Three parts are built in parallel against this file;
+change it only by agreement (edit here, and mention the change in your report).
+
+```
+ Apex renderer (Wheel tab)  <-- window.apex.wheel (preload) -->  Apex main (electron/wheel.js)
+                                                                      |  spawn, stdin/stdout NDJSON
+                                                                      v
+                                                          MyFFB.exe --apex  (C++, repo Lilybankai/lmuffb)
+                                                                      |  DirectInput FFB + vJoy
+                                                                      v
+                                                                 the wheelbase
+```
+
+MyFFB already exists as a standalone Win32 app (github.com/Lilybankai/lmuffb). It reads LMU or
+iRacing telemetry, builds force feedback at ~1 kHz and drives the wheel; LMU/iRacing steer with a
+vJoy axis that MyFFB feeds from the real wheel. In Apex it runs as a child process with no window.
+
+## 1. Process: MyFFB.exe in Apex mode
+
+Command line: `MyFFB.exe --apex --settings-dir "<dir>"`
+
+- `--apex`: no visible window (a hidden top-level window still exists for DirectInput), no
+  message boxes, no single-instance dialog. Talks NDJSON (one JSON object per line, UTF-8) on
+  **stdin** (commands) and **stdout** (events). stderr is free-form log text.
+- `--settings-dir`: where `myffb.ini`, `autotune.ini` and `logs/` live. Apex passes
+  `<userData>\wheel`. Without the flag (standalone) MyFFB uses `%APPDATA%\MyFFB`, copying an
+  existing `myffb.ini`/`autotune.ini` from next to the exe on first run (Carl's current files).
+- **stdin EOF or a broken stdout pipe = Apex is gone: zero the force, release the wheel, exit.**
+  This is the main safety guarantee; nothing may block it.
+- Single instance: if another MyFFB already holds the mutex, emit
+  `{"type":"hello","ok":false,"error":"already-running"}` and exit with code 3.
+- Exit codes: 0 normal (after `quit` or EOF), 3 already running, anything else = crash.
+
+## 2. Messages: Apex -> MyFFB (stdin)
+
+| type | fields | effect |
+|---|---|---|
+| `set` | `key`, `value` | change one setting (keys in section 4); applied live, saved after 1 s of no changes |
+| `enable` | `on` (bool) | the "FFB enabled" switch (not persisted; starts true) |
+| `calibrate` | | direction calibration; result arrives as `calibration` |
+| `testPulse` | | short push that should turn the wheel RIGHT (uses `dirSign`); ignored if not calibrated |
+| `forgetCar` | | clear auto-tune data for the current car |
+| `record` | `seconds` | write a CSV log to `<settings-dir>\logs` |
+| `listWheels` | | reply `wheels` |
+| `reconnect` | | reopen wheel and vJoy |
+| `quit` | | zero, release, exit 0 |
+
+Unknown types are ignored (logged to stderr). Malformed lines are ignored.
+
+## 3. Messages: MyFFB -> Apex (stdout)
+
+| type | fields |
+|---|---|
+| `hello` | `ok`, `protocol` (=1), `version` (MyFFB version string), `newUser` (bool: no myffb.ini existed), `error?` |
+| `settings` | `settings` (object, every key in section 4). Sent after hello and after any change from `set`, `calibrate` or learning |
+| `status` | the object in section 5, **10 times a second** |
+| `wheels` | `list`: `[{ "name": "MOZA R9 Base", "guid": "{...}", "selected": true }]` (force-feedback-capable devices only) |
+| `calibration` | `ok` (bool), `dirSign` (+1/-1 when ok), `error?` ("wheel-didnt-move", "no-wheel") |
+| `recorded` | `path` |
+| `log` | `level` ("info"/"warn"/"error"), `msg` |
+
+## 4. Settings (persisted by MyFFB in myffb.ini; Apex never stores them)
+
+Keys are the current `Settings` struct names. Numbers are the stored values (percent sliders
+0..1 or 0..2), not display values.
+
+ffbGain, dynamicDamping, minimumDamper, damperGain, curbs, road, slips, abs, audio,
+refTorqueNm, refTorqueIrNm, smoothingMs, centerBoost, prediction, hsDamping, lowSpeedDamping,
+parkingForce, masterLimit, useGameFfb, invert, vjoyPassthrough, vjoyId, oversteerCue,
+understeer, lockups, wheelspin, surfaceFx, impacts, autoStrength, wobbleGuard, autoUndersteer,
+autoOversteer, autoRotation, baseRotation, rotGT, rotProto, softLock, dirSign, irTorqueSign,
+deviceGuid (new, string: selected wheel; empty = use deviceMatch), deviceMatch (string).
+
+Slider ranges are the ones in MyFFB's `kSliders` table (main.cpp); the tab copies them.
+
+**New-user defaults** (no myffb.ini in the settings dir): as today EXCEPT
+`masterLimit = 0.30`, `dirSign = 0` (not calibrated), `deviceMatch = ""`, `deviceGuid = ""`,
+`invert = false`, `baseRotation = 900`. Carl's existing values stay as they are.
+
+**Force direction (changed for v1):** forces in BOTH games are only sent once `dirSign != 0`.
+LMU's direction now comes from `dirSign` exactly like iRacing's (`total *= dirSign`); `invert`
+becomes an extra flip on top, default false. A legacy ini (no `dirModel` key) is migrated on
+load: `invert_new = invert_old XOR (dirSign == -1)`, then `dirModel=2` is written. (Carl's ini,
+invert=1 dirSign=-1, migrates to invert=0 and must feel identical — unit test this.)
+
+## 5. Status object (10 Hz)
+
+```json
+{
+  "type": "status",
+  "game": "none" | "lmu" | "iracing",
+  "connected": true,            // game's shared memory is open
+  "onTrack": true,
+  "active": false,              // forces are being sent right now
+  "enabled": true,
+  "reason": "sending forces",   // MyFFB's one-line FFB state, human readable
+  "calibrated": true,           // dirSign != 0
+  "wheel":  { "open": true, "name": "MOZA R9 Base" },
+  "vjoy":   { "installed": true, "open": true, "text": "vJoy 1 active" },
+  "car": "iRacing BMW M4 GT3", "carClass": "GT3",
+  "rotationDeg": 400, "carLockDeg": 540,        // carLockDeg 0 = unknown / LMU
+  "steerDeg": 12.5, "gameSteerDeg": 12.1,       // + = right; gameSteerDeg iRacing only
+  "speedKmh": 144, "gear": 3, "rpm": 6000,
+  "output": 0.31, "baseNorm": 0.42, "clipPct": 0.0, "damper": 0.02,
+  "effects": { "road": 0.0, "curb": 0.0, "slip": 0.0, "abs": 0.0, "audio": 0.0 },
+  "feel": { "surface": "asphalt", "oversteer": 0, "understeer": 0, "lock": 0, "spin": 0, "impact": 0,
+            "slideDirLearned": false, "slideLearnPct": 40 },
+  "iracing": { "torqueSignKnown": true, "signLearnPct": 100, "torque360": true, "shocks": true, "surface": true },
+  "autotune": { "refLearned": true, "refNm": 21.6, "p98Nm": 41.1, "refLearnPct": 100,
+                "usLearned": false, "usOnsetDeg": 6.0, "osLearned": true, "osDeadbandDeg": 0.3,
+                "wobbleBoost": 0.0, "wobbleEvents": 0 },
+  "rates": { "telemHz": 100, "torqueHz": 100, "loopHz": 1000 },
+  "recordingLeft": 0
+}
+```
+
+## 6. Apex main process (electron/wheel.js)
+
+- Offered only where `wheelOnThisChannel(settings)` is true: the same rule as
+  `vrOnThisChannel` (beta channel chosen, or a beta build running). Use `updateChannel.js`, never
+  re-implement "is this a beta".
+- Apex config gains `wheel: { enabled: false }` only. When enabled AND on channel: spawn MyFFB;
+  otherwise make sure it is stopped (send `quit`, then kill after 2 s).
+- Exe location: packaged `process.resourcesPath\wheel\MyFFB.exe`; dev/override env
+  `APEX_MYFFB_EXE`. Packaging: `build/bundled/wheel/MyFFB.exe` -> extraResources `wheel`,
+  signed in afterPack like piper/whisper, and added to the afterPack probes.
+- Crash (exit not 0 and not requested): restart after 2 s, 10 s, 30 s; after 3 crashes in
+  10 min stay stopped and report `state: "crashed"`. Exit 3 -> `state: "already-running"`.
+- Keeps the last `hello`, `settings`, `status`, `wheels` and pushes them to the renderer.
+- Never run DirectInput or anything blocking on Apex's main thread (see the gamepad
+  EnumDevices stall). All device work is MyFFB's.
+
+### Preload: `window.apex.wheel`
+
+```
+getState()                 -> Promise<{ available, enabled, state, hello, settings, status, wheels, lastError }>
+setEnabled(on)             -> Promise<state>      // persists wheel.enabled, starts/stops MyFFB
+set(key, value)            -> Promise<void>       // forwards `set`
+command(name, args?)       -> Promise<void>       // calibrate | testPulse | forgetCar | record | listWheels | reconnect | enable
+onState(cb)                -> unsubscribe fn      // full state object above, on every change (status: max 10 Hz)
+```
+
+`available` = on this channel. `state` = "off" | "starting" | "running" | "crashed" |
+"already-running" | "missing-exe". IPC channel names: `wheel:getState`, `wheel:setEnabled`,
+`wheel:set`, `wheel:command`, event `wheel:state`.
+
+## 7. Renderer: the Wheel tab
+
+- Tab `data-tab="wheel"`, label **Wheel**, hidden unless `followingBeta` (same as VR/Fuel), shown
+  for both sims. If it disappears mid-visit, land on Dashboard.
+- Sections: status strip (on/off switch, game, wheel, vJoy, FFB state line, live output meter
+  with clipping); setup checklist until done (pick wheel, vJoy installed, bind steering to
+  vJoy for LMU/iRacing, calibrate direction, set rotation); Feel (AC EVO sliders); Real-car
+  feel (greyed "LMU only" on iRacing: slips, oversteer cue, understeer, lock-ups, wheelspin);
+  Auto-tune (learned values for this car, Forget this car); Advanced (collapsed: torque refs,
+  smoothing, center boost, prediction, stability, parking force, output limit, rotation
+  per class, bump stop, record 30 s).
+- Forces can't start until calibrated: the checklist says so plainly.
