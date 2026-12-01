@@ -40,11 +40,11 @@ console.log('\nThe slider table');
     'refTorqueIrNm smoothingMs centerBoost prediction hsDamping lowSpeedDamping parkingForce masterLimit ' +
     'useGameFfb invert vjoyPassthrough vjoyId oversteerCue understeer lockups wheelspin surfaceFx impacts ' +
     'autoStrength wobbleGuard autoUndersteer autoOversteer autoRotation baseRotation rotGT rotProto softLock ' +
-    'dirSign irTorqueSign deviceGuid deviceMatch').split(' ');
+    'dirSign irTorqueSign irLead irDetail deviceGuid deviceMatch').split(' ');
   const unknown = L.SLIDERS.filter((s) => !KEYS.includes(s.key)).map((s) => s.key);
   check('every slider is a contract setting', unknown.length === 0, unknown.join(',') || L.SLIDERS.length + ' sliders');
   check('no slider twice', new Set(L.SLIDERS.map((s) => s.key)).size === L.SLIDERS.length);
-  check('all 28 of kSliders are here', L.SLIDERS.length === 28, L.SLIDERS.length);
+  check('all 30 of kSliders are here', L.SLIDERS.length === 30, L.SLIDERS.length);
   check('every range is sane', L.SLIDERS.every((s) => s.lo < s.hi && s.step > 0 && s.disp > 0));
   // Frozen from lmuffb/src/main.cpp kSliders — the copy must not drift.
   const want = {
@@ -53,13 +53,14 @@ console.log('\nThe slider table');
     centerBoost: [0, 0.3, 0.01], prediction: [0, 1, 0.05], masterLimit: [0, 1, 0.01],
     baseRotation: [180, 1080, 10], rotGT: [180, 1080, 10], rotProto: [180, 1080, 10], softLock: [0, 1, 0.01],
     oversteerCue: [0, 2, 0.01], understeer: [0, 1, 0.01], impacts: [0, 2, 0.01],
+    irLead: [0, 1, 0.05], irDetail: [0, 2, 0.05],
   };
   const drift = Object.entries(want).filter(([k, [lo, hi, step]]) => {
     const s = L.slider(k);
     return !s || s.lo !== lo || s.hi !== hi || s.step !== step;
   }).map(([k]) => k);
   check('ranges match kSliders', drift.length === 0, drift.join(',') || 'as frozen');
-  check('Feel has the nine AC EVO sliders', L.slidersIn('feel').length === 9);
+  check('Feel has the nine AC EVO sliders and the two iRacing ones', L.slidersIn('feel').length === 11);
   check('Real-car feel has six', L.slidersIn('real').length === 6);
   check('rotation is the setup step, not Advanced', L.slider('baseRotation').group === 'setup');
 }
@@ -90,13 +91,16 @@ console.log('\nThe iRacing gate');
   check('no game: the panel sim decides', L.effectiveGame({ game: 'none' }, 'iracing') === 'iracing');
   check('nothing at all: LMU', L.effectiveGame(null, undefined) === 'lmu');
   // MyFFB derives the oversteer cue, understeer, wheelspin and both slip tuners in iRacing (lmuffb b941dc5);
-  // only the two that need contact-patch slide or front wheel speed stay greyed.
-  const greyed = ['slips', 'lockups'];
-  check('iRacing greys tyre slips and lock-ups', greyed.every((k) => L.blockedOn('iracing', k)));
-  const kept = ['ffbGain', 'road', 'curbs', 'abs', 'audio', 'surfaceFx', 'impacts', 'autoStrength', 'wobbleGuard',
-    'oversteerCue', 'understeer', 'wheelspin', 'autoUndersteer', 'autoOversteer'];
+  // the two that need contact-patch slide or front wheel speed stay greyed, and since lmuffb iracing-lead
+  // so do Road, Audio, Extra smoothing and Centre boost (MyFFB ignores them in iRacing).
+  const greyed = ['slips', 'lockups', 'road', 'audio', 'smoothingMs', 'centerBoost'];
+  check('iRacing greys the LMU-only settings', greyed.every((k) => L.blockedOn('iracing', k)));
+  const kept = ['ffbGain', 'curbs', 'abs', 'surfaceFx', 'impacts', 'autoStrength', 'wobbleGuard',
+    'oversteerCue', 'understeer', 'wheelspin', 'autoUndersteer', 'autoOversteer', 'irLead', 'irDetail'];
   check('and nothing else', kept.every((k) => !L.blockedOn('iracing', k)));
-  check('LMU greys nothing', [...greyed, ...kept].every((k) => !L.blockedOn('lmu', k)));
+  const irOnly = ['irLead', 'irDetail'];
+  check('LMU greys only the iRacing latency compensation and detail', irOnly.every((k) => L.blockedOn('lmu', k)));
+  check('and nothing else in LMU', [...greyed, ...kept].filter((k) => !irOnly.includes(k)).every((k) => !L.blockedOn('lmu', k)));
 }
 
 /* ========================================================================== */
@@ -425,7 +429,7 @@ async function main() {
     check('running LMU: settings shown', !r.$('wh-settings').hidden && r.$('wh-offnote').hidden);
     check('running LMU: the iRacing note is away', r.$('wh-real-ir').hidden);
     const feel = r.$('wh-feel-grid').children;
-    check('Feel: nine rows built', feel.length === 9);
+    check('Feel: eleven rows built', feel.length === 11);
     const gain = feel[0];
     const input = gain.children[1];
     check('a slider shows the stored value', input.value === '0.42' && gain.children[0].children[1].textContent === '42%');

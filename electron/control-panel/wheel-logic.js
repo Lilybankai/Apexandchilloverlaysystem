@@ -30,12 +30,15 @@
    * the shown one, `unit` and `dp` are the printf format MyFFB uses
    * (`%.0f%%` → unit '%', dp 0). lo/hi/step are kSliders' exactly.
    *
-   * `group` is the card the slider lives on. `lmuOnly` marks the effects that
-   * need contact-patch slide or front wheel speed. iRacing publishes neither
-   * (lmuffb README, "Off on iRacing"), so the tab greys them out there. The
-   * oversteer cue, understeer drop-off and wheelspin are NOT marked: since
-   * lmuffb b941dc5, MyFFB derives them in iRacing from the car's velocity,
-   * yaw rate and RPM per gear.
+   * `group` is the card the slider lives on. `lmuOnly` marks the settings
+   * MyFFB ignores in iRacing (lmuffb README, "Off on iRacing"), so the tab
+   * greys them out there, with `irWhy` as the reason (default: no tyre slide
+   * or wheel speed). Since lmuffb iracing-lead, Road, Audio, Extra smoothing
+   * and Centre boost are LMU only too: iRacing's own torque carries the road,
+   * and the rest only blurs or delays it. `irOnly` marks the reverse: the
+   * iRacing latency compensation and detail, greyed in LMU. The oversteer cue,
+   * understeer drop-off and wheelspin are NOT marked: since lmuffb b941dc5,
+   * MyFFB derives them in iRacing from the car's velocity, yaw rate and RPM.
    */
   const SLIDERS = [
     // --- Feel: AC EVO's Controls and FFB Enhancements pages ---
@@ -45,11 +48,17 @@
     { key: 'minimumDamper', label: 'Minimum damper', group: 'feel', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0 },
     { key: 'damperGain', label: 'Damper gain', group: 'feel', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0 },
     { key: 'curbs', label: 'Kerbs', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0 },
-    { key: 'road', label: 'Road', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0 },
+    { key: 'road', label: 'Road', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+      irWhy: "LMU only — iRacing's own force already carries the road (use Road & tyre detail)" },
     { key: 'slips', label: 'Tyre slips', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true },
     { key: 'abs', label: 'ABS', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0 },
     { key: 'audio', label: 'Audio-based FFB', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
-      hint: 'Engine and gear-shift buzz.' },
+      hint: 'Engine and gear-shift buzz.', lmuOnly: true, irWhy: 'LMU only' },
+    // --- iRacing only (lmuffb iracing-lead, docs/iracing-lead.md) ---
+    { key: 'irLead', label: 'Latency compensation', group: 'feel', lo: 0, hi: 1, step: 0.05, disp: 100, unit: '%', dp: 0,
+      irOnly: true, hint: 'Plays the force up to a frame earlier. 0% = a frame late, as iRacing sends it.' },
+    { key: 'irDetail', label: 'Road & tyre detail', group: 'feel', lo: 0, hi: 2, step: 0.05, disp: 100, unit: '%', dp: 0,
+      irOnly: true, hint: "Everything above 6 Hz in iRacing's own force. 100% = as sent." },
 
     // --- Real-car feel (MyFFB's own additions) ---
     { key: 'oversteerCue', label: 'Oversteer cue', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
@@ -71,9 +80,9 @@
     { key: 'refTorqueIrNm', label: 'iRacing torque reference', group: 'adv', lo: 3, hi: 60, step: 0.5, disp: 1, unit: ' Nm', dp: 1,
       hint: 'The same for iRacing.' },
     { key: 'smoothingMs', label: 'Extra smoothing', group: 'adv', lo: 0, hi: 30, step: 0.5, disp: 1, unit: ' ms', dp: 1,
-      hint: 'Add 2–5 ms if it feels grainy.' },
+      hint: 'Add 2–5 ms if it feels grainy.', lmuOnly: true, irWhy: 'LMU only — in iRacing it only delays the force' },
     { key: 'centerBoost', label: 'Centre boost', group: 'adv', lo: 0, hi: 0.3, step: 0.01, disp: 100, unit: '%', dp: 0,
-      hint: 'Fills the dead spot around centre.' },
+      hint: 'Fills the dead spot around centre.', lmuOnly: true, irWhy: 'LMU only' },
     { key: 'prediction', label: 'Signal prediction', group: 'adv', lo: 0, hi: 1, step: 0.05, disp: 100, unit: '%', dp: 0,
       hint: 'Leave at 0 for LMU.' },
     { key: 'hsDamping', label: 'High-speed stability', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0 },
@@ -139,9 +148,9 @@
 
   /** Whether a setting is greyed out on this game. */
   function blockedOn(game, key) {
-    if (game !== 'iracing') return false;
     const def = BY_KEY[key];
-    return (def && def.lmuOnly) || LMU_ONLY_TUNERS.includes(key);
+    if (game !== 'iracing') return !!(def && def.irOnly);
+    return !!(def && def.lmuOnly) || LMU_ONLY_TUNERS.includes(key);
   }
 
   /* ---- the status strip -------------------------------------------------- */

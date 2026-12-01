@@ -206,10 +206,10 @@
       hint.textContent = def.hint;
       row.append(hint);
     }
-    if (def.lmuOnly) {
+    if (def.lmuOnly || def.irOnly) {
       const ir = document.createElement('span');
       ir.className = 'wh-slider__ir';
-      ir.textContent = IR_NOTE;
+      ir.textContent = def.irOnly ? 'iRacing only' : def.irWhy || IR_NOTE;
       row.append(ir);
     }
     wireSlider(def, input, value);
