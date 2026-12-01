@@ -89,9 +89,12 @@ console.log('\nThe iRacing gate');
   check('MyFFB names the game', L.effectiveGame({ game: 'iracing' }, 'lmu') === 'iracing');
   check('no game: the panel sim decides', L.effectiveGame({ game: 'none' }, 'iracing') === 'iracing');
   check('nothing at all: LMU', L.effectiveGame(null, undefined) === 'lmu');
-  const greyed = ['slips', 'oversteerCue', 'understeer', 'lockups', 'wheelspin', 'autoUndersteer', 'autoOversteer'];
-  check('iRacing greys the slip effects and tuners', greyed.every((k) => L.blockedOn('iracing', k)));
-  const kept = ['ffbGain', 'road', 'curbs', 'abs', 'audio', 'surfaceFx', 'impacts', 'autoStrength', 'wobbleGuard'];
+  // MyFFB derives the oversteer cue, understeer, wheelspin and both slip tuners in iRacing (lmuffb b941dc5);
+  // only the two that need contact-patch slide or front wheel speed stay greyed.
+  const greyed = ['slips', 'lockups'];
+  check('iRacing greys tyre slips and lock-ups', greyed.every((k) => L.blockedOn('iracing', k)));
+  const kept = ['ffbGain', 'road', 'curbs', 'abs', 'audio', 'surfaceFx', 'impacts', 'autoStrength', 'wobbleGuard',
+    'oversteerCue', 'understeer', 'wheelspin', 'autoUndersteer', 'autoOversteer'];
   check('and nothing else', kept.every((k) => !L.blockedOn('iracing', k)));
   check('LMU greys nothing', [...greyed, ...kept].every((k) => !L.blockedOn('lmu', k)));
 }
@@ -186,7 +189,7 @@ console.log('\nAuto-tune');
   check('one wobble, singular', /1 wobble caught/.test(lmu[1].text));
   check('understeer still learning', /Learning/.test(lmu[2].text) && !lmu[2].learned);
   const ir = L.autotuneRows({ autotune: at }, 'iracing');
-  check('iRacing: the slip tuners say LMU only', ir[2].blocked && ir[3].blocked && ir[3].text === 'LMU only');
+  check('iRacing: the slip tuners learn there too', !ir[2].blocked && !ir[3].blocked && /0\.3°/.test(ir[3].text) && /Learning/.test(ir[2].text));
   check('no status at all does not throw', L.autotuneRows(null, 'lmu').length === 4);
 }
 
@@ -472,7 +475,7 @@ async function main() {
       !r.$('wh-learn').hidden && r.$('wh-learn-pct').textContent === '40%' && r.$('wh-learn-fill').style.width === '40%');
     const real = r.$('wh-real-grid').children;
     const blocked = real.filter((row) => row.dataset.blocked === 'true').map((row) => row.dataset.key);
-    check('iRacing: the four slip effects greyed', blocked.join() === 'oversteerCue,understeer,lockups,wheelspin', blocked.join());
+    check('iRacing: only lock-ups greyed on Real-car feel', blocked.join() === 'lockups', blocked.join());
     check('iRacing: and their sliders locked', real.filter((row) => row.dataset.blocked === 'true').every((row) => row.children[1].disabled));
     const slips = r.$('wh-feel-grid').children.find((row) => row.dataset.key === 'slips');
     check('iRacing: tyre slips greyed on Feel too', slips.dataset.blocked === 'true');

@@ -31,8 +31,11 @@
    * (`%.0f%%` → unit '%', dp 0). lo/hi/step are kSliders' exactly.
    *
    * `group` is the card the slider lives on. `lmuOnly` marks the effects that
-   * need tyre slip, tyre load or wheel speed — iRacing publishes none of them
-   * (README "Off on iRacing"), so the tab greys them out there.
+   * need contact-patch slide or front wheel speed. iRacing publishes neither
+   * (lmuffb README, "Off on iRacing"), so the tab greys them out there. The
+   * oversteer cue, understeer drop-off and wheelspin are NOT marked: since
+   * lmuffb b941dc5, MyFFB derives them in iRacing from the car's velocity,
+   * yaw rate and RPM per gear.
    */
   const SLIDERS = [
     // --- Feel: AC EVO's Controls and FFB Enhancements pages ---
@@ -49,13 +52,13 @@
       hint: 'Engine and gear-shift buzz.' },
 
     // --- Real-car feel (MyFFB's own additions) ---
-    { key: 'oversteerCue', label: 'Oversteer cue', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+    { key: 'oversteerCue', label: 'Oversteer cue', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'The wheel pulls towards opposite lock as the rear slides.' },
-    { key: 'understeer', label: 'Understeer drop-off', group: 'real', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+    { key: 'understeer', label: 'Understeer drop-off', group: 'real', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'The wheel goes light as the fronts lose grip.' },
     { key: 'lockups', label: 'Lock-ups', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
       hint: 'Judder when a tyre locks under braking.' },
-    { key: 'wheelspin', label: 'Wheelspin', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+    { key: 'wheelspin', label: 'Wheelspin', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Buzz when the rears spin up on power.' },
     { key: 'surfaceFx', label: 'Surface texture', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Grass, dirt and gravel rumble.' },
@@ -120,7 +123,8 @@
   /* ---- the iRacing gate -------------------------------------------------- */
 
   /** Auto-tuners that read tyre slip and so do nothing on iRacing. */
-  const LMU_ONLY_TUNERS = ['autoUndersteer', 'autoOversteer'];
+  /** Auto-tuners that can't learn on iRacing. None since lmuffb b941dc5; kept so one can be added back. */
+  const LMU_ONLY_TUNERS = [];
 
   /**
    * Which game the tab is talking about. MyFFB's own word when it has one
@@ -311,11 +315,10 @@
 
   /**
    * What has been learned for the car in the seat, one line per tuner.
-   * `blocked` marks the two that cannot learn on iRacing.
+   * `blocked` marks any that cannot learn on iRacing (LMU_ONLY_TUNERS).
    */
   function autotuneRows(status, game) {
     const a = (status && status.autotune) || {};
-    const ir = game === 'iracing';
     const pct = (n) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
     return [
       {
@@ -335,19 +338,19 @@
       },
       {
         key: 'autoUndersteer',
-        text: ir ? 'LMU only' : a.usLearned
+        text: blockedOn(game, 'autoUndersteer') ? 'LMU only' : a.usLearned
           ? 'Grip peaks at ' + Number(a.usOnsetDeg).toFixed(1) + '° front slip'
           : 'Learning — push to the limit in a few corners',
-        learned: !ir && !!a.usLearned,
-        blocked: ir,
+        learned: !blockedOn(game, 'autoUndersteer') && !!a.usLearned,
+        blocked: blockedOn(game, 'autoUndersteer'),
       },
       {
         key: 'autoOversteer',
-        text: ir ? 'LMU only' : a.osLearned
+        text: blockedOn(game, 'autoOversteer') ? 'LMU only' : a.osLearned
           ? 'Cue starts past ' + Number(a.osDeadbandDeg).toFixed(1) + '° of rear slide'
           : 'Learning — a few seconds of steady cornering',
-        learned: !ir && !!a.osLearned,
-        blocked: ir,
+        learned: !blockedOn(game, 'autoOversteer') && !!a.osLearned,
+        blocked: blockedOn(game, 'autoOversteer'),
       },
     ];
   }

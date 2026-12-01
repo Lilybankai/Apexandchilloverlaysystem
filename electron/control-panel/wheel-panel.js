@@ -177,7 +177,7 @@
     call(() => api.set(key, value));
   }, THROTTLE_MS);
 
-  const IR_NOTE = "LMU only — iRacing doesn't publish tyre slip";
+  const IR_NOTE = "LMU only — iRacing doesn't publish tyre slide or wheel speed";
 
   function buildSlider(def) {
     const row = document.createElement('div');
