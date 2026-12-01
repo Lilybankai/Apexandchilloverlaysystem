@@ -5,6 +5,37 @@
      app until it is renamed.
 -->
 
+## 1.3.18-beta.5 — 2026-12-01
+
+Force feedback in iRacing now uses much more of the car's live telemetry,
+and the Force feedback switch no longer needs flicking off and on. The
+Wheel tab is still an alpha: the warning in 1.3.18-beta.4 still applies.
+
+### Added
+
+- **Wheel tab in iRacing: oversteer cue, understeer and wheelspin.** iRacing
+  doesn't publish tyre slip, so these were switched off there. Apex now works
+  them out from the car's own movement. The oversteer cue pulls the wheel
+  towards opposite lock as the rear slides, the wheel goes lighter as the
+  fronts run wide, and the rears buzz when they spin up on power. The cue and
+  the understeer feel switch on after about a minute of gentle cornering,
+  once Apex has learned the car's steering. Lock-ups and tyre slips stay
+  Le Mans Ultimate only.
+
+### Fixed
+
+- **Force feedback stopping until you flicked the switch.** If another program
+  took hold of the wheel for a moment, the force feedback could stop and stay
+  off until you switched it off and on again. It now picks up again on its
+  own.
+- **Kerbs in iRacing.** Most kerbs gave no kerb feel at all, because the
+  track marks many of them as plain tarmac. Apex now uses iRacing's own
+  rumble-strip signal for each tyre, so far more kerbs come through.
+- **Bump stop in iRacing.** The wheel's end stop was set at twice the car's
+  real steering lock, so you never reached it. It now sits at the car's lock.
+- **Steering input in iRacing.** The steering on the inputs overlay and in
+  Review only reached half way at full lock. It now reaches full scale.
+
 ## 1.3.18-beta.4 — 2026-12-01
 
 A first look at force feedback in Apex: the new Wheel tab. **It is an alpha,
