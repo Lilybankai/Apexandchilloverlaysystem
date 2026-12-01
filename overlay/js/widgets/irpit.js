@@ -6,6 +6,11 @@
  * their cold pressures, tear-off, fast repair) and, during a stop, the crew's
  * live progress item by item plus the stop clock.
  *
+ * It also carries the LAST PIT READING of the tyres (frame.player.tyres): wear
+ * and carcass temps per corner, compound and sets left. iRacing refreshes temps
+ * and wear only in the pit stall, so on iRacing this block replaces the Tyre
+ * Temps widget, which is LMU-only since 2026-12-01.
+ *
  * ## Commands
  * The buttons post an INTENT to `/api/irpit/command` (server/irPitControl.ts),
  * which plans it against the menu as last read and sends iRacing's own pit
@@ -36,11 +41,20 @@
     { id: "rr", label: "RR TYRE" },
   ];
 
+  /** The last-pit-reading rows, keyed to TyreSet's corners. */
+  var READ_CORNERS = [
+    { id: "lf", key: "frontLeft", label: "LF TREAD" },
+    { id: "rf", key: "frontRight", label: "RF TREAD" },
+    { id: "lr", key: "rearLeft", label: "LR TREAD" },
+    { id: "rr", key: "rearRight", label: "RR TREAD" },
+  ];
+
   var octx = null;
   var headerMeta = null;
   var rows = {};
   var chipsEl = null;
   var statusEl = null;
+  var readingEl = null;
   var noteEl = null;
   var wrapEl = null;
   var live = false;
@@ -290,6 +304,18 @@
     chipsEl.className = "damage__svc";
     stop.appendChild(chipsEl);
 
+    // iRacing sends tyre temps and wear only while the car is in its stall, so
+    // this block replaced the Tyre Temps widget on iRacing (2026-12-01): the
+    // panel is up on pit road, which is exactly when the reading is fresh.
+    var tread = group(wrapEl, "Last pit reading");
+    readingEl = document.createElement("div");
+    readingEl.className = "irpit__status irpit__reading";
+    tread.appendChild(readingEl);
+    makeRow(tread, "compound", "COMPOUND", "tyre", null);
+    READ_CORNERS.forEach(function (c) {
+      makeRow(tread, "read_" + c.id, c.label, "tyre", null);
+    });
+
     noteEl = document.createElement("div");
     noteEl.className = "mfd__penalty-note irpit__note";
     wrapEl.appendChild(noteEl);
@@ -318,11 +344,81 @@
     if (wrapEl) wrapEl.setAttribute("data-live", on ? "true" : "false");
   }
 
-  function update(frame) {
+  function finiteTemp(v) {
+    // -1 is UNKNOWN_VALUE (types.ts), never a real carcass temperature.
+    return typeof v === "number" && isFinite(v) && v !== -1 && v > -50 && v < 400;
+  }
+
+  /** "78 · 81 · 80°" (inner · middle · outer), or the corner average alone. */
+  function tempsText(t, fmt) {
+    var f =
+      fmt && fmt.temp
+        ? fmt.temp
+        : function (c) {
+            return Math.round(c) + "°";
+          };
+    if (finiteTemp(t.innerC) && finiteTemp(t.middleC) && finiteTemp(t.outerC)) {
+      return [t.innerC, t.middleC, t.outerC]
+        .map(function (c) {
+          return f(c).replace("°", "");
+        })
+        .join(" · ") + "°";
+    }
+    return finiteTemp(t.tempC) ? f(t.tempC) : "—";
+  }
+
+  /**
+   * The last pit-stall tyre reading: compound (and sets left, which IS live),
+   * then each corner's tread left and carcass temps across the tread.
+   */
+  function updateReading(frame, ctx) {
+    if (!readingEl) return;
+    var tyres = (frame.player || {}).tyres;
+    var fmt = ctx && ctx.fmt;
+    var corners = READ_CORNERS.map(function (c) {
+      return tyres ? tyres[c.key] : null;
+    });
+    var have = corners.every(function (t) {
+      return t && finiteTemp(t.tempC);
+    });
+    var age = tyres && typeof tyres.readingAgeSec === "number" && tyres.readingAgeSec >= 0 ? tyres.readingAgeSec : null;
+
+    var comp = (tyres && tyres.frontLeft && tyres.frontLeft.compound) || "—";
+    var sets =
+      tyres && typeof tyres.setsLeft === "number" && tyres.setsLeft >= 0
+        ? " · " + tyres.setsLeft + (tyres.setsLeft === 1 ? " SET LEFT" : " SETS LEFT")
+        : "";
+    critText(rows.compound.value, "compound", (comp + sets).toUpperCase());
+
+    READ_CORNERS.forEach(function (c, i) {
+      var t = corners[i];
+      var txt = "—";
+      if (have) {
+        var wear = typeof t.wear === "number" && t.wear >= 0 && t.wear <= 1 ? Math.round(t.wear * 100) + "%" : "—";
+        txt = wear + "   " + tempsText(t, fmt);
+      }
+      // Written plainly, not glowed: the whole block changes at once in the
+      // stall and four corners flashing together says nothing.
+      setText(rows["read_" + c.id].value, "read_" + c.id, txt);
+    });
+
+    var line;
+    if (!have) {
+      line = "None yet. iRacing sends tyre temps and wear only while you sit in your pit stall.";
+    } else if (age === null || age < 60) {
+      line = "Taken in the stall just now. Temps inner · middle · outer.";
+    } else {
+      line = "Taken in the stall " + Math.floor(age / 60) + " min ago. Temps inner · middle · outer.";
+    }
+    setText(readingEl, "reading", line);
+  }
+
+  function update(frame, ctx) {
     var p = frame.player || {};
     var s = p.pitService;
     var r = p.repair;
     applyShown(frame, s);
+    updateReading(frame, ctx);
     if (!s) {
       setLive(false);
       setText(headerMeta, "meta", "NOT IN CAR");

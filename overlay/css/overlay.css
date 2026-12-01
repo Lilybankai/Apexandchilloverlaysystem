@@ -2868,6 +2868,9 @@
 }
 #widget-irpit .mfd__wrap[data-stop="active"] .irpit__status { color: var(--warn); }
 #widget-irpit .mfd__wrap[data-stop="done"] .irpit__status { color: var(--pos-gain); }
+/* The last-pit-reading caption is not stop progress: it keeps one quiet colour. */
+#widget-irpit .mfd__wrap .irpit__reading,
+#widget-irpit .mfd__wrap[data-stop] .irpit__reading { font-size: var(--fs-micro); color: var(--text-muted); }
 .irpit__note { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
 .irpit__note[data-error="true"] { color: var(--pos-loss); }
 

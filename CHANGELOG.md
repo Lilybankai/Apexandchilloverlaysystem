@@ -5,6 +5,21 @@
      app until it is renamed.
 -->
 
+## 1.3.18-beta.3 — 2026-12-01
+
+In iRacing, the tyre reading moves into the iRacing Pit panel.
+
+### Changed
+
+- **iRacing: tyre wear and temperatures moved to the iRacing Pit panel.**
+  iRacing only sends tyre temperatures and wear while you sit in your pit
+  stall, so on track the Tyre Temps overlay showed the same numbers for a
+  whole stint. In iRacing that overlay is gone. The iRacing Pit panel, which
+  comes up by itself on pit road, now has a Last pit reading section: tread
+  left and inner, middle and outer temperatures for each tyre, how long ago
+  the reading was taken, the compound, and how many tyre sets you have left.
+  Le Mans Ultimate keeps the Tyre Temps overlay as it was.
+
 ## 1.3.18-beta.2 — 2026-11-30
 
 A fix for the on-screen overlays after using VR.

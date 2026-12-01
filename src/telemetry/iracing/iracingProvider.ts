@@ -1123,6 +1123,9 @@ export class IRacingProvider implements TelemetryProvider {
       if (this.tyreSigAt > 0 && fin(tyres.frontLeft.tempC) && tyres.frontLeft.tempC !== UNKNOWN_VALUE) {
         tyres.readingAgeSec = Math.max(0, Math.round((nowMs - this.tyreSigAt) / 1000));
       }
+      // Unlike temps and wear, the set count is live. 255 = no tyre limit.
+      const sets = f.num('TireSetsAvailable');
+      if (fin(sets) && sets >= 0 && sets < 255) tyres.setsLeft = Math.round(sets);
     }
     const pedals = ownIsFocus ? this.readPedals(f, nowMs) : { throttle: 0, brake: 0, clutch: 0, steer: 0 };
     const motion = ownIsFocus && isOnTrack ? readMotion(f) : undefined;

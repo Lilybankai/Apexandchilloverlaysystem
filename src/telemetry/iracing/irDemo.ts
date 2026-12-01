@@ -263,6 +263,7 @@ export function toIracingDemo(frame: TelemetryFrame, clockSec?: number): Telemet
   // iRacing refreshes tyre temps/wear only in the pit stall: label them so.
   if (p.tyres && p.tyres.frontLeft && p.tyres.frontLeft.tempC !== UNKNOWN_VALUE) {
     p.tyres.readingAgeSec = Math.round(elapsed % 900);
+    p.tyres.setsLeft = 3;
   }
   return frame;
 }
