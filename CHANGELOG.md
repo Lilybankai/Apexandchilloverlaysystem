@@ -3,14 +3,26 @@
 <!-- Unreleased — move under the next version heading when it is cut. The
      parser only reads "## x.y.z" headings, so nothing below is shown in the
      app until it is renamed.
+-->
+
+## 1.3.18 — 2026-12-02
 
 ### Added
 
+- **Team tab: the setup on the car.** A new "Setup on the car" widget shows
+  which setup the driver in the seat has loaded in Le Mans Ultimate, so the
+  whole crew can see it during an endurance race: the setup's name, the main
+  values (wings, anti-roll bars, ride heights, springs, camber, toe,
+  pressures, compound), and a warning if it has been changed in the garage
+  since it was saved, with what changed. In the Team view it also tells you
+  whether the setup on the car matches the one loaded on your own PC, and
+  which values differ — worth a look before a driver swap. Boards still on a
+  stock layout get it automatically; on your own layout, add it from Board.
+  Everyone in the team needs this version for their setup to show.
 - **Track map: a 2D design.** A plain top-down outline of the circuit, with
   every car shown as a circle in its class colour and its class position
   written inside. Your own car is a size bigger with a glow. Pick it from the
   Design dropdown on the Track Map card; the raised 3D map stays the default.
--->
 
 ## 1.3.17 — 2026-11-30
 
