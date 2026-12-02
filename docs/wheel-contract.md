@@ -72,6 +72,7 @@ parkingForce, masterLimit, useGameFfb, invert, vjoyPassthrough, vjoyId, overstee
 understeer, lockups, wheelspin, surfaceFx, impacts, autoStrength, wobbleGuard, autoUndersteer,
 autoOversteer, autoRotation, baseRotation, rotGT, rotProto, softLock, dirSign, irTorqueSign,
 irLead (iRacing latency compensation, 0..1), irDetail (iRacing road & tyre detail, 0..2),
+lmuSpikeLimiter (LMU torque spikes: 0 = 2-frame average as before, 1 = spike limiter, 0..1),
 deviceGuid (new, string: selected wheel; empty = use deviceMatch), deviceMatch (string).
 
 Slider ranges are the ones in MyFFB's `kSliders` table (main.cpp); the tab copies them.
