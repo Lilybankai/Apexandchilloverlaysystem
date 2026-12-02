@@ -126,6 +126,7 @@ import {
   type PenaltyKind,
 } from './penalties';
 import { fingerprintGarageData } from './setupFingerprint';
+import { readSetupOnCar, type SetupOnCar } from './setupOnCar';
 import {
   LapTraceRecorder,
   writeTrace,
@@ -944,6 +945,13 @@ export class LmuRestProvider implements TelemetryProvider {
    *  the 3 s garage poll replaces the object wholesale on every success. */
   private setupFpCache = '';
   private setupFpFor: Record<string, RawGarageVal> | null = null;
+  /**
+   * The setup on the car, from `/rest/garage/summary` (see setupOnCar). Kept
+   * through a failed read: the Team tab should keep naming the setup for the
+   * whole stint, not blank whenever one poll misses.
+   */
+  private setupOnCar: SetupOnCar | null = null;
+  private setupOnCarInFlight = false;
   private garageTimer: NodeJS.Timeout | null = null;
   /** The pit menu's own faster timer — see PIT_MENU_REFRESH_INTERVAL_MS. */
   private pitMenuTimer: NodeJS.Timeout | null = null;
@@ -1073,10 +1081,12 @@ export class LmuRestProvider implements TelemetryProvider {
     this.timer.unref?.();
     void this.refreshGarage();
     void this.refreshGarageAids();
+    void this.refreshSetupOnCar();
     void this.refreshReplayMode();
     this.garageTimer = setInterval(() => {
       void stallAround('lmu:garage', () => this.refreshGarage());
       void stallAround('lmu:garageAids', () => this.refreshGarageAids());
+      void stallAround('lmu:setupOnCar', () => this.refreshSetupOnCar());
       // A replay takes 25 s+ to load after settingMode flips, so 3 s is early enough.
       void stallAround('lmu:navState', () => this.refreshReplayMode());
     }, GARAGE_REFRESH_INTERVAL_MS);
@@ -1808,6 +1818,23 @@ export class LmuRestProvider implements TelemetryProvider {
   }
 
   /**
+   * Reads which setup is loaded on the car, for the Team tab (setupOnCar.ts).
+   * The summary is ~26 KB and answered in ~7 ms when probed; it rides the 3 s
+   * garage timer, single-flight like the others.
+   */
+  private async refreshSetupOnCar(): Promise<void> {
+    if (this.setupOnCarInFlight) return;
+    this.setupOnCarInFlight = true;
+    try {
+      const summary = await this.getJson<unknown>('/rest/garage/summary').catch(() => null);
+      const read = readSetupOnCar(summary);
+      if (read) this.setupOnCar = read;
+    } finally {
+      this.setupOnCarInFlight = false;
+    }
+  }
+
+  /**
    * Reads the sim's own tyre spec: the optimal temperature for each compound,
    * and which compound each corner is running.
    *
@@ -2456,6 +2483,9 @@ export class LmuRestProvider implements TelemetryProvider {
       weather,
       fuel,
       ...(mfd ? { mfd } : {}),
+      // Never in a replay, for the reason the MFD isn't: the garage is THIS
+      // PC's car, not the car on screen.
+      ...(this.setupOnCar && !replay ? { setup: this.setupOnCar } : {}),
     };
   }
 
