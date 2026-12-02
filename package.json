@@ -52,6 +52,7 @@
     "test:relay-session-gate": "node scripts/test-relay-session-gate.js",
     "test:relay-source-panel": "node scripts/test-relay-source-panel.js",
     "test:teamboard": "node scripts/test-teamboard.js",
+    "test:setuponcar": "node scripts/test-setup-on-car.js",
     "test:teamnarrow": "node scripts/test-teamnarrow.js",
     "test:multiclass": "node scripts/test-multiclass.js",
     "test:iracing": "node scripts/test-iracing.js",
