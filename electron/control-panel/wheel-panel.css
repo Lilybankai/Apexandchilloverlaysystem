@@ -83,6 +83,17 @@
 .wh-banner .icon { width: 16px; height: 16px; color: var(--bad); flex: 0 0 auto; }
 .wh-banner__text { flex: 1; min-width: 0; color: var(--text); font-size: 13px; }
 
+/* Early-alpha notice at the top of the tab: always visible. */
+.wh-alpha { border-color: rgba(255, 176, 32, 0.45); }
+.wh-alpha .card__title .icon { color: var(--warn); }
+.wh-alpha__list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text);
+  max-width: 80ch;
+}
+
 /* LMU's controls check: warnings only, read from LMU's own file. */
 .wh-lmucheck { border-color: rgba(255, 176, 32, 0.45); }
 .wh-lmucheck .card__title .icon { color: var(--warn); }

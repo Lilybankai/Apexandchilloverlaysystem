@@ -900,7 +900,7 @@
       <div class="wrap wh">
         <div class="view__head">
           <div>
-            <h1 class="view__title">Wheel <span class="chip" data-tone="cyan">Beta</span></h1>
+            <h1 class="view__title">Wheel <span class="chip" data-tone="warn">Early alpha</span></h1>
             <p class="view__sub">
               Force feedback for your wheelbase, built from LMU or iRacing
               telemetry. Apex runs MyFFB for you in the background.
@@ -913,6 +913,21 @@
             </button>
           </div>
         </div>
+
+        <!-- Always shown: this is an early alpha and people should expect problems. -->
+        <section class="card wh-alpha" id="wh-alpha">
+          <h2 class="card__title"><svg class="icon"><use href="#i-alert" /></svg>Early alpha: expect issues</h2>
+          <p class="card__desc">
+            Force feedback in Apex is a very early alpha build. It drives your wheelbase directly, and it
+            will have bugs: forces can drop out, feel wrong, or change between versions.
+          </p>
+          <ul class="wh-alpha__list">
+            <li>Switch it on with the car stationary and your hands off the wheel.</li>
+            <li>Keep the <strong>Output limit</strong> low until you trust it, and use your wheelbase's own software as a safety limit.</li>
+            <li>If anything feels wrong, switch it off with the switch below and tell us on Discord.</li>
+            <li>If the forces stop, switching it off and on again restarts it.</li>
+          </ul>
+        </section>
 
         <section class="card wh-unavail" id="wh-unavail" hidden>
           <h2 class="card__title"><svg class="icon"><use href="#i-steering-wheel" /></svg>Not available</h2>
