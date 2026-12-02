@@ -5,6 +5,59 @@
      app until it is renamed.
 -->
 
+## 1.3.18-beta.6 — 2026-12-02
+
+More work on force feedback in the Wheel tab, for both Le Mans Ultimate and
+iRacing. **The Wheel tab is still an early alpha and will have issues**: the
+tab now says so at the top, and the warning in 1.3.18-beta.4 still applies.
+
+### Added
+
+- **Early-alpha notice on the Wheel tab.** A short list of how to use it
+  safely while it's this early: switch on with the car stationary and your
+  hands off the wheel, keep the Output limit low until you trust it, and
+  switch it off and on again if the forces stop.
+- **Every slider explains itself.** Each slider on the Wheel tab now has a
+  one-line description of what it does.
+- **Check LMU's controls.** In Le Mans Ultimate mode, the Wheel tab reads
+  LMU's controller settings (it never changes them) and warns you if steering
+  isn't on vJoy, if LMU's own force feedback is still on for your wheelbase,
+  or if LMU remembers several vJoy devices from earlier vJoy setups.
+- **iRacing: less delay, more weight.** iRacing sends its steering force a
+  frame late; Apex now takes most of that delay out, so the weight arrives
+  with the car instead of after it. Two new sliders: **Latency compensation**
+  and **Road & tyre detail**. Auto strength in iRacing now puts each car's
+  peak force just under your Output limit, so the weight keeps building
+  through a corner instead of going flat.
+- **LMU spike limiter** (Advanced). Trims one-frame spikes in LMU's steering
+  force instead of averaging two frames, so the force arrives about 3 ms
+  sooner. 0% keeps the old behaviour.
+
+### Changed
+
+- **Road, Audio-based FFB, Extra smoothing and Centre boost are Le Mans
+  Ultimate only.** iRacing's own force already carries the road, and these
+  only blurred or delayed it there.
+- **Understeer drop-off now works in Le Mans Ultimate.** LMU doesn't publish
+  tyre load, so the wheel never learned where the front tyres let go. It now
+  learns it from the suspension forces, so the wheel goes lighter as the
+  fronts start to slide.
+- **The steering lock is labelled clearly.** The top of the Wheel tab now
+  says "Car lock 400° (GT3, auto per class)" instead of a bare number that
+  looked like your wheel rotation.
+- **LMU set-up steps** now tell you to switch LMU's own force feedback off
+  for your real wheel, so the two don't fight over it.
+
+### Fixed
+
+- **No force feedback after a pit visit in Le Mans Ultimate.** LMU mutes and
+  restarts force feedback on the wheel when you leave or rejoin the car, or
+  click back into the game, and the forces could stay off until you switched
+  them off and on. Apex now picks them up again on its own.
+- **Calibration that never finished.** Calibrating the direction now always
+  ends with a result, and if the wheel didn't move it tells you why (usually
+  LMU or your wheel software holding the force feedback).
+
 ## 1.3.18-beta.5 — 2026-12-01
 
 Force feedback in iRacing now uses much more of the car's live telemetry,
