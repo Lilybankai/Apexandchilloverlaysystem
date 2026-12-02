@@ -3,6 +3,13 @@
 <!-- Unreleased — move under the next version heading when it is cut. The
      parser only reads "## x.y.z" headings, so nothing below is shown in the
      app until it is renamed.
+
+### Added
+
+- **Track map: a 2D design.** A plain top-down outline of the circuit, with
+  every car shown as a circle in its class colour and its class position
+  written inside. Your own car is a size bigger with a glow. Pick it from the
+  Design dropdown on the Track Map card; the raised 3D map stays the default.
 -->
 
 ## 1.3.18-beta.4 — 2026-12-01
