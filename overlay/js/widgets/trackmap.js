@@ -116,6 +116,23 @@
  *   ?ground=0             Drop the ground plane and the extrusion down to it,
  *                         leaving the road floating over its shadow as it was
  *                         before v0.55.0.
+ *   ?design=ribbon|flat   Which map. `ribbon` is everything above (default);
+ *                         `flat` is the 2D design — see the note below.
+ *
+ * ## The flat design (2026-12-02)
+ * Carl's ask, from a reference screenshot: a plain top-down outline of the
+ * circuit, and every car a filled circle in its class colour with its CLASS
+ * position written inside, the player's a size up. Chosen per widget from the
+ * card's Design dropdown (main.js WIDGET_MODES.trackmap) or `?design=flat`.
+ *
+ * It reuses the whole pipeline above — the shape, the orientation, the fit and
+ * the projection — with the tilt at 1 (a plan, not a view) and the elevation
+ * lift and wall at zero, so the cars land on it by the same `project()`. Only
+ * the two draw steps differ: {@link renderFlat} strokes the centre line where
+ * {@link renderRibbon} builds faces, and {@link drawCarFlat} draws a numbered
+ * disc where {@link drawCar} draws a dot. Numbers need a bigger disc than a
+ * dot, so the fit leaves more padding ({@link FLAT_PAD}) to keep a car on the
+ * outermost corner from being cut by the panel edge.
  */
 (function () {
   "use strict";
@@ -187,6 +204,24 @@
   // the map wearing the league's colours and can never be mistaken for a class
   // dot, whatever class the player is in.
   var EGO_GRAD = ["#22d3ee", "#8b5cf6", "#ec4899"];
+
+  /* ------------------------------ flat design ------------------------------ */
+
+  /** Fit padding for the flat map: room for a numbered disc on the outer edge. */
+  var FLAT_PAD = 18;
+  /** Road stroke as a share of the panel width, and its px bounds. */
+  var FLAT_ROAD_SHARE = 0.016;
+  var FLAT_ROAD_MIN = 4;
+  var FLAT_ROAD_MAX = 9;
+  /** The light edge either side of the road, in px. */
+  var FLAT_EDGE_PX = 1.6;
+  var FLAT_ROAD = "#262c3a";
+  var FLAT_EDGE = "rgba(214,222,236,0.92)";
+  /** Disc radius as a share of the panel width, its bounds, and the player's scale. */
+  var FLAT_DOT_SHARE = 0.021;
+  var FLAT_DOT_MIN = 6.5;
+  var FLAT_DOT_MAX = 11;
+  var FLAT_EGO_MUL = 1.4;
 
   /* -------------------------------- lighting ------------------------------- */
 
@@ -345,6 +380,10 @@
   var tilt = TILT;
   /** The ground plane and the extrusion down to it. `?ground=0` turns both off. */
   var ground = true;
+  /** The 2D design (see the module note). Set from `?design=` or the card. */
+  var flat = false;
+  /** True when `?design=` pinned the design, so the card's choice is ignored. */
+  var designPinned = false;
 
   /* ------------------------------- the fetch ------------------------------- */
 
@@ -477,12 +516,14 @@
       if (y > maxY) maxY = y;
     }
     var elevRange = maxY - minY;
-    var elevGain = elevRange > 0.5
+    var elevGain = elevRange > 0.5 && !flat
       ? Math.min(ELEV_MAX_GAIN, (ELEV_SHARE * (maxU - minU)) / elevRange)
       : 0;
 
-    var wallPx = clamp(cssH * WALL_SHARE, WALL_MIN_PX, WALL_MAX_PX);
-    var view = { ca: ca, sa: sa, minY: minY, elevGain: elevGain, tilt: tilt };
+    // The flat map is a plan: no squash, no lift, no wall under it.
+    var wallPx = flat ? 0 : clamp(cssH * WALL_SHARE, WALL_MIN_PX, WALL_MAX_PX);
+    var viewTilt = flat ? 1 : tilt;
+    var view = { ca: ca, sa: sa, minY: minY, elevGain: elevGain, tilt: viewTilt };
 
     // Fit twice. The first pass is the bare centre path, purely to find out what
     // a metre is worth in pixels; the road's drawn width is then set from that
@@ -510,7 +551,7 @@
       roadPx: roadPx,
       // Everything a car needs to be put in the same space as the ribbon.
       ca: ca, sa: sa, scale: f.scale, offX: f.offX, offY: f.offY,
-      elevGain: elevGain, minY: minY, tilt: tilt,
+      elevGain: elevGain, minY: minY, tilt: viewTilt,
       aspect: (f.boxH * f.scale + wallPx) / (f.boxW * f.scale),
       // The fine path, for placing a car that only knows its lap fraction.
       path: shape.points,
@@ -586,9 +627,10 @@
 
     var boxW = Math.max(1, maxX - minX);
     var boxH = Math.max(1, maxSY - minSY);
+    var pad = flat ? FLAT_PAD : PAD;
     var scale = Math.min(
-      (cssW - PAD * 2) / boxW,
-      (cssH - PAD * 2 - wallPx) / boxH
+      (cssW - pad * 2) / boxW,
+      (cssH - pad * 2 - wallPx) / boxH
     );
     var offX = (cssW - boxW * scale) / 2 - minX * scale;
     var offY = (cssH - wallPx - boxH * scale) / 2 - minSY * scale;
@@ -1148,6 +1190,143 @@
     gctx.globalAlpha = 1;
   }
 
+  /* ------------------------------ flat design ------------------------------ */
+
+  function flatRoadPx() {
+    return clamp(cssW * FLAT_ROAD_SHARE, FLAT_ROAD_MIN, FLAT_ROAD_MAX);
+  }
+  function flatDotR() {
+    return clamp(cssW * FLAT_DOT_SHARE, FLAT_DOT_MIN, FLAT_DOT_MAX);
+  }
+
+  /**
+   * The 2D map, rendered once to an offscreen canvas like the ribbon: the centre
+   * line stroked twice — a light edge, then the dark road inside it — over a
+   * soft shadow, and a white start/finish bar across it.
+   *
+   * The centre line is the midpoint of each segment's two edges. That is the
+   * path itself (the edges are built symmetric about it), so a car placed by
+   * `project()` sits on the middle of the drawn road.
+   */
+  function renderFlat(g) {
+    var c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(cssW * dpr));
+    c.height = Math.max(1, Math.round(cssH * dpr));
+    var x = c.getContext("2d");
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var s = g.screen, n = s.length, i;
+    x.beginPath();
+    for (i = 0; i < n; i++) {
+      var mx = (s[i].lx + s[i].rx) / 2, my = (s[i].ly + s[i].ry) / 2;
+      if (i === 0) x.moveTo(mx, my);
+      else x.lineTo(mx, my);
+    }
+    x.closePath();
+    x.lineJoin = "round";
+    x.lineCap = "round";
+
+    var road = flatRoadPx();
+    x.save();
+    x.shadowColor = "rgba(0,0,0,0.6)";
+    x.shadowBlur = 6;
+    x.shadowOffsetY = 2;
+    x.strokeStyle = FLAT_EDGE;
+    x.lineWidth = road + FLAT_EDGE_PX * 2;
+    x.stroke();
+    x.restore();
+    x.strokeStyle = FLAT_ROAD;
+    x.lineWidth = road;
+    x.stroke();
+
+    // Start/finish: a bar across the road at index 0, along that segment's own
+    // perpendicular (see the same bar in renderRibbon for why not a chord).
+    var f0 = s[0];
+    var cx0 = (f0.lx + f0.rx) / 2, cy0 = (f0.ly + f0.ry) / 2;
+    var dx = f0.rx - f0.lx, dy = f0.ry - f0.ly;
+    var len = Math.hypot(dx, dy) || 1;
+    var half = road / 2 + FLAT_EDGE_PX + 2.5;
+    dx = (dx / len) * half; dy = (dy / len) * half;
+    x.lineCap = "butt";
+    x.strokeStyle = "#0a0b12";
+    x.lineWidth = 5;
+    x.beginPath();
+    x.moveTo(cx0 - dx, cy0 - dy);
+    x.lineTo(cx0 + dx, cy0 + dy);
+    x.stroke();
+    x.strokeStyle = "#ffffff";
+    x.lineWidth = 2.6;
+    x.stroke();
+    return c;
+  }
+
+  /** Dark or light ink for a number on `hex`, whichever reads against it. */
+  function inkFor(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return "#0a0b12";
+    var v = parseInt(m[1], 16);
+    var r = (v >> 16) & 255, gg = (v >> 8) & 255, b = v & 255;
+    // Rec. 601 luma: cheap and plenty for a choice between two inks.
+    return 0.299 * r + 0.587 * gg + 0.114 * b > 120 ? "#0a0b12" : "#ffffff";
+  }
+
+  /**
+   * One car on the flat map: a disc in its class colour with its class position
+   * inside (overall position when the class is unknown). The player's disc is a
+   * size up with a white ring and a glow, so it is found first.
+   */
+  function drawCarFlat(car, info, pos) {
+    var isEgo = car.isPlayer;
+    var r = flatDotR() * (isEgo ? FLAT_EGO_MUL : 1);
+    var fill = classColor(info && info.carClass);
+    gctx.globalAlpha = car.inPit ? 0.42 : 1;
+
+    if (isEgo) {
+      gctx.save();
+      gctx.shadowColor = fill;
+      gctx.shadowBlur = r * 1.4;
+      gctx.beginPath();
+      gctx.arc(pos.x, pos.y, r + 2.2, 0, Math.PI * 2);
+      gctx.fillStyle = "rgba(255,255,255,0.92)";
+      gctx.fill();
+      gctx.restore();
+    } else {
+      gctx.fillStyle = "rgba(0,0,0,0.45)";
+      gctx.beginPath();
+      gctx.arc(pos.x, pos.y + 1.2, r + 0.8, 0, Math.PI * 2);
+      gctx.fill();
+    }
+
+    gctx.beginPath();
+    gctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+    gctx.fillStyle = fill;
+    gctx.fill();
+    gctx.lineWidth = 1.2;
+    gctx.strokeStyle = "#0a0b12";
+    gctx.stroke();
+
+    var n = info ? (info.classPosition || info.position) : 0;
+    if (n > 0) {
+      var label = String(n);
+      var size = r * (label.length === 1 ? 1.25 : label.length === 2 ? 1.05 : 0.8);
+      gctx.font = "700 " + size.toFixed(1) + 'px "Bahnschrift", "Segoe UI", sans-serif';
+      gctx.textAlign = "center";
+      gctx.textBaseline = "middle";
+      gctx.fillStyle = inkFor(fill);
+      gctx.fillText(label, pos.x, pos.y + r * 0.07);
+    }
+    gctx.globalAlpha = 1;
+  }
+
+  /** Switch design at runtime: the fit and the bitmap both depend on it. */
+  function setFlat(on) {
+    if (on === flat) return;
+    flat = on;
+    ribbon = null;
+    ribbonKey = "";
+    sizeCanvas(true);
+  }
+
   /* -------------------------------- sizing --------------------------------- */
 
   /**
@@ -1207,11 +1386,19 @@
 
     var params = new URLSearchParams(window.location.search);
     var style = (params.get("style") || "").toLowerCase();
-    if (PALETTES[style]) palette = PALETTES[style];
-    else if (window.ApexAppearance && window.ApexAppearance.onModes) {
+    var design = (params.get("design") || "").toLowerCase();
+    if (design === "flat" || design === "ribbon") {
+      flat = design === "flat";
+      designPinned = true;
+    }
+    var stylePinned = !!PALETTES[style];
+    if (stylePinned) palette = PALETTES[style];
+    if (window.ApexAppearance && window.ApexAppearance.onModes) {
       window.ApexAppearance.onModes(function (modes) {
         var m = modes && modes.trackmap;
-        if (PALETTES[m] && PALETTES[m] !== palette) {
+        // The card's Design dropdown. An absent mode is the default, the ribbon.
+        if (!designPinned) setFlat(m === "flat");
+        if (!stylePinned && PALETTES[m] && PALETTES[m] !== palette) {
           palette = PALETTES[m];
           // The shape is unchanged; only its paint is. `ribbonKey` has to go
           // too, and that is not tidiness: the key is what DECIDES whether the
@@ -1303,12 +1490,12 @@
       ribbonKey = "";
     }
     if (!geom) return;
-    var key = haveKey + "|" + haveRevision + "|" + cssW + "x" + cssH + "|" + dpr;
+    var key = haveKey + "|" + haveRevision + "|" + cssW + "x" + cssH + "|" + dpr + (flat ? "|flat" : "");
     if (ribbonKey !== key) {
       // Never defer the FIRST ribbon: there is no cached bitmap to stretch, so
       // waiting would show an empty panel rather than a soft one.
       if (!ribbon || Date.now() >= ribbonDeferUntil) {
-        ribbon = renderRibbon(geom);
+        ribbon = flat ? renderFlat(geom) : renderRibbon(geom);
         ribbonKey = key;
       }
     }
@@ -1341,10 +1528,11 @@
       else drawable.push(item);
     }
     drawable.sort(function (a, b) { return a.pos.depth - b.pos.depth; });
+    var draw = flat ? drawCarFlat : drawCar;
     for (i = 0; i < drawable.length; i++) {
-      drawCar(drawable[i].car, drawable[i].info, drawable[i].pos);
+      draw(drawable[i].car, drawable[i].info, drawable[i].pos);
     }
-    if (ego) drawCar(ego.car, ego.info, ego.pos);
+    if (ego) draw(ego.car, ego.info, ego.pos);
   }
 
   function setStatus(text) {

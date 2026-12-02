@@ -201,6 +201,13 @@ const OVERLAY_CATALOG = [
     id: 'trackmap',
     label: 'Track Map',
     description: 'The circuit with every car on it — learned from your first lap',
+    // 'ribbon' is the original raised 2.5-D road; 'flat' is the plain top-down
+    // outline with each car's class position written in its dot (2026-12-02,
+    // Carl). In step with WIDGET_MODES.trackmap; the first entry is the default.
+    designs: [
+      { id: 'ribbon', label: '3D — raised ribbon' },
+      { id: 'flat', label: '2D — outline, numbered cars' },
+    ],
   },
   {
     id: 'limits',
@@ -727,6 +734,9 @@ const WIDGET_MODES = {
   // The MFD's layout. 'stack' is the original column; 'row' puts the sections
   // side by side. In step with the mfd catalog entry's `designs` list.
   mfd: ['stack', 'row'],
+  // The track map's look: 'ribbon' is the raised 2.5-D road, 'flat' the 2D
+  // outline with numbered cars. In step with the trackmap catalog `designs`.
+  trackmap: ['ribbon', 'flat'],
 };
 
 /** Action ids whose binding is mirrored by a legacy single-purpose setting. */
