@@ -38,7 +38,9 @@
   const THROTTLE_MS = 80;
   // A slider written this recently is the driver's, not the push's.
   const HANDS_OFF_MS = 900;
-  // MyFFB pushes for 0.4 s and reads the answer; this is generous.
+  // MyFFB pushes for 0.4 s and answers within 3 s even when its engine
+  // stalls; main gives up at 4.5 s. This is the last fence, for a main or a
+  // MyFFB that never answers: a calibration ALWAYS ends.
   const CALIBRATE_TIMEOUT_MS = 6000;
 
   const el = {
@@ -96,6 +98,9 @@
     testHint: $('#wh-test-hint'),
     record: $('#wh-record'),
     recordStatus: $('#wh-record-status'),
+    lmuCheck: $('#wh-lmu-check'),
+    lmuList: $('#wh-lmu-list'),
+    lmuRecheck: $('#wh-lmu-recheck'),
   };
 
   /* ---- small helpers ----------------------------------------------------- */
@@ -359,7 +364,7 @@
     setText(el.game, live ? L.gameText(status) : '—');
     setText(el.wheel, live ? L.wheelText(status) : '—');
     setText(el.vjoy, live ? L.vjoyText(status) : '—');
-    setText(el.rot, live && status.rotationDeg ? Math.round(status.rotationDeg) + '°' : '—');
+    setText(el.rot, live ? L.rotationText(status, st.settings) : '—');
     el.vjoy.dataset.tone = live && status.vjoy && !status.vjoy.installed ? 'bad' : '';
     el.wheel.dataset.tone = live && status.wheel && !status.wheel.open ? 'bad' : '';
 
@@ -372,8 +377,52 @@
     setText(el.clip, c.text);
     el.clip.dataset.high = String(c.high);
 
+    renderLmuCheck(game);
     renderSetup(status, game, running);
     renderSettings(status, game, running);
+  }
+
+  /* ---- LMU's controller binds (read-only) -------------------------------- */
+
+  let lmuCtrl = null; // the last summary main read from LMU's direct input.json
+  let lmuReading = false;
+
+  /** Read LMU's binds once: on show and on "Check again", never per push. */
+  function refreshLmuControls() {
+    if (lmuReading || typeof api.lmuControls !== 'function') return;
+    lmuReading = true;
+    el.lmuRecheck.disabled = true;
+    Promise.resolve()
+      .then(() => api.lmuControls())
+      .then(
+        (res) => {
+          lmuCtrl = res && typeof res === 'object' ? res : null;
+        },
+        () => {
+          lmuCtrl = null; // fail quiet: no file, no warnings
+        },
+      )
+      .then(() => {
+        lmuReading = false;
+        el.lmuRecheck.disabled = false;
+        if (active) render();
+      });
+  }
+
+  function renderLmuCheck(game) {
+    const warnings = game === 'lmu' ? L.lmuControlWarnings(lmuCtrl, st) : [];
+    el.lmuCheck.hidden = !warnings.length;
+    const sig = warnings.map((w) => w.text).join('|');
+    if (el.lmuList.dataset.sig === sig) return;
+    el.lmuList.dataset.sig = sig;
+    el.lmuList.replaceChildren(
+      ...warnings.map((w) => {
+        const li = document.createElement('li');
+        li.dataset.warn = w.id;
+        li.textContent = w.text;
+        return li;
+      }),
+    );
   }
 
   function renderSetup(status, game, running) {
@@ -457,41 +506,44 @@
     el.rotationDone.disabled = !st.settings && !rot;
   }
 
+  /**
+   * Whether the calibration in flight has ended, and how. Every result main
+   * passes on carries a `seq` (an identical repeat is still a new result);
+   * an older main without one is compared by content. After
+   * CALIBRATE_TIMEOUT_MS it ends whatever else happens.
+   */
+  function settleCalibration(status) {
+    if (!calib) return;
+    const calibrated = !!(status && status.calibrated);
+    const settings = (st && st.settings) || {};
+    const res = st && st.calibration;
+    const fresh = !!res && (res.seq != null ? res.seq !== calib.seq : JSON.stringify(res) !== calib.resultKey);
+    if (fresh) {
+      endCalibration(res.ok ? null : res.error || 'failed');
+    } else if (calibrated && (!calib.calibrated || settings.dirSign !== calib.dirSign)) {
+      endCalibration(null);
+    } else if (Date.now() - calib.started > CALIBRATE_TIMEOUT_MS) {
+      // A repeat that found the same direction changes nothing the state
+      // carries, so "Calibrated." is the best word there is when it was
+      // calibrated already; otherwise it timed out.
+      if (calibrated) {
+        calib = null;
+        calibMsg = 'Calibrated.';
+        calibTone = 'ok';
+      } else endCalibration('timeout');
+    }
+  }
+
+  /** `error` null = success. */
+  function endCalibration(error) {
+    calib = null;
+    calibMsg = error ? L.calibrationError(error) : 'Done. MyFFB knows which way your wheel turns.';
+    calibTone = error ? 'bad' : 'ok';
+  }
+
   function paintCalibration(status, running) {
     const calibrated = !!(status && status.calibrated);
-    const settings = st.settings || {};
-    // An explicit result, if main passes MyFFB's `calibration` event through.
-    // Compared by content: every push over IPC is a fresh object.
-    const res = st.calibration;
-    if (calib) {
-      if (res && JSON.stringify(res) !== calib.resultKey) {
-        calib = null;
-        if (res.ok) {
-          calibMsg = 'Done. MyFFB knows which way your wheel turns.';
-          calibTone = 'ok';
-        } else {
-          calibMsg = calibrationError(res.error);
-          calibTone = 'bad';
-        }
-      } else if (calibrated && (!calib.calibrated || settings.dirSign !== calib.dirSign)) {
-        calib = null;
-        calibMsg = 'Done. MyFFB knows which way your wheel turns.';
-        calibTone = 'ok';
-      } else if (Date.now() - calib.started > CALIBRATE_TIMEOUT_MS) {
-        // A repeat calibration that finds the same direction changes nothing
-        // the state carries, so "still calibrated" is the best word there is.
-        // The same goes for a failure identical to the last one, so the last
-        // result main kept is read before giving up.
-        calib = null;
-        if (res && res.ok === false && !calibrated) {
-          calibMsg = calibrationError(res.error);
-          calibTone = 'bad';
-        } else {
-          calibMsg = calibrated ? 'Calibrated.' : 'No result from MyFFB. Hands off, wheel on, then try again.';
-          calibTone = calibrated ? 'ok' : 'bad';
-        }
-      }
-    }
+    settleCalibration(status);
     const busy = !!calib;
     const wheelOpen = !!(status && status.wheel && status.wheel.open);
     el.calibrate.disabled = busy || !running || !wheelOpen;
@@ -513,14 +565,6 @@
     }
     setText(el.calibResult, msg);
     el.calibResult.dataset.tone = tone;
-  }
-
-  function calibrationError(code) {
-    if (code === 'wheel-didnt-move') {
-      return "The wheel didn't move. Check its software isn't blocking force feedback and Output limit isn't at 0, then try again.";
-    }
-    if (code === 'no-wheel') return 'No wheel open. Pick your wheel first (step 1).';
-    return 'Calibration failed' + (code ? ' (' + code + ')' : '') + '. Try again.';
   }
 
   function renderSettings(status, game, running) {
@@ -667,21 +711,38 @@
 
   el.calibrate.addEventListener('click', () => {
     const status = st && st.status;
+    const prev = (st && st.calibration) || null;
     calibMsg = '';
     calibTone = '';
-    calib = {
+    const mine = {
       started: Date.now(),
       calibrated: !!(status && status.calibrated),
       dirSign: st && st.settings ? st.settings.dirSign : undefined,
-      resultKey: JSON.stringify((st && st.calibration) || null),
+      seq: prev && prev.seq != null ? prev.seq : null,
+      resultKey: JSON.stringify(prev),
     };
+    calib = mine;
     note('action:wheel.calibrate');
-    call(() => api.command('calibrate'));
+    // A refused command (MyFFB not running, pipe gone) ends it at once
+    // instead of after the timeout.
+    Promise.resolve()
+      .then(() => api.command('calibrate'))
+      .catch(() => {
+        if (calib !== mine) return;
+        endCalibration('not-running');
+        if (active) render();
+      });
     render();
     // Pushes arrive at 10 Hz while MyFFB runs; this is for when they do not.
+    // It settles the calibration itself, so the end never waits on a render.
     setTimeout(() => {
+      if (calib === mine) settleCalibration(st && st.status);
       if (active) render();
     }, CALIBRATE_TIMEOUT_MS + 200);
+  });
+
+  el.lmuRecheck.addEventListener('click', () => {
+    refreshLmuControls();
   });
 
   el.forget.addEventListener('click', () => {
@@ -730,6 +791,8 @@
         }
       });
     if (st) render();
+    // LMU's binds change only in LMU's Controls screen: one read per visit.
+    if (panelSim() === 'lmu' || (st && st.status && st.status.game === 'lmu')) refreshLmuControls();
   }
 
   function hidden() {

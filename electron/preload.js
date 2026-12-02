@@ -238,6 +238,11 @@ contextBridge.exposeInMainWorld('apex', {
     set: (key, value) => ipcRenderer.invoke('wheel:set', key, value),
     /** calibrate | testPulse | forgetCar | record {seconds} | listWheels | reconnect | enable {on}. */
     command: (name, args) => ipcRenderer.invoke('wheel:command', name, args),
+    /**
+     * LMU's controller binds, read-only (direct input.json, summarised):
+     * `{ found, devices: [{ key, name, product, ffb, strength, vjoy }], steer: { left, right } }`.
+     */
+    lmuControls: () => ipcRenderer.invoke('wheel:lmuControls'),
     /** Full state on every change (at most 10 Hz). Returns an unsubscribe function. */
     onState: (callback) => {
       const listener = (_evt, payload) => callback(payload);

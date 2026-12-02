@@ -258,6 +258,129 @@
     return { text: 'Clipping ' + pct.toFixed(1) + '%', high: pct > 5 };
   }
 
+  /**
+   * The lock in the strip. MyFFB's `rotationDeg` is the lock in force NOW: with
+   * "Rotation per car class" on that is the class's (GT3 400°), not the wheel
+   * rotation the driver set (900°), and two testers read a bare "400°" as
+   * their wheel setting. So it says which one it is.
+   */
+  function rotationText(status, settings) {
+    const deg = Math.round(Number(status && status.rotationDeg) || 0);
+    if (!deg) return '—';
+    const s = settings || {};
+    const base = Math.round(Number(s.baseRotation) || 0);
+    const auto = s.autoRotation === true;
+    if (!auto || (base && deg >= base - 1)) return 'Lock ' + deg + '° (full wheel)';
+    if (status.game === 'iracing') return 'Car lock ' + deg + '° (from iRacing, per car)';
+    const cls = status.connected && status.carClass ? String(status.carClass) + ', ' : '';
+    return 'Car lock ' + deg + '° (' + cls + 'auto per class)';
+  }
+
+  /* ---- calibration ------------------------------------------------------- */
+
+  /** What the driver is told for each way a calibration can end without a direction. */
+  function calibrationError(code) {
+    switch (code) {
+      case 'wheel-didnt-move':
+        return "The wheel didn't move. Is LMU or your wheel's software (Pit House, Fanatec…) holding force feedback? " +
+          'Close the game and try again, hands off. Output limit must be above 0.';
+      case 'no-wheel':
+        return 'No wheel open. Pick your wheel first (step 1).';
+      case 'no-reading':
+        return "MyFFB couldn't read the wheel during the push: another app has it. Close LMU and try again.";
+      case 'timeout':
+        return 'No answer from MyFFB. Is LMU or Pit House holding force feedback? Close the game and try again.';
+      case 'myffb-stopped':
+        return 'MyFFB stopped during calibration. Switch force feedback on, then try again.';
+      case 'not-running':
+        return "MyFFB isn't running. Switch force feedback on, then try again.";
+      default:
+        return 'Calibration failed' + (code ? ' (' + code + ')' : '') + '. Try again.';
+    }
+  }
+
+  /* ---- LMU's controller binds (read-only) -------------------------------- */
+
+  const NOT_A_WHEELBASE = /pedal|rudder|shifter|handbrake|hand brake|button ?box|keyboard|mouse/i;
+  const LOOKS_LIKE_A_WHEELBASE = /\bbase\b|\bwheel\b|\bffb\b|direct ?drive|\bdd\s?\d*\b/i;
+  const norm = (s) => String(s || '').trim().toUpperCase();
+
+  /**
+   * Warnings about LMU's controller binds (`window.apex.wheel.lmuControls()`,
+   * summarised from LMU's direct input.json), each `{ id, text }`:
+   *
+   *   steer — steering is not bound to a vJoy device (or only one side is);
+   *   ffb   — LMU's own force feedback is on for a real wheelbase, which then
+   *           gets forces from LMU and MyFFB at once;
+   *   vjoy  — LMU remembers more than one vJoy device, so steering may sit on
+   *           one that no longer exists.
+   *
+   * A real wheelbase is the wheel MyFFB drives, or any other force-feedback
+   * device MyFFB found, matched by product guid or name; with nothing from
+   * MyFFB (it is off), a name that looks like a base. Pedals and the like are
+   * left out: LMU leaves Force Feedback "on" for every device, and it means
+   * nothing on pedals. Advice only: Apex never edits LMU's file.
+   */
+  function lmuControlWarnings(ctrl, st) {
+    if (!ctrl || ctrl.found !== true || !Array.isArray(ctrl.devices)) return [];
+    const devices = ctrl.devices.filter((d) => d && typeof d.key === 'string');
+    const byKey = new Map(devices.map((d) => [d.key, d]));
+    const out = [];
+
+    // -- steering on vJoy
+    const steer = ctrl.steer || {};
+    const sideDev = (k) =>
+      k ? byKey.get(k) || { key: k, name: k.replace(/-[0-9A-F]{8,}$/i, ''), vjoy: /vjoy/i.test(k) } : null;
+    const left = sideDev(steer.left);
+    const right = sideDev(steer.right);
+    const off = [left, right].find((d) => d && !d.vjoy);
+    if (!left && !right) {
+      out.push({ id: 'steer', text: "LMU has no steering bound. In LMU's Controls, bind Steering to the vJoy Device X axis." });
+    } else if (off) {
+      out.push({
+        id: 'steer',
+        text: 'LMU steers with ' + (off.name || 'another device') + ", not vJoy. In LMU's Controls, bind Steering again " +
+          'and check it shows vJoy Device.',
+      });
+    } else if (!left || !right) {
+      out.push({ id: 'steer', text: "Steering is only half bound in LMU. In LMU's Controls, bind Steering again on the vJoy Device X axis." });
+    }
+
+    // -- LMU's force feedback on a real wheel
+    const status = st && st.status;
+    const drivenName = status && status.wheel && status.wheel.open ? norm(status.wheel.name) : '';
+    const list = wheelList(st);
+    const ffbOn = [];
+    for (const d of devices) {
+      if (d.vjoy || d.ffb !== true || d.strength === 0) continue;
+      const name = norm(d.name);
+      const product = norm(d.product);
+      const driven = !!drivenName && name === drivenName;
+      const foundByMyffb = list.some((w) => (product && norm(w.product) === product) || (name && norm(w.name) === name));
+      const wheelish = list.length ? foundByMyffb : LOOKS_LIKE_A_WHEELBASE.test(d.name || '');
+      const real = driven || (wheelish && !NOT_A_WHEELBASE.test(d.name || ''));
+      if (real && !ffbOn.includes(d.name)) ffbOn.push(d.name);
+    }
+    if (ffbOn.length) {
+      out.push({
+        id: 'ffb',
+        text: "LMU's own force feedback is on for " + ffbOn.join(' and ') + '. MyFFB drives the wheel, so the two fight. ' +
+          "In LMU's Controls, turn Force Feedback off for your wheel (or its strength to 0).",
+      });
+    }
+
+    // -- stale vJoy entries
+    const vjoys = devices.filter((d) => d.vjoy);
+    if (vjoys.length > 1) {
+      out.push({
+        id: 'vjoy',
+        text: 'LMU remembers ' + vjoys.length + ' vJoy devices, old ones from earlier vJoy setups. Steering may point at ' +
+          "one that's gone: if the car doesn't steer, bind Steering again while turning your wheel.",
+      });
+    }
+    return out;
+  }
+
   /* ---- the setup checklist ----------------------------------------------- */
 
   /**
@@ -424,6 +547,9 @@
     vjoyText,
     meter,
     clipping,
+    rotationText,
+    calibrationError,
+    lmuControlWarnings,
     setupSteps,
     setupDone,
     showChecklist,

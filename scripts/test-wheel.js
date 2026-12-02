@@ -84,7 +84,7 @@ const STABLE = '1.3.18';
  * A service wired to the fake. `mode` may be changed between spawns via
  * h.mode = '...'; every spawn is recorded with its exe, args and options.
  */
-function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', statusMs = 100, env, allowed } = {}) {
+function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', statusMs = 100, env, allowed, calibrate = 'ok', lmuPlayerDir, readFile } = {}) {
   const logFile = path.join(TMP, `log-${Date.now()}-${Math.random().toString(36).slice(2)}.ndjson`);
   const h = {
     mode,
@@ -118,11 +118,13 @@ function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', 
     log: (line) => h.logs.push(line),
     timing: { backoffMs: [100, 200, 300], killAfterMs: 400, ...timing },
     allowed,
+    lmuPlayerDir,
+    readFile,
     spawn: (exe, args, opts) => {
       h.spawns.push({ exe, args, opts, at: Date.now() });
       return cp.spawn(process.execPath, [FAKE, ...args], {
         ...opts,
-        env: { ...opts.env, FAKE_MYFFB_MODE: h.mode, FAKE_MYFFB_LOG: logFile, FAKE_STATUS_MS: String(statusMs) },
+        env: { ...opts.env, FAKE_MYFFB_MODE: h.mode, FAKE_MYFFB_LOG: logFile, FAKE_STATUS_MS: String(statusMs), FAKE_CALIBRATE: calibrate },
       });
     },
   });
@@ -269,6 +271,7 @@ async function main() {
     check('wheels list kept', await waitFor(() => Array.isArray(h.svc.getState().wheels) && h.svc.getState().wheels[0].name === 'Fake Base'));
     check('recording path kept', await waitFor(() => /rec-30s/.test(h.svc.getState().recorded || '')));
     check('calibration result kept', await waitFor(() => (h.svc.getState().calibration || {}).dirSign === 1));
+    check('…with a seq, so a repeat is a new result', h.svc.getState().calibration.seq === 1);
     const got = h.received().filter((m) => !String(m.type).startsWith('_'));
     const types = got.map((m) => m.type);
     check(
@@ -292,7 +295,7 @@ async function main() {
     check(
       'IPC channels are the contract names',
       JSON.stringify(Object.keys(handlers).sort()) ===
-        JSON.stringify(['wheel:command', 'wheel:getState', 'wheel:set', 'wheel:setEnabled']),
+        JSON.stringify(['wheel:command', 'wheel:getState', 'wheel:lmuControls', 'wheel:set', 'wheel:setEnabled']),
     );
     check('wheel:getState answers', handlers['wheel:getState']({}).state === 'running');
     check('wheel:set via IPC rejects a bad key', await rejects(() => handlers['wheel:set']({}, 'nope', 1)));
@@ -533,15 +536,16 @@ async function main() {
     const w = exposed && exposed.api && exposed.api.wheel;
     check('window.apex.wheel exists', !!w && exposed.name === 'apex');
     if (w) {
-      check('it has exactly the contract methods', JSON.stringify(Object.keys(w).sort()) === JSON.stringify(['command', 'getState', 'onState', 'set', 'setEnabled']));
+      check('it has exactly the contract methods', JSON.stringify(Object.keys(w).sort()) === JSON.stringify(['command', 'getState', 'lmuControls', 'onState', 'set', 'setEnabled']));
       w.getState();
       w.setEnabled(true);
       w.set('ffbGain', 0.4);
       w.command('record', { seconds: 30 });
+      w.lmuControls();
       check(
         'each invokes the contract channel with its args',
         JSON.stringify(invoked) ===
-          JSON.stringify([['wheel:getState'], ['wheel:setEnabled', true], ['wheel:set', 'ffbGain', 0.4], ['wheel:command', 'record', { seconds: 30 }]]),
+          JSON.stringify([['wheel:getState'], ['wheel:setEnabled', true], ['wheel:set', 'ffbGain', 0.4], ['wheel:command', 'record', { seconds: 30 }], ['wheel:lmuControls']]),
         JSON.stringify(invoked),
       );
       let got = null;
@@ -601,6 +605,113 @@ async function main() {
     const wheelSrc = fs.readFileSync(path.join(ROOT, 'electron', 'wheel.js'), 'utf8');
     check('wheel.js never spawns synchronously', !/spawnSync|execSync|execFileSync/.test(wheelSrc));
     check('wheel.js asks updateChannel what a beta is', /updateChannel\.isPrereleaseVersion/.test(wheelSrc));
+  }
+
+  /* ------------------------------------------------------------------------ */
+  console.log('\n14) calibration always ends (the "calibration goes forever" report)');
+  {
+    // MyFFB that never answers: main ends it as "timeout".
+    const h = harness({ settings: { wheel: { enabled: true } }, calibrate: 'silent', timing: { calibrateTimeoutMs: 300 } });
+    h.svc.arm(h.store);
+    await waitFor(() => h.svc.getState().state === 'running');
+    await h.svc.command('calibrate');
+    check('silent MyFFB: nothing yet', !h.svc.getState().calibration);
+    check('silent MyFFB: ends as timeout', await waitFor(() => (h.svc.getState().calibration || {}).error === 'timeout', 2000),
+      JSON.stringify(h.svc.getState().calibration));
+    const c = h.svc.getState().calibration;
+    check('…ok:false, typed, with a seq', c.ok === false && c.type === 'calibration' && c.seq === 1);
+    check('…and the tab was told', await waitFor(() => h.pushes.some((p) => p.s.calibration && p.s.calibration.error === 'timeout')));
+    await h.svc.command('calibrate');
+    check('a second timeout is a new result (seq 2)', await waitFor(() => (h.svc.getState().calibration || {}).seq === 2, 2000));
+    await h.svc.stop();
+  }
+  {
+    // MyFFB dies mid-calibration: ends as myffb-stopped, not by waiting.
+    const h = harness({ settings: { wheel: { enabled: true } }, calibrate: 'die', timing: { calibrateTimeoutMs: 60000 } });
+    h.svc.arm(h.store);
+    await waitFor(() => h.svc.getState().state === 'running');
+    await h.svc.command('calibrate');
+    check('MyFFB exits mid-calibration: ends as myffb-stopped',
+      await waitFor(() => (h.svc.getState().calibration || {}).error === 'myffb-stopped', 3000), JSON.stringify(h.svc.getState().calibration));
+    await h.svc.setEnabled(false);
+  }
+  {
+    // Two identical failures in a row are two results; MyFFB's answer cancels the timeout.
+    const h = harness({ settings: { wheel: { enabled: true } }, calibrate: 'didnt-move', timing: { calibrateTimeoutMs: 250 } });
+    h.svc.arm(h.store);
+    await waitFor(() => h.svc.getState().state === 'running');
+    await h.svc.command('calibrate');
+    check('didn\'t move: passed on', await waitFor(() => (h.svc.getState().calibration || {}).error === 'wheel-didnt-move'));
+    await h.svc.command('calibrate');
+    check('the same failure again: seq moves on', await waitFor(() => (h.svc.getState().calibration || {}).seq === 2));
+    await sleep(400);
+    check('an answered calibration never also times out', h.svc.getState().calibration.error === 'wheel-didnt-move' && h.svc.getState().calibration.seq === 2);
+    await h.svc.stop();
+  }
+  {
+    const h = harness({ settings: { wheel: { enabled: false } } });
+    check('calibrate with MyFFB off rejects (the tab ends it at once)', await rejects(() => h.svc.command('calibrate')));
+  }
+
+  /* ------------------------------------------------------------------------ */
+  console.log("\n15) LMU's controller binds: read-only summary of direct input.json");
+  {
+    const sample = {
+      Devices: {
+        'R5 Base-9E385B5E855ADEF7': {
+          'Force Feedback': { Enabled: true, 'Steering effects strength': 10000.0 },
+          Type: 'Wheel', 'instance name': 'R5 Base', 'product guid': '{0004346E-0000-0000-0000-504944564944}', 'product name': 'R5 Base',
+        },
+        'MOZA SRP2 pedals-32BA2365EE9DD997': {
+          'Force Feedback': { Enabled: true }, Type: 'Wheel', 'product guid': '{0003346E-0000-0000-0000-504944564944}', 'product name': 'MOZA SRP2 pedals',
+        },
+        'vJoy Device-360FD0044CEEAFBA': { 'Force Feedback': { Enabled: false }, 'product guid': '{BEAD1234-0000-0000-0000-504944564944}', 'product name': 'vJoy Device' },
+        'vJoy Device-5BE2795B7A90166C': { 'Force Feedback': { Enabled: true }, 'product guid': '{bead1234-0000-0000-0000-504944564944}', 'product name': 'vJoy Device' },
+        junk: 7,
+      },
+      Input: {
+        'Steer Left': { device: 'vJoy Device-5BE2795B7A90166C', id: 1 },
+        'Steer Right': { device: 'vJoy Device-5BE2795B7A90166C', id: 0 },
+        'Alternate Esc': { device: 'R5 Base-9E385B5E855ADEF7', id: 67 },
+      },
+      Type: 'Direct Input',
+    };
+    const sum = wheel.summariseLmuControls(sample);
+    check('devices summarised, junk skipped', sum.devices.length === 4, sum.devices.length);
+    const r5 = sum.devices.find((d) => d.key.startsWith('R5'));
+    check('a wheel: name, product guid, FFB on, strength', r5.name === 'R5 Base' && r5.product === '{0004346E-0000-0000-0000-504944564944}' &&
+      r5.ffb === true && r5.strength === 10000 && !r5.vjoy);
+    check('vJoy by product guid, any case', sum.devices.filter((d) => d.vjoy).length === 2);
+    check('missing strength is null, not 0', sum.devices.find((d) => /pedals/.test(d.key)).strength === null);
+    check('steering binds', sum.steer.left === 'vJoy Device-5BE2795B7A90166C' && sum.steer.right === 'vJoy Device-5BE2795B7A90166C');
+    check('nothing at all does not throw', wheel.summariseLmuControls(null).devices.length === 0 && wheel.summariseLmuControls({}).steer.left === null);
+
+    const reads = [];
+    const files = { 'C:\\LMU\\UserData\\player\\direct input.json': '\uFEFF' + JSON.stringify(sample) };
+    const readFile = async (p) => {
+      reads.push(p);
+      if (!(p in files)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      return files[p];
+    };
+    const got = await wheel.readLmuControls('C:\\LMU\\UserData\\player', readFile);
+    check('reads <player>\\direct input.json (BOM ok)', got.found === true && got.devices.length === 4 && /direct input\.json$/.test(reads[0]));
+    check('a missing file is quiet', (await wheel.readLmuControls('C:\\Nope', readFile)).found === false);
+    files['C:\\Half\\direct input.json'] = '{"Devices": {';
+    check('a half-written file is quiet', (await wheel.readLmuControls('C:\\Half', readFile)).found === false);
+
+    const h = harness({ lmuPlayerDir: async () => 'C:\\LMU\\UserData\\player', readFile });
+    check('service: lmuControls() reads through the finder', (await h.svc.lmuControls()).found === true);
+    const h2 = harness({ lmuPlayerDir: async () => null, readFile });
+    check('service: no LMU found is quiet', (await h2.svc.lmuControls()).found === false);
+    const h3 = harness({ lmuPlayerDir: async () => { throw new Error('dist missing'); }, readFile });
+    check('service: a throwing finder is quiet', (await h3.svc.lmuControls()).found === false);
+    check('service: no finder at all is quiet', (await harness().svc.lmuControls()).found === false);
+
+    const wheelSrc = fs.readFileSync(path.join(ROOT, 'electron', 'wheel.js'), 'utf8');
+    check('wheel.js never writes LMU\'s file', !/writeFile|appendFile|createWriteStream|copyFile|rename\(/.test(wheelSrc));
+    const mainSrc = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8');
+    check('main finds the player dir with the shared finder, Steam roots primed first',
+      /lmuPlayerDir: async \(\) => \{[\s\S]{0,400}primeSteamRoots\(\)[\s\S]{0,200}findLmuPlayerDir\(\)/.test(mainSrc));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

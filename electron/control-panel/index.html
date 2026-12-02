@@ -947,7 +947,7 @@
               <div class="wh-fact"><span class="wh-fact__label">Game</span><span class="wh-fact__value" id="wh-game">—</span></div>
               <div class="wh-fact"><span class="wh-fact__label">Wheel</span><span class="wh-fact__value" id="wh-wheel">—</span></div>
               <div class="wh-fact"><span class="wh-fact__label">vJoy</span><span class="wh-fact__value" id="wh-vjoy">—</span></div>
-              <div class="wh-fact"><span class="wh-fact__label">Rotation</span><span class="wh-fact__value" id="wh-rot">—</span></div>
+              <div class="wh-fact"><span class="wh-fact__label">Steering lock</span><span class="wh-fact__value" id="wh-rot" title="The lock in force now. Your wheel rotation is set in setup step 5.">—</span></div>
             </div>
             <div class="wh-meter" id="wh-meter-row">
               <span class="wh-meter__label">Output</span>
@@ -958,6 +958,16 @@
               <span class="wh-meter__value" id="wh-meter-value">+0%</span>
               <span class="wh-meter__clip" id="wh-clip">Clipping 0.0%</span>
             </div>
+          </section>
+
+          <!-- LMU's controller binds, read (never written) from its direct input.json. -->
+          <section class="card wh-lmucheck" id="wh-lmu-check" hidden>
+            <div class="wh-card-head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-alert" /></svg>Check LMU's controls</h2>
+              <button class="btn btn--ghost btn--sm" id="wh-lmu-recheck" type="button">Check again</button>
+            </div>
+            <ul class="wh-lmucheck__list" id="wh-lmu-list"></ul>
+            <p class="wh-lmucheck__note">Read from LMU's controller settings. Change these in LMU, then press Check again.</p>
           </section>
 
           <!-- Setup checklist: shown until all five are done. -->
@@ -1004,7 +1014,8 @@
                 <div class="wh-step__body">
                   <h3 class="wh-step__title" id="wh-bind-title">Bind steering to vJoy</h3>
                   <ul class="wh-bind" data-game="lmu">
-                    <li>In LMU's <strong>Controls</strong>, bind <strong>Steering</strong> to the <strong>vJoy Device X axis</strong>. Turn your real wheel to bind it.</li>
+                    <li>In LMU's <strong>Controls</strong>, bind <strong>Steering</strong> to the <strong>vJoy Device X axis</strong>. Turn your real wheel to bind it, and check LMU shows <strong>vJoy Device</strong>, not your wheel. If it lists more than one vJoy Device, use the one that moves now.</li>
+                    <li>In the same screen, turn <strong>Force Feedback off</strong> for your real wheel (or its strength to 0). MyFFB drives the wheel now; if LMU does too, the two fight.</li>
                     <li>Leave pedals, paddles and buttons on your real devices.</li>
                     <li><strong>Steering wheel range from vehicle</strong>: on. <strong>Maximum rotation from driver</strong>: off, with maximum rotation at its highest.</li>
                   </ul>

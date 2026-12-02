@@ -25,6 +25,7 @@ const fs = require('node:fs');
 const mode = process.env.FAKE_MYFFB_MODE || 'normal';
 const logFile = process.env.FAKE_MYFFB_LOG || '';
 const statusMs = Number(process.env.FAKE_STATUS_MS) || 100;
+const calibrateMode = process.env.FAKE_CALIBRATE || 'ok';
 
 function record(obj) {
   if (!logFile) return;
@@ -122,6 +123,16 @@ process.stdin.on('data', (chunk) => {
         out({ type: 'wheels', list: [{ name: 'Fake Base', guid: '{F}', selected: true }] });
         break;
       case 'calibrate':
+        // FAKE_CALIBRATE: ok (default) | silent (never answers) | die (exits 9) | didnt-move
+        if (calibrateMode === 'silent') break;
+        if (calibrateMode === 'die') {
+          clearInterval(timer);
+          process.exit(9);
+        }
+        if (calibrateMode === 'didnt-move') {
+          out({ type: 'calibration', ok: false, error: 'wheel-didnt-move' });
+          break;
+        }
         settings.dirSign = 1;
         out({ type: 'calibration', ok: true, dirSign: 1 });
         out({ type: 'settings', settings });

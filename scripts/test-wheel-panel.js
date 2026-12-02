@@ -233,6 +233,86 @@ console.log('\nThe write throttle (fake clock)');
 }
 
 /* ========================================================================== */
+console.log('\nThe steering lock in the strip');
+/* ========================================================================== */
+{
+  const S = { autoRotation: true, baseRotation: 900, rotGT: 400, rotProto: 360 };
+  check('auto, GT3 in LMU: says it is the car lock, per class',
+    L.rotationText({ rotationDeg: 400, game: 'lmu', connected: true, carClass: 'GT3' }, S) === 'Car lock 400° (GT3, auto per class)',
+    L.rotationText({ rotationDeg: 400, game: 'lmu', connected: true, carClass: 'GT3' }, S));
+  check('auto, no car yet: no class named',
+    L.rotationText({ rotationDeg: 360, game: 'none', connected: false, carClass: '' }, S) === 'Car lock 360° (auto per class)');
+  check('auto off: the full wheel', L.rotationText({ rotationDeg: 900 }, Object.assign({}, S, { autoRotation: false })) === 'Lock 900° (full wheel)');
+  check('auto on but the class lock is the whole wheel: full wheel', L.rotationText({ rotationDeg: 900, game: 'lmu' }, S) === 'Lock 900° (full wheel)');
+  check('iRacing: the car\'s own lock', L.rotationText({ rotationDeg: 540, game: 'iracing', connected: true }, S) === 'Car lock 540° (from iRacing, per car)');
+  check('no settings yet: never a bare number', /^Lock 400°/.test(L.rotationText({ rotationDeg: 400 }, null)));
+  check('nothing to show', L.rotationText({}, S) === '—' && L.rotationText(null, S) === '—');
+}
+
+/* ========================================================================== */
+console.log('\nCalibration results, in words');
+/* ========================================================================== */
+{
+  const codes = ['wheel-didnt-move', 'no-wheel', 'no-reading', 'timeout', 'myffb-stopped', 'not-running'];
+  check('every known code has its own words', codes.every((c) => !/Calibration failed/.test(L.calibrationError(c))));
+  check('didn\'t move names LMU / Pit House holding force feedback', /LMU/.test(L.calibrationError('wheel-didnt-move')) && /Pit House/.test(L.calibrationError('wheel-didnt-move')));
+  check('timeout says close the game', /Close the game/.test(L.calibrationError('timeout')));
+  check('an unknown code is still shown', /Calibration failed \(weird\)/.test(L.calibrationError('weird')));
+}
+
+/* ========================================================================== */
+console.log("\nLMU's controller binds: the warnings");
+/* ========================================================================== */
+// The tester's direct input.json (2026-12-02), as main summarises it.
+const LMU_CTRL = {
+  found: true,
+  devices: [
+    { key: 'MOZA AB9 FFB Base-8AAB7EC40F6AE86C', name: 'MOZA AB9 FFB Base', product: '{1000346E-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'MOZA SRP2 pedals-32BA2365EE9DD997', name: 'MOZA SRP2 pedals', product: '{0003346E-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'Pedal Haptic Feedback Module-85337D12A0101F2C', name: 'Pedal Haptic Feedback Module', product: '{002F346E-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'R5 Base-9E385B5E855ADEF7', name: 'R5 Base', product: '{0004346E-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'TPR T.Pendular Rudder-C4A1D8F45621ECD8', name: 'TPR T.Pendular Rudder', product: '{B68F044F-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'vJoy Device-360FD0044CEEAFBA', name: 'vJoy Device', product: '{BEAD1234-0000-0000-0000-504944564944}', ffb: false, strength: 10000, vjoy: true },
+    { key: 'vJoy Device-57C0ED29D9C892E9', name: 'vJoy Device', product: '{BEAD1234-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: true },
+    { key: 'vJoy Device-5BE2795B7A90166C', name: 'vJoy Device', product: '{BEAD1234-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: true },
+    { key: 'vJoy Device-C6D88E0B607C37D0', name: 'vJoy Device', product: '{BEAD1234-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: true },
+  ],
+  steer: { left: 'vJoy Device-5BE2795B7A90166C', right: 'vJoy Device-5BE2795B7A90166C' },
+};
+{
+  const ids = (w) => w.map((x) => x.id).join();
+  const r5Driven = {
+    status: { wheel: { open: true, name: 'R5 Base' } },
+    wheels: { list: [{ name: 'R5 Base', guid: '{inst-r5}', product: '{0004346E-0000-0000-0000-504944564944}', selected: true }] },
+  };
+  const w = L.lmuControlWarnings(LMU_CTRL, r5Driven);
+  check('the tester\'s file: FFB and stale vJoy, steering fine', ids(w) === 'ffb,vjoy', ids(w));
+  const ffb = w.find((x) => x.id === 'ffb');
+  check('FFB names the wheel MyFFB drives, and only it', /R5 Base/.test(ffb.text) && !/AB9|pedals|Rudder|Haptic/.test(ffb.text), ffb.text);
+  check('…and says to turn it off in LMU', /turn Force Feedback off/.test(ffb.text));
+  check('four vJoy entries counted', /remembers 4 vJoy devices/.test(w.find((x) => x.id === 'vjoy').text));
+  const byProduct = L.lmuControlWarnings(LMU_CTRL, { wheels: { list: [{ name: 'Something else', guid: '{i}', product: '{0004346e-0000-0000-0000-504944564944}' }] } });
+  check('matched by product guid (PID/VID) when the names differ', /R5 Base/.test((byProduct.find((x) => x.id === 'ffb') || {}).text || ''));
+  const off = L.lmuControlWarnings(LMU_CTRL, null);
+  const offText = (off.find((x) => x.id === 'ffb') || {}).text || '';
+  check('MyFFB off: bases by name, pedals / rudder / haptics left out', /R5 Base/.test(offText) && /AB9/.test(offText) && !/pedals|Rudder|Haptic/.test(offText), offText);
+
+  const devs = (f) => LMU_CTRL.devices.map((d) => Object.assign({}, d, f(d) || {}));
+  const fixed = { found: true, devices: devs((d) => (d.vjoy ? null : { ffb: false })).filter((d) => !d.vjoy || d.key.startsWith('vJoy Device-5BE2')), steer: LMU_CTRL.steer };
+  check('all put right: no warnings', L.lmuControlWarnings(fixed, r5Driven).length === 0);
+  const zero = { found: true, devices: devs((d) => (d.name === 'R5 Base' ? { strength: 0 } : null)), steer: LMU_CTRL.steer };
+  check('strength 0 counts as off', !L.lmuControlWarnings(zero, r5Driven).some((x) => x.id === 'ffb'));
+  const onWheel = Object.assign({}, LMU_CTRL, { steer: { left: 'R5 Base-9E385B5E855ADEF7', right: 'R5 Base-9E385B5E855ADEF7' } });
+  const steer = L.lmuControlWarnings(onWheel, r5Driven).find((x) => x.id === 'steer');
+  check('steering on the real wheel: says so, names it', steer && /steers with R5 Base, not vJoy/.test(steer.text), steer && steer.text);
+  check('steering unbound: says so', /no steering bound/.test(L.lmuControlWarnings(Object.assign({}, LMU_CTRL, { steer: { left: null, right: null } }), r5Driven)[0].text));
+  check('half bound: says so', /half bound/.test(L.lmuControlWarnings(Object.assign({}, LMU_CTRL, { steer: { left: 'vJoy Device-5BE2795B7A90166C', right: null } }), r5Driven)[0].text));
+  check('bound to a device LMU no longer lists: still checked by its name',
+    /steers with Old Wheel/.test(L.lmuControlWarnings(Object.assign({}, LMU_CTRL, { steer: { left: 'Old Wheel-0123456789ABCDEF', right: 'Old Wheel-0123456789ABCDEF' } }), r5Driven)[0].text));
+  check('no file: nothing', L.lmuControlWarnings({ found: false }, r5Driven).length === 0 && L.lmuControlWarnings(null, null).length === 0);
+}
+
+/* ========================================================================== */
 console.log('\nwheel-panel.js renders (vm, fake DOM)');
 /* ========================================================================== */
 
@@ -284,7 +364,7 @@ function matches(el, sel) {
   return false;
 }
 
-function boot({ bridge, active = true, sim = 'lmu' }) {
+function boot({ bridge, active = true, sim = 'lmu', clock }) {
   const byId = new Map();
   const view = fakeEl('section');
   view.attrs['data-active'] = active ? 'true' : 'false';
@@ -330,7 +410,7 @@ function boot({ bridge, active = true, sim = 'lmu' }) {
     },
     setTimeout: (fn, ms) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
-    Date,
+    Date: clock ? { now: () => clock.t } : Date,
     JSON,
     Math,
     Number,
@@ -347,9 +427,10 @@ function boot({ bridge, active = true, sim = 'lmu' }) {
   } catch (e) {
     threw = e;
   }
-  return { window, $: (id) => document.querySelector('#' + id), threw, storage, view };
+  return { window, $: (id) => document.querySelector('#' + id), threw, storage, view, timers };
 }
 
+const bridgeLmu = { value: { found: false } };
 function fakeBridge(state) {
   const calls = [];
   const listeners = [];
@@ -361,6 +442,7 @@ function fakeBridge(state) {
     setEnabled: (on) => { calls.push(['setEnabled', on]); return Promise.resolve(state); },
     set: (k, v) => { calls.push(['set', k, v]); return Promise.resolve(); },
     command: (n, a) => { calls.push(['command', n, a]); return Promise.resolve(); },
+    lmuControls: () => { calls.push(['lmuControls']); return Promise.resolve(bridgeLmu.value); },
     onState: (cb) => { listeners.push(cb); return () => listeners.splice(listeners.indexOf(cb), 1); },
   };
 }
@@ -522,6 +604,137 @@ async function main() {
     const noWheel = Object.assign({}, st, { status: Object.assign({}, st.status, { wheel: { open: false, name: '' } }) });
     b.push(noWheel);
     check('no wheel open: Calibrate waits for one', r.$('wh-calibrate').disabled);
+  }
+
+  {
+    // The strip's lock reads as the car's, not the wheel rotation.
+    const st = { available: true, enabled: true, state: 'running', settings: SETTINGS, status: STATUS, wheels: WHEELS };
+    const r = boot({ bridge: fakeBridge(st) });
+    await tick();
+    check('strip: "Car lock 400° (GT3, auto per class)"', r.$('wh-rot').textContent === 'Car lock 400° (GT3, auto per class)', r.$('wh-rot').textContent);
+    check('the fact is labelled Steering lock in the page', /wh-fact__label">Steering lock</.test(fs.readFileSync(path.join(PANEL, 'index.html'), 'utf8')));
+  }
+
+  {
+    // LMU's controls: read on show, warnings in LMU only, Check again re-reads.
+    bridgeLmu.value = LMU_CTRL;
+    const st = {
+      available: true, enabled: true, state: 'running', settings: SETTINGS, wheels: { list: [{ name: 'R5 Base', guid: '{r5}', selected: true }] },
+      status: Object.assign({}, STATUS, { wheel: { open: true, name: 'R5 Base' } }),
+    };
+    const b = fakeBridge(st);
+    const r = boot({ bridge: b });
+    await tick();
+    await tick();
+    check('shown in LMU: LMU\'s controls read once', b.calls.filter((c) => c[0] === 'lmuControls').length === 1);
+    check('the check card is up with the warnings', !r.$('wh-lmu-check').hidden && r.$('wh-lmu-list').children.length === 2,
+      r.$('wh-lmu-list').children.map((li) => li.dataset.warn).join());
+    for (let i = 0; i < 5; i++) b.push(Object.assign({}, st));
+    check('pushes never re-read the file', b.calls.filter((c) => c[0] === 'lmuControls').length === 1);
+    bridgeLmu.value = { found: true, devices: [LMU_CTRL.devices[7]], steer: LMU_CTRL.steer };
+    await r.$('wh-lmu-recheck').fire('click');
+    await tick();
+    await tick();
+    check('Check again re-reads, and a clean file hides the card', b.calls.filter((c) => c[0] === 'lmuControls').length === 2 && r.$('wh-lmu-check').hidden);
+    bridgeLmu.value = LMU_CTRL;
+    const b2 = fakeBridge(Object.assign({}, st, { status: Object.assign({}, st.status, { game: 'iracing' }) }));
+    const r2 = boot({ bridge: b2, sim: 'iracing' });
+    await tick();
+    await tick();
+    check('iRacing: no LMU card', r2.$('wh-lmu-check').hidden);
+    const b3 = fakeBridge(st);
+    b3.lmuControls = () => Promise.reject(new Error('no handler'));
+    const r3 = boot({ bridge: b3 });
+    await tick();
+    await tick();
+    check('a failing read is quiet', !r3.threw && r3.$('wh-lmu-check').hidden);
+    const b4 = fakeBridge(st);
+    delete b4.lmuControls;
+    const r4 = boot({ bridge: b4 });
+    await tick();
+    check('an older bridge without lmuControls: no card, no throw', !r4.threw && r4.$('wh-lmu-check').hidden);
+    bridgeLmu.value = { found: false };
+  }
+
+  {
+    // "Calibration goes forever": every way it can end, ends.
+    const unset = Object.assign({}, SETTINGS, { dirSign: 0 });
+    const base = {
+      available: true, enabled: true, state: 'running', settings: unset, wheels: WHEELS,
+      status: Object.assign({}, STATUS, { calibrated: false, active: false }),
+    };
+    const clock = { t: 1000000 };
+    const b = fakeBridge(base);
+    const r = boot({ bridge: b, clock });
+    await tick();
+    const busy = () => r.$('wh-calibrate').disabled && /Hands off/.test(r.$('wh-calib-result').textContent);
+
+    // 1. No answer and no pushes at all: the timer alone ends it.
+    await r.$('wh-calibrate').fire('click');
+    check('calibrating', busy());
+    clock.t += 6500;
+    r.timers[r.timers.length - 1]();
+    check('no answer, no pushes: the timer ends it', !busy() && /No answer from MyFFB/.test(r.$('wh-calib-result').textContent),
+      r.$('wh-calib-result').textContent);
+    check('…and the button is back', !r.$('wh-calibrate').disabled);
+
+    // 2. Pushes keep coming but nothing answers: ends on a push after the timeout.
+    await r.$('wh-calibrate').fire('click');
+    clock.t += 3000;
+    b.push(Object.assign({}, base));
+    check('3 s of pushes: still waiting', busy());
+    clock.t += 3500;
+    b.push(Object.assign({}, base));
+    check('6.5 s: ended, with advice', !busy() && /LMU or Pit House/.test(r.$('wh-calib-result').textContent));
+
+    // 3. Main's own timeout result (seq 1).
+    await r.$('wh-calibrate').fire('click');
+    b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: 'timeout', seq: 1 } }));
+    check('main says timeout: shown at once', !busy() && /No answer from MyFFB/.test(r.$('wh-calib-result').textContent));
+
+    // 4. The same failure twice: seq tells them apart, no waiting for the timeout.
+    await r.$('wh-calibrate').fire('click');
+    b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: 'wheel-didnt-move', seq: 2 } }));
+    check('didn\'t move: shown', !busy() && /didn't move/.test(r.$('wh-calib-result').textContent));
+    await r.$('wh-calibrate').fire('click');
+    b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: 'wheel-didnt-move', seq: 2 } }));
+    check('the old result again is not an answer', busy());
+    b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: 'wheel-didnt-move', seq: 3 } }));
+    check('the same failure again (seq 3) is', !busy() && /didn't move/.test(r.$('wh-calib-result').textContent));
+
+    // 5. Every MyFFB / main code is shown, the new ones included.
+    let seq = 3;
+    for (const [code, re] of [['no-reading', /couldn't read the wheel/], ['myffb-stopped', /stopped during calibration/], ['no-wheel', /Pick your wheel/], ['failed', /Calibration failed \(failed\)/]]) {
+      await r.$('wh-calibrate').fire('click');
+      b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: code, seq: ++seq } }));
+      check('result ' + code + ' shown', !busy() && re.test(r.$('wh-calib-result').textContent), r.$('wh-calib-result').textContent);
+    }
+
+    // 6. The command itself refused (MyFFB gone): ends at once.
+    b.command = (n) => { b.calls.push(['command', n]); return Promise.reject(new Error('wheel: MyFFB is not running')); };
+    await r.$('wh-calibrate').fire('click');
+    await tick();
+    await tick();
+    check('command refused: ends at once, says MyFFB isn\'t running', !busy() && /isn't running/.test(r.$('wh-calib-result').textContent),
+      r.$('wh-calib-result').textContent);
+
+    // 7. Success.
+    b.command = (n) => { b.calls.push(['command', n]); return Promise.resolve(); };
+    await r.$('wh-calibrate').fire('click');
+    b.push(Object.assign({}, base, {
+      settings: Object.assign({}, unset, { dirSign: -1 }),
+      status: Object.assign({}, base.status, { calibrated: true }),
+      calibration: { type: 'calibration', ok: true, dirSign: -1, seq: ++seq },
+    }));
+    check('success: done', !busy() && /^Done/.test(r.$('wh-calib-result').textContent));
+
+    // 8. Hidden mid-calibration, shown again later: ends on the first render.
+    await r.$('wh-calibrate').fire('click');
+    r.window.apexWheel.hidden();
+    clock.t += 7000;
+    r.window.apexWheel.shown();
+    await tick();
+    check('tab left and come back after the timeout: not still calibrating', !busy());
   }
 
   for (const [state, chip, retry] of [

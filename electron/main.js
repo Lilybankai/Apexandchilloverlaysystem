@@ -2994,7 +2994,21 @@ const wheelService = wheelFfb.createWheelService({
   onState: (state) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('wheel:state', state);
   },
+  // Where LMU's player folder is, for the read-only check of its controller
+  // binds (direct input.json). The same finder as the setups and keybinds, so
+  // the Game folder override applies. The Steam roots are primed first, once:
+  // a cold finder would otherwise spawn reg.exe synchronously on this thread
+  // (the 2026-09-19 stall).
+  lmuPlayerDir: async () => {
+    const mod = require(path.join(__dirname, '..', 'dist', 'server', 'lmuKeybinds.js'));
+    if (!wheelSteamPrimed && typeof mod.primeSteamRoots === 'function') {
+      await mod.primeSteamRoots();
+      wheelSteamPrimed = true;
+    }
+    return typeof mod.findLmuPlayerDir === 'function' ? mod.findLmuPlayerDir() : null;
+  },
 });
+let wheelSteamPrimed = false;
 
 /** Start, retarget or stop the headset panel to match settings + server. */
 function syncVr(settings) {

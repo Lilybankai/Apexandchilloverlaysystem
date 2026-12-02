@@ -213,6 +213,88 @@ function resolveExe(opts, exists = fs.existsSync) {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  LMU's controller binds (read-only)                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * LMU keeps its controller binds in `<LMU>\UserData\player\direct input.json`:
+ * `Devices` keyed "<product name>-<hash>", each with `"Force Feedback":
+ * { "Enabled", "Steering effects strength", … }`, `"product guid"` and
+ * `"product name"`; and `Input` mapping LMU's function names to
+ * `{ device: "<key>", id }`. Steering is two functions, "Steer Left" and
+ * "Steer Right".
+ *
+ * The Wheel tab reads it to warn about the three setups a tester hit:
+ * steering not on vJoy, LMU's own force feedback still on for the real wheel
+ * (LMU and MyFFB then fight over it), and stale vJoy entries left from
+ * reconfiguring vJoy. Apex NEVER writes this file: LMU owns it, and rewrites
+ * it whenever its Controls screen is saved.
+ */
+const LMU_CONTROLS_FILE = 'direct input.json';
+const LMU_CONTROLS_MAX_BYTES = 4 * 1024 * 1024;
+/** vJoy's product guid: VID 1234, PID BEAD. */
+const VJOY_PRODUCT_PREFIX = '{BEAD1234-';
+
+function lmuDeviceIsVjoy(key, d) {
+  const product = typeof d['product guid'] === 'string' ? d['product guid'].toUpperCase() : '';
+  if (product.startsWith(VJOY_PRODUCT_PREFIX)) return true;
+  return /vjoy/i.test([key, d['product name'], d['instance name']].filter((s) => typeof s === 'string').join(' '));
+}
+
+/**
+ * The parts of LMU's controller file the checks need, and nothing else (the
+ * renderer gets this, not the file). Tolerates any field missing.
+ */
+function summariseLmuControls(json) {
+  const devicesIn = json && typeof json === 'object' && json.Devices && typeof json.Devices === 'object' ? json.Devices : {};
+  const devices = [];
+  for (const [key, d] of Object.entries(devicesIn)) {
+    if (!d || typeof d !== 'object') continue;
+    const fb = d['Force Feedback'] && typeof d['Force Feedback'] === 'object' ? d['Force Feedback'] : null;
+    const strength = fb && typeof fb['Steering effects strength'] === 'number' ? fb['Steering effects strength'] : null;
+    devices.push({
+      key: String(key).slice(0, 200),
+      name: String(d['product name'] || d['instance name'] || String(key).replace(/-[0-9A-F]{8,}$/i, '')).slice(0, 120),
+      product: typeof d['product guid'] === 'string' ? d['product guid'].toUpperCase().slice(0, 40) : '',
+      type: typeof d.Type === 'string' ? d.Type.slice(0, 40) : '',
+      ffb: fb && typeof fb.Enabled === 'boolean' ? fb.Enabled : null,
+      strength,
+      vjoy: lmuDeviceIsVjoy(key, d),
+    });
+  }
+  const input = json && typeof json === 'object' && json.Input && typeof json.Input === 'object' ? json.Input : {};
+  const bound = (fn) => {
+    const b = input[fn];
+    return b && typeof b === 'object' && typeof b.device === 'string' && b.device ? b.device.slice(0, 200) : null;
+  };
+  return { devices, steer: { left: bound('Steer Left'), right: bound('Steer Right') } };
+}
+
+/**
+ * Read and summarise `<playerDir>\direct input.json`. Async and read-only;
+ * `{ found: false }` for a missing, oversized or unparseable file (LMU may be
+ * mid-write), never a throw.
+ */
+async function readLmuControls(playerDir, readFile) {
+  const file = path.join(playerDir, LMU_CONTROLS_FILE);
+  const read = typeof readFile === 'function' ? readFile : (p) => fs.promises.readFile(p, 'utf8');
+  let text;
+  try {
+    text = await read(file);
+  } catch {
+    return { found: false, reason: 'no-file', path: file };
+  }
+  if (typeof text !== 'string' || text.length > LMU_CONTROLS_MAX_BYTES) return { found: false, reason: 'unreadable', path: file };
+  let json;
+  try {
+    json = JSON.parse(text.replace(/^﻿/, ''));
+  } catch {
+    return { found: false, reason: 'unreadable', path: file };
+  }
+  return { found: true, path: file, ...summariseLmuControls(json) };
+}
+
+/* -------------------------------------------------------------------------- */
 /*  The service                                                               */
 /* -------------------------------------------------------------------------- */
 
@@ -228,6 +310,12 @@ const DEFAULTS = Object.freeze({
   pushIntervalMs: 100,
   /** A stdout line longer than this is junk; drop it rather than grow forever. */
   maxLineBytes: 1 << 20,
+  /**
+   * A `calibrate` with no `calibration` back by then ends as error "timeout".
+   * MyFFB pushes for 0.4 s and gives up itself after 3 s; this is the
+   * backstop for a MyFFB that never answers at all.
+   */
+  calibrateTimeoutMs: 4500,
 });
 
 /** Exit code MyFFB uses when another copy holds its mutex (contract §1). */
@@ -245,6 +333,8 @@ const EXIT_ALREADY_RUNNING = 3;
  * @param {object} [opts.env]            environment for exe lookup + the child
  * @param {Function} [opts.exists]       fs.existsSync stand-in
  * @param {object} [opts.timing]         overrides for DEFAULTS (tests use short waits)
+ * @param {() => Promise<string|null>} [opts.lmuPlayerDir]  `<LMU>\UserData\player`, for lmuControls()
+ * @param {Function} [opts.readFile]     async (path) => text stand-in (tests)
  */
 function createWheelService(opts) {
   const o = opts || {};
@@ -290,6 +380,25 @@ function createWheelService(opts) {
   let lastError = null;
   let available = false;
   let enabled = false;
+  // Every calibration result the tab sees carries a `seq`, so two identical
+  // results in a row (a second "didn't move") are still two results.
+  let calibSeq = 0;
+  let calibTimer = null; // set while a `calibrate` waits for its answer
+
+  /** End the calibration in flight with this result (MyFFB's, or ours). */
+  function settleCalibration(msg) {
+    if (calibTimer) {
+      clearTimeout(calibTimer);
+      calibTimer = null;
+    }
+    calibSeq += 1;
+    last.calibration = { ...msg, type: 'calibration', seq: calibSeq };
+    changed();
+  }
+  function calibrationFailed(error) {
+    log(`[wheel] calibration ended without a result from MyFFB: ${error}`);
+    settleCalibration({ ok: false, error });
+  }
 
   /* ---- process bookkeeping ---- */
   let armed = false; // main has finished booting; before this, sync only records
@@ -386,8 +495,7 @@ function createWheelService(opts) {
         changed();
         break;
       case 'calibration':
-        last.calibration = msg;
-        changed();
+        settleCalibration(msg);
         break;
       case 'recorded':
         last.recorded = typeof msg.path === 'string' ? msg.path : null;
@@ -537,6 +645,8 @@ function createWheelService(opts) {
     }
     const waiters = me.stopWaiters.splice(0);
     for (const w of waiters) w();
+    // A calibration in flight has no MyFFB left to answer it.
+    if (calibTimer) calibrationFailed('myffb-stopped');
     // Status is live data: a stale "sending forces" must not outlive the
     // process. hello / settings / wheels stay for the tab to show.
     if (last.status) {
@@ -713,6 +823,30 @@ function createWheelService(opts) {
       const msg = validateCommand(name, args);
       if (!child) throw new Error('wheel: MyFFB is not running');
       if (!send(msg)) throw new Error('wheel: MyFFB is not accepting input');
+      if (name === 'calibrate') {
+        // Every calibrate ends in exactly one result the tab can see: MyFFB's,
+        // or "timeout" / "myffb-stopped" from here.
+        if (calibTimer) clearTimeout(calibTimer);
+        calibTimer = setTimeout(() => {
+          calibTimer = null;
+          calibrationFailed('timeout');
+        }, timing.calibrateTimeoutMs);
+      }
+    },
+
+    /**
+     * LMU's controller binds, read-only, for the Wheel tab's checks. Never
+     * writes the file. `{ found: false }` whenever anything is missing.
+     */
+    async lmuControls() {
+      let dir = null;
+      try {
+        dir = typeof o.lmuPlayerDir === 'function' ? await o.lmuPlayerDir() : null;
+      } catch {
+        dir = null;
+      }
+      if (!dir || typeof dir !== 'string') return { found: false, reason: 'no-lmu' };
+      return readLmuControls(dir, o.readFile);
     },
 
     /**
@@ -723,12 +857,13 @@ function createWheelService(opts) {
     stop: () => stopChild(),
     isRunning: () => !!run && !run.done,
 
-    /** The four handlers from contract §6. */
+    /** The handlers from contract §6. */
     registerIpc(ipcMain) {
       ipcMain.handle('wheel:getState', () => snapshot());
       ipcMain.handle('wheel:setEnabled', (_evt, on) => service.setEnabled(on));
       ipcMain.handle('wheel:set', (_evt, key, value) => service.set(key, value));
       ipcMain.handle('wheel:command', (_evt, name, args) => service.command(name, args));
+      ipcMain.handle('wheel:lmuControls', () => service.lmuControls());
     },
 
     /**
@@ -774,6 +909,8 @@ module.exports = {
   validateCommand,
   exeCandidates,
   resolveExe,
+  summariseLmuControls,
+  readLmuControls,
   SETTING_SPECS,
   COMMAND_NAMES: Object.keys(COMMANDS),
   EXIT_ALREADY_RUNNING,
