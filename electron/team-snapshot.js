@@ -42,6 +42,27 @@ function tyre(t) {
   };
 }
 
+/** Copy the setup block, bounded: it rides every relay publish (64 KB cap). */
+function setupOf(s) {
+  if (!s || typeof s !== 'object') return undefined;
+  const pair = (v) => (v && typeof v === 'object' ? v : null);
+  return {
+    name: typeof s.name === 'string' ? s.name.slice(0, 120) : '',
+    folder: s.folder,
+    car: s.car,
+    edited: s.edited === true,
+    changes: Array.isArray(s.changes)
+      ? s.changes.map(pair).filter(Boolean).slice(0, 12)
+          .map((c) => ({ label: c.label, from: c.from, to: c.to }))
+      : [],
+    moreChanges: s.moreChanges,
+    key: Array.isArray(s.key)
+      ? s.key.map(pair).filter(Boolean).slice(0, 20).map((k) => ({ label: k.label, value: k.value }))
+      : [],
+    fp: s.fp,
+  };
+}
+
 /**
  * Build the Team page snapshot from one TelemetryFrame.
  *
@@ -152,6 +173,9 @@ function buildTeamSnapshot(frame, at) {
           }
         : null,
       finished: p.finished,
+      // The setup the driver loaded (LMU's garage summary, telemetry/setupOnCar.ts):
+      // the crew's answer to "is the race tune on the car?". Absent outside LMU.
+      setup: setupOf(frame.setup),
     },
     // The whole field, pruned to what the timing sheet reads. ~35 cars ×
     // ~18 small fields ≈ a few KB at 1 Hz over local IPC — cheap, and it is

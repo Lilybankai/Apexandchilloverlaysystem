@@ -65,6 +65,10 @@
     if (saved.source === 'team') prefs.source = 'team';
     if (Array.isArray(saved.layout)) prefs.layout = saved.layout;
     if (typeof saved.preset === 'string') prefs.preset = saved.preset;
+    // null = the driver arranged their own board. Saved that way, but read back
+    // as the 'engineer' default until 1.3.18 — which hid the difference from
+    // adopt(), the one place it matters (a new widget joins presets only).
+    else if (saved.preset === null && Array.isArray(saved.layout)) prefs.preset = null;
     prefs.crewOpen = saved.crewOpen === true;
   } catch { /* corrupted save — defaults */ }
 
@@ -133,6 +137,7 @@
     tyres: $('#team-tyres-body'),
     weather: $('#team-weather-body'),
     telemetry: $('#team-telemetry-body'),
+    setup: $('#team-setup-body'),
     laptimeCanvas: $('#team-laptime-canvas'),
     laptimeLegend: $('#team-laptime-legend'),
   };
@@ -848,6 +853,63 @@
       </div>`);
   }
 
+  /**
+   * Setup on the car: the file the driver loaded, whether it has been edited
+   * since it was saved, and the headline values (telemetry/setupOnCar.ts via
+   * the relay). In team view it is also checked against the setup loaded on
+   * THIS PC — the next driver's "have I got the right one?" before a swap.
+   */
+  function renderSetup(s) {
+    const su = s && s.car && s.car.setup;
+    if (!su) {
+      const why = s && s.source && s.source !== 'lmu'
+        ? 'Le Mans Ultimate only for now.'
+        : teamView()
+          ? 'Nothing reported yet. It shows once the driver is in LMU on the latest Apex beta.'
+          : "Nothing read yet. It shows a few seconds after LMU's garage answers.";
+      setCard(els.setup, `<p class="team-note">${why}</p>`);
+      return;
+    }
+    // Team view only: compare with the setup loaded on this PC, when it is the
+    // same car. The fingerprint decides "same"; the headline rows say where.
+    const mineSu = teamView() && snap && snap.car ? snap.car.setup : null;
+    const comparable = !!(mineSu && mineSu.fp && su.fp && (!mineSu.car || !su.car || mineSu.car === su.car));
+    const mineBy = new Map(comparable ? (mineSu.key || []).map((k) => [k.label, k.value]) : []);
+    const differs = (k) => mineBy.has(k.label) && mineBy.get(k.label) !== k.value;
+
+    let verdict = '';
+    if (comparable && mineSu.fp === su.fp) {
+      const alias = mineSu.name && mineSu.name !== su.name ? ` (yours is called ${esc(mineSu.name)})` : '';
+      verdict = `<div class="team-headline team-band--ok">${icon('check')}Same setup as the one loaded on your PC${alias}</div>`;
+    } else if (comparable) {
+      const n = (su.key || []).filter(differs).length;
+      verdict = `<div class="team-headline team-band--warn">${icon('alert')}Not the setup loaded on your PC${n ? ` · ${n} value${n === 1 ? '' : 's'} below differ` : ''}</div>`;
+    }
+
+    const name = su.name ? esc(su.name) : 'Unnamed setup';
+    const where = [su.folder, su.car].filter(Boolean).map(esc).join(' · ');
+    let edited = '';
+    if (su.edited) {
+      const rows = (su.changes || []).map((c) =>
+        `<li><span>${esc(c.label)}</span><span>${esc(c.from)} → <b>${esc(c.to)}</b></span></li>`).join('');
+      const more = su.moreChanges ? `<li><span>+ ${fmt0(su.moreChanges)} more</span><span></span></li>` : '';
+      edited = `
+        <div class="team-headline team-band--warn">${icon('alert')}Edited since it was saved</div>
+        <p class="team-note">Loading ${name} will not give you this car${rows ? ':' : '.'}</p>
+        ${rows ? `<ul class="team-setup__changes">${rows}${more}</ul>` : ''}`;
+    }
+    const keys = (su.key || []).map((k) => {
+      const d = differs(k);
+      return `<div class="team-setup__row${d ? ' team-band--warn' : ''}"><dt>${esc(k.label)}</dt><dd>${esc(k.value)}${d ? ` <small>yours ${esc(mineBy.get(k.label))}</small>` : ''}</dd></div>`;
+    }).join('');
+    setCard(els.setup, `
+      ${verdict}
+      <div class="team-setup__name">${name}</div>
+      ${where ? `<p class="team-note">${where}</p>` : ''}
+      ${edited}
+      ${keys ? `<dl class="team-setup__grid">${keys}</dl>` : ''}`);
+  }
+
   /** LMU's coarse sky states, in pit-wall words. */
   const SKY_WORDS = {
     clear: 'Clear',
@@ -1274,6 +1336,8 @@
       render: (s) => renderTyres(s.car && s.car.tyres) },
     { id: 'telemetry', title: 'Car', icon: 'gauge', min: { w: 2, h: 4 },
       render: (s) => renderTelemetry(s.car) },
+    { id: 'setup', title: 'Setup on the car', icon: 'sliders-horizontal', min: { w: 3, h: 5 },
+      render: (s) => renderSetup(s) },
     { id: 'weather', title: 'Weather', icon: 'cloud-rain', min: { w: 4, h: 7 },
       render: (s) => renderWeather(s.weather) },
     { id: 'positions', title: 'Position changes', icon: 'trending-up', min: { w: 3, h: 6 },
@@ -1301,6 +1365,7 @@
       laptimes: { x: 7, y: 26, w: 5, h: 10 },
       weather: { x: 0, y: 36, w: 7, h: 8 },
       tyreplan: { x: 7, y: 36, w: 5, h: 8 },
+      setup: { x: 0, y: 44, w: 5, h: 10 },
     },
     strategy: {
       fuel: { x: 0, y: 0, w: 4, h: 9 },
@@ -1313,6 +1378,7 @@
       laptimes: { x: 6, y: 26, w: 6, h: 10 },
       telemetry: { x: 0, y: 36, w: 4, h: 9 },
       positions: { x: 4, y: 36, w: 8, h: 9 },
+      setup: { x: 0, y: 45, w: 5, h: 10 },
     },
     telemetry: {
       map: { x: 0, y: 0, w: 6, h: 14 },
@@ -1325,6 +1391,7 @@
       tyreplan: { x: 0, y: 25, w: 4, h: 10 },
       laptimes: { x: 4, y: 25, w: 8, h: 10 },
       positions: { x: 0, y: 35, w: 12, h: 9 },
+      setup: { x: 0, y: 44, w: 5, h: 10 },
     },
   };
 
@@ -1482,7 +1549,9 @@
         renderBoardMenu();
       },
     });
-    board.adopt(prefs.layout, prefs.preset || 'engineer');
+    // Third argument: the saved board is still a stock preset, so a widget added
+    // since (Setup on the car) appears on it instead of waiting to be found.
+    board.adopt(prefs.layout, prefs.preset || 'engineer', !!prefs.preset);
 
     // Taking a widget off from its own title bar — the fastest way to clear
     // the screen mid-race without opening a menu.

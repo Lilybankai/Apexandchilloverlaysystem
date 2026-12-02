@@ -33,6 +33,7 @@ export const TELEMETRY_SCHEMA_VERSION = 1 as const;
 
 import type { DamageGrade } from './raceLogTypes';
 import type { LiveCoachOverlay } from './liveCoachContract';
+import type { SetupOnCar } from './setupOnCar';
 
 /** Sentinel used for unknown / not-yet-available numeric values. */
 export const UNKNOWN_VALUE = -1 as const;
@@ -2269,6 +2270,13 @@ export interface TelemetryFrame {
    * session, in menus), so the widget never drives the MFD from stale data.
    */
   mfd?: MfdState;
+  /**
+   * The setup loaded on the driven car: file name, edited-since-saved, and the
+   * headline values, from LMU's garage summary — what the Team tab shows the
+   * crew. **Optional and omitted** outside LMU, in a replay (the garage is this
+   * PC's car, not the one on screen) and before the garage has answered.
+   */
+  setup?: SetupOnCar;
   /**
    * iRacing race control as the race engineer reads it — the player's own
    * flag bits, the session's lap limit and the player's laps in it. Only the

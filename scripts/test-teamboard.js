@@ -135,21 +135,24 @@ const noOverlap = (items) => !items.some((a, i) => items.slice(i + 1).some((b) =
       tyres: [0, 17, 4, 9], telemetry: [4, 17, 3, 9], strategy: [7, 17, 5, 9],
       positions: [0, 26, 7, 10], laptimes: [7, 26, 5, 10],
       weather: [0, 36, 7, 8], tyreplan: [7, 36, 5, 8],
+      setup: [0, 44, 5, 10],
     },
     strategy: {
       fuel: [0, 0, 4, 9], strategy: [4, 0, 4, 9], tyreplan: [8, 0, 4, 9],
       timing: [0, 9, 7, 17], tyres: [7, 9, 5, 9], weather: [7, 18, 5, 8],
       map: [0, 26, 6, 10], laptimes: [6, 26, 6, 10],
       telemetry: [0, 36, 4, 9], positions: [4, 36, 8, 9],
+      setup: [0, 45, 5, 10],
     },
     telemetry: {
       map: [0, 0, 6, 14], tyres: [6, 0, 4, 10], telemetry: [10, 0, 2, 10],
       weather: [6, 10, 6, 8], timing: [0, 14, 6, 11], fuel: [6, 18, 3, 7],
       strategy: [9, 18, 3, 7], tyreplan: [0, 25, 4, 10], laptimes: [4, 25, 8, 10],
       positions: [0, 35, 12, 9],
+      setup: [0, 44, 5, 10],
     },
   };
-  const IDS = ['timing', 'map', 'fuel', 'strategy', 'tyreplan', 'tyres', 'telemetry', 'weather', 'positions', 'laptimes'];
+  const IDS = ['timing', 'map', 'fuel', 'strategy', 'tyreplan', 'tyres', 'telemetry', 'weather', 'positions', 'laptimes', 'setup'];
 
   for (const [name, spec] of Object.entries(PRESETS)) {
     const items = Object.entries(spec).map(([id, [x, y, w, h]]) => box(id, x, y, w, h));
