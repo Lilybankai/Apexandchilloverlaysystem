@@ -458,3 +458,12 @@
 
 /* A recording's saved path is long and has no spaces to break at. */
 #wh-record-status { overflow-wrap: anywhere; }
+
+/* ---- Profiles ------------------------------------------------------------ */
+.wh-prof__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.wh-prof__row .field__input--wide { flex: 1 1 220px; min-width: 0; }
+.wh-prof__row .field__input:not(.field__input--wide) { flex: 0 0 auto; }
+.wh-prof__msg { min-height: 1.2em; margin-top: 8px; }
+.wh-prof__msg[data-tone="bad"] { color: var(--bad); }
+.wh-prof__msg[data-tone="ok"] { color: var(--ok); }
+#wh-prof-delete[data-armed="true"] { color: var(--bad); }

@@ -243,6 +243,15 @@ contextBridge.exposeInMainWorld('apex', {
      * `{ found, devices: [{ key, name, product, ffb, strength, vjoy }], steer: { left, right } }`.
      */
     lmuControls: () => ipcRenderer.invoke('wheel:lmuControls'),
+    /**
+     * Named profiles (electron/wheel-profiles.js). Each resolves to the full
+     * state; `state.profiles` lists them (no values) with the one in use.
+     */
+    profileSave: (spec) => ipcRenderer.invoke('wheel:profileSave', spec),
+    profileUse: (id) => ipcRenderer.invoke('wheel:profileUse', id),
+    profileRelease: () => ipcRenderer.invoke('wheel:profileRelease'),
+    profileUpdate: (id, patch) => ipcRenderer.invoke('wheel:profileUpdate', id, patch),
+    profileDelete: (id) => ipcRenderer.invoke('wheel:profileDelete', id),
     /** Full state on every change (at most 10 Hz). Returns an unsubscribe function. */
     onState: (callback) => {
       const listener = (_evt, payload) => callback(payload);

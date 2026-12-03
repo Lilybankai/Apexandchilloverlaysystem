@@ -191,7 +191,7 @@ async function main() {
     'ffbGain dynamicDamping minimumDamper damperGain curbs road slips abs audio refTorqueNm refTorqueIrNm ' +
     'smoothingMs centerBoost prediction hsDamping lowSpeedDamping parkingForce masterLimit useGameFfb invert ' +
     'vjoyPassthrough vjoyId oversteerCue understeer lockups wheelspin surfaceFx impacts autoStrength wobbleGuard ' +
-    'autoUndersteer autoOversteer autoRotation baseRotation rotGT rotProto softLock dirSign irTorqueSign deviceGuid deviceMatch'
+    'autoUndersteer autoOversteer autoRotation baseRotation rotGT rotProto softLock dirSign irTorqueSign irLead irDetail lmuSpikeLimiter deviceGuid deviceMatch'
   ).split(' ');
   const specKeys = Object.keys(wheel.SETTING_SPECS);
   check(
@@ -295,7 +295,10 @@ async function main() {
     check(
       'IPC channels are the contract names',
       JSON.stringify(Object.keys(handlers).sort()) ===
-        JSON.stringify(['wheel:command', 'wheel:getState', 'wheel:lmuControls', 'wheel:set', 'wheel:setEnabled']),
+        JSON.stringify([
+          'wheel:command', 'wheel:getState', 'wheel:lmuControls', 'wheel:profileDelete', 'wheel:profileRelease',
+          'wheel:profileSave', 'wheel:profileUpdate', 'wheel:profileUse', 'wheel:set', 'wheel:setEnabled',
+        ]),
     );
     check('wheel:getState answers', handlers['wheel:getState']({}).state === 'running');
     check('wheel:set via IPC rejects a bad key', await rejects(() => handlers['wheel:set']({}, 'nope', 1)));
@@ -536,7 +539,7 @@ async function main() {
     const w = exposed && exposed.api && exposed.api.wheel;
     check('window.apex.wheel exists', !!w && exposed.name === 'apex');
     if (w) {
-      check('it has exactly the contract methods', JSON.stringify(Object.keys(w).sort()) === JSON.stringify(['command', 'getState', 'lmuControls', 'onState', 'set', 'setEnabled']));
+      check('it has exactly the contract methods', JSON.stringify(Object.keys(w).sort()) === JSON.stringify(['command', 'getState', 'lmuControls', 'onState', 'profileDelete', 'profileRelease', 'profileSave', 'profileUpdate', 'profileUse', 'set', 'setEnabled']));
       w.getState();
       w.setEnabled(true);
       w.set('ffbGain', 0.4);

@@ -101,6 +101,18 @@
     lmuCheck: $('#wh-lmu-check'),
     lmuList: $('#wh-lmu-list'),
     lmuRecheck: $('#wh-lmu-recheck'),
+    profLine: $('#wh-prof-line'),
+    profCurrent: $('#wh-prof-current'),
+    profSelect: $('#wh-prof-select'),
+    profGame: $('#wh-prof-game'),
+    profRename: $('#wh-prof-rename'),
+    profDelete: $('#wh-prof-delete'),
+    profNew: $('#wh-prof-new'),
+    profName: $('#wh-prof-name'),
+    profNewGame: $('#wh-prof-newgame'),
+    profSave: $('#wh-prof-save'),
+    profCancel: $('#wh-prof-cancel'),
+    profMsg: $('#wh-prof-msg'),
   };
 
   /* ---- small helpers ----------------------------------------------------- */
@@ -380,6 +392,215 @@
     renderLmuCheck(game);
     renderSetup(status, game, running);
     renderSettings(status, game, running);
+    renderProfiles(status, game);
+  }
+
+  /* ---- profiles (main keeps them: electron/wheel-profiles.js) ------------ */
+
+  let profRenaming = null; // id being renamed in the name box, or null
+  let profDeleteArmed = 0;
+  let profBusy = false;
+  let profNote = null; // { text, tone, at } — the last thing the driver did here
+  let profListKey = '';
+  let profNewGameTouched = false;
+
+  const GAME_NAME = { lmu: 'LMU', iracing: 'iRacing' };
+
+  /** focus / blur / select, where the element has it (never throw). */
+  function poke(node, method) {
+    try {
+      if (node && typeof node[method] === 'function') node[method]();
+    } catch {
+      /* not worth a throw */
+    }
+  }
+
+  function profView() {
+    const pv = st && st.profiles;
+    return pv && Array.isArray(pv.list) ? pv : { list: [], active: null, byGame: {}, lastLoaded: null };
+  }
+
+  function clock(at) {
+    try {
+      return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  }
+
+  function renderProfiles(status, game) {
+    if (!el.profSelect) return;
+    const pv = profView();
+    const act = pv.list.find((p) => p.id === pv.active) || null;
+    const liveGame = status && (status.game === 'lmu' || status.game === 'iracing') ? status.game : null;
+
+    // The list: rebuilt only when it changes, so an open dropdown is not reset.
+    const key = JSON.stringify(pv.list.map((p) => [p.id, p.name, p.game]));
+    if (key !== profListKey) {
+      profListKey = key;
+      el.profSelect.replaceChildren();
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = 'No profile in use';
+      el.profSelect.append(none);
+      for (const p of pv.list) {
+        const o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = p.game ? p.name + ' · ' + GAME_NAME[p.game] : p.name;
+        el.profSelect.append(o);
+      }
+    }
+    if (document.activeElement !== el.profSelect) el.profSelect.value = act ? act.id : '';
+    el.profCurrent.hidden = pv.list.length === 0;
+    el.profGame.disabled = !act || profBusy;
+    if (act && document.activeElement !== el.profGame) el.profGame.value = act.game || '';
+    el.profGame.hidden = !act;
+    el.profRename.disabled = !act || profBusy;
+    el.profDelete.disabled = !act || profBusy;
+    if (profDeleteArmed && Date.now() - profDeleteArmed > 4000) profDeleteArmed = 0;
+    setText(el.profDelete, profDeleteArmed ? 'Press again to delete' : 'Delete');
+    el.profDelete.dataset.armed = String(!!profDeleteArmed);
+
+    // The new-profile box: tagged for the game in front of the driver unless
+    // they chose otherwise.
+    if (!profNewGameTouched && !profRenaming) el.profNewGame.value = liveGame || game || 'lmu';
+    el.profNewGame.hidden = !!profRenaming;
+    el.profCancel.hidden = !profRenaming;
+    setText(el.profSave, profRenaming ? 'Rename' : 'Save as new profile');
+    el.profSave.disabled = profBusy || (!profRenaming && pv.list.length >= (pv.max || 24));
+
+    // The line: what is on the wheel, and where changes go.
+    const ll = pv.lastLoaded;
+    let line;
+    if (act) {
+      line =
+        '"' + act.name + '" is on the wheel. Changes you make save into it as you go. ' +
+        (act.game ? 'It loads by itself whenever ' + GAME_NAME[act.game] + ' starts.' : 'It loads only when you pick it.');
+    } else if (ll && !ll.id && ll.game && liveGame === ll.game) {
+      line =
+        'No profile is tagged for ' + GAME_NAME[ll.game] + ' yet, so the wheel kept the settings it had. ' +
+        'Changes here are not saved to any profile: save them as one to keep this tune.';
+    } else if (pv.list.length) {
+      line = 'No profile in use: changes here are not saved to any profile.';
+    } else {
+      line = 'Save these settings under a name and tag them to a game: they load by themselves when that game starts.';
+    }
+    setText(el.profLine, line);
+
+    let shownNote = profNote && Date.now() - profNote.at < 8000 ? profNote : null;
+    if (!shownNote && act && ll && ll.id === act.id && ll.auto) {
+      shownNote = { text: 'Loaded when ' + (GAME_NAME[ll.game] || 'the game') + ' started, at ' + clock(ll.at) + '.', tone: 'ok' };
+    }
+    setText(el.profMsg, shownNote ? shownNote.text : '');
+    el.profMsg.dataset.tone = shownNote ? shownNote.tone || '' : '';
+  }
+
+  function profDo(fn, okText) {
+    if (profBusy) return;
+    profBusy = true;
+    render();
+    Promise.resolve()
+      .then(fn)
+      .then(
+        (res) => {
+          if (res && typeof res === 'object') st = res;
+          profNote = okText ? { text: okText, tone: 'ok', at: Date.now() } : null;
+        },
+        (err) => {
+          const msg = String((err && err.message) || 'That did not work.')
+            .replace(/^Error invoking remote method '[^']+': /, '')
+            .replace(/^(Error: )?wheel: /, '');
+          profNote = { text: msg.charAt(0).toUpperCase() + msg.slice(1) + '.', tone: 'bad', at: Date.now() };
+        },
+      )
+      .then(() => {
+        profBusy = false;
+        render();
+        setTimeout(() => active && render(), 8100);
+      });
+  }
+
+  if (el.profSelect && api && typeof api.profileUse === 'function') {
+    el.profSelect.addEventListener('change', () => {
+      const id = el.profSelect.value;
+      const p = profView().list.find((x) => x.id === id);
+      poke(el.profSelect, 'blur');
+      if (!id) profDo(() => api.profileRelease(), 'No profile in use now.');
+      else {
+        note('action:wheel.profile.use');
+        profDo(() => api.profileUse(id), p ? 'Loaded "' + p.name + '".' : 'Loaded.');
+      }
+    });
+    el.profGame.addEventListener('change', () => {
+      const pv = profView();
+      if (!pv.active) return;
+      const g = el.profGame.value || null;
+      poke(el.profGame, 'blur');
+      profDo(
+        () => api.profileUpdate(pv.active, { game: g }),
+        g ? 'Loads by itself whenever ' + GAME_NAME[g] + ' starts.' : 'Loads only when you pick it.',
+      );
+    });
+    el.profNewGame.addEventListener('change', () => {
+      profNewGameTouched = true;
+    });
+    el.profRename.addEventListener('click', () => {
+      const pv = profView();
+      const act = pv.list.find((p) => p.id === pv.active);
+      if (!act) return;
+      profRenaming = act.id;
+      el.profName.value = act.name;
+      render();
+      poke(el.profName, 'focus');
+      poke(el.profName, 'select');
+    });
+    el.profCancel.addEventListener('click', () => {
+      profRenaming = null;
+      el.profName.value = '';
+      render();
+    });
+    el.profNew.addEventListener('submit', (evt) => {
+      evt.preventDefault();
+      const name = el.profName.value.trim();
+      if (!name) {
+        profNote = { text: 'Give the profile a name first.', tone: 'bad', at: Date.now() };
+        render();
+        poke(el.profName, 'focus');
+        return;
+      }
+      if (profRenaming) {
+        const id = profRenaming;
+        profRenaming = null;
+        el.profName.value = '';
+        profDo(() => api.profileUpdate(id, { name }), 'Renamed to "' + name + '".');
+        return;
+      }
+      const g = el.profNewGame.value || null;
+      note('action:wheel.profile.save');
+      el.profName.value = '';
+      profNewGameTouched = false;
+      profDo(
+        () => api.profileSave({ name, game: g }),
+        'Saved "' + name + '".' + (g ? ' It loads by itself whenever ' + GAME_NAME[g] + ' starts.' : ''),
+      );
+    });
+    el.profDelete.addEventListener('click', () => {
+      const pv = profView();
+      const act = pv.list.find((p) => p.id === pv.active);
+      if (!act) return;
+      if (!profDeleteArmed) {
+        profDeleteArmed = Date.now();
+        render();
+        setTimeout(() => active && render(), 4100);
+        return;
+      }
+      profDeleteArmed = 0;
+      profDo(() => api.profileDelete(act.id), 'Deleted "' + act.name + '". The wheel keeps its current settings.');
+    });
+  } else if (el.profNew) {
+    // An older main without profiles: no card rather than dead buttons.
+    const card = $('#wh-prof');
+    if (card) card.hidden = true;
   }
 
   /* ---- LMU's controller binds (read-only) -------------------------------- */

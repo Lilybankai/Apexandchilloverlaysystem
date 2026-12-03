@@ -154,12 +154,30 @@ setEnabled(on)             -> Promise<state>      // persists wheel.enabled, sta
 set(key, value)            -> Promise<void>       // forwards `set`
 command(name, args?)       -> Promise<void>       // calibrate | testPulse | forgetCar | record | listWheels | reconnect | enable
 lmuControls()              -> Promise<summary>    // LMU's direct input.json, read-only (above)
+profileSave({name, game})  -> Promise<state>      // new profile from MyFFB's current feel settings
+profileUse(id)             -> Promise<state>      // put it on the wheel (now, or at MyFFB's next start)
+profileRelease()           -> Promise<state>      // no profile in use
+profileUpdate(id, {name?, game?}) -> Promise<state>
+profileDelete(id)          -> Promise<state>
 onState(cb)                -> unsubscribe fn      // full state object above, on every change (status: max 10 Hz)
 ```
 
 `available` = on this channel. `state` = "off" | "starting" | "running" | "crashed" |
 "already-running" | "missing-exe". IPC channel names: `wheel:getState`, `wheel:setEnabled`,
-`wheel:set`, `wheel:command`, `wheel:lmuControls`, event `wheel:state`.
+`wheel:set`, `wheel:command`, `wheel:lmuControls`, `wheel:profileSave`, `wheel:profileUse`,
+`wheel:profileRelease`, `wheel:profileUpdate`, `wheel:profileDelete`, event `wheel:state`.
+
+### Profiles (added 2026-12-03; all Apex-side, MyFFB unchanged)
+
+Named copies of the feel settings, kept by Apex in `settings.wheel.profiles`
+(`electron/wheel-profiles.js`), pushed to MyFFB as ordinary `set`s. Hardware never travels:
+dirSign, invert, irTorqueSign, deviceGuid, deviceMatch, vjoyId, vjoyPassthrough. Each profile is
+tagged `lmu`, `iracing` or none. When `status.game` changes to a game (not on a "none" blink back
+to the same game), that game's profile loads: the one last picked for it, else the newest tagged
+for it; main shows an in-game notice. With none tagged, a profile of the OTHER game in use is put
+down, so edits cannot land in it. Every renderer `set` of a feel key is copied into the profile in
+use (saved 0.8 s after the last). `state.profiles` = `{ list: [{id,name,game,updatedAt}], active,
+byGame, lastLoaded, max }` (values never leave main).
 
 ## 7. Renderer: the Wheel tab
 
