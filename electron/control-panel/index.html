@@ -1084,6 +1084,36 @@
                only while it runs: a page of locked sliders helps nobody. -->
           <div class="wh-settings" id="wh-settings" hidden>
 
+            <!-- Profiles: named copies of the feel settings, one per game.
+                 Main keeps them (electron/wheel-profiles.js); the one in use
+                 follows every change, and a game's own loads when it starts. -->
+            <section class="card wh-prof" id="wh-prof">
+              <h2 class="card__title"><svg class="icon"><use href="#i-folder" /></svg>Profiles</h2>
+              <p class="card__desc" id="wh-prof-line">Save these settings under a name and tag them to a game: they load by themselves when that game starts.</p>
+              <div class="wh-prof__row" id="wh-prof-current" hidden>
+                <select class="field__input field__input--wide" id="wh-prof-select" aria-label="Profile in use"></select>
+                <select class="field__input" id="wh-prof-game" aria-label="Loads in which game">
+                  <option value="lmu">Loads in LMU</option>
+                  <option value="iracing">Loads in iRacing</option>
+                  <option value="">Only when I pick it</option>
+                </select>
+                <button class="btn btn--ghost btn--sm" id="wh-prof-rename" type="button">Rename</button>
+                <button class="btn btn--ghost btn--sm" id="wh-prof-delete" type="button">Delete</button>
+              </div>
+              <form class="wh-prof__row wh-prof__new" id="wh-prof-new">
+                <input class="field__input field__input--wide" id="wh-prof-name" type="text" maxlength="40"
+                  placeholder="Name, e.g. GT3 LMU" aria-label="Profile name" />
+                <select class="field__input" id="wh-prof-newgame" aria-label="Loads in which game">
+                  <option value="lmu">Loads in LMU</option>
+                  <option value="iracing">Loads in iRacing</option>
+                  <option value="">Only when I pick it</option>
+                </select>
+                <button class="btn btn--accent btn--sm" id="wh-prof-save" type="submit">Save as new profile</button>
+                <button class="btn btn--ghost btn--sm" id="wh-prof-cancel" type="button" hidden>Cancel</button>
+              </form>
+              <p class="field__hint wh-prof__msg" id="wh-prof-msg" role="status"></p>
+            </section>
+
             <section class="card" id="wh-feel">
               <h2 class="card__title"><svg class="icon"><use href="#i-sliders-horizontal" /></svg>Feel</h2>
               <p class="card__desc">The same sliders as Assetto Corsa EVO's force feedback pages.</p>

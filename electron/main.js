@@ -3004,6 +3004,13 @@ const wheelService = wheelFfb.createWheelService({
   onState: (state) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('wheel:state', state);
   },
+  // A game started and its wheel profile went on: say so where the driver
+  // is looking. A profile picked by hand in the tab needs no notice.
+  onProfileLoaded: ({ name, game, auto }) => {
+    if (!auto) return;
+    const where = game === 'iracing' ? 'iRacing' : game === 'lmu' ? 'LMU' : '';
+    sendIngameNotice({ kind: 'ok', text: `Wheel profile: ${name}${where ? ` (${where})` : ''}`, dwellMs: 6000 });
+  },
   // Where LMU's player folder is, for the read-only check of its controller
   // binds (direct input.json). The same finder as the setups and keybinds, so
   // the Game folder override applies. The Steam roots are primed first, once:

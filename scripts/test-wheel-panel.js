@@ -338,7 +338,7 @@ function fakeEl(tag, id) {
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
-    fire(type) { return Promise.all((listeners[type] || []).map((fn) => fn({ target: this }))); },
+    fire(type) { return Promise.all((listeners[type] || []).map((fn) => fn({ target: this, preventDefault() {} }))); },
     // Descendant lookups by class or data attribute, over built children only.
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
     querySelectorAll(sel) {
@@ -443,6 +443,11 @@ function fakeBridge(state) {
     set: (k, v) => { calls.push(['set', k, v]); return Promise.resolve(); },
     command: (n, a) => { calls.push(['command', n, a]); return Promise.resolve(); },
     lmuControls: () => { calls.push(['lmuControls']); return Promise.resolve(bridgeLmu.value); },
+    profileSave: (spec) => { calls.push(['profileSave', spec]); return Promise.resolve(state); },
+    profileUse: (id) => { calls.push(['profileUse', id]); return Promise.resolve(state); },
+    profileRelease: () => { calls.push(['profileRelease']); return Promise.resolve(state); },
+    profileUpdate: (id, patch) => { calls.push(['profileUpdate', id, patch]); return Promise.resolve(state); },
+    profileDelete: (id) => { calls.push(['profileDelete', id]); return Promise.resolve(state); },
     onState: (cb) => { listeners.push(cb); return () => listeners.splice(listeners.indexOf(cb), 1); },
   };
 }
@@ -787,6 +792,59 @@ async function main() {
   check('the router starts and stops it', /window\.apexWheel\?\.shown\(\)/.test(panelJs) && /window\.apexWheel\?\.hidden\(\)/.test(panelJs));
   const wp = fs.readFileSync(path.join(PANEL, 'wheel-panel.js'), 'utf8') + fs.readFileSync(path.join(PANEL, 'wheel-logic.js'), 'utf8');
   check('no hex colours in the panel files (parity scanner)', !/['"]#[0-9a-fA-F]{3,8}['"]/.test(wp));
+
+  // Profiles card (electron/wheel-profiles.js keeps them in main).
+  {
+    const none = { list: [], active: null, byGame: {}, lastLoaded: null, max: 24 };
+    const st = { available: true, enabled: true, state: 'running', settings: SETTINGS, status: STATUS, wheels: WHEELS, profiles: none };
+    const b = fakeBridge(st);
+    const r = boot({ bridge: b });
+    await tick();
+    check('profiles: none yet, the picker is away', r.$('wh-prof-current').hidden && /tag them to a game/.test(r.$('wh-prof-line').textContent));
+    check('profiles: a new one is tagged for the game running', r.$('wh-prof-newgame').value === 'lmu');
+    r.$('wh-prof-name').value = '';
+    await r.$('wh-prof-new').fire('submit');
+    check('profiles: no name, nothing sent', !b.calls.some((c) => c[0] === 'profileSave') && /name/.test(r.$('wh-prof-msg').textContent));
+    r.$('wh-prof-name').value = '  LMU GT3 ';
+    await r.$('wh-prof-new').fire('submit');
+    await tick();
+    check('profiles: save sends name + game', b.calls.some((c) => c[0] === 'profileSave' && c[1].name === 'LMU GT3' && c[1].game === 'lmu'));
+
+    const prof = { list: [{ id: 'p-1', name: 'LMU GT3', game: 'lmu' }, { id: 'p-2', name: 'iRacing', game: 'iracing' }], active: 'p-1', byGame: { lmu: 'p-1' },
+      lastLoaded: { id: 'p-1', name: 'LMU GT3', game: 'lmu', auto: true, at: Date.now() }, max: 24 };
+    st.profiles = prof; // what main answers from now on
+    b.push(Object.assign({}, st));
+    check('profiles: the one in use is picked', !r.$('wh-prof-current').hidden && r.$('wh-prof-select').value === 'p-1');
+    check('profiles: list shows each game', r.$('wh-prof-select').children.map((o) => o.textContent).join('|') === 'No profile in use|LMU GT3 · LMU|iRacing · iRacing',
+      r.$('wh-prof-select').children.map((o) => o.textContent).join('|'));
+    check('profiles: the line says changes follow and when it loads', /"LMU GT3" is on the wheel/.test(r.$('wh-prof-line').textContent) && /whenever LMU starts/.test(r.$('wh-prof-line').textContent));
+    r.$('wh-prof-select').value = 'p-2';
+    await r.$('wh-prof-select').fire('change');
+    check('profiles: picking one loads it', b.calls.some((c) => c[0] === 'profileUse' && c[1] === 'p-2'));
+    await tick();
+    await tick();
+    r.$('wh-prof-game').value = 'iracing';
+    await r.$('wh-prof-game').fire('change');
+    check('profiles: re-tag', b.calls.some((c) => c[0] === 'profileUpdate' && c[1] === 'p-1' && c[2].game === 'iracing'));
+    await tick();
+    await tick();
+    await r.$('wh-prof-delete').fire('click');
+    check('profiles: delete asks twice', !b.calls.some((c) => c[0] === 'profileDelete') && r.$('wh-prof-delete').textContent === 'Press again to delete');
+    await r.$('wh-prof-delete').fire('click');
+    check('profiles: …then deletes', b.calls.some((c) => c[0] === 'profileDelete' && c[1] === 'p-1'));
+    await tick();
+    await tick();
+
+    b.push(Object.assign({}, st, { profiles: { list: prof.list, active: null, byGame: {}, lastLoaded: { id: null, game: 'lmu', auto: true, at: Date.now() }, max: 24 } }));
+    check('profiles: a game with no profile says changes are not kept', /No profile is tagged for LMU/.test(r.$('wh-prof-line').textContent), r.$('wh-prof-line').textContent);
+  }
+  {
+    const old = fakeBridge({ available: true, enabled: true, state: 'running', settings: SETTINGS, status: STATUS, wheels: WHEELS });
+    delete old.profileUse;
+    const r = boot({ bridge: old });
+    await tick();
+    check('profiles: an older main hides the card', r.$('wh-prof').hidden === true && !r.threw);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
