@@ -5,6 +5,30 @@
      app until it is renamed.
 -->
 
+## 1.3.19 — 2026-12-03
+
+### Added
+
+- **Setups: History is back.** The History page, after the six garage pages,
+  keeps every version of a car's setup at each track, so you can go back to
+  how it was before you started changing things. A version is saved when
+  you Apply, when your slider edits settle, and when something changes in
+  the game's own garage screen, even with the Setups tab closed. Each
+  version shows what moved, in the game's own wording. Compare with now
+  shows what going back would change, and "Restore this version" stages it:
+  nothing reaches the car until you press Apply. Fuel, virtual energy and
+  pit-stop plans are never part of a version. History can be read with the
+  game closed too.
+
+### Fixed
+
+- **Publishing an imported setup.** Setups you imported from LMU's own setup
+  folders (GO Setups files, for example) were missing their track, so
+  publishing one failed with "no track attached". They now take their track
+  from the folder they came from, and your existing imports find theirs
+  again. A setup imported from anywhere else gets a Track choice in the
+  publish dialog, which also lets you send it to the game afterwards.
+
 ## 1.3.18 — 2026-12-02
 
 ### Added
