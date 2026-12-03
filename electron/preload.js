@@ -347,6 +347,8 @@ contextBridge.exposeInMainWorld('apex', {
     /** Edit name/colour/session/notes. */
     libUpdate: (id, patch) => ipcRenderer.invoke('setuplib:update', { id, patch }),
     libDelete: (id) => ipcRenderer.invoke('setuplib:delete', { id }),
+    /** LMU's Settings subfolders (one per track): `{ ok, folders: string[] }`. */
+    libTrackFolders: () => ipcRenderer.invoke('setuplib:trackFolders'),
     /** Share: OS save dialog handing out the raw .svm. */
     libExport: (id) => ipcRenderer.invoke('setuplib:export', { id }),
     /** Share: the .svm onto the clipboard as a FILE — Ctrl+V into Discord/WhatsApp. */
