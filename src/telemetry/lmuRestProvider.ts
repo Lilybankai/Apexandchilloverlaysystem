@@ -127,6 +127,7 @@ import {
 } from './penalties';
 import { fingerprintGarageData } from './setupFingerprint';
 import { readSetupOnCar, type SetupOnCar } from './setupOnCar';
+import { publishGarage } from './garageTap';
 import {
   LapTraceRecorder,
   writeTrace,
@@ -1814,6 +1815,9 @@ export class LmuRestProvider implements TelemetryProvider {
     if (garage && typeof garage === 'object') {
       this.garageDataRaw = garage;
       this.lastMfdOkAt = Date.now();
+      // The Setups tab's History records garage-screen edits from this same
+      // payload rather than polling it a second time (see garageTap.ts).
+      publishGarage(garage);
     }
   }
 
