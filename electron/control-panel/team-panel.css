@@ -70,6 +70,46 @@
 .team-headline.team-band--ok { color: var(--ok); }
 .team-headline.team-band--warn { color: var(--warn); }
 
+/* Setup on the car. */
+.team-setup__name {
+  font: 700 17px var(--font-display);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  margin: 2px 0 2px;
+}
+.team-setup__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px 14px;
+  margin: 8px 0 0;
+}
+.team-setup__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.06));
+  font-size: 12.5px;
+}
+.team-setup__row dt { color: var(--text-3); margin: 0; }
+.team-setup__row dd { color: var(--text); margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.team-setup__row dd small { display: block; color: var(--text-3); font-size: 11px; }
+.team-setup__row.team-band--warn dd { color: var(--warn); }
+.team-setup__changes {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 12.5px;
+}
+.team-setup__changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  color: var(--text-3);
+}
+.team-setup__changes b { color: var(--warn); font-weight: 600; }
+
 /* Legend chips under the charts — click to hide/show a driver. */
 .team-legend {
   display: flex;

@@ -1467,9 +1467,14 @@ export class IRacingProvider implements TelemetryProvider {
       brake: round3(clamp01(or(f.num('Brake'), 0))),
       clutch: fin(clutch) ? round3(clamp01(1 - clutch)) : 0,
       // iRacing's wheel angle is + = left (CCW); the contract's steer is + = right.
-      steer: fin(steerRad) && fin(maxRad) && maxRad > 0 ? round3(clamp(-steerRad / maxRad, -1, 1)) : 0,
+      // SteeringWheelAngleMax is the FULL lock-to-lock, not the half-lock: on a live
+      // capture (CTS-V, 2026-12-01) the angle stopped at exactly ±max/2 at full lock.
+      // Read as the half-lock, steer reached only ±0.5 and the range came out doubled.
+      // Degrees (steer × range / 2) were right either way, so older traces still plot
+      // correctly in degrees; only their percent scale is half.
+      steer: fin(steerRad) && fin(maxRad) && maxRad > 0 ? round3(clamp(-steerRad / (maxRad / 2), -1, 1)) : 0,
     };
-    if (fin(maxRad) && maxRad > 0) pedals.steerRangeDeg = Math.round(2 * maxRad * DEG);
+    if (fin(maxRad) && maxRad > 0) pedals.steerRangeDeg = Math.round(maxRad * DEG);
     // ABS: iRacing publishes only an on/off flag. Held for 150 ms so a flicker
     // is visible; there is no TC channel, so `tc` is omitted.
     if (f.has('BrakeABSactive')) {

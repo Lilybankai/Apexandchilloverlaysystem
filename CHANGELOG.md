@@ -5,6 +5,186 @@
      app until it is renamed.
 -->
 
+## 1.3.20-beta.1 — 2026-12-03
+
+The beta picks up 1.3.19, which brings setup History back and lets imported
+setups be published, for everyone.
+
+### Added
+
+- **Wheel: profiles.** Save your force feedback settings as a named profile
+  and tag it to a game. When that game starts, its profile goes on the wheel
+  by itself, and a notice in game tells you which one. The profile in use
+  keeps every change you make as you make it, so there is nothing to save.
+  If a game starts with no profile tagged for it, the other game's profile
+  is put down, so tuning for LMU can no longer overwrite your iRacing
+  settings. Your calibrated direction and wheel choice are never part of a
+  profile. Find it on the Profiles card at the top of the Wheel tab's
+  settings.
+
+### Fixed
+
+- **Three Wheel sliders that sprang back.** iRacing's Latency compensation
+  and Road & tyre detail, and LMU's spike limiter, could be moved but never
+  changed anything. They work now.
+- **Everything from 1.3.19.** See 1.3.19 below.
+
+## 1.3.19 — 2026-12-03
+
+### Added
+
+- **Setups: History is back.** The History page, after the six garage pages,
+  keeps every version of a car's setup at each track, so you can go back to
+  how it was before you started changing things. A version is saved when
+  you Apply, when your slider edits settle, and when something changes in
+  the game's own garage screen, even with the Setups tab closed. Each
+  version shows what moved, in the game's own wording. Compare with now
+  shows what going back would change, and "Restore this version" stages it:
+  nothing reaches the car until you press Apply. Fuel, virtual energy and
+  pit-stop plans are never part of a version. History can be read with the
+  game closed too.
+
+### Fixed
+
+- **Publishing an imported setup.** Setups you imported from LMU's own setup
+  folders (GO Setups files, for example) were missing their track, so
+  publishing one failed with "no track attached". They now take their track
+  from the folder they came from, and your existing imports find theirs
+  again. A setup imported from anywhere else gets a Track choice in the
+  publish dialog, which also lets you send it to the game afterwards.
+
+## 1.3.19-beta.1 — 2026-12-02
+
+The beta picks up 1.3.18, which takes the setup on the car in the Team tab
+and the 2D track map to everyone. Beta testers had both in 1.3.18-beta.7;
+the Wheel tab, iRacing and the other beta features carry on as before.
+
+### Changed
+
+- **Everything from 1.3.18.** See 1.3.18 below.
+
+## 1.3.18 — 2026-12-02
+
+### Added
+
+- **Team tab: the setup on the car.** A new "Setup on the car" widget shows
+  which setup the driver in the seat has loaded in Le Mans Ultimate, so the
+  whole crew can see it during an endurance race: the setup's name, the main
+  values (wings, anti-roll bars, ride heights, springs, camber, toe,
+  pressures, compound), and a warning if it has been changed in the garage
+  since it was saved, with what changed. In the Team view it also tells you
+  whether the setup on the car matches the one loaded on your own PC, and
+  which values differ — worth a look before a driver swap. Boards still on a
+  stock layout get it automatically; on your own layout, add it from Board.
+  Everyone in the team needs this version for their setup to show.
+- **Track map: a 2D design.** A plain top-down outline of the circuit, with
+  every car shown as a circle in its class colour and its class position
+  written inside. Your own car is a size bigger with a glow. Pick it from the
+  Design dropdown on the Track Map card; the raised 3D map stays the default.
+
+## 1.3.18-beta.7 — 2026-12-02
+
+### Added
+
+- **Team tab: the setup on the car.** A new "Setup on the car" widget shows
+  which setup the driver in the seat has loaded in Le Mans Ultimate, so the
+  whole crew can see it during an endurance race: the setup's name, the main
+  values (wings, anti-roll bars, ride heights, springs, camber, toe,
+  pressures, compound), and a warning if it has been changed in the garage
+  since it was saved, with what changed. In the Team view it also tells you
+  whether the setup on the car matches the one loaded on your own PC, and
+  which values differ — worth a look before a driver swap. Boards still on a
+  stock layout get it automatically; on your own layout, add it from Board.
+  Everyone in the team needs this beta for their setup to show.
+- **Track map: a 2D design.** A plain top-down outline of the circuit, with
+  every car shown as a circle in its class colour and its class position
+  written inside. Your own car is a size bigger with a glow. Pick it from the
+  Design dropdown on the Track Map card; the raised 3D map stays the default.
+
+## 1.3.18-beta.6 — 2026-12-02
+
+More work on force feedback in the Wheel tab, for both Le Mans Ultimate and
+iRacing. **The Wheel tab is still an early alpha and will have issues**: the
+tab now says so at the top, and the warning in 1.3.18-beta.4 still applies.
+
+### Added
+
+- **Early-alpha notice on the Wheel tab.** A short list of how to use it
+  safely while it's this early: switch on with the car stationary and your
+  hands off the wheel, keep the Output limit low until you trust it, and
+  switch it off and on again if the forces stop.
+- **Every slider explains itself.** Each slider on the Wheel tab now has a
+  one-line description of what it does.
+- **Check LMU's controls.** In Le Mans Ultimate mode, the Wheel tab reads
+  LMU's controller settings (it never changes them) and warns you if steering
+  isn't on vJoy, if LMU's own force feedback is still on for your wheelbase,
+  or if LMU remembers several vJoy devices from earlier vJoy setups.
+- **iRacing: less delay, more weight.** iRacing sends its steering force a
+  frame late; Apex now takes most of that delay out, so the weight arrives
+  with the car instead of after it. Two new sliders: **Latency compensation**
+  and **Road & tyre detail**. Auto strength in iRacing now puts each car's
+  peak force just under your Output limit, so the weight keeps building
+  through a corner instead of going flat.
+- **LMU spike limiter** (Advanced). Trims one-frame spikes in LMU's steering
+  force instead of averaging two frames, so the force arrives about 3 ms
+  sooner. 0% keeps the old behaviour.
+
+### Changed
+
+- **Road, Audio-based FFB, Extra smoothing and Centre boost are Le Mans
+  Ultimate only.** iRacing's own force already carries the road, and these
+  only blurred or delayed it there.
+- **Understeer drop-off now works in Le Mans Ultimate.** LMU doesn't publish
+  tyre load, so the wheel never learned where the front tyres let go. It now
+  learns it from the suspension forces, so the wheel goes lighter as the
+  fronts start to slide.
+- **The steering lock is labelled clearly.** The top of the Wheel tab now
+  says "Car lock 400° (GT3, auto per class)" instead of a bare number that
+  looked like your wheel rotation.
+- **LMU set-up steps** now tell you to switch LMU's own force feedback off
+  for your real wheel, so the two don't fight over it.
+
+### Fixed
+
+- **No force feedback after a pit visit in Le Mans Ultimate.** LMU mutes and
+  restarts force feedback on the wheel when you leave or rejoin the car, or
+  click back into the game, and the forces could stay off until you switched
+  them off and on. Apex now picks them up again on its own.
+- **Calibration that never finished.** Calibrating the direction now always
+  ends with a result, and if the wheel didn't move it tells you why (usually
+  LMU or your wheel software holding the force feedback).
+
+## 1.3.18-beta.5 — 2026-12-01
+
+Force feedback in iRacing now uses much more of the car's live telemetry,
+and the Force feedback switch no longer needs flicking off and on. The
+Wheel tab is still an alpha: the warning in 1.3.18-beta.4 still applies.
+
+### Added
+
+- **Wheel tab in iRacing: oversteer cue, understeer and wheelspin.** iRacing
+  doesn't publish tyre slip, so these were switched off there. Apex now works
+  them out from the car's own movement. The oversteer cue pulls the wheel
+  towards opposite lock as the rear slides, the wheel goes lighter as the
+  fronts run wide, and the rears buzz when they spin up on power. The cue and
+  the understeer feel switch on after about a minute of gentle cornering,
+  once Apex has learned the car's steering. Lock-ups and tyre slips stay
+  Le Mans Ultimate only.
+
+### Fixed
+
+- **Force feedback stopping until you flicked the switch.** If another program
+  took hold of the wheel for a moment, the force feedback could stop and stay
+  off until you switched it off and on again. It now picks up again on its
+  own.
+- **Kerbs in iRacing.** Most kerbs gave no kerb feel at all, because the
+  track marks many of them as plain tarmac. Apex now uses iRacing's own
+  rumble-strip signal for each tyre, so far more kerbs come through.
+- **Bump stop in iRacing.** The wheel's end stop was set at twice the car's
+  real steering lock, so you never reached it. It now sits at the car's lock.
+- **Steering input in iRacing.** The steering on the inputs overlay and in
+  Review only reached half way at full lock. It now reaches full scale.
+
 ## 1.3.18-beta.4 — 2026-12-01
 
 A first look at force feedback in Apex: the new Wheel tab. **It is an alpha,

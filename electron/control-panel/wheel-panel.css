@@ -83,6 +83,30 @@
 .wh-banner .icon { width: 16px; height: 16px; color: var(--bad); flex: 0 0 auto; }
 .wh-banner__text { flex: 1; min-width: 0; color: var(--text); font-size: 13px; }
 
+/* Early-alpha notice at the top of the tab: always visible. */
+.wh-alpha { border-color: rgba(255, 176, 32, 0.45); }
+.wh-alpha .card__title .icon { color: var(--warn); }
+.wh-alpha__list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text);
+  max-width: 80ch;
+}
+
+/* LMU's controls check: warnings only, read from LMU's own file. */
+.wh-lmucheck { border-color: rgba(255, 176, 32, 0.45); }
+.wh-lmucheck .card__title .icon { color: var(--warn); }
+.wh-lmucheck__list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text);
+  max-width: 80ch;
+}
+.wh-lmucheck__list li { margin: 4px 0; }
+.wh-lmucheck__note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
+
 .wh-learn {
   display: flex;
   align-items: center;
@@ -434,3 +458,12 @@
 
 /* A recording's saved path is long and has no spaces to break at. */
 #wh-record-status { overflow-wrap: anywhere; }
+
+/* ---- Profiles ------------------------------------------------------------ */
+.wh-prof__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.wh-prof__row .field__input--wide { flex: 1 1 220px; min-width: 0; }
+.wh-prof__row .field__input:not(.field__input--wide) { flex: 0 0 auto; }
+.wh-prof__msg { min-height: 1.2em; margin-top: 8px; }
+.wh-prof__msg[data-tone="bad"] { color: var(--bad); }
+.wh-prof__msg[data-tone="ok"] { color: var(--ok); }
+#wh-prof-delete[data-armed="true"] { color: var(--bad); }

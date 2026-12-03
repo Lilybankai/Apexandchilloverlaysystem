@@ -122,6 +122,8 @@
     { slug: 'action:vr.mfd', tab: 'vr', label: 'Summoned the MFD in the headset' },
     { slug: 'action:wheel.on', tab: 'wheel', label: 'Switched wheel force feedback on' },
     { slug: 'action:wheel.calibrate', tab: 'wheel', label: 'Calibrated the wheel direction' },
+    { slug: 'action:wheel.profile.save', tab: 'wheel', label: 'Saved a wheel profile' },
+    { slug: 'action:wheel.profile.use', tab: 'wheel', label: 'Picked a wheel profile' },
 
     // Race engineer.
     { slug: 'action:engineer.ask', tab: 'engineer', label: 'Asked the engineer a question' },

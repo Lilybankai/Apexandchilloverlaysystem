@@ -40,11 +40,11 @@ console.log('\nThe slider table');
     'refTorqueIrNm smoothingMs centerBoost prediction hsDamping lowSpeedDamping parkingForce masterLimit ' +
     'useGameFfb invert vjoyPassthrough vjoyId oversteerCue understeer lockups wheelspin surfaceFx impacts ' +
     'autoStrength wobbleGuard autoUndersteer autoOversteer autoRotation baseRotation rotGT rotProto softLock ' +
-    'dirSign irTorqueSign deviceGuid deviceMatch').split(' ');
+    'dirSign irTorqueSign irLead irDetail lmuSpikeLimiter deviceGuid deviceMatch').split(' ');
   const unknown = L.SLIDERS.filter((s) => !KEYS.includes(s.key)).map((s) => s.key);
   check('every slider is a contract setting', unknown.length === 0, unknown.join(',') || L.SLIDERS.length + ' sliders');
   check('no slider twice', new Set(L.SLIDERS.map((s) => s.key)).size === L.SLIDERS.length);
-  check('all 28 of kSliders are here', L.SLIDERS.length === 28, L.SLIDERS.length);
+  check('all 31 of kSliders are here', L.SLIDERS.length === 31, L.SLIDERS.length);
   check('every range is sane', L.SLIDERS.every((s) => s.lo < s.hi && s.step > 0 && s.disp > 0));
   // Frozen from lmuffb/src/main.cpp kSliders — the copy must not drift.
   const want = {
@@ -53,13 +53,14 @@ console.log('\nThe slider table');
     centerBoost: [0, 0.3, 0.01], prediction: [0, 1, 0.05], masterLimit: [0, 1, 0.01],
     baseRotation: [180, 1080, 10], rotGT: [180, 1080, 10], rotProto: [180, 1080, 10], softLock: [0, 1, 0.01],
     oversteerCue: [0, 2, 0.01], understeer: [0, 1, 0.01], impacts: [0, 2, 0.01],
+    irLead: [0, 1, 0.05], irDetail: [0, 2, 0.05], lmuSpikeLimiter: [0, 1, 0.05],
   };
   const drift = Object.entries(want).filter(([k, [lo, hi, step]]) => {
     const s = L.slider(k);
     return !s || s.lo !== lo || s.hi !== hi || s.step !== step;
   }).map(([k]) => k);
   check('ranges match kSliders', drift.length === 0, drift.join(',') || 'as frozen');
-  check('Feel has the nine AC EVO sliders', L.slidersIn('feel').length === 9);
+  check('Feel has the nine AC EVO sliders and the two iRacing ones', L.slidersIn('feel').length === 11);
   check('Real-car feel has six', L.slidersIn('real').length === 6);
   check('rotation is the setup step, not Advanced', L.slider('baseRotation').group === 'setup');
 }
@@ -89,11 +90,17 @@ console.log('\nThe iRacing gate');
   check('MyFFB names the game', L.effectiveGame({ game: 'iracing' }, 'lmu') === 'iracing');
   check('no game: the panel sim decides', L.effectiveGame({ game: 'none' }, 'iracing') === 'iracing');
   check('nothing at all: LMU', L.effectiveGame(null, undefined) === 'lmu');
-  const greyed = ['slips', 'oversteerCue', 'understeer', 'lockups', 'wheelspin', 'autoUndersteer', 'autoOversteer'];
-  check('iRacing greys the slip effects and tuners', greyed.every((k) => L.blockedOn('iracing', k)));
-  const kept = ['ffbGain', 'road', 'curbs', 'abs', 'audio', 'surfaceFx', 'impacts', 'autoStrength', 'wobbleGuard'];
+  // MyFFB derives the oversteer cue, understeer, wheelspin and both slip tuners in iRacing (lmuffb b941dc5);
+  // the two that need contact-patch slide or front wheel speed stay greyed, and since lmuffb iracing-lead
+  // so do Road, Audio, Extra smoothing and Centre boost (MyFFB ignores them in iRacing).
+  const greyed = ['slips', 'lockups', 'road', 'audio', 'smoothingMs', 'centerBoost', 'lmuSpikeLimiter'];
+  check('iRacing greys the LMU-only settings', greyed.every((k) => L.blockedOn('iracing', k)));
+  const kept = ['ffbGain', 'curbs', 'abs', 'surfaceFx', 'impacts', 'autoStrength', 'wobbleGuard',
+    'oversteerCue', 'understeer', 'wheelspin', 'autoUndersteer', 'autoOversteer', 'irLead', 'irDetail'];
   check('and nothing else', kept.every((k) => !L.blockedOn('iracing', k)));
-  check('LMU greys nothing', [...greyed, ...kept].every((k) => !L.blockedOn('lmu', k)));
+  const irOnly = ['irLead', 'irDetail'];
+  check('LMU greys only the iRacing latency compensation and detail', irOnly.every((k) => L.blockedOn('lmu', k)));
+  check('and nothing else in LMU', [...greyed, ...kept].filter((k) => !irOnly.includes(k)).every((k) => !L.blockedOn('lmu', k)));
 }
 
 /* ========================================================================== */
@@ -186,7 +193,7 @@ console.log('\nAuto-tune');
   check('one wobble, singular', /1 wobble caught/.test(lmu[1].text));
   check('understeer still learning', /Learning/.test(lmu[2].text) && !lmu[2].learned);
   const ir = L.autotuneRows({ autotune: at }, 'iracing');
-  check('iRacing: the slip tuners say LMU only', ir[2].blocked && ir[3].blocked && ir[3].text === 'LMU only');
+  check('iRacing: the slip tuners learn there too', !ir[2].blocked && !ir[3].blocked && /0\.3°/.test(ir[3].text) && /Learning/.test(ir[2].text));
   check('no status at all does not throw', L.autotuneRows(null, 'lmu').length === 4);
 }
 
@@ -226,6 +233,86 @@ console.log('\nThe write throttle (fake clock)');
 }
 
 /* ========================================================================== */
+console.log('\nThe steering lock in the strip');
+/* ========================================================================== */
+{
+  const S = { autoRotation: true, baseRotation: 900, rotGT: 400, rotProto: 360 };
+  check('auto, GT3 in LMU: says it is the car lock, per class',
+    L.rotationText({ rotationDeg: 400, game: 'lmu', connected: true, carClass: 'GT3' }, S) === 'Car lock 400° (GT3, auto per class)',
+    L.rotationText({ rotationDeg: 400, game: 'lmu', connected: true, carClass: 'GT3' }, S));
+  check('auto, no car yet: no class named',
+    L.rotationText({ rotationDeg: 360, game: 'none', connected: false, carClass: '' }, S) === 'Car lock 360° (auto per class)');
+  check('auto off: the full wheel', L.rotationText({ rotationDeg: 900 }, Object.assign({}, S, { autoRotation: false })) === 'Lock 900° (full wheel)');
+  check('auto on but the class lock is the whole wheel: full wheel', L.rotationText({ rotationDeg: 900, game: 'lmu' }, S) === 'Lock 900° (full wheel)');
+  check('iRacing: the car\'s own lock', L.rotationText({ rotationDeg: 540, game: 'iracing', connected: true }, S) === 'Car lock 540° (from iRacing, per car)');
+  check('no settings yet: never a bare number', /^Lock 400°/.test(L.rotationText({ rotationDeg: 400 }, null)));
+  check('nothing to show', L.rotationText({}, S) === '—' && L.rotationText(null, S) === '—');
+}
+
+/* ========================================================================== */
+console.log('\nCalibration results, in words');
+/* ========================================================================== */
+{
+  const codes = ['wheel-didnt-move', 'no-wheel', 'no-reading', 'timeout', 'myffb-stopped', 'not-running'];
+  check('every known code has its own words', codes.every((c) => !/Calibration failed/.test(L.calibrationError(c))));
+  check('didn\'t move names LMU / Pit House holding force feedback', /LMU/.test(L.calibrationError('wheel-didnt-move')) && /Pit House/.test(L.calibrationError('wheel-didnt-move')));
+  check('timeout says close the game', /Close the game/.test(L.calibrationError('timeout')));
+  check('an unknown code is still shown', /Calibration failed \(weird\)/.test(L.calibrationError('weird')));
+}
+
+/* ========================================================================== */
+console.log("\nLMU's controller binds: the warnings");
+/* ========================================================================== */
+// The tester's direct input.json (2026-12-02), as main summarises it.
+const LMU_CTRL = {
+  found: true,
+  devices: [
+    { key: 'MOZA AB9 FFB Base-8AAB7EC40F6AE86C', name: 'MOZA AB9 FFB Base', product: '{1000346E-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'MOZA SRP2 pedals-32BA2365EE9DD997', name: 'MOZA SRP2 pedals', product: '{0003346E-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'Pedal Haptic Feedback Module-85337D12A0101F2C', name: 'Pedal Haptic Feedback Module', product: '{002F346E-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'R5 Base-9E385B5E855ADEF7', name: 'R5 Base', product: '{0004346E-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'TPR T.Pendular Rudder-C4A1D8F45621ECD8', name: 'TPR T.Pendular Rudder', product: '{B68F044F-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: false },
+    { key: 'vJoy Device-360FD0044CEEAFBA', name: 'vJoy Device', product: '{BEAD1234-0000-0000-0000-504944564944}', ffb: false, strength: 10000, vjoy: true },
+    { key: 'vJoy Device-57C0ED29D9C892E9', name: 'vJoy Device', product: '{BEAD1234-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: true },
+    { key: 'vJoy Device-5BE2795B7A90166C', name: 'vJoy Device', product: '{BEAD1234-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: true },
+    { key: 'vJoy Device-C6D88E0B607C37D0', name: 'vJoy Device', product: '{BEAD1234-0000-0000-0000-504944564944}', ffb: true, strength: 10000, vjoy: true },
+  ],
+  steer: { left: 'vJoy Device-5BE2795B7A90166C', right: 'vJoy Device-5BE2795B7A90166C' },
+};
+{
+  const ids = (w) => w.map((x) => x.id).join();
+  const r5Driven = {
+    status: { wheel: { open: true, name: 'R5 Base' } },
+    wheels: { list: [{ name: 'R5 Base', guid: '{inst-r5}', product: '{0004346E-0000-0000-0000-504944564944}', selected: true }] },
+  };
+  const w = L.lmuControlWarnings(LMU_CTRL, r5Driven);
+  check('the tester\'s file: FFB and stale vJoy, steering fine', ids(w) === 'ffb,vjoy', ids(w));
+  const ffb = w.find((x) => x.id === 'ffb');
+  check('FFB names the wheel MyFFB drives, and only it', /R5 Base/.test(ffb.text) && !/AB9|pedals|Rudder|Haptic/.test(ffb.text), ffb.text);
+  check('…and says to turn it off in LMU', /turn Force Feedback off/.test(ffb.text));
+  check('four vJoy entries counted', /remembers 4 vJoy devices/.test(w.find((x) => x.id === 'vjoy').text));
+  const byProduct = L.lmuControlWarnings(LMU_CTRL, { wheels: { list: [{ name: 'Something else', guid: '{i}', product: '{0004346e-0000-0000-0000-504944564944}' }] } });
+  check('matched by product guid (PID/VID) when the names differ', /R5 Base/.test((byProduct.find((x) => x.id === 'ffb') || {}).text || ''));
+  const off = L.lmuControlWarnings(LMU_CTRL, null);
+  const offText = (off.find((x) => x.id === 'ffb') || {}).text || '';
+  check('MyFFB off: bases by name, pedals / rudder / haptics left out', /R5 Base/.test(offText) && /AB9/.test(offText) && !/pedals|Rudder|Haptic/.test(offText), offText);
+
+  const devs = (f) => LMU_CTRL.devices.map((d) => Object.assign({}, d, f(d) || {}));
+  const fixed = { found: true, devices: devs((d) => (d.vjoy ? null : { ffb: false })).filter((d) => !d.vjoy || d.key.startsWith('vJoy Device-5BE2')), steer: LMU_CTRL.steer };
+  check('all put right: no warnings', L.lmuControlWarnings(fixed, r5Driven).length === 0);
+  const zero = { found: true, devices: devs((d) => (d.name === 'R5 Base' ? { strength: 0 } : null)), steer: LMU_CTRL.steer };
+  check('strength 0 counts as off', !L.lmuControlWarnings(zero, r5Driven).some((x) => x.id === 'ffb'));
+  const onWheel = Object.assign({}, LMU_CTRL, { steer: { left: 'R5 Base-9E385B5E855ADEF7', right: 'R5 Base-9E385B5E855ADEF7' } });
+  const steer = L.lmuControlWarnings(onWheel, r5Driven).find((x) => x.id === 'steer');
+  check('steering on the real wheel: says so, names it', steer && /steers with R5 Base, not vJoy/.test(steer.text), steer && steer.text);
+  check('steering unbound: says so', /no steering bound/.test(L.lmuControlWarnings(Object.assign({}, LMU_CTRL, { steer: { left: null, right: null } }), r5Driven)[0].text));
+  check('half bound: says so', /half bound/.test(L.lmuControlWarnings(Object.assign({}, LMU_CTRL, { steer: { left: 'vJoy Device-5BE2795B7A90166C', right: null } }), r5Driven)[0].text));
+  check('bound to a device LMU no longer lists: still checked by its name',
+    /steers with Old Wheel/.test(L.lmuControlWarnings(Object.assign({}, LMU_CTRL, { steer: { left: 'Old Wheel-0123456789ABCDEF', right: 'Old Wheel-0123456789ABCDEF' } }), r5Driven)[0].text));
+  check('no file: nothing', L.lmuControlWarnings({ found: false }, r5Driven).length === 0 && L.lmuControlWarnings(null, null).length === 0);
+}
+
+/* ========================================================================== */
 console.log('\nwheel-panel.js renders (vm, fake DOM)');
 /* ========================================================================== */
 
@@ -251,7 +338,7 @@ function fakeEl(tag, id) {
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
-    fire(type) { return Promise.all((listeners[type] || []).map((fn) => fn({ target: this }))); },
+    fire(type) { return Promise.all((listeners[type] || []).map((fn) => fn({ target: this, preventDefault() {} }))); },
     // Descendant lookups by class or data attribute, over built children only.
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
     querySelectorAll(sel) {
@@ -277,7 +364,7 @@ function matches(el, sel) {
   return false;
 }
 
-function boot({ bridge, active = true, sim = 'lmu' }) {
+function boot({ bridge, active = true, sim = 'lmu', clock }) {
   const byId = new Map();
   const view = fakeEl('section');
   view.attrs['data-active'] = active ? 'true' : 'false';
@@ -323,7 +410,7 @@ function boot({ bridge, active = true, sim = 'lmu' }) {
     },
     setTimeout: (fn, ms) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
-    Date,
+    Date: clock ? { now: () => clock.t } : Date,
     JSON,
     Math,
     Number,
@@ -340,9 +427,10 @@ function boot({ bridge, active = true, sim = 'lmu' }) {
   } catch (e) {
     threw = e;
   }
-  return { window, $: (id) => document.querySelector('#' + id), threw, storage, view };
+  return { window, $: (id) => document.querySelector('#' + id), threw, storage, view, timers };
 }
 
+const bridgeLmu = { value: { found: false } };
 function fakeBridge(state) {
   const calls = [];
   const listeners = [];
@@ -354,6 +442,12 @@ function fakeBridge(state) {
     setEnabled: (on) => { calls.push(['setEnabled', on]); return Promise.resolve(state); },
     set: (k, v) => { calls.push(['set', k, v]); return Promise.resolve(); },
     command: (n, a) => { calls.push(['command', n, a]); return Promise.resolve(); },
+    lmuControls: () => { calls.push(['lmuControls']); return Promise.resolve(bridgeLmu.value); },
+    profileSave: (spec) => { calls.push(['profileSave', spec]); return Promise.resolve(state); },
+    profileUse: (id) => { calls.push(['profileUse', id]); return Promise.resolve(state); },
+    profileRelease: () => { calls.push(['profileRelease']); return Promise.resolve(state); },
+    profileUpdate: (id, patch) => { calls.push(['profileUpdate', id, patch]); return Promise.resolve(state); },
+    profileDelete: (id) => { calls.push(['profileDelete', id]); return Promise.resolve(state); },
     onState: (cb) => { listeners.push(cb); return () => listeners.splice(listeners.indexOf(cb), 1); },
   };
 }
@@ -422,7 +516,7 @@ async function main() {
     check('running LMU: settings shown', !r.$('wh-settings').hidden && r.$('wh-offnote').hidden);
     check('running LMU: the iRacing note is away', r.$('wh-real-ir').hidden);
     const feel = r.$('wh-feel-grid').children;
-    check('Feel: nine rows built', feel.length === 9);
+    check('Feel: eleven rows built', feel.length === 11);
     const gain = feel[0];
     const input = gain.children[1];
     check('a slider shows the stored value', input.value === '0.42' && gain.children[0].children[1].textContent === '42%');
@@ -472,7 +566,7 @@ async function main() {
       !r.$('wh-learn').hidden && r.$('wh-learn-pct').textContent === '40%' && r.$('wh-learn-fill').style.width === '40%');
     const real = r.$('wh-real-grid').children;
     const blocked = real.filter((row) => row.dataset.blocked === 'true').map((row) => row.dataset.key);
-    check('iRacing: the four slip effects greyed', blocked.join() === 'oversteerCue,understeer,lockups,wheelspin', blocked.join());
+    check('iRacing: only lock-ups greyed on Real-car feel', blocked.join() === 'lockups', blocked.join());
     check('iRacing: and their sliders locked', real.filter((row) => row.dataset.blocked === 'true').every((row) => row.children[1].disabled));
     const slips = r.$('wh-feel-grid').children.find((row) => row.dataset.key === 'slips');
     check('iRacing: tyre slips greyed on Feel too', slips.dataset.blocked === 'true');
@@ -515,6 +609,137 @@ async function main() {
     const noWheel = Object.assign({}, st, { status: Object.assign({}, st.status, { wheel: { open: false, name: '' } }) });
     b.push(noWheel);
     check('no wheel open: Calibrate waits for one', r.$('wh-calibrate').disabled);
+  }
+
+  {
+    // The strip's lock reads as the car's, not the wheel rotation.
+    const st = { available: true, enabled: true, state: 'running', settings: SETTINGS, status: STATUS, wheels: WHEELS };
+    const r = boot({ bridge: fakeBridge(st) });
+    await tick();
+    check('strip: "Car lock 400° (GT3, auto per class)"', r.$('wh-rot').textContent === 'Car lock 400° (GT3, auto per class)', r.$('wh-rot').textContent);
+    check('the fact is labelled Steering lock in the page', /wh-fact__label">Steering lock</.test(fs.readFileSync(path.join(PANEL, 'index.html'), 'utf8')));
+  }
+
+  {
+    // LMU's controls: read on show, warnings in LMU only, Check again re-reads.
+    bridgeLmu.value = LMU_CTRL;
+    const st = {
+      available: true, enabled: true, state: 'running', settings: SETTINGS, wheels: { list: [{ name: 'R5 Base', guid: '{r5}', selected: true }] },
+      status: Object.assign({}, STATUS, { wheel: { open: true, name: 'R5 Base' } }),
+    };
+    const b = fakeBridge(st);
+    const r = boot({ bridge: b });
+    await tick();
+    await tick();
+    check('shown in LMU: LMU\'s controls read once', b.calls.filter((c) => c[0] === 'lmuControls').length === 1);
+    check('the check card is up with the warnings', !r.$('wh-lmu-check').hidden && r.$('wh-lmu-list').children.length === 2,
+      r.$('wh-lmu-list').children.map((li) => li.dataset.warn).join());
+    for (let i = 0; i < 5; i++) b.push(Object.assign({}, st));
+    check('pushes never re-read the file', b.calls.filter((c) => c[0] === 'lmuControls').length === 1);
+    bridgeLmu.value = { found: true, devices: [LMU_CTRL.devices[7]], steer: LMU_CTRL.steer };
+    await r.$('wh-lmu-recheck').fire('click');
+    await tick();
+    await tick();
+    check('Check again re-reads, and a clean file hides the card', b.calls.filter((c) => c[0] === 'lmuControls').length === 2 && r.$('wh-lmu-check').hidden);
+    bridgeLmu.value = LMU_CTRL;
+    const b2 = fakeBridge(Object.assign({}, st, { status: Object.assign({}, st.status, { game: 'iracing' }) }));
+    const r2 = boot({ bridge: b2, sim: 'iracing' });
+    await tick();
+    await tick();
+    check('iRacing: no LMU card', r2.$('wh-lmu-check').hidden);
+    const b3 = fakeBridge(st);
+    b3.lmuControls = () => Promise.reject(new Error('no handler'));
+    const r3 = boot({ bridge: b3 });
+    await tick();
+    await tick();
+    check('a failing read is quiet', !r3.threw && r3.$('wh-lmu-check').hidden);
+    const b4 = fakeBridge(st);
+    delete b4.lmuControls;
+    const r4 = boot({ bridge: b4 });
+    await tick();
+    check('an older bridge without lmuControls: no card, no throw', !r4.threw && r4.$('wh-lmu-check').hidden);
+    bridgeLmu.value = { found: false };
+  }
+
+  {
+    // "Calibration goes forever": every way it can end, ends.
+    const unset = Object.assign({}, SETTINGS, { dirSign: 0 });
+    const base = {
+      available: true, enabled: true, state: 'running', settings: unset, wheels: WHEELS,
+      status: Object.assign({}, STATUS, { calibrated: false, active: false }),
+    };
+    const clock = { t: 1000000 };
+    const b = fakeBridge(base);
+    const r = boot({ bridge: b, clock });
+    await tick();
+    const busy = () => r.$('wh-calibrate').disabled && /Hands off/.test(r.$('wh-calib-result').textContent);
+
+    // 1. No answer and no pushes at all: the timer alone ends it.
+    await r.$('wh-calibrate').fire('click');
+    check('calibrating', busy());
+    clock.t += 6500;
+    r.timers[r.timers.length - 1]();
+    check('no answer, no pushes: the timer ends it', !busy() && /No answer from MyFFB/.test(r.$('wh-calib-result').textContent),
+      r.$('wh-calib-result').textContent);
+    check('…and the button is back', !r.$('wh-calibrate').disabled);
+
+    // 2. Pushes keep coming but nothing answers: ends on a push after the timeout.
+    await r.$('wh-calibrate').fire('click');
+    clock.t += 3000;
+    b.push(Object.assign({}, base));
+    check('3 s of pushes: still waiting', busy());
+    clock.t += 3500;
+    b.push(Object.assign({}, base));
+    check('6.5 s: ended, with advice', !busy() && /LMU or Pit House/.test(r.$('wh-calib-result').textContent));
+
+    // 3. Main's own timeout result (seq 1).
+    await r.$('wh-calibrate').fire('click');
+    b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: 'timeout', seq: 1 } }));
+    check('main says timeout: shown at once', !busy() && /No answer from MyFFB/.test(r.$('wh-calib-result').textContent));
+
+    // 4. The same failure twice: seq tells them apart, no waiting for the timeout.
+    await r.$('wh-calibrate').fire('click');
+    b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: 'wheel-didnt-move', seq: 2 } }));
+    check('didn\'t move: shown', !busy() && /didn't move/.test(r.$('wh-calib-result').textContent));
+    await r.$('wh-calibrate').fire('click');
+    b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: 'wheel-didnt-move', seq: 2 } }));
+    check('the old result again is not an answer', busy());
+    b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: 'wheel-didnt-move', seq: 3 } }));
+    check('the same failure again (seq 3) is', !busy() && /didn't move/.test(r.$('wh-calib-result').textContent));
+
+    // 5. Every MyFFB / main code is shown, the new ones included.
+    let seq = 3;
+    for (const [code, re] of [['no-reading', /couldn't read the wheel/], ['myffb-stopped', /stopped during calibration/], ['no-wheel', /Pick your wheel/], ['failed', /Calibration failed \(failed\)/]]) {
+      await r.$('wh-calibrate').fire('click');
+      b.push(Object.assign({}, base, { calibration: { type: 'calibration', ok: false, error: code, seq: ++seq } }));
+      check('result ' + code + ' shown', !busy() && re.test(r.$('wh-calib-result').textContent), r.$('wh-calib-result').textContent);
+    }
+
+    // 6. The command itself refused (MyFFB gone): ends at once.
+    b.command = (n) => { b.calls.push(['command', n]); return Promise.reject(new Error('wheel: MyFFB is not running')); };
+    await r.$('wh-calibrate').fire('click');
+    await tick();
+    await tick();
+    check('command refused: ends at once, says MyFFB isn\'t running', !busy() && /isn't running/.test(r.$('wh-calib-result').textContent),
+      r.$('wh-calib-result').textContent);
+
+    // 7. Success.
+    b.command = (n) => { b.calls.push(['command', n]); return Promise.resolve(); };
+    await r.$('wh-calibrate').fire('click');
+    b.push(Object.assign({}, base, {
+      settings: Object.assign({}, unset, { dirSign: -1 }),
+      status: Object.assign({}, base.status, { calibrated: true }),
+      calibration: { type: 'calibration', ok: true, dirSign: -1, seq: ++seq },
+    }));
+    check('success: done', !busy() && /^Done/.test(r.$('wh-calib-result').textContent));
+
+    // 8. Hidden mid-calibration, shown again later: ends on the first render.
+    await r.$('wh-calibrate').fire('click');
+    r.window.apexWheel.hidden();
+    clock.t += 7000;
+    r.window.apexWheel.shown();
+    await tick();
+    check('tab left and come back after the timeout: not still calibrating', !busy());
   }
 
   for (const [state, chip, retry] of [
@@ -567,6 +792,59 @@ async function main() {
   check('the router starts and stops it', /window\.apexWheel\?\.shown\(\)/.test(panelJs) && /window\.apexWheel\?\.hidden\(\)/.test(panelJs));
   const wp = fs.readFileSync(path.join(PANEL, 'wheel-panel.js'), 'utf8') + fs.readFileSync(path.join(PANEL, 'wheel-logic.js'), 'utf8');
   check('no hex colours in the panel files (parity scanner)', !/['"]#[0-9a-fA-F]{3,8}['"]/.test(wp));
+
+  // Profiles card (electron/wheel-profiles.js keeps them in main).
+  {
+    const none = { list: [], active: null, byGame: {}, lastLoaded: null, max: 24 };
+    const st = { available: true, enabled: true, state: 'running', settings: SETTINGS, status: STATUS, wheels: WHEELS, profiles: none };
+    const b = fakeBridge(st);
+    const r = boot({ bridge: b });
+    await tick();
+    check('profiles: none yet, the picker is away', r.$('wh-prof-current').hidden && /tag them to a game/.test(r.$('wh-prof-line').textContent));
+    check('profiles: a new one is tagged for the game running', r.$('wh-prof-newgame').value === 'lmu');
+    r.$('wh-prof-name').value = '';
+    await r.$('wh-prof-new').fire('submit');
+    check('profiles: no name, nothing sent', !b.calls.some((c) => c[0] === 'profileSave') && /name/.test(r.$('wh-prof-msg').textContent));
+    r.$('wh-prof-name').value = '  LMU GT3 ';
+    await r.$('wh-prof-new').fire('submit');
+    await tick();
+    check('profiles: save sends name + game', b.calls.some((c) => c[0] === 'profileSave' && c[1].name === 'LMU GT3' && c[1].game === 'lmu'));
+
+    const prof = { list: [{ id: 'p-1', name: 'LMU GT3', game: 'lmu' }, { id: 'p-2', name: 'iRacing', game: 'iracing' }], active: 'p-1', byGame: { lmu: 'p-1' },
+      lastLoaded: { id: 'p-1', name: 'LMU GT3', game: 'lmu', auto: true, at: Date.now() }, max: 24 };
+    st.profiles = prof; // what main answers from now on
+    b.push(Object.assign({}, st));
+    check('profiles: the one in use is picked', !r.$('wh-prof-current').hidden && r.$('wh-prof-select').value === 'p-1');
+    check('profiles: list shows each game', r.$('wh-prof-select').children.map((o) => o.textContent).join('|') === 'No profile in use|LMU GT3 · LMU|iRacing · iRacing',
+      r.$('wh-prof-select').children.map((o) => o.textContent).join('|'));
+    check('profiles: the line says changes follow and when it loads', /"LMU GT3" is on the wheel/.test(r.$('wh-prof-line').textContent) && /whenever LMU starts/.test(r.$('wh-prof-line').textContent));
+    r.$('wh-prof-select').value = 'p-2';
+    await r.$('wh-prof-select').fire('change');
+    check('profiles: picking one loads it', b.calls.some((c) => c[0] === 'profileUse' && c[1] === 'p-2'));
+    await tick();
+    await tick();
+    r.$('wh-prof-game').value = 'iracing';
+    await r.$('wh-prof-game').fire('change');
+    check('profiles: re-tag', b.calls.some((c) => c[0] === 'profileUpdate' && c[1] === 'p-1' && c[2].game === 'iracing'));
+    await tick();
+    await tick();
+    await r.$('wh-prof-delete').fire('click');
+    check('profiles: delete asks twice', !b.calls.some((c) => c[0] === 'profileDelete') && r.$('wh-prof-delete').textContent === 'Press again to delete');
+    await r.$('wh-prof-delete').fire('click');
+    check('profiles: …then deletes', b.calls.some((c) => c[0] === 'profileDelete' && c[1] === 'p-1'));
+    await tick();
+    await tick();
+
+    b.push(Object.assign({}, st, { profiles: { list: prof.list, active: null, byGame: {}, lastLoaded: { id: null, game: 'lmu', auto: true, at: Date.now() }, max: 24 } }));
+    check('profiles: a game with no profile says changes are not kept', /No profile is tagged for LMU/.test(r.$('wh-prof-line').textContent), r.$('wh-prof-line').textContent);
+  }
+  {
+    const old = fakeBridge({ available: true, enabled: true, state: 'running', settings: SETTINGS, status: STATUS, wheels: WHEELS });
+    delete old.profileUse;
+    const r = boot({ bridge: old });
+    await tick();
+    check('profiles: an older main hides the card', r.$('wh-prof').hidden === true && !r.threw);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

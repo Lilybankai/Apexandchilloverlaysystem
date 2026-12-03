@@ -238,6 +238,20 @@ contextBridge.exposeInMainWorld('apex', {
     set: (key, value) => ipcRenderer.invoke('wheel:set', key, value),
     /** calibrate | testPulse | forgetCar | record {seconds} | listWheels | reconnect | enable {on}. */
     command: (name, args) => ipcRenderer.invoke('wheel:command', name, args),
+    /**
+     * LMU's controller binds, read-only (direct input.json, summarised):
+     * `{ found, devices: [{ key, name, product, ffb, strength, vjoy }], steer: { left, right } }`.
+     */
+    lmuControls: () => ipcRenderer.invoke('wheel:lmuControls'),
+    /**
+     * Named profiles (electron/wheel-profiles.js). Each resolves to the full
+     * state; `state.profiles` lists them (no values) with the one in use.
+     */
+    profileSave: (spec) => ipcRenderer.invoke('wheel:profileSave', spec),
+    profileUse: (id) => ipcRenderer.invoke('wheel:profileUse', id),
+    profileRelease: () => ipcRenderer.invoke('wheel:profileRelease'),
+    profileUpdate: (id, patch) => ipcRenderer.invoke('wheel:profileUpdate', id, patch),
+    profileDelete: (id) => ipcRenderer.invoke('wheel:profileDelete', id),
     /** Full state on every change (at most 10 Hz). Returns an unsubscribe function. */
     onState: (callback) => {
       const listener = (_evt, payload) => callback(payload);
@@ -320,10 +334,22 @@ contextBridge.exposeInMainWorld('apex', {
     state: () => ipcRenderer.invoke('setup:state'),
     /** Write one setting (clamped server-side): `{ ok, applied?, appliedText?, setting? }`. */
     write: (key, value) => ipcRenderer.invoke('setup:write', { key, value }),
-    /** Apply a staged macro: `{ ok, results[], state }` — skips locked keys, reports each. */
-    writeBatch: (writes) => ipcRenderer.invoke('setup:writeBatch', { writes }),
+    /** Apply a staged macro: `{ ok, results[], state }` — skips locked keys, reports each.
+     *  `meta` `{ source: 'engineer'|'library'|'restore', label? }` names it in History. */
+    writeBatch: (writes, meta) => ipcRenderer.invoke('setup:writeBatch', { writes, meta }),
     /** The current car's own-livery render, custom paints included: `{ ok, vehId?, dataUrl? }`. */
     carImage: () => ipcRenderer.invoke('setup:carImage'),
+
+    /* ---- setup History (every earlier version, per car + track) ---- */
+    history: {
+      /** Light list for one car + track (default: the one in the garage):
+       *  `{ ok, currentId, live, key, keys[], entries[] newest first, pending }`. */
+      list: (key) => ipcRenderer.invoke('setuphistory:list', { key: key || '' }),
+      /** One version with its full snapshot: `{ ok, entry: { values, strings, changes, … } }`. */
+      entry: (key, id) => ipcRenderer.invoke('setuphistory:entry', { key, id }),
+      /** Forget one car + track's history: `{ ok }`. */
+      clear: (key) => ipcRenderer.invoke('setuphistory:clear', { key }),
+    },
 
     /* ---- the setup library (save/load/share .svm files) ---- */
     /** All saved setups, each with `bestLap: {lapMs, setAt}|null` for its track+class. */
@@ -333,6 +359,8 @@ contextBridge.exposeInMainWorld('apex', {
     /** Edit name/colour/session/notes. */
     libUpdate: (id, patch) => ipcRenderer.invoke('setuplib:update', { id, patch }),
     libDelete: (id) => ipcRenderer.invoke('setuplib:delete', { id }),
+    /** LMU's Settings subfolders (one per track): `{ ok, folders: string[] }`. */
+    libTrackFolders: () => ipcRenderer.invoke('setuplib:trackFolders'),
     /** Share: OS save dialog handing out the raw .svm. */
     libExport: (id) => ipcRenderer.invoke('setuplib:export', { id }),
     /** Share: the .svm onto the clipboard as a FILE — Ctrl+V into Discord/WhatsApp. */

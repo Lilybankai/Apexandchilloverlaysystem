@@ -900,7 +900,7 @@
       <div class="wrap wh">
         <div class="view__head">
           <div>
-            <h1 class="view__title">Wheel <span class="chip" data-tone="cyan">Beta</span></h1>
+            <h1 class="view__title">Wheel <span class="chip" data-tone="warn">Early alpha</span></h1>
             <p class="view__sub">
               Force feedback for your wheelbase, built from LMU or iRacing
               telemetry. Apex runs MyFFB for you in the background.
@@ -913,6 +913,21 @@
             </button>
           </div>
         </div>
+
+        <!-- Always shown: this is an early alpha and people should expect problems. -->
+        <section class="card wh-alpha" id="wh-alpha">
+          <h2 class="card__title"><svg class="icon"><use href="#i-alert" /></svg>Early alpha: expect issues</h2>
+          <p class="card__desc">
+            Force feedback in Apex is a very early alpha build. It drives your wheelbase directly, and it
+            will have bugs: forces can drop out, feel wrong, or change between versions.
+          </p>
+          <ul class="wh-alpha__list">
+            <li>Switch it on with the car stationary and your hands off the wheel.</li>
+            <li>Keep the <strong>Output limit</strong> low until you trust it, and use your wheelbase's own software as a safety limit.</li>
+            <li>If anything feels wrong, switch it off with the switch below and tell us on Discord.</li>
+            <li>If the forces stop, switching it off and on again restarts it.</li>
+          </ul>
+        </section>
 
         <section class="card wh-unavail" id="wh-unavail" hidden>
           <h2 class="card__title"><svg class="icon"><use href="#i-steering-wheel" /></svg>Not available</h2>
@@ -947,7 +962,7 @@
               <div class="wh-fact"><span class="wh-fact__label">Game</span><span class="wh-fact__value" id="wh-game">—</span></div>
               <div class="wh-fact"><span class="wh-fact__label">Wheel</span><span class="wh-fact__value" id="wh-wheel">—</span></div>
               <div class="wh-fact"><span class="wh-fact__label">vJoy</span><span class="wh-fact__value" id="wh-vjoy">—</span></div>
-              <div class="wh-fact"><span class="wh-fact__label">Rotation</span><span class="wh-fact__value" id="wh-rot">—</span></div>
+              <div class="wh-fact"><span class="wh-fact__label">Steering lock</span><span class="wh-fact__value" id="wh-rot" title="The lock in force now. Your wheel rotation is set in setup step 5.">—</span></div>
             </div>
             <div class="wh-meter" id="wh-meter-row">
               <span class="wh-meter__label">Output</span>
@@ -958,6 +973,16 @@
               <span class="wh-meter__value" id="wh-meter-value">+0%</span>
               <span class="wh-meter__clip" id="wh-clip">Clipping 0.0%</span>
             </div>
+          </section>
+
+          <!-- LMU's controller binds, read (never written) from its direct input.json. -->
+          <section class="card wh-lmucheck" id="wh-lmu-check" hidden>
+            <div class="wh-card-head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-alert" /></svg>Check LMU's controls</h2>
+              <button class="btn btn--ghost btn--sm" id="wh-lmu-recheck" type="button">Check again</button>
+            </div>
+            <ul class="wh-lmucheck__list" id="wh-lmu-list"></ul>
+            <p class="wh-lmucheck__note">Read from LMU's controller settings. Change these in LMU, then press Check again.</p>
           </section>
 
           <!-- Setup checklist: shown until all five are done. -->
@@ -1004,7 +1029,8 @@
                 <div class="wh-step__body">
                   <h3 class="wh-step__title" id="wh-bind-title">Bind steering to vJoy</h3>
                   <ul class="wh-bind" data-game="lmu">
-                    <li>In LMU's <strong>Controls</strong>, bind <strong>Steering</strong> to the <strong>vJoy Device X axis</strong>. Turn your real wheel to bind it.</li>
+                    <li>In LMU's <strong>Controls</strong>, bind <strong>Steering</strong> to the <strong>vJoy Device X axis</strong>. Turn your real wheel to bind it, and check LMU shows <strong>vJoy Device</strong>, not your wheel. If it lists more than one vJoy Device, use the one that moves now.</li>
+                    <li>In the same screen, turn <strong>Force Feedback off</strong> for your real wheel (or its strength to 0). MyFFB drives the wheel now; if LMU does too, the two fight.</li>
                     <li>Leave pedals, paddles and buttons on your real devices.</li>
                     <li><strong>Steering wheel range from vehicle</strong>: on. <strong>Maximum rotation from driver</strong>: off, with maximum rotation at its highest.</li>
                   </ul>
@@ -1058,6 +1084,36 @@
                only while it runs: a page of locked sliders helps nobody. -->
           <div class="wh-settings" id="wh-settings" hidden>
 
+            <!-- Profiles: named copies of the feel settings, one per game.
+                 Main keeps them (electron/wheel-profiles.js); the one in use
+                 follows every change, and a game's own loads when it starts. -->
+            <section class="card wh-prof" id="wh-prof">
+              <h2 class="card__title"><svg class="icon"><use href="#i-folder" /></svg>Profiles</h2>
+              <p class="card__desc" id="wh-prof-line">Save these settings under a name and tag them to a game: they load by themselves when that game starts.</p>
+              <div class="wh-prof__row" id="wh-prof-current" hidden>
+                <select class="field__input field__input--wide" id="wh-prof-select" aria-label="Profile in use"></select>
+                <select class="field__input" id="wh-prof-game" aria-label="Loads in which game">
+                  <option value="lmu">Loads in LMU</option>
+                  <option value="iracing">Loads in iRacing</option>
+                  <option value="">Only when I pick it</option>
+                </select>
+                <button class="btn btn--ghost btn--sm" id="wh-prof-rename" type="button">Rename</button>
+                <button class="btn btn--ghost btn--sm" id="wh-prof-delete" type="button">Delete</button>
+              </div>
+              <form class="wh-prof__row wh-prof__new" id="wh-prof-new">
+                <input class="field__input field__input--wide" id="wh-prof-name" type="text" maxlength="40"
+                  placeholder="Name, e.g. GT3 LMU" aria-label="Profile name" />
+                <select class="field__input" id="wh-prof-newgame" aria-label="Loads in which game">
+                  <option value="lmu">Loads in LMU</option>
+                  <option value="iracing">Loads in iRacing</option>
+                  <option value="">Only when I pick it</option>
+                </select>
+                <button class="btn btn--accent btn--sm" id="wh-prof-save" type="submit">Save as new profile</button>
+                <button class="btn btn--ghost btn--sm" id="wh-prof-cancel" type="button" hidden>Cancel</button>
+              </form>
+              <p class="field__hint wh-prof__msg" id="wh-prof-msg" role="status"></p>
+            </section>
+
             <section class="card" id="wh-feel">
               <h2 class="card__title"><svg class="icon"><use href="#i-sliders-horizontal" /></svg>Feel</h2>
               <p class="card__desc">The same sliders as Assetto Corsa EVO's force feedback pages.</p>
@@ -1069,7 +1125,7 @@
               <p class="card__desc">What a real car tells you through the rim, added on top.</p>
               <p class="wh-irnote" id="wh-real-ir" hidden>
                 <svg class="icon"><use href="#i-info" /></svg>
-                <span>Some of these are LMU only — iRacing doesn't publish tyre slip.</span>
+                <span>Lock-ups are LMU only — iRacing doesn't publish front wheel speed.</span>
               </p>
               <div class="wh-grid" id="wh-real-grid"></div>
             </section>
@@ -1830,6 +1886,11 @@
             <div id="setup-offline" class="su-offline">
               <svg class="icon"><use href="#i-sliders-horizontal" /></svg>
               <p>Start Le Mans Ultimate and enter the garage to edit the car&rsquo;s setup.</p>
+              <!-- History is readable with the sim shut; restoring waits for the garage. -->
+              <button id="setup-history-open" class="btn btn--ghost btn--sm" type="button"
+                      title="Every earlier version of your setups, kept per car and track">
+                <svg class="icon"><use href="#i-clock" /></svg>Setup history
+              </button>
             </div>
 
             <div id="setup-body" class="su-body" hidden>
@@ -1970,6 +2031,12 @@
             <div class="su-pop__body">
               <label class="field"><span class="field__label">Name</span>
                 <input id="setup-pub-name" class="field__input field__input--wide" type="text" maxlength="60" />
+              </label>
+              <!-- Only for a setup that came from outside LMU's Settings folders:
+                   nothing says which track it is for, so the driver does. -->
+              <label class="field" id="setup-pub-trackfield" hidden><span class="field__label">Track</span>
+                <select id="setup-pub-track" class="field__input field__input--wide"></select>
+                <span class="su-pub__hint">This setup was imported, so Apex doesn&rsquo;t know its track. Pick the one it&rsquo;s for.</span>
               </label>
               <label class="field"><span class="field__label">Notes — what&rsquo;s it like to drive?</span>
                 <textarea id="setup-pub-notes" class="field__input field__input--wide su-pub__notes" rows="3"
@@ -2651,6 +2718,21 @@
                 </button>
               </header>
               <div class="tw__body tw__body--scroll"><div id="team-telemetry-body"></div></div>
+              <span class="tw__grip" data-twresize aria-hidden="true"></span>
+            </section>
+
+            <!-- Setup on the car. -->
+            <section class="tw" data-widget="setup" hidden>
+              <header class="tw__bar" data-twmove tabindex="0" role="button"
+                      aria-label="Setup widget — drag to move, arrow keys to nudge, shift and arrow keys to resize">
+                <svg class="icon tw__icon"><use href="#i-sliders-horizontal" /></svg>
+                <h2 class="tw__title">Setup on the car</h2>
+                <span class="tw__extra"></span>
+                <button type="button" class="tw__x" data-twoff="setup" aria-label="Take Setup on the car off the board">
+                  <svg class="icon"><use href="#i-x" /></svg>
+                </button>
+              </header>
+              <div class="tw__body tw__body--scroll"><div id="team-setup-body"></div></div>
               <span class="tw__grip" data-twresize aria-hidden="true"></span>
             </section>
 
@@ -4934,6 +5016,7 @@
 <script src="setup-groups.js"></script>
 <script src="setup-info.js"></script>
 <script src="setup-macros.js"></script>
+<script src="setup-history-core.js"></script>
 <script src="setup-tags.js"></script>
 <script src="setup-guide.js"></script>
 <script src="streamer-guide.js"></script>

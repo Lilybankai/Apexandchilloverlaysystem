@@ -38,6 +38,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const childProcess = require('node:child_process');
 const updateChannel = require('./updateChannel');
+const profilesLib = require('./wheel-profiles');
 
 /* -------------------------------------------------------------------------- */
 /*  Gate and setting                                                          */
@@ -55,9 +56,17 @@ function wheelOnThisChannel(settings, runningVersion) {
   );
 }
 
-/** The one Apex-side wheel setting. Everything else is MyFFB's, in myffb.ini. */
+/**
+ * The Apex-side wheel settings: the switch, and the named profiles (copies of
+ * MyFFB's feel settings, one per game — electron/wheel-profiles.js). The live
+ * settings themselves are MyFFB's, in myffb.ini.
+ */
 function normalizeWheel(stored) {
-  return { enabled: !!(stored && typeof stored === 'object' && stored.enabled === true) };
+  const src = stored && typeof stored === 'object' ? stored : {};
+  return {
+    enabled: src.enabled === true,
+    profiles: profilesLib.normalizeProfiles(src.profiles, SETTING_SPECS, validateSetting),
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -110,6 +119,12 @@ const SETTING_SPECS = Object.freeze({
   softLock: { type: 'number', min: 0, max: 1 },
   dirSign: { type: 'int', min: -1, max: 1 },
   irTorqueSign: { type: 'int', min: -1, max: 1 },
+  // Added to MyFFB after the v1 contract (iRacing lead + detail, LMU spike
+  // limiter). The tab had sliders for them from 1.3.18-beta.6 but this table
+  // did not, so every move was refused here and the slider sprang back.
+  irLead: { type: 'number', min: 0, max: 1 },
+  irDetail: { type: 'number', min: 0, max: 2 },
+  lmuSpikeLimiter: { type: 'number', min: 0, max: 1 },
   deviceGuid: { type: 'string', maxLength: 128 },
   deviceMatch: { type: 'string', maxLength: 128 },
 });
@@ -213,6 +228,88 @@ function resolveExe(opts, exists = fs.existsSync) {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  LMU's controller binds (read-only)                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * LMU keeps its controller binds in `<LMU>\UserData\player\direct input.json`:
+ * `Devices` keyed "<product name>-<hash>", each with `"Force Feedback":
+ * { "Enabled", "Steering effects strength", … }`, `"product guid"` and
+ * `"product name"`; and `Input` mapping LMU's function names to
+ * `{ device: "<key>", id }`. Steering is two functions, "Steer Left" and
+ * "Steer Right".
+ *
+ * The Wheel tab reads it to warn about the three setups a tester hit:
+ * steering not on vJoy, LMU's own force feedback still on for the real wheel
+ * (LMU and MyFFB then fight over it), and stale vJoy entries left from
+ * reconfiguring vJoy. Apex NEVER writes this file: LMU owns it, and rewrites
+ * it whenever its Controls screen is saved.
+ */
+const LMU_CONTROLS_FILE = 'direct input.json';
+const LMU_CONTROLS_MAX_BYTES = 4 * 1024 * 1024;
+/** vJoy's product guid: VID 1234, PID BEAD. */
+const VJOY_PRODUCT_PREFIX = '{BEAD1234-';
+
+function lmuDeviceIsVjoy(key, d) {
+  const product = typeof d['product guid'] === 'string' ? d['product guid'].toUpperCase() : '';
+  if (product.startsWith(VJOY_PRODUCT_PREFIX)) return true;
+  return /vjoy/i.test([key, d['product name'], d['instance name']].filter((s) => typeof s === 'string').join(' '));
+}
+
+/**
+ * The parts of LMU's controller file the checks need, and nothing else (the
+ * renderer gets this, not the file). Tolerates any field missing.
+ */
+function summariseLmuControls(json) {
+  const devicesIn = json && typeof json === 'object' && json.Devices && typeof json.Devices === 'object' ? json.Devices : {};
+  const devices = [];
+  for (const [key, d] of Object.entries(devicesIn)) {
+    if (!d || typeof d !== 'object') continue;
+    const fb = d['Force Feedback'] && typeof d['Force Feedback'] === 'object' ? d['Force Feedback'] : null;
+    const strength = fb && typeof fb['Steering effects strength'] === 'number' ? fb['Steering effects strength'] : null;
+    devices.push({
+      key: String(key).slice(0, 200),
+      name: String(d['product name'] || d['instance name'] || String(key).replace(/-[0-9A-F]{8,}$/i, '')).slice(0, 120),
+      product: typeof d['product guid'] === 'string' ? d['product guid'].toUpperCase().slice(0, 40) : '',
+      type: typeof d.Type === 'string' ? d.Type.slice(0, 40) : '',
+      ffb: fb && typeof fb.Enabled === 'boolean' ? fb.Enabled : null,
+      strength,
+      vjoy: lmuDeviceIsVjoy(key, d),
+    });
+  }
+  const input = json && typeof json === 'object' && json.Input && typeof json.Input === 'object' ? json.Input : {};
+  const bound = (fn) => {
+    const b = input[fn];
+    return b && typeof b === 'object' && typeof b.device === 'string' && b.device ? b.device.slice(0, 200) : null;
+  };
+  return { devices, steer: { left: bound('Steer Left'), right: bound('Steer Right') } };
+}
+
+/**
+ * Read and summarise `<playerDir>\direct input.json`. Async and read-only;
+ * `{ found: false }` for a missing, oversized or unparseable file (LMU may be
+ * mid-write), never a throw.
+ */
+async function readLmuControls(playerDir, readFile) {
+  const file = path.join(playerDir, LMU_CONTROLS_FILE);
+  const read = typeof readFile === 'function' ? readFile : (p) => fs.promises.readFile(p, 'utf8');
+  let text;
+  try {
+    text = await read(file);
+  } catch {
+    return { found: false, reason: 'no-file', path: file };
+  }
+  if (typeof text !== 'string' || text.length > LMU_CONTROLS_MAX_BYTES) return { found: false, reason: 'unreadable', path: file };
+  let json;
+  try {
+    json = JSON.parse(text.replace(/^﻿/, ''));
+  } catch {
+    return { found: false, reason: 'unreadable', path: file };
+  }
+  return { found: true, path: file, ...summariseLmuControls(json) };
+}
+
+/* -------------------------------------------------------------------------- */
 /*  The service                                                               */
 /* -------------------------------------------------------------------------- */
 
@@ -228,6 +325,14 @@ const DEFAULTS = Object.freeze({
   pushIntervalMs: 100,
   /** A stdout line longer than this is junk; drop it rather than grow forever. */
   maxLineBytes: 1 << 20,
+  /** Slider edits captured into the profile in use are written this long after the last one. */
+  profileSaveMs: 800,
+  /**
+   * A `calibrate` with no `calibration` back by then ends as error "timeout".
+   * MyFFB pushes for 0.4 s and gives up itself after 3 s; this is the
+   * backstop for a MyFFB that never answers at all.
+   */
+  calibrateTimeoutMs: 4500,
 });
 
 /** Exit code MyFFB uses when another copy holds its mutex (contract §1). */
@@ -245,6 +350,10 @@ const EXIT_ALREADY_RUNNING = 3;
  * @param {object} [opts.env]            environment for exe lookup + the child
  * @param {Function} [opts.exists]       fs.existsSync stand-in
  * @param {object} [opts.timing]         overrides for DEFAULTS (tests use short waits)
+ * @param {() => Promise<string|null>} [opts.lmuPlayerDir]  `<LMU>\UserData\player`, for lmuControls()
+ * @param {Function} [opts.readFile]     async (path) => text stand-in (tests)
+ * @param {(ev: {name: string, game: string|null, auto: boolean}) => void} [opts.onProfileLoaded]
+ *        a profile was put on the wheel (main shows it in game)
  */
 function createWheelService(opts) {
   const o = opts || {};
@@ -290,6 +399,34 @@ function createWheelService(opts) {
   let lastError = null;
   let available = false;
   let enabled = false;
+  // Every calibration result the tab sees carries a `seq`, so two identical
+  // results in a row (a second "didn't move") are still two results.
+  let calibSeq = 0;
+  let calibTimer = null; // set while a `calibrate` waits for its answer
+
+  /* ---- profiles (electron/wheel-profiles.js) ---- */
+  // The working copy of settings.wheel.profiles. Loaded on first use, written
+  // back through saveSettings; slider captures are batched (profileSaveMs).
+  let profiles = null;
+  let profileSaveTimer = null;
+  let lastLoaded = null; // { id, name, game, auto, at } — the tab's "loaded …" line
+  let lastRealGame = null; // the last game MyFFB saw (not "none"), this run
+  let settingsFresh = false; // last.settings came from the MyFFB running now
+
+  /** End the calibration in flight with this result (MyFFB's, or ours). */
+  function settleCalibration(msg) {
+    if (calibTimer) {
+      clearTimeout(calibTimer);
+      calibTimer = null;
+    }
+    calibSeq += 1;
+    last.calibration = { ...msg, type: 'calibration', seq: calibSeq };
+    changed();
+  }
+  function calibrationFailed(error) {
+    log(`[wheel] calibration ended without a result from MyFFB: ${error}`);
+    settleCalibration({ ok: false, error });
+  }
 
   /* ---- process bookkeeping ---- */
   let armed = false; // main has finished booting; before this, sync only records
@@ -318,6 +455,8 @@ function createWheelService(opts) {
       // otherwise in the stream (a failed calibration, a finished recording).
       calibration: last.calibration,
       recorded: last.recorded,
+      // Additive: the named profiles, without their values.
+      profiles: profilesLib.publicView(getProfiles(), lastLoaded),
     };
   }
   function pushNow() {
@@ -356,6 +495,97 @@ function createWheelService(opts) {
     }
   }
 
+  /* ---- profiles ---- */
+  function getProfiles() {
+    if (!profiles) {
+      try {
+        profiles = normalizeWheel((o.loadSettings && o.loadSettings() || {}).wheel).profiles;
+      } catch {
+        profiles = profilesLib.normalizeProfiles(null, SETTING_SPECS, validateSetting);
+      }
+    }
+    return profiles;
+  }
+
+  /** Write the working copy into Apex's settings now. */
+  function persistProfiles() {
+    if (profileSaveTimer) {
+      clearTimeout(profileSaveTimer);
+      profileSaveTimer = null;
+    }
+    if (!profiles || typeof o.loadSettings !== 'function' || typeof o.saveSettings !== 'function') return;
+    try {
+      const current = o.loadSettings();
+      o.saveSettings({ ...current, wheel: { ...normalizeWheel(current.wheel), profiles } });
+    } catch (err) {
+      log(`[wheel] could not save wheel profiles: ${err.message}`);
+    }
+  }
+  function persistSoon() {
+    if (profileSaveTimer) return;
+    profileSaveTimer = setTimeout(persistProfiles, timing.profileSaveMs);
+    if (typeof profileSaveTimer.unref === 'function') profileSaveTimer.unref();
+  }
+
+  /** Push a profile's values to MyFFB: only the differences when we know its settings. */
+  function applyValues(values) {
+    if (!child) return 0;
+    const msgs = profilesLib.setsFor(values, settingsFresh ? last.settings : null);
+    for (const m of msgs) send(m);
+    return msgs.length;
+  }
+
+  function useProfile(p, auto) {
+    const ps = getProfiles();
+    ps.active = p.id;
+    if (p.game) ps.byGame[p.game] = p.id;
+    applyValues(p.values);
+    lastLoaded = { id: p.id, name: p.name, game: p.game, auto, at: Date.now() };
+    persistProfiles();
+    changed();
+    if (typeof o.onProfileLoaded === 'function') {
+      try {
+        o.onProfileLoaded({ name: p.name, game: p.game, auto });
+      } catch {
+        /* a notice is never worth a throw */
+      }
+    }
+  }
+
+  /**
+   * A game has started (or MyFFB came up with one running). Load its profile;
+   * with none tagged for it, put down a profile that belongs to the OTHER
+   * game, so these edits cannot overwrite that game's tune.
+   */
+  function onGameArrived(game) {
+    const ps = getProfiles();
+    const p = profilesLib.profileForGame(ps, game);
+    if (p) {
+      log(`[wheel] ${game} started: loading profile "${p.name}"`);
+      useProfile(p, true);
+      return;
+    }
+    const cur = ps.list.find((x) => x.id === ps.active);
+    if (cur && cur.game && cur.game !== game) {
+      log(`[wheel] ${game} started with no profile for it; "${cur.name}" (${cur.game}) put down`);
+      ps.active = null;
+      lastLoaded = { id: null, name: '', game, auto: true, at: Date.now() };
+      persistProfiles();
+      changed();
+    }
+  }
+
+  /** A `set` the driver made: the profile in use follows it. */
+  function captureSet(key, value) {
+    const ps = getProfiles();
+    if (!ps.active || profilesLib.HARDWARE_KEYS.has(key)) return;
+    const p = ps.list.find((x) => x.id === ps.active);
+    if (!p) return;
+    p.values[key] = value;
+    p.updatedAt = Date.now();
+    persistSoon();
+  }
+
   /* ---- reading from MyFFB ---- */
   function onMessage(msg) {
     if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
@@ -374,11 +604,26 @@ function createWheelService(opts) {
       case 'settings':
         if (msg.settings && typeof msg.settings === 'object') {
           last.settings = msg.settings;
+          if (!settingsFresh) {
+            settingsFresh = true;
+            // MyFFB's first settings this run: put the profile in use back on
+            // it (it was chosen while MyFFB was off, or myffb.ini was edited
+            // elsewhere). Only differences are sent.
+            const ps = getProfiles();
+            const p = ps.list.find((x) => x.id === ps.active);
+            if (p) applyValues(p.values);
+          }
           changed();
         }
         break;
       case 'status':
         last.status = msg;
+        if ((msg.game === 'lmu' || msg.game === 'iracing') && msg.game !== lastRealGame) {
+          // Only a change of game loads a profile: the "none" blink of a
+          // reconnect, or a pit exit, must not undo a profile picked by hand.
+          lastRealGame = msg.game;
+          onGameArrived(msg.game);
+        }
         changed();
         break;
       case 'wheels':
@@ -386,8 +631,7 @@ function createWheelService(opts) {
         changed();
         break;
       case 'calibration':
-        last.calibration = msg;
-        changed();
+        settleCalibration(msg);
         break;
       case 'recorded':
         last.recorded = typeof msg.path === 'string' ? msg.path : null;
@@ -478,6 +722,8 @@ function createWheelService(opts) {
     stderrTail = [];
     last.hello = null;
     last.status = null;
+    settingsFresh = false;
+    lastRealGame = null;
     setState('starting', null);
 
     // A pipe error (EPIPE on a dying child) must never become an uncaught
@@ -537,6 +783,8 @@ function createWheelService(opts) {
     }
     const waiters = me.stopWaiters.splice(0);
     for (const w of waiters) w();
+    // A calibration in flight has no MyFFB left to answer it.
+    if (calibTimer) calibrationFailed('myffb-stopped');
     // Status is live data: a stale "sending forces" must not outlive the
     // process. hello / settings / wheels stay for the tab to show.
     if (last.status) {
@@ -706,6 +954,91 @@ function createWheelService(opts) {
       const clean = validateSetting(key, value);
       if (!child) throw new Error('wheel: MyFFB is not running');
       if (!send({ type: 'set', key, value: clean })) throw new Error('wheel: MyFFB is not accepting input');
+      captureSet(key, clean);
+    },
+
+    /**
+     * Save MyFFB's current feel settings as a new profile, tagged for `game`
+     * ('lmu' | 'iracing' | null = loads only by hand). It becomes the one in
+     * use, so later changes keep landing in it.
+     */
+    async profileSave(spec) {
+      const name = profilesLib.cleanName(spec && spec.name);
+      if (!name) throw new Error('wheel: a profile needs a name');
+      if (!last.settings) throw new Error('wheel: switch force feedback on first, so there are settings to save');
+      const ps = getProfiles();
+      if (ps.list.length >= profilesLib.MAX_PROFILES) {
+        throw new Error(`wheel: ${profilesLib.MAX_PROFILES} profiles is the most; delete one first`);
+      }
+      const p = {
+        id: profilesLib.newId(),
+        name,
+        game: profilesLib.cleanGame(spec && spec.game),
+        values: profilesLib.valuesFrom(last.settings, SETTING_SPECS, validateSetting),
+        updatedAt: Date.now(),
+      };
+      ps.list.push(p);
+      ps.active = p.id;
+      if (p.game) ps.byGame[p.game] = p.id;
+      lastLoaded = { id: p.id, name: p.name, game: p.game, auto: false, at: Date.now(), saved: true };
+      persistProfiles();
+      changed();
+      return snapshot();
+    },
+
+    /** Load a profile onto the wheel (now, or as soon as MyFFB runs). */
+    async profileUse(id) {
+      const p = getProfiles().list.find((x) => x.id === id);
+      if (!p) throw new Error('wheel: no such profile');
+      useProfile(p, false);
+      return snapshot();
+    },
+
+    /** Put the profile in use down: changes stop being saved into it. */
+    async profileRelease() {
+      const ps = getProfiles();
+      ps.active = null;
+      lastLoaded = null;
+      persistProfiles();
+      changed();
+      return snapshot();
+    },
+
+    /** Rename or re-tag a profile. */
+    async profileUpdate(id, patch) {
+      const ps = getProfiles();
+      const p = ps.list.find((x) => x.id === id);
+      if (!p) throw new Error('wheel: no such profile');
+      const q = patch && typeof patch === 'object' ? patch : {};
+      if (q.name !== undefined) {
+        const name = profilesLib.cleanName(q.name);
+        if (!name) throw new Error('wheel: a profile needs a name');
+        p.name = name;
+      }
+      if (q.game !== undefined) {
+        const game = profilesLib.cleanGame(q.game);
+        for (const g of profilesLib.GAMES) if (ps.byGame[g] === id && g !== game) delete ps.byGame[g];
+        p.game = game;
+        if (game) ps.byGame[game] = id;
+      }
+      if (lastLoaded && lastLoaded.id === id) lastLoaded = { ...lastLoaded, name: p.name, game: p.game };
+      persistProfiles();
+      changed();
+      return snapshot();
+    },
+
+    /** Delete a profile. MyFFB keeps the settings it has; nothing is undone. */
+    async profileDelete(id) {
+      const ps = getProfiles();
+      const i = ps.list.findIndex((x) => x.id === id);
+      if (i < 0) throw new Error('wheel: no such profile');
+      ps.list.splice(i, 1);
+      if (ps.active === id) ps.active = null;
+      for (const g of profilesLib.GAMES) if (ps.byGame[g] === id) delete ps.byGame[g];
+      if (lastLoaded && lastLoaded.id === id) lastLoaded = null;
+      persistProfiles();
+      changed();
+      return snapshot();
     },
 
     /** Forward one allow-listed command. Throws on a bad name/args or no MyFFB. */
@@ -713,6 +1046,30 @@ function createWheelService(opts) {
       const msg = validateCommand(name, args);
       if (!child) throw new Error('wheel: MyFFB is not running');
       if (!send(msg)) throw new Error('wheel: MyFFB is not accepting input');
+      if (name === 'calibrate') {
+        // Every calibrate ends in exactly one result the tab can see: MyFFB's,
+        // or "timeout" / "myffb-stopped" from here.
+        if (calibTimer) clearTimeout(calibTimer);
+        calibTimer = setTimeout(() => {
+          calibTimer = null;
+          calibrationFailed('timeout');
+        }, timing.calibrateTimeoutMs);
+      }
+    },
+
+    /**
+     * LMU's controller binds, read-only, for the Wheel tab's checks. Never
+     * writes the file. `{ found: false }` whenever anything is missing.
+     */
+    async lmuControls() {
+      let dir = null;
+      try {
+        dir = typeof o.lmuPlayerDir === 'function' ? await o.lmuPlayerDir() : null;
+      } catch {
+        dir = null;
+      }
+      if (!dir || typeof dir !== 'string') return { found: false, reason: 'no-lmu' };
+      return readLmuControls(dir, o.readFile);
     },
 
     /**
@@ -723,12 +1080,18 @@ function createWheelService(opts) {
     stop: () => stopChild(),
     isRunning: () => !!run && !run.done,
 
-    /** The four handlers from contract §6. */
+    /** The handlers from contract §6. */
     registerIpc(ipcMain) {
       ipcMain.handle('wheel:getState', () => snapshot());
       ipcMain.handle('wheel:setEnabled', (_evt, on) => service.setEnabled(on));
       ipcMain.handle('wheel:set', (_evt, key, value) => service.set(key, value));
       ipcMain.handle('wheel:command', (_evt, name, args) => service.command(name, args));
+      ipcMain.handle('wheel:lmuControls', () => service.lmuControls());
+      ipcMain.handle('wheel:profileSave', (_evt, spec) => service.profileSave(spec));
+      ipcMain.handle('wheel:profileUse', (_evt, id) => service.profileUse(id));
+      ipcMain.handle('wheel:profileRelease', () => service.profileRelease());
+      ipcMain.handle('wheel:profileUpdate', (_evt, id, patch) => service.profileUpdate(id, patch));
+      ipcMain.handle('wheel:profileDelete', (_evt, id) => service.profileDelete(id));
     },
 
     /**
@@ -743,6 +1106,7 @@ function createWheelService(opts) {
       electronApp.on('before-quit', (evt) => {
         armed = false;
         clearRestart();
+        if (profileSaveTimer) persistProfiles(); // a slider moved in the last moment
         if (released || !service.isRunning()) return;
         evt.preventDefault();
         released = true;
@@ -774,6 +1138,8 @@ module.exports = {
   validateCommand,
   exeCandidates,
   resolveExe,
+  summariseLmuControls,
+  readLmuControls,
   SETTING_SPECS,
   COMMAND_NAMES: Object.keys(COMMANDS),
   EXIT_ALREADY_RUNNING,

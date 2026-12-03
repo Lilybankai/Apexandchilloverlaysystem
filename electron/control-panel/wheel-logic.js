@@ -30,32 +30,51 @@
    * the shown one, `unit` and `dp` are the printf format MyFFB uses
    * (`%.0f%%` → unit '%', dp 0). lo/hi/step are kSliders' exactly.
    *
-   * `group` is the card the slider lives on. `lmuOnly` marks the effects that
-   * need tyre slip, tyre load or wheel speed — iRacing publishes none of them
-   * (README "Off on iRacing"), so the tab greys them out there.
+   * `group` is the card the slider lives on. `lmuOnly` marks the settings
+   * MyFFB ignores in iRacing (lmuffb README, "Off on iRacing"), so the tab
+   * greys them out there, with `irWhy` as the reason (default: no tyre slide
+   * or wheel speed). Since lmuffb iracing-lead, Road, Audio, Extra smoothing
+   * and Centre boost are LMU only too: iRacing's own torque carries the road,
+   * and the rest only blurs or delays it. `irOnly` marks the reverse: the
+   * iRacing latency compensation and detail, greyed in LMU. The oversteer cue,
+   * understeer drop-off and wheelspin are NOT marked: since lmuffb b941dc5,
+   * MyFFB derives them in iRacing from the car's velocity, yaw rate and RPM.
    */
   const SLIDERS = [
     // --- Feel: AC EVO's Controls and FFB Enhancements pages ---
     { key: 'ffbGain', label: 'FFB gain', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Overall strength.' },
-    { key: 'dynamicDamping', label: 'Dynamic damping', group: 'feel', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0 },
-    { key: 'minimumDamper', label: 'Minimum damper', group: 'feel', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0 },
-    { key: 'damperGain', label: 'Damper gain', group: 'feel', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0 },
-    { key: 'curbs', label: 'Kerbs', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0 },
-    { key: 'road', label: 'Road', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0 },
-    { key: 'slips', label: 'Tyre slips', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true },
-    { key: 'abs', label: 'ABS', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0 },
+    { key: 'dynamicDamping', label: 'Dynamic damping', group: 'feel', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
+      hint: 'Resistance when you turn the wheel quickly, stronger at low speed. Calms the wheel when parked.' },
+    { key: 'minimumDamper', label: 'Minimum damper', group: 'feel', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
+      hint: 'A light resistance that is always there, at any speed. Adds weight and stops twitchiness.' },
+    { key: 'damperGain', label: 'Damper gain', group: 'feel', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
+      hint: 'Overall strength of both damping settings above. 0% switches damping off.' },
+    { key: 'curbs', label: 'Kerbs', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
+      hint: 'Rumble when your front tyres run over a kerb.' },
+    { key: 'road', label: 'Road', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+      irWhy: "LMU only — iRacing's own force already carries the road (use Road & tyre detail)",
+      hint: 'Bumps and ripples in the road surface. Too high and it drowns out the steering weight.' },
+    { key: 'slips', label: 'Tyre slips', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+      hint: 'A fine vibration as the tyres start to slide (LMU only).' },
+    { key: 'abs', label: 'ABS', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
+      hint: 'A pulse in the wheel while ABS is working under braking.' },
     { key: 'audio', label: 'Audio-based FFB', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
-      hint: 'Engine and gear-shift buzz.' },
+      hint: 'Engine and gear-shift buzz.', lmuOnly: true, irWhy: 'LMU only' },
+    // --- iRacing only (lmuffb iracing-lead, docs/iracing-lead.md) ---
+    { key: 'irLead', label: 'Latency compensation', group: 'feel', lo: 0, hi: 1, step: 0.05, disp: 100, unit: '%', dp: 0,
+      irOnly: true, hint: 'Plays the force up to a frame earlier. 0% = a frame late, as iRacing sends it.' },
+    { key: 'irDetail', label: 'Road & tyre detail', group: 'feel', lo: 0, hi: 2, step: 0.05, disp: 100, unit: '%', dp: 0,
+      irOnly: true, hint: "Everything above 6 Hz in iRacing's own force. 100% = as sent." },
 
     // --- Real-car feel (MyFFB's own additions) ---
-    { key: 'oversteerCue', label: 'Oversteer cue', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+    { key: 'oversteerCue', label: 'Oversteer cue', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'The wheel pulls towards opposite lock as the rear slides.' },
-    { key: 'understeer', label: 'Understeer drop-off', group: 'real', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+    { key: 'understeer', label: 'Understeer drop-off', group: 'real', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'The wheel goes light as the fronts lose grip.' },
     { key: 'lockups', label: 'Lock-ups', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
       hint: 'Judder when a tyre locks under braking.' },
-    { key: 'wheelspin', label: 'Wheelspin', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+    { key: 'wheelspin', label: 'Wheelspin', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Buzz when the rears spin up on power.' },
     { key: 'surfaceFx', label: 'Surface texture', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Grass, dirt and gravel rumble.' },
@@ -68,24 +87,32 @@
     { key: 'refTorqueIrNm', label: 'iRacing torque reference', group: 'adv', lo: 3, hi: 60, step: 0.5, disp: 1, unit: ' Nm', dp: 1,
       hint: 'The same for iRacing.' },
     { key: 'smoothingMs', label: 'Extra smoothing', group: 'adv', lo: 0, hi: 30, step: 0.5, disp: 1, unit: ' ms', dp: 1,
-      hint: 'Add 2–5 ms if it feels grainy.' },
+      hint: 'Add 2–5 ms if it feels grainy.', lmuOnly: true, irWhy: 'LMU only — in iRacing it only delays the force' },
     { key: 'centerBoost', label: 'Centre boost', group: 'adv', lo: 0, hi: 0.3, step: 0.01, disp: 100, unit: '%', dp: 0,
-      hint: 'Fills the dead spot around centre.' },
+      hint: 'Fills the dead spot around centre.', lmuOnly: true, irWhy: 'LMU only' },
     { key: 'prediction', label: 'Signal prediction', group: 'adv', lo: 0, hi: 1, step: 0.05, disp: 100, unit: '%', dp: 0,
       hint: 'Leave at 0 for LMU.' },
-    { key: 'hsDamping', label: 'High-speed stability', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0 },
+    { key: 'lmuSpikeLimiter', label: 'LMU spike limiter', group: 'adv', lo: 0, hi: 1, step: 0.05, disp: 100, unit: '%', dp: 0,
+      hint: "Trims one-frame torque spikes instead of averaging two frames: about 3 ms quicker. 0% = as before.",
+      lmuOnly: true, irWhy: 'LMU only' },
+    { key: 'hsDamping', label: 'High-speed stability', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
+      hint: 'Extra resistance at high speed, so the wheel stays steady on long straights.' },
     { key: 'lowSpeedDamping', label: 'Low-speed damping', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Stops the wheel wobbling when parked.' },
     { key: 'parkingForce', label: 'Parking force', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Strength below about 20 km/h.' },
     { key: 'masterLimit', label: 'Output limit (safety)', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'A hard cap on the force sent to your wheel.' },
-    { key: 'rotGT', label: 'GT3 / GTE rotation', group: 'adv', lo: 180, hi: 1080, step: 10, disp: 1, unit: '°', dp: 0 },
-    { key: 'rotProto', label: 'Hypercar / LMP rotation', group: 'adv', lo: 180, hi: 1080, step: 10, disp: 1, unit: '°', dp: 0 },
-    { key: 'softLock', label: 'Bump stop strength', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0 },
+    { key: 'rotGT', label: 'GT3 / GTE rotation', group: 'adv', lo: 180, hi: 1080, step: 10, disp: 1, unit: '°', dp: 0,
+      hint: 'Steering lock for GT3 and GTE cars when Rotation per car class is on. The bump stop sits here.' },
+    { key: 'rotProto', label: 'Hypercar / LMP rotation', group: 'adv', lo: 180, hi: 1080, step: 10, disp: 1, unit: '°', dp: 0,
+      hint: 'Steering lock for Hypercars, LMP2 and LMP3 when Rotation per car class is on.' },
+    { key: 'softLock', label: 'Bump stop strength', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
+      hint: "How hard the wheel pushes back when you reach the car's steering lock." },
 
     // --- Setup: kSliders' "Pit House rotation", named for any wheel ---
-    { key: 'baseRotation', label: 'Wheel rotation', group: 'setup', lo: 180, hi: 1080, step: 10, disp: 1, unit: '°', dp: 0 },
+    { key: 'baseRotation', label: 'Wheel rotation', group: 'setup', lo: 180, hi: 1080, step: 10, disp: 1, unit: '°', dp: 0,
+      hint: "Your wheelbase's rotation. Must match the max steering angle in your wheel software (Pit House for MOZA)." },
   ];
 
   const BY_KEY = Object.create(null);
@@ -120,7 +147,8 @@
   /* ---- the iRacing gate -------------------------------------------------- */
 
   /** Auto-tuners that read tyre slip and so do nothing on iRacing. */
-  const LMU_ONLY_TUNERS = ['autoUndersteer', 'autoOversteer'];
+  /** Auto-tuners that can't learn on iRacing. None since lmuffb b941dc5; kept so one can be added back. */
+  const LMU_ONLY_TUNERS = [];
 
   /**
    * Which game the tab is talking about. MyFFB's own word when it has one
@@ -135,9 +163,9 @@
 
   /** Whether a setting is greyed out on this game. */
   function blockedOn(game, key) {
-    if (game !== 'iracing') return false;
     const def = BY_KEY[key];
-    return (def && def.lmuOnly) || LMU_ONLY_TUNERS.includes(key);
+    if (game !== 'iracing') return !!(def && def.irOnly);
+    return !!(def && def.lmuOnly) || LMU_ONLY_TUNERS.includes(key);
   }
 
   /* ---- the status strip -------------------------------------------------- */
@@ -245,6 +273,129 @@
     return { text: 'Clipping ' + pct.toFixed(1) + '%', high: pct > 5 };
   }
 
+  /**
+   * The lock in the strip. MyFFB's `rotationDeg` is the lock in force NOW: with
+   * "Rotation per car class" on that is the class's (GT3 400°), not the wheel
+   * rotation the driver set (900°), and two testers read a bare "400°" as
+   * their wheel setting. So it says which one it is.
+   */
+  function rotationText(status, settings) {
+    const deg = Math.round(Number(status && status.rotationDeg) || 0);
+    if (!deg) return '—';
+    const s = settings || {};
+    const base = Math.round(Number(s.baseRotation) || 0);
+    const auto = s.autoRotation === true;
+    if (!auto || (base && deg >= base - 1)) return 'Lock ' + deg + '° (full wheel)';
+    if (status.game === 'iracing') return 'Car lock ' + deg + '° (from iRacing, per car)';
+    const cls = status.connected && status.carClass ? String(status.carClass) + ', ' : '';
+    return 'Car lock ' + deg + '° (' + cls + 'auto per class)';
+  }
+
+  /* ---- calibration ------------------------------------------------------- */
+
+  /** What the driver is told for each way a calibration can end without a direction. */
+  function calibrationError(code) {
+    switch (code) {
+      case 'wheel-didnt-move':
+        return "The wheel didn't move. Is LMU or your wheel's software (Pit House, Fanatec…) holding force feedback? " +
+          'Close the game and try again, hands off. Output limit must be above 0.';
+      case 'no-wheel':
+        return 'No wheel open. Pick your wheel first (step 1).';
+      case 'no-reading':
+        return "MyFFB couldn't read the wheel during the push: another app has it. Close LMU and try again.";
+      case 'timeout':
+        return 'No answer from MyFFB. Is LMU or Pit House holding force feedback? Close the game and try again.';
+      case 'myffb-stopped':
+        return 'MyFFB stopped during calibration. Switch force feedback on, then try again.';
+      case 'not-running':
+        return "MyFFB isn't running. Switch force feedback on, then try again.";
+      default:
+        return 'Calibration failed' + (code ? ' (' + code + ')' : '') + '. Try again.';
+    }
+  }
+
+  /* ---- LMU's controller binds (read-only) -------------------------------- */
+
+  const NOT_A_WHEELBASE = /pedal|rudder|shifter|handbrake|hand brake|button ?box|keyboard|mouse/i;
+  const LOOKS_LIKE_A_WHEELBASE = /\bbase\b|\bwheel\b|\bffb\b|direct ?drive|\bdd\s?\d*\b/i;
+  const norm = (s) => String(s || '').trim().toUpperCase();
+
+  /**
+   * Warnings about LMU's controller binds (`window.apex.wheel.lmuControls()`,
+   * summarised from LMU's direct input.json), each `{ id, text }`:
+   *
+   *   steer — steering is not bound to a vJoy device (or only one side is);
+   *   ffb   — LMU's own force feedback is on for a real wheelbase, which then
+   *           gets forces from LMU and MyFFB at once;
+   *   vjoy  — LMU remembers more than one vJoy device, so steering may sit on
+   *           one that no longer exists.
+   *
+   * A real wheelbase is the wheel MyFFB drives, or any other force-feedback
+   * device MyFFB found, matched by product guid or name; with nothing from
+   * MyFFB (it is off), a name that looks like a base. Pedals and the like are
+   * left out: LMU leaves Force Feedback "on" for every device, and it means
+   * nothing on pedals. Advice only: Apex never edits LMU's file.
+   */
+  function lmuControlWarnings(ctrl, st) {
+    if (!ctrl || ctrl.found !== true || !Array.isArray(ctrl.devices)) return [];
+    const devices = ctrl.devices.filter((d) => d && typeof d.key === 'string');
+    const byKey = new Map(devices.map((d) => [d.key, d]));
+    const out = [];
+
+    // -- steering on vJoy
+    const steer = ctrl.steer || {};
+    const sideDev = (k) =>
+      k ? byKey.get(k) || { key: k, name: k.replace(/-[0-9A-F]{8,}$/i, ''), vjoy: /vjoy/i.test(k) } : null;
+    const left = sideDev(steer.left);
+    const right = sideDev(steer.right);
+    const off = [left, right].find((d) => d && !d.vjoy);
+    if (!left && !right) {
+      out.push({ id: 'steer', text: "LMU has no steering bound. In LMU's Controls, bind Steering to the vJoy Device X axis." });
+    } else if (off) {
+      out.push({
+        id: 'steer',
+        text: 'LMU steers with ' + (off.name || 'another device') + ", not vJoy. In LMU's Controls, bind Steering again " +
+          'and check it shows vJoy Device.',
+      });
+    } else if (!left || !right) {
+      out.push({ id: 'steer', text: "Steering is only half bound in LMU. In LMU's Controls, bind Steering again on the vJoy Device X axis." });
+    }
+
+    // -- LMU's force feedback on a real wheel
+    const status = st && st.status;
+    const drivenName = status && status.wheel && status.wheel.open ? norm(status.wheel.name) : '';
+    const list = wheelList(st);
+    const ffbOn = [];
+    for (const d of devices) {
+      if (d.vjoy || d.ffb !== true || d.strength === 0) continue;
+      const name = norm(d.name);
+      const product = norm(d.product);
+      const driven = !!drivenName && name === drivenName;
+      const foundByMyffb = list.some((w) => (product && norm(w.product) === product) || (name && norm(w.name) === name));
+      const wheelish = list.length ? foundByMyffb : LOOKS_LIKE_A_WHEELBASE.test(d.name || '');
+      const real = driven || (wheelish && !NOT_A_WHEELBASE.test(d.name || ''));
+      if (real && !ffbOn.includes(d.name)) ffbOn.push(d.name);
+    }
+    if (ffbOn.length) {
+      out.push({
+        id: 'ffb',
+        text: "LMU's own force feedback is on for " + ffbOn.join(' and ') + '. MyFFB drives the wheel, so the two fight. ' +
+          "In LMU's Controls, turn Force Feedback off for your wheel (or its strength to 0).",
+      });
+    }
+
+    // -- stale vJoy entries
+    const vjoys = devices.filter((d) => d.vjoy);
+    if (vjoys.length > 1) {
+      out.push({
+        id: 'vjoy',
+        text: 'LMU remembers ' + vjoys.length + ' vJoy devices, old ones from earlier vJoy setups. Steering may point at ' +
+          "one that's gone: if the car doesn't steer, bind Steering again while turning your wheel.",
+      });
+    }
+    return out;
+  }
+
   /* ---- the setup checklist ----------------------------------------------- */
 
   /**
@@ -311,11 +462,10 @@
 
   /**
    * What has been learned for the car in the seat, one line per tuner.
-   * `blocked` marks the two that cannot learn on iRacing.
+   * `blocked` marks any that cannot learn on iRacing (LMU_ONLY_TUNERS).
    */
   function autotuneRows(status, game) {
     const a = (status && status.autotune) || {};
-    const ir = game === 'iracing';
     const pct = (n) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
     return [
       {
@@ -335,19 +485,19 @@
       },
       {
         key: 'autoUndersteer',
-        text: ir ? 'LMU only' : a.usLearned
+        text: blockedOn(game, 'autoUndersteer') ? 'LMU only' : a.usLearned
           ? 'Grip peaks at ' + Number(a.usOnsetDeg).toFixed(1) + '° front slip'
           : 'Learning — push to the limit in a few corners',
-        learned: !ir && !!a.usLearned,
-        blocked: ir,
+        learned: !blockedOn(game, 'autoUndersteer') && !!a.usLearned,
+        blocked: blockedOn(game, 'autoUndersteer'),
       },
       {
         key: 'autoOversteer',
-        text: ir ? 'LMU only' : a.osLearned
+        text: blockedOn(game, 'autoOversteer') ? 'LMU only' : a.osLearned
           ? 'Cue starts past ' + Number(a.osDeadbandDeg).toFixed(1) + '° of rear slide'
           : 'Learning — a few seconds of steady cornering',
-        learned: !ir && !!a.osLearned,
-        blocked: ir,
+        learned: !blockedOn(game, 'autoOversteer') && !!a.osLearned,
+        blocked: blockedOn(game, 'autoOversteer'),
       },
     ];
   }
@@ -412,6 +562,9 @@
     vjoyText,
     meter,
     clipping,
+    rotationText,
+    calibrationError,
+    lmuControlWarnings,
     setupSteps,
     setupDone,
     showChecklist,

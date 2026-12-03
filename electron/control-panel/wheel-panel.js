@@ -38,7 +38,9 @@
   const THROTTLE_MS = 80;
   // A slider written this recently is the driver's, not the push's.
   const HANDS_OFF_MS = 900;
-  // MyFFB pushes for 0.4 s and reads the answer; this is generous.
+  // MyFFB pushes for 0.4 s and answers within 3 s even when its engine
+  // stalls; main gives up at 4.5 s. This is the last fence, for a main or a
+  // MyFFB that never answers: a calibration ALWAYS ends.
   const CALIBRATE_TIMEOUT_MS = 6000;
 
   const el = {
@@ -96,6 +98,21 @@
     testHint: $('#wh-test-hint'),
     record: $('#wh-record'),
     recordStatus: $('#wh-record-status'),
+    lmuCheck: $('#wh-lmu-check'),
+    lmuList: $('#wh-lmu-list'),
+    lmuRecheck: $('#wh-lmu-recheck'),
+    profLine: $('#wh-prof-line'),
+    profCurrent: $('#wh-prof-current'),
+    profSelect: $('#wh-prof-select'),
+    profGame: $('#wh-prof-game'),
+    profRename: $('#wh-prof-rename'),
+    profDelete: $('#wh-prof-delete'),
+    profNew: $('#wh-prof-new'),
+    profName: $('#wh-prof-name'),
+    profNewGame: $('#wh-prof-newgame'),
+    profSave: $('#wh-prof-save'),
+    profCancel: $('#wh-prof-cancel'),
+    profMsg: $('#wh-prof-msg'),
   };
 
   /* ---- small helpers ----------------------------------------------------- */
@@ -177,7 +194,7 @@
     call(() => api.set(key, value));
   }, THROTTLE_MS);
 
-  const IR_NOTE = "LMU only — iRacing doesn't publish tyre slip";
+  const IR_NOTE = "LMU only — iRacing doesn't publish tyre slide or wheel speed";
 
   function buildSlider(def) {
     const row = document.createElement('div');
@@ -206,10 +223,10 @@
       hint.textContent = def.hint;
       row.append(hint);
     }
-    if (def.lmuOnly) {
+    if (def.lmuOnly || def.irOnly) {
       const ir = document.createElement('span');
       ir.className = 'wh-slider__ir';
-      ir.textContent = IR_NOTE;
+      ir.textContent = def.irOnly ? 'iRacing only' : def.irWhy || IR_NOTE;
       row.append(ir);
     }
     wireSlider(def, input, value);
@@ -359,7 +376,7 @@
     setText(el.game, live ? L.gameText(status) : '—');
     setText(el.wheel, live ? L.wheelText(status) : '—');
     setText(el.vjoy, live ? L.vjoyText(status) : '—');
-    setText(el.rot, live && status.rotationDeg ? Math.round(status.rotationDeg) + '°' : '—');
+    setText(el.rot, live ? L.rotationText(status, st.settings) : '—');
     el.vjoy.dataset.tone = live && status.vjoy && !status.vjoy.installed ? 'bad' : '';
     el.wheel.dataset.tone = live && status.wheel && !status.wheel.open ? 'bad' : '';
 
@@ -372,8 +389,261 @@
     setText(el.clip, c.text);
     el.clip.dataset.high = String(c.high);
 
+    renderLmuCheck(game);
     renderSetup(status, game, running);
     renderSettings(status, game, running);
+    renderProfiles(status, game);
+  }
+
+  /* ---- profiles (main keeps them: electron/wheel-profiles.js) ------------ */
+
+  let profRenaming = null; // id being renamed in the name box, or null
+  let profDeleteArmed = 0;
+  let profBusy = false;
+  let profNote = null; // { text, tone, at } — the last thing the driver did here
+  let profListKey = '';
+  let profNewGameTouched = false;
+
+  const GAME_NAME = { lmu: 'LMU', iracing: 'iRacing' };
+
+  /** focus / blur / select, where the element has it (never throw). */
+  function poke(node, method) {
+    try {
+      if (node && typeof node[method] === 'function') node[method]();
+    } catch {
+      /* not worth a throw */
+    }
+  }
+
+  function profView() {
+    const pv = st && st.profiles;
+    return pv && Array.isArray(pv.list) ? pv : { list: [], active: null, byGame: {}, lastLoaded: null };
+  }
+
+  function clock(at) {
+    try {
+      return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  }
+
+  function renderProfiles(status, game) {
+    if (!el.profSelect) return;
+    const pv = profView();
+    const act = pv.list.find((p) => p.id === pv.active) || null;
+    const liveGame = status && (status.game === 'lmu' || status.game === 'iracing') ? status.game : null;
+
+    // The list: rebuilt only when it changes, so an open dropdown is not reset.
+    const key = JSON.stringify(pv.list.map((p) => [p.id, p.name, p.game]));
+    if (key !== profListKey) {
+      profListKey = key;
+      el.profSelect.replaceChildren();
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = 'No profile in use';
+      el.profSelect.append(none);
+      for (const p of pv.list) {
+        const o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = p.game ? p.name + ' · ' + GAME_NAME[p.game] : p.name;
+        el.profSelect.append(o);
+      }
+    }
+    if (document.activeElement !== el.profSelect) el.profSelect.value = act ? act.id : '';
+    el.profCurrent.hidden = pv.list.length === 0;
+    el.profGame.disabled = !act || profBusy;
+    if (act && document.activeElement !== el.profGame) el.profGame.value = act.game || '';
+    el.profGame.hidden = !act;
+    el.profRename.disabled = !act || profBusy;
+    el.profDelete.disabled = !act || profBusy;
+    if (profDeleteArmed && Date.now() - profDeleteArmed > 4000) profDeleteArmed = 0;
+    setText(el.profDelete, profDeleteArmed ? 'Press again to delete' : 'Delete');
+    el.profDelete.dataset.armed = String(!!profDeleteArmed);
+
+    // The new-profile box: tagged for the game in front of the driver unless
+    // they chose otherwise.
+    if (!profNewGameTouched && !profRenaming) el.profNewGame.value = liveGame || game || 'lmu';
+    el.profNewGame.hidden = !!profRenaming;
+    el.profCancel.hidden = !profRenaming;
+    setText(el.profSave, profRenaming ? 'Rename' : 'Save as new profile');
+    el.profSave.disabled = profBusy || (!profRenaming && pv.list.length >= (pv.max || 24));
+
+    // The line: what is on the wheel, and where changes go.
+    const ll = pv.lastLoaded;
+    let line;
+    if (act) {
+      line =
+        '"' + act.name + '" is on the wheel. Changes you make save into it as you go. ' +
+        (act.game ? 'It loads by itself whenever ' + GAME_NAME[act.game] + ' starts.' : 'It loads only when you pick it.');
+    } else if (ll && !ll.id && ll.game && liveGame === ll.game) {
+      line =
+        'No profile is tagged for ' + GAME_NAME[ll.game] + ' yet, so the wheel kept the settings it had. ' +
+        'Changes here are not saved to any profile: save them as one to keep this tune.';
+    } else if (pv.list.length) {
+      line = 'No profile in use: changes here are not saved to any profile.';
+    } else {
+      line = 'Save these settings under a name and tag them to a game: they load by themselves when that game starts.';
+    }
+    setText(el.profLine, line);
+
+    let shownNote = profNote && Date.now() - profNote.at < 8000 ? profNote : null;
+    if (!shownNote && act && ll && ll.id === act.id && ll.auto) {
+      shownNote = { text: 'Loaded when ' + (GAME_NAME[ll.game] || 'the game') + ' started, at ' + clock(ll.at) + '.', tone: 'ok' };
+    }
+    setText(el.profMsg, shownNote ? shownNote.text : '');
+    el.profMsg.dataset.tone = shownNote ? shownNote.tone || '' : '';
+  }
+
+  function profDo(fn, okText) {
+    if (profBusy) return;
+    profBusy = true;
+    render();
+    Promise.resolve()
+      .then(fn)
+      .then(
+        (res) => {
+          if (res && typeof res === 'object') st = res;
+          profNote = okText ? { text: okText, tone: 'ok', at: Date.now() } : null;
+        },
+        (err) => {
+          const msg = String((err && err.message) || 'That did not work.')
+            .replace(/^Error invoking remote method '[^']+': /, '')
+            .replace(/^(Error: )?wheel: /, '');
+          profNote = { text: msg.charAt(0).toUpperCase() + msg.slice(1) + '.', tone: 'bad', at: Date.now() };
+        },
+      )
+      .then(() => {
+        profBusy = false;
+        render();
+        setTimeout(() => active && render(), 8100);
+      });
+  }
+
+  if (el.profSelect && api && typeof api.profileUse === 'function') {
+    el.profSelect.addEventListener('change', () => {
+      const id = el.profSelect.value;
+      const p = profView().list.find((x) => x.id === id);
+      poke(el.profSelect, 'blur');
+      if (!id) profDo(() => api.profileRelease(), 'No profile in use now.');
+      else {
+        note('action:wheel.profile.use');
+        profDo(() => api.profileUse(id), p ? 'Loaded "' + p.name + '".' : 'Loaded.');
+      }
+    });
+    el.profGame.addEventListener('change', () => {
+      const pv = profView();
+      if (!pv.active) return;
+      const g = el.profGame.value || null;
+      poke(el.profGame, 'blur');
+      profDo(
+        () => api.profileUpdate(pv.active, { game: g }),
+        g ? 'Loads by itself whenever ' + GAME_NAME[g] + ' starts.' : 'Loads only when you pick it.',
+      );
+    });
+    el.profNewGame.addEventListener('change', () => {
+      profNewGameTouched = true;
+    });
+    el.profRename.addEventListener('click', () => {
+      const pv = profView();
+      const act = pv.list.find((p) => p.id === pv.active);
+      if (!act) return;
+      profRenaming = act.id;
+      el.profName.value = act.name;
+      render();
+      poke(el.profName, 'focus');
+      poke(el.profName, 'select');
+    });
+    el.profCancel.addEventListener('click', () => {
+      profRenaming = null;
+      el.profName.value = '';
+      render();
+    });
+    el.profNew.addEventListener('submit', (evt) => {
+      evt.preventDefault();
+      const name = el.profName.value.trim();
+      if (!name) {
+        profNote = { text: 'Give the profile a name first.', tone: 'bad', at: Date.now() };
+        render();
+        poke(el.profName, 'focus');
+        return;
+      }
+      if (profRenaming) {
+        const id = profRenaming;
+        profRenaming = null;
+        el.profName.value = '';
+        profDo(() => api.profileUpdate(id, { name }), 'Renamed to "' + name + '".');
+        return;
+      }
+      const g = el.profNewGame.value || null;
+      note('action:wheel.profile.save');
+      el.profName.value = '';
+      profNewGameTouched = false;
+      profDo(
+        () => api.profileSave({ name, game: g }),
+        'Saved "' + name + '".' + (g ? ' It loads by itself whenever ' + GAME_NAME[g] + ' starts.' : ''),
+      );
+    });
+    el.profDelete.addEventListener('click', () => {
+      const pv = profView();
+      const act = pv.list.find((p) => p.id === pv.active);
+      if (!act) return;
+      if (!profDeleteArmed) {
+        profDeleteArmed = Date.now();
+        render();
+        setTimeout(() => active && render(), 4100);
+        return;
+      }
+      profDeleteArmed = 0;
+      profDo(() => api.profileDelete(act.id), 'Deleted "' + act.name + '". The wheel keeps its current settings.');
+    });
+  } else if (el.profNew) {
+    // An older main without profiles: no card rather than dead buttons.
+    const card = $('#wh-prof');
+    if (card) card.hidden = true;
+  }
+
+  /* ---- LMU's controller binds (read-only) -------------------------------- */
+
+  let lmuCtrl = null; // the last summary main read from LMU's direct input.json
+  let lmuReading = false;
+
+  /** Read LMU's binds once: on show and on "Check again", never per push. */
+  function refreshLmuControls() {
+    if (lmuReading || typeof api.lmuControls !== 'function') return;
+    lmuReading = true;
+    el.lmuRecheck.disabled = true;
+    Promise.resolve()
+      .then(() => api.lmuControls())
+      .then(
+        (res) => {
+          lmuCtrl = res && typeof res === 'object' ? res : null;
+        },
+        () => {
+          lmuCtrl = null; // fail quiet: no file, no warnings
+        },
+      )
+      .then(() => {
+        lmuReading = false;
+        el.lmuRecheck.disabled = false;
+        if (active) render();
+      });
+  }
+
+  function renderLmuCheck(game) {
+    const warnings = game === 'lmu' ? L.lmuControlWarnings(lmuCtrl, st) : [];
+    el.lmuCheck.hidden = !warnings.length;
+    const sig = warnings.map((w) => w.text).join('|');
+    if (el.lmuList.dataset.sig === sig) return;
+    el.lmuList.dataset.sig = sig;
+    el.lmuList.replaceChildren(
+      ...warnings.map((w) => {
+        const li = document.createElement('li');
+        li.dataset.warn = w.id;
+        li.textContent = w.text;
+        return li;
+      }),
+    );
   }
 
   function renderSetup(status, game, running) {
@@ -457,41 +727,44 @@
     el.rotationDone.disabled = !st.settings && !rot;
   }
 
+  /**
+   * Whether the calibration in flight has ended, and how. Every result main
+   * passes on carries a `seq` (an identical repeat is still a new result);
+   * an older main without one is compared by content. After
+   * CALIBRATE_TIMEOUT_MS it ends whatever else happens.
+   */
+  function settleCalibration(status) {
+    if (!calib) return;
+    const calibrated = !!(status && status.calibrated);
+    const settings = (st && st.settings) || {};
+    const res = st && st.calibration;
+    const fresh = !!res && (res.seq != null ? res.seq !== calib.seq : JSON.stringify(res) !== calib.resultKey);
+    if (fresh) {
+      endCalibration(res.ok ? null : res.error || 'failed');
+    } else if (calibrated && (!calib.calibrated || settings.dirSign !== calib.dirSign)) {
+      endCalibration(null);
+    } else if (Date.now() - calib.started > CALIBRATE_TIMEOUT_MS) {
+      // A repeat that found the same direction changes nothing the state
+      // carries, so "Calibrated." is the best word there is when it was
+      // calibrated already; otherwise it timed out.
+      if (calibrated) {
+        calib = null;
+        calibMsg = 'Calibrated.';
+        calibTone = 'ok';
+      } else endCalibration('timeout');
+    }
+  }
+
+  /** `error` null = success. */
+  function endCalibration(error) {
+    calib = null;
+    calibMsg = error ? L.calibrationError(error) : 'Done. MyFFB knows which way your wheel turns.';
+    calibTone = error ? 'bad' : 'ok';
+  }
+
   function paintCalibration(status, running) {
     const calibrated = !!(status && status.calibrated);
-    const settings = st.settings || {};
-    // An explicit result, if main passes MyFFB's `calibration` event through.
-    // Compared by content: every push over IPC is a fresh object.
-    const res = st.calibration;
-    if (calib) {
-      if (res && JSON.stringify(res) !== calib.resultKey) {
-        calib = null;
-        if (res.ok) {
-          calibMsg = 'Done. MyFFB knows which way your wheel turns.';
-          calibTone = 'ok';
-        } else {
-          calibMsg = calibrationError(res.error);
-          calibTone = 'bad';
-        }
-      } else if (calibrated && (!calib.calibrated || settings.dirSign !== calib.dirSign)) {
-        calib = null;
-        calibMsg = 'Done. MyFFB knows which way your wheel turns.';
-        calibTone = 'ok';
-      } else if (Date.now() - calib.started > CALIBRATE_TIMEOUT_MS) {
-        // A repeat calibration that finds the same direction changes nothing
-        // the state carries, so "still calibrated" is the best word there is.
-        // The same goes for a failure identical to the last one, so the last
-        // result main kept is read before giving up.
-        calib = null;
-        if (res && res.ok === false && !calibrated) {
-          calibMsg = calibrationError(res.error);
-          calibTone = 'bad';
-        } else {
-          calibMsg = calibrated ? 'Calibrated.' : 'No result from MyFFB. Hands off, wheel on, then try again.';
-          calibTone = calibrated ? 'ok' : 'bad';
-        }
-      }
-    }
+    settleCalibration(status);
     const busy = !!calib;
     const wheelOpen = !!(status && status.wheel && status.wheel.open);
     el.calibrate.disabled = busy || !running || !wheelOpen;
@@ -513,14 +786,6 @@
     }
     setText(el.calibResult, msg);
     el.calibResult.dataset.tone = tone;
-  }
-
-  function calibrationError(code) {
-    if (code === 'wheel-didnt-move') {
-      return "The wheel didn't move. Check its software isn't blocking force feedback and Output limit isn't at 0, then try again.";
-    }
-    if (code === 'no-wheel') return 'No wheel open. Pick your wheel first (step 1).';
-    return 'Calibration failed' + (code ? ' (' + code + ')' : '') + '. Try again.';
   }
 
   function renderSettings(status, game, running) {
@@ -667,21 +932,38 @@
 
   el.calibrate.addEventListener('click', () => {
     const status = st && st.status;
+    const prev = (st && st.calibration) || null;
     calibMsg = '';
     calibTone = '';
-    calib = {
+    const mine = {
       started: Date.now(),
       calibrated: !!(status && status.calibrated),
       dirSign: st && st.settings ? st.settings.dirSign : undefined,
-      resultKey: JSON.stringify((st && st.calibration) || null),
+      seq: prev && prev.seq != null ? prev.seq : null,
+      resultKey: JSON.stringify(prev),
     };
+    calib = mine;
     note('action:wheel.calibrate');
-    call(() => api.command('calibrate'));
+    // A refused command (MyFFB not running, pipe gone) ends it at once
+    // instead of after the timeout.
+    Promise.resolve()
+      .then(() => api.command('calibrate'))
+      .catch(() => {
+        if (calib !== mine) return;
+        endCalibration('not-running');
+        if (active) render();
+      });
     render();
     // Pushes arrive at 10 Hz while MyFFB runs; this is for when they do not.
+    // It settles the calibration itself, so the end never waits on a render.
     setTimeout(() => {
+      if (calib === mine) settleCalibration(st && st.status);
       if (active) render();
     }, CALIBRATE_TIMEOUT_MS + 200);
+  });
+
+  el.lmuRecheck.addEventListener('click', () => {
+    refreshLmuControls();
   });
 
   el.forget.addEventListener('click', () => {
@@ -730,6 +1012,8 @@
         }
       });
     if (st) render();
+    // LMU's binds change only in LMU's Controls screen: one read per visit.
+    if (panelSim() === 'lmu' || (st && st.status && st.status.game === 'lmu')) refreshLmuControls();
   }
 
   function hidden() {

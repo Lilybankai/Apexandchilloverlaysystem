@@ -153,7 +153,7 @@
     }
 
     /** Accept a saved array, healing anything the catalogue no longer knows. */
-    function adopt(saved, presetName) {
+    function adopt(saved, presetName, onPreset) {
       const fallback = fromPreset(presetName || 'engineer');
       if (!Array.isArray(saved) || !saved.length) {
         items = fallback;
@@ -162,7 +162,10 @@
         items = catalog.map((c) => {
           const s = seen.get(c.id);
           const d = fallback.find((f) => f.id === c.id);
-          if (!s) return { ...d, on: false }; // a widget added since the save: off, not shoved in
+          // A widget added since the save: a board still on a preset follows the
+          // preset (it lands at the bottom); a board the driver arranged keeps it
+          // off rather than shoving it in.
+          if (!s) return onPreset ? { ...d } : { ...d, on: false };
           const min = minOf(c.id);
           const w = clamp(Math.round(s.w) || d.w, min.w, COLS);
           return {

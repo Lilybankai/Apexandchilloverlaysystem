@@ -70,6 +70,11 @@ export interface SetupLibraryEntry {
    * before this field existed are backfilled on the next list().
    */
   values?: Record<string, number>;
+  /**
+   * An imported entry with no track has been looked for in the sim's
+   * Settings tree once already (see list()), so it is not looked for again.
+   */
+  trackSearched?: boolean;
 }
 
 export interface SetupLibraryResult {
@@ -105,6 +110,14 @@ const NO_INSTALL =
   'Apex could not find your Le Mans Ultimate folder, so it cannot write the setup file into ' +
   'the game. Point it at the folder in Settings → General → Game folder.';
 
+/** Two .svm texts with equal keys hold the same tune (vehicle class + every value). */
+function sameSetupKey(svmText: string): string {
+  const parsed = parseSvmValues(svmText);
+  const keys = Object.keys(parsed.values).sort();
+  if (!keys.length) return `raw:${svmText}`; // nothing parsed: only identical files match
+  return JSON.stringify([parsed.vehicleClass, keys.map((k) => [k, parsed.values[k]])]);
+}
+
 export class SetupLibrary {
   private readonly filesDir: string;
   private readonly indexFile: string;
@@ -138,6 +151,7 @@ export class SetupLibrary {
     // Backfill: entries saved before `values` existed (or imported before the
     // parser) get their tune parsed out of the archived .svm, once, persisted.
     let changed = false;
+    if (this.backfillTracks(entries)) changed = true;
     for (const e of entries) {
       if (e.values) continue;
       try {
@@ -151,6 +165,101 @@ export class SetupLibrary {
     }
     if (changed) this.write(entries);
     return entries;
+  }
+
+  /* ------------------------------ track folders --------------------------- */
+
+  /** LMU's Settings subfolders (one per track), or [] without an install. */
+  public trackFolders(): string[] {
+    if (!this.settingsDir) return [];
+    try {
+      return fs
+        .readdirSync(this.settingsDir, { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name)
+        .sort((a, b) => a.localeCompare(b));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * The track folder a file sits in, when it sits directly in one of LMU's
+   * `Settings/<track>/` folders — where every in-game setup lives, and so
+   * where most imports come from. '' for a file anywhere else.
+   */
+  private folderOfSimFile(srcPath: string): string {
+    if (!this.settingsDir) return '';
+    const norm = (p: string): string => path.resolve(p).replace(/[\\/]+$/, '').toLowerCase();
+    const dir = path.dirname(path.resolve(srcPath));
+    if (norm(path.dirname(dir)) !== norm(this.settingsDir)) return '';
+    return path.basename(dir);
+  }
+
+  /**
+   * A readable track name for a folder: the one a garage-saved entry for the
+   * same folder recorded (the session's own name, which is also what the lap
+   * log keys bests on), else the folder name itself.
+   */
+  private trackNameFor(folder: string, entries: SetupLibraryEntry[]): string {
+    const f = folder.toLowerCase();
+    const named = entries
+      .filter((e) => e.trackFolder && e.trackFolder.toLowerCase() === f && e.trackName)
+      .sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+    return named[0]?.trackName ?? folder;
+  }
+
+  /**
+   * Imports from before the track was taken from the file's folder carry no
+   * track, so they could not be published or installed. Find each one's file
+   * in the sim's Settings tree — same name, same setup values — and take its
+   * folder. Values, not bytes: LMU rewrites a file it loads (the livery path
+   * and the laps-of-fuel estimates change), and that is still the same setup.
+   * One directory listing per track folder, and each entry is searched once.
+   */
+  private backfillTracks(entries: SetupLibraryEntry[]): boolean {
+    const todo = entries.filter((e) => !e.trackFolder && !e.trackSearched);
+    if (!todo.length || !this.settingsDir) return false;
+    const byName = new Map<string, string[]>(); // sanitized name → sim file paths
+    for (const folder of this.trackFolders()) {
+      let files: string[];
+      try {
+        files = fs.readdirSync(path.join(this.settingsDir, folder));
+      } catch {
+        continue;
+      }
+      for (const f of files) {
+        if (path.extname(f).toLowerCase() !== '.svm') continue;
+        const key = sanitizeName(path.basename(f, path.extname(f))).toLowerCase();
+        const list = byName.get(key) ?? [];
+        list.push(path.join(this.settingsDir, folder, f));
+        byName.set(key, list);
+      }
+    }
+    for (const e of todo) {
+      e.trackSearched = true;
+      let mine: string;
+      try {
+        mine = sameSetupKey(fs.readFileSync(this.fileOf(e), 'utf8'));
+      } catch {
+        continue;
+      }
+      for (const candidate of byName.get(e.name.toLowerCase()) ?? []) {
+        let theirs: string;
+        try {
+          theirs = sameSetupKey(fs.readFileSync(candidate, 'utf8'));
+        } catch {
+          continue;
+        }
+        if (theirs !== mine) continue;
+        e.trackFolder = path.basename(path.dirname(candidate));
+        break;
+      }
+    }
+    for (const e of todo) {
+      if (e.trackFolder && !e.trackName) e.trackName = this.trackNameFor(e.trackFolder, entries);
+    }
+    return true;
   }
 
   private write(entries: SetupLibraryEntry[]): void {
@@ -232,11 +341,20 @@ export class SetupLibrary {
 
   public update(
     id: string,
-    patch: Partial<Pick<SetupLibraryEntry, 'name' | 'sessionType' | 'color' | 'notes'>>,
+    patch: Partial<Pick<SetupLibraryEntry, 'name' | 'sessionType' | 'color' | 'notes' | 'trackFolder'>>,
   ): SetupLibraryResult {
     const entries = this.list();
     const entry = entries.find((e) => e.id === id);
     if (!entry) return { ok: false, error: 'setup not in library' };
+    if (patch.trackFolder !== undefined) {
+      // Only one of the game's own track folders: this is where Send to game
+      // writes the file and what the community lists it under.
+      const want = String(patch.trackFolder).toLowerCase();
+      const folder = this.trackFolders().find((f) => f.toLowerCase() === want);
+      if (!folder) return { ok: false, error: 'That track is not one of LMU\'s setup folders.' };
+      entry.trackFolder = folder;
+      entry.trackName = this.trackNameFor(folder, entries.filter((e) => e !== entry));
+    }
     if (patch.name !== undefined) entry.name = sanitizeName(patch.name);
     if (patch.sessionType !== undefined && SESSIONS.has(patch.sessionType)) {
       entry.sessionType = patch.sessionType;
@@ -368,11 +486,16 @@ export class SetupLibrary {
     // The class is readable from the header's vehicle line ("GT3 Porsche_911…"
     // starts with the class token), so a shared file arrives pre-categorised.
     const classToken = (parsed.vehicleClass.split(/\s+/)[0] ?? '').toUpperCase();
+    // A file picked out of LMU's own Settings/<track>/ says which track it is
+    // by where it sits; anything else stays trackless until the driver says.
+    const existing = this.list();
+    const trackFolder = String(meta.trackFolder || this.folderOfSimFile(srcPath));
+    const trackName = String(meta.trackName || (trackFolder ? this.trackNameFor(trackFolder, existing) : ''));
     const entry: SetupLibraryEntry = {
       id,
       name: sanitizeName(meta.name || path.basename(srcPath, path.extname(srcPath))),
-      trackFolder: String(meta.trackFolder ?? ''),
-      trackName: String(meta.trackName ?? ''),
+      trackFolder,
+      trackName,
       car: '',
       carClass: classToken,
       vehicleClass: parsed.vehicleClass,
@@ -384,7 +507,7 @@ export class SetupLibrary {
       values: parsed.values,
     };
     fs.writeFileSync(this.fileOf(entry), svmText);
-    this.write([entry, ...this.list()]);
+    this.write([entry, ...existing]);
     return { ok: true, entry };
   }
 }

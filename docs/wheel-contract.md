@@ -39,7 +39,7 @@ Command line: `MyFFB.exe --apex --settings-dir "<dir>"`
 |---|---|---|
 | `set` | `key`, `value` | change one setting (keys in section 4); applied live, saved after 1 s of no changes |
 | `enable` | `on` (bool) | the "FFB enabled" switch (not persisted; starts true) |
-| `calibrate` | | direction calibration; result arrives as `calibration` |
+| `calibrate` | | direction calibration: a +0.12 push for 0.4 s of wall clock; exactly one `calibration` result follows, within 3 s |
 | `testPulse` | | short push that should turn the wheel RIGHT (uses `dirSign`); ignored if not calibrated |
 | `forgetCar` | | clear auto-tune data for the current car |
 | `record` | `seconds` | write a CSV log to `<settings-dir>\logs` |
@@ -56,8 +56,8 @@ Unknown types are ignored (logged to stderr). Malformed lines are ignored.
 | `hello` | `ok`, `protocol` (=1), `version` (MyFFB version string), `newUser` (bool: no myffb.ini existed), `error?` |
 | `settings` | `settings` (object, every key in section 4). Sent after hello and after any change from `set`, `calibrate` or learning |
 | `status` | the object in section 5, **10 times a second** |
-| `wheels` | `list`: `[{ "name": "MOZA R9 Base", "guid": "{...}", "selected": true }]` (force-feedback-capable devices only) |
-| `calibration` | `ok` (bool), `dirSign` (+1/-1 when ok), `error?` ("wheel-didnt-move", "no-wheel") |
+| `wheels` | `list`: `[{ "name": "MOZA R9 Base", "guid": "{...}", "product": "{...}", "selected": true }]` (force-feedback-capable devices only). `guid` is the instance GUID; `product` the product GUID, whose first 8 hex digits are PID then VID (`{0004346E-…}` = VID 346E PID 0004), the same string LMU stores as `"product guid"` |
+| `calibration` | `ok` (bool), `dirSign` (+1/-1 when ok), `error?`: "wheel-didnt-move" (moved under 150 units: held by the game's own FFB, a vendor SDK, a hand, or output limit 0), "no-wheel" (none open, or it closed during the push), "no-reading" (the wheel could not be read during the push: another app took it), "timeout" (the engine did not finish within 3 s, e.g. stalled in a DirectInput call; the calibration is dropped), "failed" (any other engine code) |
 | `recorded` | `path` |
 | `log` | `level` ("info"/"warn"/"error"), `msg` |
 
@@ -71,6 +71,8 @@ refTorqueNm, refTorqueIrNm, smoothingMs, centerBoost, prediction, hsDamping, low
 parkingForce, masterLimit, useGameFfb, invert, vjoyPassthrough, vjoyId, oversteerCue,
 understeer, lockups, wheelspin, surfaceFx, impacts, autoStrength, wobbleGuard, autoUndersteer,
 autoOversteer, autoRotation, baseRotation, rotGT, rotProto, softLock, dirSign, irTorqueSign,
+irLead (iRacing latency compensation, 0..1), irDetail (iRacing road & tyre detail, 0..2),
+lmuSpikeLimiter (LMU torque spikes: 0 = 2-frame average as before, 1 = spike limiter, 0..1),
 deviceGuid (new, string: selected wheel; empty = use deviceMatch), deviceMatch (string).
 
 Slider ranges are the ones in MyFFB's `kSliders` table (main.cpp); the tab copies them.
@@ -97,7 +99,7 @@ invert=1 dirSign=-1, migrates to invert=0 and must feel identical — unit test 
   "enabled": true,
   "reason": "sending forces",   // MyFFB's one-line FFB state, human readable
   "calibrated": true,           // dirSign != 0
-  "wheel":  { "open": true, "name": "MOZA R9 Base" },
+  "wheel":  { "open": true, "name": "MOZA R9 Base", "fxRestarts": 0 },   // fxRestarts: effects restarted after the wheel was lost (diagnostic)
   "vjoy":   { "installed": true, "open": true, "text": "vJoy 1 active" },
   "car": "iRacing BMW M4 GT3", "carClass": "GT3",
   "rotationDeg": 400, "carLockDeg": 540,        // carLockDeg 0 = unknown / LMU
@@ -128,23 +130,54 @@ invert=1 dirSign=-1, migrates to invert=0 and must feel identical — unit test 
   signed in afterPack like piper/whisper, and added to the afterPack probes.
 - Crash (exit not 0 and not requested): restart after 2 s, 10 s, 30 s; after 3 crashes in
   10 min stay stopped and report `state: "crashed"`. Exit 3 -> `state: "already-running"`.
-- Keeps the last `hello`, `settings`, `status`, `wheels` and pushes them to the renderer.
+- Keeps the last `hello`, `settings`, `status`, `wheels` and pushes them to the renderer, plus
+  (additive) `calibration` and `recorded`.
+- Calibration always ends: every `calibration` main keeps gets a `seq` (+1 each, so two identical
+  results in a row are two results). If MyFFB has not answered a `calibrate` within 4.5 s main
+  stores `{ ok: false, error: "timeout" }`; if MyFFB exits while one is pending,
+  `{ ok: false, error: "myffb-stopped" }`. The tab also gives up on its own after 6 s.
+- LMU's controller binds: `lmuControls()` reads `<LMU>\UserData\player\direct input.json`
+  (folder from the shared LMU finder, so the Game folder override applies), **read-only, never
+  written**, async, `{ found: false }` on anything missing or unparseable. It returns a summary,
+  not the file: `{ found, path, devices: [{ key, name, product, type, ffb, strength, vjoy }],
+  steer: { left, right } }` (`steer.*` = the `Devices` key "Steer Left"/"Steer Right" are bound
+  to; `ffb` = `"Force Feedback".Enabled`; `strength` = "Steering effects strength"; `vjoy` by
+  product guid `{BEAD1234-…}` or name).
 - Never run DirectInput or anything blocking on Apex's main thread (see the gamepad
   EnumDevices stall). All device work is MyFFB's.
 
 ### Preload: `window.apex.wheel`
 
 ```
-getState()                 -> Promise<{ available, enabled, state, hello, settings, status, wheels, lastError }>
+getState()                 -> Promise<{ available, enabled, state, hello, settings, status, wheels, lastError, calibration, recorded }>
 setEnabled(on)             -> Promise<state>      // persists wheel.enabled, starts/stops MyFFB
 set(key, value)            -> Promise<void>       // forwards `set`
 command(name, args?)       -> Promise<void>       // calibrate | testPulse | forgetCar | record | listWheels | reconnect | enable
+lmuControls()              -> Promise<summary>    // LMU's direct input.json, read-only (above)
+profileSave({name, game})  -> Promise<state>      // new profile from MyFFB's current feel settings
+profileUse(id)             -> Promise<state>      // put it on the wheel (now, or at MyFFB's next start)
+profileRelease()           -> Promise<state>      // no profile in use
+profileUpdate(id, {name?, game?}) -> Promise<state>
+profileDelete(id)          -> Promise<state>
 onState(cb)                -> unsubscribe fn      // full state object above, on every change (status: max 10 Hz)
 ```
 
 `available` = on this channel. `state` = "off" | "starting" | "running" | "crashed" |
 "already-running" | "missing-exe". IPC channel names: `wheel:getState`, `wheel:setEnabled`,
-`wheel:set`, `wheel:command`, event `wheel:state`.
+`wheel:set`, `wheel:command`, `wheel:lmuControls`, `wheel:profileSave`, `wheel:profileUse`,
+`wheel:profileRelease`, `wheel:profileUpdate`, `wheel:profileDelete`, event `wheel:state`.
+
+### Profiles (added 2026-12-03; all Apex-side, MyFFB unchanged)
+
+Named copies of the feel settings, kept by Apex in `settings.wheel.profiles`
+(`electron/wheel-profiles.js`), pushed to MyFFB as ordinary `set`s. Hardware never travels:
+dirSign, invert, irTorqueSign, deviceGuid, deviceMatch, vjoyId, vjoyPassthrough. Each profile is
+tagged `lmu`, `iracing` or none. When `status.game` changes to a game (not on a "none" blink back
+to the same game), that game's profile loads: the one last picked for it, else the newest tagged
+for it; main shows an in-game notice. With none tagged, a profile of the OTHER game in use is put
+down, so edits cannot land in it. Every renderer `set` of a feel key is copied into the profile in
+use (saved 0.8 s after the last). `state.profiles` = `{ list: [{id,name,game,updatedAt}], active,
+byGame, lastLoaded, max }` (values never leave main).
 
 ## 7. Renderer: the Wheel tab
 
@@ -158,3 +191,12 @@ onState(cb)                -> unsubscribe fn      // full state object above, on
   smoothing, center boost, prediction, stability, parking force, output limit, rotation
   per class, bump stop, record 30 s).
 - Forces can't start until calibrated: the checklist says so plainly.
+- The strip's lock is labelled as what it is: `rotationDeg` is the lock in force now, so with
+  autoRotation on it reads "Car lock 400° (GT3, auto per class)" (iRacing: "from iRacing, per
+  car"), and otherwise "Lock 900° (full wheel)". Never a bare number: testers read it as their
+  wheel rotation.
+- LMU mode: a "Check LMU's controls" card, read on each visit and on Check again, never per push.
+  Warns (advice only, no fixing) when steering is not bound to vJoy, when LMU's own force
+  feedback is on for a real wheelbase (the one MyFFB drives or any FFB device MyFFB lists, by
+  product guid or name; pedals and the like left out), and when LMU remembers more than one vJoy
+  device. The LMU bind step tells drivers to switch LMU's force feedback off for the real wheel.
