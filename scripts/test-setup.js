@@ -333,5 +333,106 @@ console.log('\nsample-tune.svm — the .svm → REST-key translation');
   fs.rmSync(root, { recursive: true, force: true });
 }
 
+/* ---- imported setups know their track ---------------------------------------
+ *
+ * 2026-12-03: publishing a setup imported from LMU's own Settings/<track>/
+ * failed with "no track attached" — the import never took the folder, so 28 of
+ * one driver's 49 setups (every GO Setups file) could not be published or sent
+ * to the game. Imports now take the folder they sit in; old imports are found
+ * again by name + bytes; anything else gets a track picked by hand.
+ */
+{
+  const { SetupLibrary } = require('../dist/telemetry/setupLibrary.js');
+  const os = require('node:os');
+  const NL = String.fromCharCode(10);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-setuptrack-'));
+  const settingsDir = path.join(root, 'Settings');
+  for (const t of ['Silverstone', 'Spa', 'Lemans']) fs.mkdirSync(path.join(settingsDir, t), { recursive: true });
+  const stub = { refreshSetupFiles: async () => ({ ok: true }) };
+  const svm = (tag) => ['[GENERAL]', 'VehicleClassSetting=GT3 Lexus_RCF_LMGT3 WEC2025', `Notes=${tag}`, ''].join(NL);
+
+  // A garage-saved entry already knows Silverstone's session name.
+  const libDir = path.join(root, 'lib');
+  fs.mkdirSync(path.join(libDir, 'files'), { recursive: true });
+  fs.writeFileSync(path.join(libDir, 'files', 'aaaaaaaaaaaa.svm'), svm('garage'));
+  // An old import, from before this fix: no track, its file still in LMU.
+  const goName = 'GO V1.4.3 RCF LMGT3 LMGT3 SIL Endu Esport';
+  fs.writeFileSync(path.join(settingsDir, 'Silverstone', `${goName}.svm`), svm('go'));
+  fs.writeFileSync(path.join(libDir, 'files', 'bbbbbbbbbbbb.svm'), svm('go'));
+  // An old import whose file is nowhere in LMU.
+  fs.writeFileSync(path.join(libDir, 'files', 'cccccccccccc.svm'), svm('lost'));
+  const base = { car: '', carClass: 'GT3', vehicleClass: '', sessionType: '', color: '', notes: '', values: {} };
+  fs.writeFileSync(path.join(libDir, 'library.json'), JSON.stringify([
+    { ...base, id: 'aaaaaaaaaaaa', name: 'My Silverstone', trackFolder: 'Silverstone', trackName: 'Silverstone Grand Prix Circuit - ELMS', savedAt: '2026-11-01T00:00:00Z', fileName: 'aaaaaaaaaaaa.svm' },
+    { ...base, id: 'bbbbbbbbbbbb', name: goName, trackFolder: '', trackName: '', savedAt: '2026-12-03T11:48:00Z', fileName: 'bbbbbbbbbbbb.svm' },
+    { ...base, id: 'cccccccccccc', name: 'Sent on Discord', trackFolder: '', trackName: '', savedAt: '2026-12-01T00:00:00Z', fileName: 'cccccccccccc.svm' },
+  ]));
+
+  const lib = new SetupLibrary(libDir, stub, settingsDir);
+  const list = lib.list();
+  const go = list.find((e) => e.id === 'bbbbbbbbbbbb');
+  check('an old import is found in LMU and gets its track', go.trackFolder === 'Silverstone', go.trackFolder);
+  check('…with the session name a garage save recorded', go.trackName === 'Silverstone Grand Prix Circuit - ELMS', go.trackName);
+  const lost = list.find((e) => e.id === 'cccccccccccc');
+  check('a file not in LMU stays trackless', lost.trackFolder === '' && lost.trackSearched === true);
+  const persisted = JSON.parse(fs.readFileSync(path.join(libDir, 'library.json'), 'utf8'));
+  check('the backfill is saved', persisted.find((e) => e.id === 'bbbbbbbbbbbb').trackFolder === 'Silverstone');
+
+  // Same name, different bytes: not the same setup (and searched once only).
+  fs.writeFileSync(path.join(settingsDir, 'Spa', 'Sent on Discord.svm'), svm('someone else'));
+  const again = new SetupLibrary(libDir, stub, settingsDir).list().find((e) => e.id === 'cccccccccccc');
+  check('searched once only; a same-name different file is not taken', again.trackFolder === '');
+
+  // New imports: from LMU's folder, and from elsewhere.
+  fs.writeFileSync(path.join(settingsDir, 'Lemans', 'Le Mans quali.svm'), svm('lm'));
+  const imp = lib.importFrom(path.join(settingsDir, 'Lemans', 'Le Mans quali.svm'), {});
+  check('an import from Settings/<track>/ takes the track', imp.ok && imp.entry.trackFolder === 'Lemans', imp.entry && imp.entry.trackFolder);
+  check('…and the folder name when no garage save names it', imp.entry.trackName === 'Lemans', imp.entry.trackName);
+  const dl = path.join(root, 'Downloads');
+  fs.mkdirSync(dl);
+  fs.writeFileSync(path.join(dl, 'from a mate.svm'), svm('dl'));
+  const out = lib.importFrom(path.join(dl, 'from a mate.svm'), {});
+  check('an import from anywhere else has no track', out.ok && out.entry.trackFolder === '');
+  const deep = path.join(settingsDir, 'Spa', 'old');
+  fs.mkdirSync(deep);
+  fs.writeFileSync(path.join(deep, 'x.svm'), svm('deep'));
+  check('a subfolder of a track folder is not a track', lib.importFrom(path.join(deep, 'x.svm'), {}).entry.trackFolder === '');
+
+  // Picked by hand (the publish dialog).
+  const bad = lib.update(out.entry.id, { trackFolder: 'Narnia' });
+  check('a track that is not an LMU folder is refused', !bad.ok, bad.error);
+  const good = lib.update(out.entry.id, { trackFolder: 'silverstone' });
+  check(
+    'a picked track is stored as LMU spells it, with its name',
+    good.ok && good.entry.trackFolder === 'Silverstone' && good.entry.trackName === 'Silverstone Grand Prix Circuit - ELMS',
+    JSON.stringify(good.entry && [good.entry.trackFolder, good.entry.trackName]),
+  );
+  check('track folders listed', JSON.stringify(lib.trackFolders()) === '["Lemans","Silverstone","Spa"]', JSON.stringify(lib.trackFolders()));
+  check('no install: no folders', new SetupLibrary(path.join(root, 'lib3'), stub, null).trackFolders().length === 0);
+
+  // LMU rewrites a setup it loads (livery path, laps-of-fuel labels): still
+  // the same setup. A different wing is not. (The real RCF Silverstone case.)
+  {
+    const lmuSvm = (veh, wing, laps) =>
+      ['[GENERAL]', 'VehicleClassSetting=GT3 Lexus_RCF_LMGT3 WEC2025', `//VEH=${veh}`,
+        `FuelCapacitySetting=0//97.0L (${laps} laps)`, '[REARWING]', `RWSetting=${wing}//12.3 deg`, ''].join(NL);
+    const dir2 = path.join(root, 'lib4');
+    fs.mkdirSync(path.join(dir2, 'files'), { recursive: true });
+    fs.writeFileSync(path.join(dir2, 'files', 'dddddddddddd.svm'), lmuSvm('397_26_LEXUS.VEH', 5, '26.3'));
+    fs.writeFileSync(path.join(dir2, 'files', 'eeeeeeeeeeee.svm'), lmuSvm('397_26_LEXUS.VEH', 7, '26.3'));
+    fs.writeFileSync(path.join(settingsDir, 'Silverstone', 'RCF SIL Endu.svm'), lmuSvm('78_26_AKKO.VEH', 5, '26.4'));
+    fs.writeFileSync(path.join(settingsDir, 'Spa', 'RCF other.svm'), lmuSvm('78_26_AKKO.VEH', 5, '26.4'));
+    fs.writeFileSync(path.join(dir2, 'library.json'), JSON.stringify([
+      { ...base, id: 'dddddddddddd', name: 'RCF SIL Endu', trackFolder: '', trackName: '', savedAt: '2026-12-03T11:48:00Z', fileName: 'dddddddddddd.svm' },
+      { ...base, id: 'eeeeeeeeeeee', name: 'RCF other', trackFolder: '', trackName: '', savedAt: '2026-12-03T11:48:00Z', fileName: 'eeeeeeeeeeee.svm' },
+    ]));
+    const l4 = new SetupLibrary(dir2, stub, settingsDir).list();
+    check('re-saved by LMU (livery, lap labels): still found', l4.find((e) => e.id === 'dddddddddddd').trackFolder === 'Silverstone');
+    check('same name, different wing: not taken', l4.find((e) => e.id === 'eeeeeeeeeeee').trackFolder === '');
+  }
+
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
 console.log(failures === 0 ? '\nAll setup checks passed.' : `\n${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

@@ -5198,6 +5198,16 @@ function registerIpc() {
     }
   });
 
+  // LMU's Settings subfolders, one per track: the choices for a setup that
+  // came from outside them (the publish dialog's Track picker).
+  ipcMain.handle('setuplib:trackFolders', () => {
+    try {
+      return { ok: true, folders: getSetupLibrary().trackFolders() };
+    } catch (err) {
+      return { ok: false, error: err.message, folders: [] };
+    }
+  });
+
   ipcMain.handle('setuplib:delete', (_evt, payload) => {
     try {
       return getSetupLibrary().remove(String(payload && payload.id));
@@ -5854,11 +5864,19 @@ function registerIpc() {
     const p = payload || {};
     try {
       const lib = getSetupLibrary();
-      const entry = lib.list().find((e) => e.id === String(p.id));
+      let entry = lib.list().find((e) => e.id === String(p.id));
       if (!entry) return { ok: false, error: 'setup not in library' };
+      if (!entry.trackFolder && typeof p.trackFolder === 'string' && p.trackFolder) {
+        // A setup imported from outside LMU's Settings folders: the driver
+        // named its track in the publish dialog. Kept on the entry, so Send
+        // to game works for it too.
+        const set = lib.update(entry.id, { trackFolder: p.trackFolder });
+        if (!set.ok) return set;
+        entry = set.entry;
+      }
       if (!entry.trackFolder) {
-        // Imported files carry no track; only garage-saved entries know theirs.
-        return { ok: false, error: 'This setup has no track attached — re-save it from the garage first.' };
+        console.error(`[app] setup publish refused: "${entry.name}" has no track`);
+        return { ok: false, error: 'Pick the track this setup is for first.', needsTrack: true };
       }
       const svmText = fs.readFileSync(
         path.join(app.getPath('userData'), 'setups', 'files', entry.fileName),
