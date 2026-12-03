@@ -1611,6 +1611,12 @@
               <label class="field"><span class="field__label">Name</span>
                 <input id="setup-pub-name" class="field__input field__input--wide" type="text" maxlength="60" />
               </label>
+              <!-- Only for a setup that came from outside LMU's Settings folders:
+                   nothing says which track it is for, so the driver does. -->
+              <label class="field" id="setup-pub-trackfield" hidden><span class="field__label">Track</span>
+                <select id="setup-pub-track" class="field__input field__input--wide"></select>
+                <span class="su-pub__hint">This setup was imported, so Apex doesn&rsquo;t know its track. Pick the one it&rsquo;s for.</span>
+              </label>
               <label class="field"><span class="field__label">Notes — what&rsquo;s it like to drive?</span>
                 <textarea id="setup-pub-notes" class="field__input field__input--wide su-pub__notes" rows="3"
                   maxlength="500" placeholder="e.g. My race setup for Spa — easy on tyres, try it."></textarea>

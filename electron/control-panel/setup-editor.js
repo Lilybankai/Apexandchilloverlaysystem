@@ -102,6 +102,8 @@
   const elPubTags = $('#setup-pub-tags');
   const elPubTagHint = $('#setup-pub-taghint');
   const elPubLap = $('#setup-pub-lap');
+  const elPubTrackField = $('#setup-pub-trackfield');
+  const elPubTrack = $('#setup-pub-track');
   const elPubConfirm = $('#setup-pub-confirm');
   const elPubCancel = $('#setup-pub-cancel');
   const elRatePop = $('#setup-rate-pop');
@@ -2072,9 +2074,52 @@
 
     elPubConfirm.disabled = false;
     elPubConfirm.textContent = 'Publish';
+    elPubConfirm.title = '';
+    void paintPubTrack(entry);
     elSharePop.hidden = true;
     elPubPop.hidden = false;
     elPubName.focus();
+  }
+
+  /**
+   * A setup imported from outside LMU's Settings folders has no track. Ask
+   * for it here instead of refusing: the choices are LMU's own track folders.
+   */
+  async function paintPubTrack(entry) {
+    if (!elPubTrackField) return;
+    const needs = !entry.trackFolder;
+    elPubTrackField.hidden = !needs;
+    if (!needs) return;
+    elPubConfirm.disabled = true;
+    let folders = [];
+    try {
+      const res = await window.apex.setup.libTrackFolders();
+      folders = (res && Array.isArray(res.folders) && res.folders) || [];
+    } catch {
+      folders = [];
+    }
+    if (pubTarget !== entry) return; // the dialog moved on
+    elPubTrack.textContent = '';
+    const first = document.createElement('option');
+    first.value = '';
+    first.textContent = folders.length ? 'Choose the track…' : 'LMU’s setup folders weren’t found';
+    elPubTrack.appendChild(first);
+    for (const f of folders) {
+      const o = document.createElement('option');
+      o.value = f;
+      o.textContent = f;
+      elPubTrack.appendChild(o);
+    }
+    // The track LMU is at right now is the likeliest answer.
+    const here = lastState && lastState.trackFolder;
+    if (here && folders.includes(here)) elPubTrack.value = here;
+    elPubConfirm.disabled = !elPubTrack.value;
+  }
+  if (elPubTrack) {
+    elPubTrack.addEventListener('change', () => {
+      elPubConfirm.disabled = !elPubTrack.value;
+      elPubConfirm.textContent = 'Publish';
+    });
   }
 
   elSharePublish.addEventListener('click', () => {
@@ -2096,6 +2141,7 @@
         name: elPubName.value,
         notes: elPubNotes.value,
         tags: [...pubTags],
+        ...(!pubTarget.trackFolder && elPubTrack && elPubTrack.value ? { trackFolder: elPubTrack.value } : {}),
       });
     } catch {
       res = null;
@@ -2104,6 +2150,8 @@
       window.APEX_FEATURE_CATALOG?.note('action:setup.publish');
       elPubPop.hidden = true;
       void refreshCommunity();
+      // A track picked here is now on the library entry too.
+      if (!pubTarget.trackFolder) void refreshLibrary();
     } else {
       elPubConfirm.disabled = false;
       elPubConfirm.textContent = 'Failed — retry';
