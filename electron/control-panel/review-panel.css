@@ -1615,6 +1615,10 @@
   border-bottom: 1px solid var(--line);
 }
 .rv-lap__chips { margin-left: 0; }
+/* An iRacing circuit cut into N != 3 sectors (four at Winton, up to ten
+   elsewhere): the chips wrap inside their own box rather than pushing the zoom
+   and the comparison off the row. Three sectors never get the attribute. */
+.rv-lap__chips[data-many='true'] { flex-wrap: wrap; row-gap: 4px; max-width: 100%; }
 /* Two rows by design, not by overflow: the lap and the zoom on the first, the
    comparison on the second. A pill naming a rival and their car is the one
    thing on this row whose length nobody controls, so it gets a row of its own
@@ -2700,6 +2704,11 @@
 .rvx-laptable td.lap[data-rank='session'] { color: var(--rv-session-best); }
 .rvx-laptable td.lap[data-rank='stint'] { color: var(--rv-stint-best); }
 .rvx-laptable td.gain { color: var(--ok); }
+/* More than four sector columns (iRacing): tighter cells, so ten splits fit
+   beside the lap time before the sheet has to scroll sideways. */
+.rvx-laptable[data-many='true'] th,
+.rvx-laptable[data-many='true'] td.sec { padding-left: 5px; padding-right: 5px; }
+.rvx-laptable[data-many='true'] td.sec { font-size: 11.5px; }
 .rvx-laptable td.loss { color: var(--warn); }
 
 .rvx-status {
@@ -2783,6 +2792,11 @@
 .rvx-lap__sectors b,
 .rvx-lap__pair b { font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--text); }
 .rvx-lap__sectors b[data-rank='session'] { color: var(--rv-session-best); }
+/* N != 3 sectors (iRacing): four to a row, wrapping, each row starting flush
+   left with no divider — Winton's four fill one row, ten take three. */
+.rvx-lap__sectors[data-many='true'] { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 10px; }
+.rvx-lap__sectors[data-many='true'] > div:nth-child(4n + 1) { padding-left: 0; border-left: none; }
+.rvx-lap__sectors[data-many='true'] b { font-size: 14px; }
 .rvx-lap__sectors b[data-rank='stint'] { color: var(--rv-stint-best); }
 .rvx-lap__sub {
   margin-top: 12px;

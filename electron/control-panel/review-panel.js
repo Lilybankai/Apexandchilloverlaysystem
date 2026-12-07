@@ -208,6 +208,33 @@
     return fmtLap(ms);
   }
 
+  /**
+   * How many sectors a session's laps are cut into: three, or the N an iRacing
+   * circuit publishes (Winton four, some circuits ten) — `stats.bestSectorsN`
+   * exists only for the latter, and its length is the count (stintReview.ts).
+   */
+  function sectorCountOf(stats) {
+    return stats && Array.isArray(stats.bestSectorsN) && stats.bestSectorsN.length ? stats.bestSectorsN.length : 3;
+  }
+
+  /**
+   * One lap's sector times, `n` of them. Three read the named fields, exactly
+   * as they always have; any other count reads `sectorsMs`, and a lap without
+   * a list of that length (the start lap, a lap the sim never split) shows `n`
+   * dashes rather than someone else's sectors.
+   */
+  function sectorsOf(lap, n) {
+    if (n === 3) return [lap.s1Ms, lap.s2Ms, lap.s3Ms];
+    const own = lap && Array.isArray(lap.sectorsMs) && lap.sectorsMs.length === n ? lap.sectorsMs : null;
+    return Array.from({ length: n }, (_, i) => (own ? own[i] : undefined));
+  }
+
+  /** The best of each of `n` sectors over a set of laps — what `rank` compares against. */
+  function bestSectorsOf(stats, n) {
+    if (n === 3) return stats.bestSectors;
+    return Array.isArray(stats.bestSectorsN) && stats.bestSectorsN.length === n ? stats.bestSectorsN : [];
+  }
+
   /** A signed gap in seconds, always with its sign — `+0.712`, `-0.104`. */
   function fmtDelta(ms) {
     if (!known(ms)) return dash;
@@ -983,9 +1010,10 @@
 
   function lapTableHtml(s, stint, lap) {
     const sBest = s.stats.bestMs;
-    const sSec = s.stats.bestSectors;
+    const nSec = sectorCountOf(s.stats);
+    const sSec = bestSectorsOf(s.stats, nSec);
     const tBest = stint.stats.bestMs;
-    const tSec = stint.stats.bestSectors;
+    const tSec = bestSectorsOf(stint.stats, nSec);
     const f = LAP_FILTERS.find((x) => x.id === lapFilter) || LAP_FILTERS[0];
     const rows = stint.laps.filter(f.test).map((l) => {
       const comparable = l.timed && !l.isOutLap && !l.isInLap;
@@ -998,9 +1026,7 @@
           <td class="num">${l.lapNo}${mark}</td>
           <td class="lap"${l.clean ? rank(l.lapMs, tBest, sBest) : ''}>${l.timed ? fmtLap(l.lapMs) : dash}</td>
           <td class="${delta === null ? 'dim' : delta < 0 ? 'gain' : 'loss'}">${delta === null ? dash : fmtDelta(delta)}</td>
-          <td class="sec"${rank(l.s1Ms, tSec[0], sSec[0])}>${fmtSector(l.s1Ms)}</td>
-          <td class="sec"${rank(l.s2Ms, tSec[1], sSec[1])}>${fmtSector(l.s2Ms)}</td>
-          <td class="sec"${rank(l.s3Ms, tSec[2], sSec[2])}>${fmtSector(l.s3Ms)}</td>
+          ${sectorsOf(l, nSec).map((ms, k) => `<td class="sec"${rank(ms, tSec[k], sSec[k])}>${fmtSector(ms)}</td>`).join('')}
           <td>${known(l.fuelUsedL) ? fix(l.fuelUsedL, 2) : `<span class="dim">${dash}</span>`}</td>
           <td>${known(l.veUsedPct) ? fix(l.veUsedPct, 2) : `<span class="dim">${dash}</span>`}</td>
           <td class="st">${statusPill(l)}</td>
@@ -1023,8 +1049,8 @@
         </div>
         ${rows ? `
         <div class="rv-sheet__scroll rvx-laps__scroll">
-          <table class="rv-sheet rvx-laptable">
-            <thead><tr><th>Lap</th><th>Lap time</th><th>Δ best</th><th>S1</th><th>S2</th><th>S3</th><th>Fuel L</th><th title="Virtual energy used">VE %</th><th>Status</th><th title="Compare against this lap">vs</th></tr></thead>
+          <table class="rv-sheet rvx-laptable"${nSec > 4 ? ' data-many="true"' : ''}>
+            <thead><tr><th>Lap</th><th>Lap time</th><th>Δ best</th>${Array.from({ length: nSec }, (_, k) => `<th>S${k + 1}</th>`).join('')}<th>Fuel L</th><th title="Virtual energy used">VE %</th><th>Status</th><th title="Compare against this lap">vs</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>` : '<p class="rv-card__note">No laps of that kind in this stint.</p>'}
@@ -1055,8 +1081,9 @@
   function lapPanelHtml(s, stint, lap) {
     if (!lap) return '';
     const sBest = s.stats.bestMs;
-    const tSec = stint.stats.bestSectors;
-    const sSec = s.stats.bestSectors;
+    const nSec = sectorCountOf(s.stats);
+    const tSec = bestSectorsOf(stint.stats, nSec);
+    const sSec = bestSectorsOf(s.stats, nSec);
     const i = stint.laps.indexOf(lap);
     const prev = stint.laps[i - 1] || null;
     const next = stint.laps[i + 1] || null;
@@ -1095,9 +1122,9 @@
         <div class="rvx-lap__time"${best ? ' data-rank="session"' : ''}>${lap.timed ? fmtLap(lap.lapMs) : dash}</div>
         <div class="rvx-lap__gap">${best ? '<span class="rvx-best">Session best</span>'
           : gap !== null ? `<b class="${gap > 0 ? 'rvx-loss' : 'rvx-good'}">${fmtDelta(gap)}s</b> to session best` : '&nbsp;'}</div>
-        <div class="rvx-lap__sectors">
-          ${['s1Ms', 's2Ms', 's3Ms'].map((k, n) => `
-            <div><span>Sector ${n + 1}</span><b class="sec"${rank(lap[k], tSec[n], sSec[n])}>${fmtSector(lap[k])}</b></div>`).join('')}
+        <div class="rvx-lap__sectors"${nSec !== 3 ? ' data-many="true"' : ''}>
+          ${sectorsOf(lap, nSec).map((ms, n) => `
+            <div><span>Sector ${n + 1}</span><b class="sec"${rank(ms, tSec[n], sSec[n])}>${fmtSector(ms)}</b></div>`).join('')}
         </div>
         ${known(lap.fuelUsedL) || known(lap.veUsedPct) ? `
         <div class="rvx-lap__sub">Fuel &amp; energy</div>
@@ -1520,6 +1547,16 @@
   /** Which sector the cursor is in, for the header pill. */
   function sectorAt(dd, sectors) {
     if (!sectors) return '';
+    if (Array.isArray(sectors.lines)) {
+      // N sectors: the first placed line past the cursor names it. A line
+      // that could not be placed leaves the answer unknown rather than wrong.
+      for (let i = 0; i < sectors.lines.length; i++) {
+        const at = sectors.lines[i];
+        if (!known(at)) return '';
+        if (dd < at) return `S${i + 1}`;
+      }
+      return `S${sectors.lines.length + 1}`;
+    }
     if (known(sectors.s1) && dd < sectors.s1) return 'S1';
     if (known(sectors.s2) && dd < sectors.s2) return 'S2';
     return known(sectors.s1) ? 'S3' : '';
@@ -2157,6 +2194,13 @@
 
     const sectorChip = (n, ms) => `
       <span class="rv-chip"><b>S${n}</b>${known(ms) ? fmtSector(ms) : dash}</span>`;
+    // Three sectors, or the N an iRacing circuit is cut into — the lap's own
+    // list first, the trace file's (lapDetail) when the record predates it.
+    const nSec = s ? sectorCountOf(s.stats) : 3;
+    const lapSecs = nSec === 3 && !(d && Array.isArray(d.sectorsMs))
+      ? sectorsOf(lap, 3)
+      : Array.isArray(lap.sectorsMs) ? lap.sectorsMs
+        : d && Array.isArray(d.sectorsMs) ? d.sectorsMs : sectorsOf(lap, nSec);
 
     // The cockpit (2026-09-13). One command row, then two columns that fill
     // the window: the channels on the left with the micro-sector ribbon fused
@@ -2179,8 +2223,8 @@
           ${gap === null ? '' : `<span class="rv-lap__gap" title="Against the session best">${fmtDelta(gap)}</span>`}
           ${lap.clean ? '' : lap.dirty.map((why) =>
             `<span class="rv-flag" data-why="${esc(why)}">${esc(why)}</span>`).join('')}
-          <span class="rv-lap__chips">
-            ${sectorChip(1, lap.s1Ms)}${sectorChip(2, lap.s2Ms)}${sectorChip(3, lap.s3Ms)}
+          <span class="rv-lap__chips"${lapSecs.length !== 3 ? ' data-many="true"' : ''}>
+            ${lapSecs.map((ms, k) => sectorChip(k + 1, ms)).join('')}
           </span>
 
           <span class="rv-lap__vs">
