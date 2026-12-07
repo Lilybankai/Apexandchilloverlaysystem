@@ -63,7 +63,7 @@
     // history stays under its own id.
     { id: 'racelog', label: 'Race log (retired)', retired: true },
     { id: 'overlays', label: 'Overlays' },
-    { id: 'vr', label: 'VR headset', gated: 'beta' },
+    { id: 'vr', label: 'VR headset' },
     { id: 'streamers', label: 'Streamers' },
     { id: 'leaderboard', label: 'Leaderboard' },
     { id: 'schedule', label: 'Schedule' },

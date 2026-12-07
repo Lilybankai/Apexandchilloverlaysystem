@@ -54,7 +54,7 @@
       points: [
         'Every widget is its own panel. Put the relative by the left mirror and the speedo under the dash; each stays where it is while you look around.',
         'The panels are drawn by SteamVR from outside the game, the same way fpsVR draws its panels. Nothing is injected into Le Mans Ultimate, so anti-cheat has nothing to see.',
-        'It is a beta. It should work with any headset that runs through SteamVR. So far it has been tested on a PSVR2.',
+        'It should work with any headset that runs through SteamVR. So far it has been tested on a PSVR2.',
       ],
     },
     {

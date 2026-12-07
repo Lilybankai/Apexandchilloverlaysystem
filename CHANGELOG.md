@@ -3,15 +3,61 @@
 <!-- Unreleased — move under the next version heading when it is cut. The
      parser only reads "## x.y.z" headings, so nothing below is shown in the
      app until it is renamed.
+-->
+
+## 1.3.20 — 2026-12-07
+
+VR is out of beta and available to everyone. Your own car is easier to spot
+on the track map, and setups you download now always show up in the game.
+
+### Added
+
+- **VR headset support, for everyone.** The **VR** tab, under Overlays in the
+  left-hand menu, puts your widgets on panels inside the headset: the speedo,
+  relative, standings, delta, radar, fuel, tyres, track map, pedals, weather
+  and more. Each panel stays fixed in the cockpit where you put it, rather
+  than following your head. It needs SteamVR: start Le Mans Ultimate with the
+  **SteamVR** launch option. The panels are drawn by SteamVR from outside the
+  game, the same way fpsVR draws its panels, so nothing touches LMU and
+  anti-cheat has nothing to see. With VR switched off, none of it runs.
+  - **Every widget is its own panel.** Switch widgets on and off from the list
+    in the VR tab, then pick one under **Adjust** to move it closer, higher or
+    to one side, make it bigger, and tilt, turn or roll it. Every control
+    moves one centimetre or one degree at a time, live, so you can set it up
+    with the headset on.
+  - **Opacity per panel.** SteamVR always draws panels in front of the game,
+    your hands on the wheel included, so a panel that sits over the wheel can
+    be faded until your hands show through.
+  - **The MFD in the headset.** Switch on the **MFD** panel and the pit menu
+    buttons on your wheel work in the headset exactly as they do on screen.
+    It appears when you press one and hides itself again after 3, 5, 10 or 20
+    seconds. **Show / hide the MFD in the VR headset** can be bound to a wheel
+    button or key to bring it up just to read it.
+  - **A how-to guide.** The first time you open the VR tab, a short
+    walkthrough covers what you need, how to switch it on and how to place
+    each panel. **How it works** at the top of the tab opens it again.
+
+### Changed
+
+- **Track map: your own car stands out.** On the 2D track map your car is now
+  a white marker, bigger than the others and pointing the way you are
+  driving, with a slow pulse around it, and the rest of the field is dimmed
+  slightly. It no longer gets lost in a field of cars all in the same class
+  colour.
 
 ### Fixed
 
-- **In-game overlays the wrong size after using VR.** Turning on the VR
-  panel could leave the on-screen overlays drawn twice as big, with the
-  edit bar squashed against the right-hand edge of the screen. This stayed
-  after VR was switched off, even across a restart. The overlays now always
-  draw at their normal size, and updating fixes a PC already affected.
--->
+- **Downloaded setups missing from the game.** A setup whose name contained a
+  long dash (—), which most community setups have, was saved into LMU's setup
+  folder but never appeared in the game's setup list. Setups are now saved
+  under a plain name the game can read, and setups already in your folders
+  with that problem are renamed automatically, so they appear the next time
+  you open the list. Names inside Apex don't change.
+- **In-game overlays the wrong size after using VR.** Turning on VR could
+  leave the on-screen overlays drawn twice as big, with the edit bar squashed
+  against the right-hand edge of the screen, even after VR was switched off.
+  The overlays now always draw at their normal size, and updating fixes a PC
+  already affected.
 
 ## 1.3.19 — 2026-12-03
 

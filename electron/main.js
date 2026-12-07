@@ -2143,7 +2143,6 @@ function getActions() {
       toggleIngameInteract,
       refreshOverlays: () => refreshOverlays('a binding'),
       toggleVrMfd: async () => {
-        if (!vrOnThisChannel(loadSettings())) return { ok: false, error: 'VR is on the beta channel only' };
         featureUsage.feature('action:vr.mfd');
         return vrOverlay.toggleMfd();
       },
@@ -2565,9 +2564,9 @@ function isTrainingWidget(id) {
 /**
  * Whether a catalog entry is offered on the channel this install follows.
  *
- * Generic, unlike `vrOnThisChannel`: an entry opts in with `gated: 'beta'` and
- * nothing here names a widget. Same rule as the panel's `followingBeta` and as
- * VR — the beta channel chosen, or a beta build running, because someone who
+ * Generic: an entry opts in with `gated: 'beta'` and nothing here names a
+ * widget. Same rule as the panel's `followingBeta` — the beta channel chosen,
+ * or a beta build running, because someone who
  * installed a beta and then set the channel back to stable is still on it
  * until the stable feed catches up.
  *
@@ -2787,21 +2786,12 @@ const vrOverlay = new VrOverlay({
   log: (line) => console.log(line),
 });
 
-/**
- * VR is a beta-channel feature: it stayed out of the 1.2.0 stable release by
- * Carl's call. Same rule as the panel's `followingBeta` (Fuel's gate): the
- * beta channel chosen, or a beta build running. Off that channel the headset
- * panel never starts, whatever `vr.enabled` says.
- */
-function vrOnThisChannel(settings) {
-  return settings.updateChannel === 'beta' || updateChannel.isPrereleaseVersion(app.getVersion());
-}
-
 /** Start, retarget or stop the headset panel to match settings + server. */
 function syncVr(settings) {
   const s = settings || loadSettings();
   vrOverlay.sync({
-    enabled: status.running && s.vr.enabled && vrOnThisChannel(s),
+    // VR is on every channel since stable 1.3.20 (beta-only 1.2.0 → 1.3.19).
+    enabled: status.running && s.vr.enabled,
     baseUrl: baseUrl(),
     vr: s.vr,
   });
@@ -6205,12 +6195,8 @@ function registerIpc() {
    */
   ipcMain.handle('actions:list', () => {
     const settings = loadSettings();
-    const vrHere = vrOnThisChannel(settings);
     return getActions()
       .list()
-      // VR's actions only where VR itself is (the beta channel): a binding row
-      // for a feature the driver cannot see is a question nobody can answer.
-      .filter((a) => vrHere || a.group !== 'VR')
       .map((a) => ({
         ...a,
         binding: settings.actionBindings[a.id] || '',
@@ -7196,10 +7182,8 @@ function setupAutoUpdate() {
       saveSettings({ ...settings, updateChannel: next });
     }
     applyUpdateChannel(next);
-    // VR follows the channel (vrOnThisChannel): start or stop it now.
-    syncVr();
-    // So does the training layer (trainingOnThisChannel), and with it the
-    // ghost-lap switch. Like syncVr it reads the settings back from disk,
+    // The training layer follows the channel (trainingOnThisChannel), and
+    // with it the ghost-lap switch. It reads the settings back from disk,
     // where the channel was saved above. Fenced: the update check below must
     // run whatever training does.
     syncTrainingLayerFenced();
