@@ -169,7 +169,9 @@ function serviceList(ps: PitServiceState, ids: ReadonlySet<PitServiceItem['id']>
   if (tyres) out.push(tyres);
   else if (sayNone && fuel) out.push('no tyres');
   if (fuel) out.push(fuel);
-  else if (sayNone && tyres) out.push('no fuel');
+  // Autofuel on with the fuel box clear (measured cap4: menu 0x6F) — the sim
+  // decides at the stop, so "no fuel" would be a guess.
+  else if (sayNone && tyres) out.push(ps.autoFuel ? 'autofuel on' : 'no fuel');
   if (ids.has('tearoff')) out.push('tear-off');
   if (ids.has('fastRepair')) out.push('fast repair');
   return out;
@@ -216,6 +218,8 @@ export function pitStopLine(ps: PitServiceState | undefined, rep: RepairState | 
     return known(ps.lastStopSec) ? `Stop's done — ${Math.round(ps.lastStopSec)} seconds.` : "Stop's done.";
   }
   const list = serviceList(ps, requested, true);
-  if (!list.length) return join('Nothing booked — no fuel, no tyres.', repair);
+  if (!list.length) {
+    return join(ps.autoFuel ? 'Nothing booked — no tyres, autofuel on.' : 'Nothing booked — no fuel, no tyres.', repair);
+  }
   return join(`Next stop: ${list.join(', ')}.`, repair);
 }
