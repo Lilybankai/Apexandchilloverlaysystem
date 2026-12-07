@@ -3,8 +3,9 @@
  * -----------------------------------------------------------------------------
  * Renders `frame.fuel` (FuelState) computed server-side by the fuel calculator:
  * consumption per lap, laps remaining on current fuel, litres to the finish and
- * the margin at the flag (colour-coded surplus/short), plus refuel-to-finish
- * and the pit window. Values are display-ready; this widget only formats them.
+ * the margin at the flag (colour-coded surplus/short), plus the fuel to add
+ * (races only) and the last lap the tank reaches ("Pit by L35"). Values are
+ * display-ready; this widget only formats them.
  *
  * A session strip across the top says how much of the session is left — the lap
  * counter and laps to go in a race, the session name and the clock in practice
@@ -460,7 +461,9 @@
     // Bottom line: the pit window. (What to refuel is the fuel margin above
     // with its sign flipped, so it is not printed twice.)
 
-    var pit = fmt.has(f.pitWindowOpenLap) ? "Pit window: L" + Math.round(f.pitWindowOpenLap) : "";
+    // `pitWindowOpenLap` is the last lap the tank can complete (see FuelState),
+    // so it reads as a deadline — not a window opening.
+    var pit = fmt.has(f.pitWindowOpenLap) ? "Pit by L" + Math.round(f.pitWindowOpenLap) : "";
     if (cache.pit !== pit) { cache.pit = pit; pitEl.textContent = pit; }
   }
 

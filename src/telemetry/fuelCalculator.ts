@@ -431,8 +431,10 @@ export class FuelCalculator {
     if (perLap > 0 && this.perLapIsEstimate) state.perLapEstimated = true;
     if (addToFinish !== UNKNOWN_VALUE) state.addToFinishLiters = round1(addToFinish);
 
-    // Pit window: earliest lap by which the tank runs dry — i.e. the last lap
-    // you can complete before needing fuel. Only meaningful when we know burn.
+    // "Pit by" lap: the last lap the tank can complete — laps done plus whole
+    // laps of fuel left. (Named pitWindowOpenLap for its readers; it is the
+    // latest stop, not a window opening — see FuelState.pitWindowOpenLap.)
+    // Only meaningful when we know burn.
     if (lapsRemaining !== UNKNOWN_VALUE && lapsRemaining >= 0) {
       state.pitWindowOpenLap = u.lapsCompleted + Math.floor(lapsRemaining);
     }

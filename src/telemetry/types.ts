@@ -2052,7 +2052,14 @@ export interface FuelState {
    * the burn is unknown (outside a race, before any burn figure).
    */
   addToFinishLiters?: number;
-  /** Earliest lap the pit window opens (enough fuel to finish); optional. */
+  /**
+   * **The last lap the car can complete on what is in the tank** — the laps
+   * completed so far plus the whole laps of fuel left. Pit by the end of this
+   * lap or run dry. Despite the name it is NOT the lap a window *opens* (when
+   * a stop would leave enough to finish): nothing computes that. The name is
+   * kept because the engineer layer, the relay and the Fuel Planner read it.
+   * Optional; absent until a burn rate is known.
+   */
   pitWindowOpenLap?: number;
   /**
    * **Come in at the end of this lap or you will not get back.** True when, from
