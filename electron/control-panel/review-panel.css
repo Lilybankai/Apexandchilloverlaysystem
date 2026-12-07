@@ -2706,7 +2706,7 @@
 .rvx-laptable td.gain { color: var(--ok); }
 /* More than four sector columns (iRacing): tighter cells, so ten splits fit
    beside the lap time before the sheet has to scroll sideways. */
-.rvx-laptable[data-many='true'] th,
+.rvx-laptable[data-many='true'] th.sec,
 .rvx-laptable[data-many='true'] td.sec { padding-left: 5px; padding-right: 5px; }
 .rvx-laptable[data-many='true'] td.sec { font-size: 11.5px; }
 .rvx-laptable td.loss { color: var(--warn); }

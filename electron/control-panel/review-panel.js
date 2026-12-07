@@ -1050,7 +1050,7 @@
         ${rows ? `
         <div class="rv-sheet__scroll rvx-laps__scroll">
           <table class="rv-sheet rvx-laptable"${nSec > 4 ? ' data-many="true"' : ''}>
-            <thead><tr><th>Lap</th><th>Lap time</th><th>Δ best</th>${Array.from({ length: nSec }, (_, k) => `<th>S${k + 1}</th>`).join('')}<th>Fuel L</th><th title="Virtual energy used">VE %</th><th>Status</th><th title="Compare against this lap">vs</th></tr></thead>
+            <thead><tr><th>Lap</th><th>Lap time</th><th>Δ best</th>${Array.from({ length: nSec }, (_, k) => `<th class="sec">S${k + 1}</th>`).join('')}<th>Fuel L</th><th title="Virtual energy used">VE %</th><th>Status</th><th title="Compare against this lap">vs</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>` : '<p class="rv-card__note">No laps of that kind in this stint.</p>'}
