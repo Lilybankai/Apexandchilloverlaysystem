@@ -305,23 +305,34 @@ console.log('\nsample-tune.svm — the .svm → REST-key translation');
   const lib = new SetupLibrary(path.join(root, 'lib'), stubController, settingsDir);
   const svm = ['[GENERAL]', 'VehicleClassSetting=GT3 Test_Car_LMGT3 WEC2025', ''].join(String.fromCharCode(10));
 
+  // 2026-12-07: LMU leaves non-ASCII .svm names out of Browse Setups, so the
+  // em dash of the app's default name must not reach the sim's folder.
   const first = lib.writeIntoSim(svm, 'Spa race — low drag', 'Spa');
-  check('install writes into Settings/<trackFolder>', first.ok && first.inGameName === 'Spa race — low drag');
+  check('install writes into Settings/<trackFolder>', first.ok && first.inGameName === 'Spa race - low drag');
   check(
-    'the .svm lands where the game looks',
-    fs.existsSync(path.join(settingsDir, 'Spa', 'Spa race — low drag.svm')),
+    'the .svm lands where the game looks, under a plain-ASCII name',
+    fs.existsSync(path.join(settingsDir, 'Spa', 'Spa race - low drag.svm')),
   );
 
   // The driver's own file of the same name is the exact thing this must not eat.
   const second = lib.writeIntoSim('DIFFERENT', 'Spa race — low drag', 'Spa');
   check(
     'a name collision suffixes instead of overwriting',
-    second.ok && second.inGameName === 'Spa race — low drag (2)',
+    second.ok && second.inGameName === 'Spa race - low drag (2)',
   );
   check(
     'the original file survives a collision',
-    fs.readFileSync(path.join(settingsDir, 'Spa', 'Spa race — low drag.svm'), 'utf8') === svm,
+    fs.readFileSync(path.join(settingsDir, 'Spa', 'Spa race - low drag.svm'), 'utf8') === svm,
   );
+
+  const { simFileBase } = require('../dist/telemetry/setupLibrary.js');
+  check('accents fold to plain letters', simFileBase('Léman été') === 'Leman ete');
+  check('curly quotes go straight', simFileBase('Yama’s “wet” BMW') === "Yama's wet BMW");
+  check('en dash and minus sign become hyphens', simFileBase('a – b − c') === 'a - b - c');
+  check('anything else non-ASCII is dropped', simFileBase('Fuji 富士 run') === 'Fuji run');
+  check('a name of nothing but non-ASCII still gets a name', simFileBase('富士') === 'Apex setup');
+  check('no trailing dot or space (Windows trims them)', simFileBase('Spa v2. ') === 'Spa v2');
+  check('a plain name passes through untouched', simFileBase("Yama's Bmw Wet Le Sarthe Setup") === "Yama's Bmw Wet Le Sarthe Setup");
 
   const noFolder = lib.writeIntoSim(svm, 'Nowhere', '');
   check('install refuses without a track folder', !noFolder.ok, noFolder.error);
@@ -434,5 +445,42 @@ console.log('\nsample-tune.svm — the .svm → REST-key translation');
   fs.rmSync(root, { recursive: true, force: true });
 }
 
-console.log(failures === 0 ? '\nAll setup checks passed.' : `\n${failures} FAILED`);
-process.exit(failures === 0 ? 0 : 1);
+/* ---- files already written under names LMU cannot list -----------------------
+ *
+ * Before simFileBase, downloads landed as "track — GT3 — …" and never showed
+ * in game. repairSimNames renames them once; it must leave plain names (the
+ * driver's own) alone and never overwrite.
+ */
+(async () => {
+  const { SetupLibrary } = require('../dist/telemetry/setupLibrary.js');
+  const os = require('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-setupfix-'));
+  const settingsDir = path.join(root, 'Settings');
+  const lemans = path.join(settingsDir, 'Lemans');
+  fs.mkdirSync(lemans, { recursive: true });
+  let pokes = 0;
+  const stub = { refreshSetupFiles: async () => (pokes++, { ok: true }) };
+  fs.writeFileSync(path.join(lemans, 'Circuit de la Sarthe — GT3 — BMW setup for saturday.svm'), 'A');
+  fs.writeFileSync(path.join(lemans, 'Yama’s wet.svm'), 'B');
+  fs.writeFileSync(path.join(lemans, "Yama's wet.svm"), 'MINE');
+  fs.writeFileSync(path.join(lemans, 'Plain one.svm'), 'C');
+  fs.writeFileSync(path.join(lemans, 'AutoSave.rrbin'), 'R');
+
+  const n = await new SetupLibrary(path.join(root, 'lib'), stub, settingsDir).repairSimNames();
+  const after = fs.readdirSync(lemans).sort();
+  check('repair renames the two non-ASCII setups', n === 2, String(n));
+  check(
+    'the em-dash download is now plain',
+    fs.readFileSync(path.join(lemans, 'Circuit de la Sarthe - GT3 - BMW setup for saturday.svm'), 'utf8') === 'A',
+  );
+  check('a clash is suffixed, never overwritten', fs.readFileSync(path.join(lemans, "Yama's wet (2).svm"), 'utf8') === 'B');
+  check("the driver's own plain file is untouched", fs.readFileSync(path.join(lemans, "Yama's wet.svm"), 'utf8') === 'MINE');
+  check('nothing non-ASCII is left', after.every((f) => /^[\x20-\x7E]*$/.test(f)), after.join(' | '));
+  check('the sim is told to rescan', pokes === 1, String(pokes));
+  check('a second run finds nothing', (await new SetupLibrary(path.join(root, 'lib'), stub, settingsDir).repairSimNames()) === 0);
+  check('no install: repair is a no-op', (await new SetupLibrary(path.join(root, 'lib3'), stub, null).repairSimNames()) === 0);
+  fs.rmSync(root, { recursive: true, force: true });
+
+  console.log(failures === 0 ? '\nAll setup checks passed.' : `\n${failures} FAILED`);
+  process.exit(failures === 0 ? 0 : 1);
+})();

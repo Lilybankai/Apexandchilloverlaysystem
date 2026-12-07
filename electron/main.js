@@ -2327,7 +2327,6 @@ function getActions() {
       toggleIngameInteract,
       refreshOverlays: () => refreshOverlays('a binding'),
       toggleVrMfd: async () => {
-        if (!vrOnThisChannel(loadSettings())) return { ok: false, error: 'VR is on the beta channel only' };
         featureUsage.feature('action:vr.mfd');
         return vrOverlay.toggleMfd();
       },
@@ -2764,9 +2763,9 @@ function isTrainingWidget(id) {
 /**
  * Whether a catalog entry is offered on the channel this install follows.
  *
- * Generic, unlike `vrOnThisChannel`: an entry opts in with `gated: 'beta'` and
- * nothing here names a widget. Same rule as the panel's `followingBeta` and as
- * VR — the beta channel chosen, or a beta build running, because someone who
+ * Generic: an entry opts in with `gated: 'beta'` and nothing here names a
+ * widget. Same rule as the panel's `followingBeta` — the beta channel chosen,
+ * or a beta build running, because someone who
  * installed a beta and then set the channel back to stable is still on it
  * until the stable feed catches up.
  *
@@ -2992,17 +2991,7 @@ const vrOverlay = new VrOverlay({
 });
 
 /**
- * VR is a beta-channel feature: it stayed out of the 1.2.0 stable release by
- * Carl's call. Same rule as the panel's `followingBeta` (Fuel's gate): the
- * beta channel chosen, or a beta build running. Off that channel the headset
- * panel never starts, whatever `vr.enabled` says.
- */
-function vrOnThisChannel(settings) {
-  return settings.updateChannel === 'beta' || updateChannel.isPrereleaseVersion(app.getVersion());
-}
-
-/**
- * The Wheel tab's MyFFB child process. Gated like VR (the beta channel or a
+ * The Wheel tab's MyFFB child process. Gated on the beta channel (or a
  * beta build: wheelFfb.wheelOnThisChannel) and by `wheel.enabled`, and kept in
  * step by saveSettings. Spawning, the NDJSON pipe, restarts and the IPC all
  * live in electron/wheel.js.
@@ -3047,7 +3036,8 @@ let wheelSteamPrimed = false;
 function syncVr(settings) {
   const s = settings || loadSettings();
   vrOverlay.sync({
-    enabled: status.running && s.vr.enabled && vrOnThisChannel(s),
+    // VR is on every channel since stable 1.3.20 (beta-only 1.2.0 → 1.3.19).
+    enabled: status.running && s.vr.enabled,
     baseUrl: baseUrl(),
     // Only the widgets this sim offers (the catalog's `sims`): an MFD switched
     // on in LMU must not float in an iRacing headset.
@@ -5213,6 +5203,7 @@ function registerIpc() {
   };
 
   let setupLibrary = null;
+  let setupSimNamesRepaired = false;
   const getSetupLibrary = () => {
     const controller = getSetupController();
     const kb = lmuPaths();
@@ -5246,6 +5237,21 @@ function registerIpc() {
       // Cached alongside the controller so a folder picked in Settings takes
       // effect on the next Get/Load, with no restart and no stale null.
       setupLibrary.__settingsDir = settingsDir;
+      // Files written before 2026-12-07 kept "track — GT3 — …" em dashes in
+      // their names, and LMU never listed them. Rename them once per launch,
+      // in the background, off the first call's critical path.
+      if (settingsDir && !setupSimNamesRepaired) {
+        setupSimNamesRepaired = true;
+        const lib0 = setupLibrary;
+        setTimeout(() => {
+          lib0
+            .repairSimNames()
+            .then((n) => {
+              if (n) console.log(`[setups] renamed ${n} setup file(s) LMU could not list`);
+            })
+            .catch(() => {});
+        }, 5000);
+      }
     }
     return setupLibrary;
   };
@@ -6076,12 +6082,12 @@ function registerIpc() {
     if (!body.ok || !body.setup) return { ok: false, error: `Download refused (${body.reason || 'unknown'}).` };
     const s = body.setup;
     try {
-      const safe =
-        String(s.name)
-          .replace(/[<>:"/\\|?*]/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 60) || 'Community setup';
+      // One name rule for every file we put on disk: plain ASCII, because LMU
+      // leaves non-ASCII .svm names out of Browse Setups (simFileBase). The
+      // library and the cloud keep the real name.
+      const { simFileBase } = require(path.join(__dirname, '..', 'dist', 'telemetry', 'setupLibrary.js'));
+      const displayName = String(s.name || '').trim() || 'Community setup';
+      const safe = simFileBase(displayName);
 
       // Stage the file once under its readable name, then let the normal
       // import path file it into the library with full metadata.
@@ -6101,7 +6107,7 @@ function registerIpc() {
       // install land under identical names and neither can clobber a file the
       // driver already had.
       const lib = getSetupLibrary();
-      const placed = lib.writeIntoSim(s.svm, safe, s.trackFolder || '');
+      const placed = lib.writeIntoSim(s.svm, displayName, s.trackFolder || '');
       if (placed.ok) {
         await lib.pokeSim();
         sendIngameNotice({
@@ -6616,12 +6622,8 @@ function registerIpc() {
    */
   ipcMain.handle('actions:list', () => {
     const settings = loadSettings();
-    const vrHere = vrOnThisChannel(settings);
     return getActions()
       .list()
-      // VR's actions only where VR itself is (the beta channel): a binding row
-      // for a feature the driver cannot see is a question nobody can answer.
-      .filter((a) => vrHere || a.group !== 'VR')
       // LMU's pit actions only in LMU mode (actions.js `sims`).
       .filter((a) => actionOnThisSim(a, simOf(settings)))
       .map((a) => ({
@@ -7621,10 +7623,8 @@ function setupAutoUpdate() {
       saveSettings({ ...settings, updateChannel: next });
     }
     applyUpdateChannel(next);
-    // VR follows the channel (vrOnThisChannel): start or stop it now.
-    syncVr();
-    // So does the training layer (trainingOnThisChannel), and with it the
-    // ghost-lap switch. Like syncVr it reads the settings back from disk,
+    // The training layer follows the channel (trainingOnThisChannel), and
+    // with it the ghost-lap switch. It reads the settings back from disk,
     // where the channel was saved above. Fenced: the update check below must
     // run whatever training does.
     syncTrainingLayerFenced();

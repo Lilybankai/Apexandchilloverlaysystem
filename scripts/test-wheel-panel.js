@@ -787,8 +787,9 @@ async function main() {
     html.indexOf('src="wheel-logic.js"') < html.indexOf('src="wheel-panel.js"'));
   check('both after control-panel.js', html.indexOf('src="control-panel.js"') < html.indexOf('src="wheel-logic.js"'));
   check('its stylesheet is linked', html.includes('href="wheel-panel.css"'));
-  check('gated on followingBeta like VR', /function applyWheelTabVisibility\(\)[\s\S]{0,400}showView\('dashboard'\)/.test(panelJs) &&
-    /applyVrTabVisibility\(\);\s*\n\s*applyWheelTabVisibility\(\);/.test(panelJs));
+  // Was "like VR"; VR left the beta channel in 1.3.20, the Wheel tab did not.
+  check('gated on followingBeta', /function applyWheelTabVisibility\(\)[\s\S]{0,400}showView\('dashboard'\)/.test(panelJs) &&
+    /applyFuelTabVisibility\(\);[\s\S]{0,200}applyWheelTabVisibility\(\);/.test(panelJs));
   check('the router starts and stops it', /window\.apexWheel\?\.shown\(\)/.test(panelJs) && /window\.apexWheel\?\.hidden\(\)/.test(panelJs));
   const wp = fs.readFileSync(path.join(PANEL, 'wheel-panel.js'), 'utf8') + fs.readFileSync(path.join(PANEL, 'wheel-logic.js'), 'utf8');
   check('no hex colours in the panel files (parity scanner)', !/['"]#[0-9a-fA-F]{3,8}['"]/.test(wp));

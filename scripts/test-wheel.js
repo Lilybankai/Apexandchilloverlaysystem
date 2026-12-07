@@ -133,7 +133,7 @@ function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', 
 
 async function main() {
   /* ------------------------------------------------------------------------ */
-  console.log('\n1) the channel gate (same rule as vrOnThisChannel)');
+  console.log('\n1) the channel gate (beta channel or a beta build)');
   check('stable build, stable channel: off', !wheel.wheelOnThisChannel({ updateChannel: 'stable' }, STABLE));
   check('stable build, beta channel: on', wheel.wheelOnThisChannel({ updateChannel: 'beta' }, STABLE));
   check('beta build, stable channel: on', wheel.wheelOnThisChannel({ updateChannel: 'stable' }, BETA));

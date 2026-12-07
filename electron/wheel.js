@@ -45,8 +45,8 @@ const profilesLib = require('./wheel-profiles');
 /* -------------------------------------------------------------------------- */
 
 /**
- * The Wheel tab is a beta feature. Same rule as `vrOnThisChannel` in main.js
- * and the panel's `followingBeta`: the beta channel chosen, or a beta build
+ * The Wheel tab is a beta feature. Same rule VR followed while it was beta
+ * (1.2.0 → 1.3.19) and the panel's `followingBeta`: the beta channel chosen, or a beta build
  * running. "Is this a beta" is decided by updateChannel.js and nowhere else.
  */
 function wheelOnThisChannel(settings, runningVersion) {

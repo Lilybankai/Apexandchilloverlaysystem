@@ -7125,22 +7125,8 @@
   }
 
   /**
-   * VR is beta-channel only, on the same signal as Fuel: it was held out of
-   * the 1.2.0 stable release. main.js applies the same rule to the headset
-   * panel itself (vrOnThisChannel), so hiding the tab is not the only guard.
-   */
-  function applyVrTabVisibility() {
-    const tab = tabButtons.find((t) => t.dataset.tab === 'vr');
-    if (tab) tab.hidden = !followingBeta;
-    if (!followingBeta) {
-      const vrView = views.find((v) => v.dataset.view === 'vr');
-      if (vrView && vrView.getAttribute('data-active') === 'true') showView('dashboard');
-    }
-  }
-
-  /**
    * The Wheel tab (force feedback through MyFFB, docs/wheel-contract.md) is
-   * beta-channel only, on VR's signal. Main applies the same rule to MyFFB
+   * beta-channel only, on Fuel's signal. Main applies the same rule to MyFFB
    * itself (wheelOnThisChannel), so hiding the tab is not the only guard.
    */
   function applyWheelTabVisibility() {
@@ -7182,7 +7168,7 @@
    * exist. Ghost HUD is the first thing to land in it, so the toggle is now
    * real.
    *
-   * Two gates, not one. The Fuel and VR tabs answer only to `followingBeta`;
+   * Two gates, not one. The Fuel tab answers only to `followingBeta`;
    * the Training tab needs the beta channel AND Training mode selected, since
    * the mode is the thing the driver is choosing. Off the beta channel the
    * mode cannot be entered at all and any stored preference is dropped rather
@@ -9053,7 +9039,6 @@
     updateStateSeen = true;
     applyUpdatesCardVisibility();
     applyFuelTabVisibility();
-    applyVrTabVisibility();
     applyWheelTabVisibility();
     applyPracticeTabVisibility();
     // Review's Coach sub-tab (beta) answers to the same signal.
