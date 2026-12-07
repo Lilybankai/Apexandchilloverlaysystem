@@ -74,6 +74,27 @@ export interface SectorMarks {
   s1: number | null;
   /** End of sector 2. */
   s2: number | null;
+  /**
+   * Every sector line, in order, on a lap divided into a number of sectors
+   * OTHER than three — `LapRecord.sectorsMs` (iRacing publishes its own count
+   * per circuit; Winton has four, some have ten). `N - 1` entries for `N`
+   * sectors, each a distance 0..1 or `null` where the line could not be placed.
+   * When present, `s1`/`s2` stay `null`: they NAME the end of sectors 1 and 2
+   * of three, and a reader that knows only those draws "S3" over what is
+   * really sector 3 of seven. Absent on three-sector laps, which read exactly
+   * as they always have.
+   */
+  lines?: (number | null)[];
+}
+
+/**
+ * A usable N-sector split list: two or more positive finite durations and
+ * not three (three are the named fields' job). Anything else answers `null`.
+ */
+export function validSectorsMs(v: unknown): number[] | null {
+  if (!Array.isArray(v) || v.length < 2 || v.length === 3) return null;
+  for (const x of v) if (typeof x !== 'number' || !Number.isFinite(x) || x <= 0) return null;
+  return v.slice() as number[];
 }
 
 /** One lap, ready to draw. */
@@ -97,6 +118,12 @@ export interface LapDetail {
   vMaxKph: number | null;
   /** Where the two sector lines fall on the lap, as distances. */
   sectors: SectorMarks;
+  /**
+   * The lap's own sector times when it has N ≠ 3 of them (an iRacing circuit
+   * with four, seven, ten splits) — so a board lap from the league can show
+   * them beside a local one. Absent on three-sector laps.
+   */
+  sectorsMs?: number[];
   /** The columns themselves, index-aligned. */
   channels: CompletedTrace;
   /** The key {@link mapKeyForLap} resolved, whether or not a map was found. */
@@ -164,8 +191,11 @@ export function sectorMarks(
   lapMs: number,
   s1Ms?: number,
   s2Ms?: number,
+  sectorsMs?: number[] | null,
 ): SectorMarks {
   const out: SectorMarks = { s1: null, s2: null };
+  const many = validSectorsMs(sectorsMs);
+  if (many) out.lines = many.slice(1).map(() => null);
   const t = trace.t;
   const d = trace.d;
   if (!Array.isArray(t) || !Array.isArray(d) || t.length < 2 || t.length !== d.length) return out;
@@ -194,6 +224,16 @@ export function sectorMarks(
     return null;
   };
 
+  if (many) {
+    // N sectors: every boundary is the running sum of the splits before it,
+    // looked up exactly as the three-sector lines are.
+    let sum = 0;
+    out.lines = many.slice(0, -1).map((ms) => {
+      sum += ms;
+      return at(sum);
+    });
+    return out;
+  }
   if (typeof s1Ms === 'number') out.s1 = at(s1Ms);
   if (typeof s1Ms === 'number' && typeof s2Ms === 'number') out.s2 = at(s1Ms + s2Ms);
   return out;
@@ -268,6 +308,9 @@ export function loadLapDetail(
 
   const trace = file.trace;
   const mapKey = mapKeyForLap(lap);
+  // The record is the authority; the file carries the same list (written
+  // together by the recorder) and stands in for a record from an older build.
+  const many = validSectorsMs(lap.sectorsMs) || validSectorsMs(file.sectorsMs);
 
   const detail: LapDetail = {
     lapId,
@@ -284,7 +327,8 @@ export function loadLapDetail(
     truncated: trace.truncated === true,
     hasLine: hasDrivenLine(trace),
     vMaxKph: vMaxOf(trace),
-    sectors: sectorMarks(trace, Number(lap.lapMs) || 0, lap.s1Ms, lap.s2Ms),
+    sectors: sectorMarks(trace, Number(lap.lapMs) || 0, lap.s1Ms, lap.s2Ms, many),
+    ...(many ? { sectorsMs: many } : {}),
     channels: trace,
     mapKey,
   };
@@ -563,6 +607,13 @@ export interface CloudTracePayload {
   s1Ms?: number | null;
   s2Ms?: number | null;
   s3Ms?: number | null;
+  /**
+   * N ≠ 3 sector splits. The `lap_traces` row has only `s1_ms..s3_ms`, so
+   * the uploader carries these INSIDE the trace payload (`data.sectorsMs`,
+   * see `lapUpload.sendTrace`); a top-level field is read too, for the day a
+   * migration gives them a column of their own.
+   */
+  sectorsMs?: number[] | null;
   setAt?: string;
   data?: unknown;
 }
@@ -594,10 +645,20 @@ export function detailFromCloudTrace(
   // no harder than a local trace's are — the charts already draw a missing
   // column as nothing rather than refusing the lap.
   if (!Array.isArray(d) || !Array.isArray(t) || d.length < 2 || d.length !== t.length) return null;
-  const trace = data as CompletedTrace;
+  // The uploader's sector list rides inside the payload (see CloudTracePayload)
+  // but is not a channel: it is read off here and left out of `channels`. A
+  // payload without one is used as it came, uncopied.
+  const inData = (data as { sectorsMs?: unknown }).sectorsMs;
+  let trace = data as CompletedTrace;
+  if (inData !== undefined) {
+    const { sectorsMs: _drop, ...columns } = data as CompletedTrace & { sectorsMs?: unknown };
+    trace = columns as CompletedTrace;
+  }
   const lapMs = Number(payload.lapMs) || 0;
   const s1 = typeof payload.s1Ms === 'number' && payload.s1Ms > 0 ? payload.s1Ms : undefined;
   const s2 = typeof payload.s2Ms === 'number' && payload.s2Ms > 0 ? payload.s2Ms : undefined;
+  const many =
+    validSectorsMs(payload.sectorsMs) || validSectorsMs(inData);
   return {
     lapId: `board:${String(payload.driverId || '')}`,
     at: typeof payload.setAt === 'string' ? payload.setAt : '',
@@ -610,7 +671,8 @@ export function detailFromCloudTrace(
     truncated: trace.truncated === true,
     hasLine: hasDrivenLine(trace),
     vMaxKph: vMaxOf(trace),
-    sectors: sectorMarks(trace, lapMs, s1, s2),
+    sectors: sectorMarks(trace, lapMs, s1, s2, many),
+    ...(many ? { sectorsMs: many } : {}),
     channels: trace,
     mapKey: studied.mapKey,
   };
