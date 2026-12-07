@@ -1046,10 +1046,15 @@
   function designRow(o) {
     const row = document.createElement('div');
     row.className = 'ovcard__bg';
+    // Two optional catalog fields, generic like `designs` itself: a list that
+    // is not a look (the Delta bar's reference lap) names itself, and one that
+    // only means something in some sims tags the row for hub.css's `[data-sims]`
+    // rule — the Delta bar's references are iRacing's alone.
+    if (Array.isArray(o.designsSims) && o.designsSims.length) row.dataset.sims = o.designsSims.join(' ');
 
     const label = document.createElement('span');
     label.className = 'ovcard__bg-label';
-    label.textContent = 'DESIGN';
+    label.textContent = o.designsLabel || 'DESIGN';
 
     const select = document.createElement('select');
     select.className = 'field__input field__input--inline';
@@ -1061,8 +1066,9 @@
       select.appendChild(opt);
     }
     select.value = o.design || o.designs[0].id;
-    select.title = `Which design the ${o.label} draws — applies live, in OBS and in game`;
-    select.setAttribute('aria-label', `${o.label} design`);
+    const what = o.designsLabel ? o.designsLabel.toLowerCase() : 'design';
+    select.title = `Which ${what} the ${o.label} ${o.designsLabel ? 'uses' : 'draws'} — applies live, in OBS and in game`;
+    select.setAttribute('aria-label', `${o.label} ${what}`);
     select.addEventListener('change', () => {
       const value = select.value === o.designs[0].id ? null : select.value;
       void window.apex.updateSettings({ widgetModes: { [o.id]: value } });

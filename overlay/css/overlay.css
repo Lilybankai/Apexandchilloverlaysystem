@@ -1012,6 +1012,19 @@
 #widget-delta[data-delta="ahead"] .delta__predval { color: var(--pos-gain); }
 #widget-delta[data-delta="behind"] .delta__predval { color: var(--pos-loss); }
 
+/* The reference the delta is against (iRacing only — LMU leaves it empty, and
+   :empty takes it out of the flex gap). Same micro caps as PROJ; amber while it
+   is a stand-in for the reference picked on the card (widgets/delta.js). */
+.delta__ref {
+  font-size: var(--fs-micro);
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding-left: 0.4em;
+  border-left: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+}
+.delta__ref:empty { display: none; }
+.delta__ref[data-fallback="1"] { color: var(--warn, #f5b342); }
+
 /* =========================================================================
  * PACE DELTA WIDGET — Pacelogic-style Δt + Δv vs session/all-time/last.
  * A 2×3 grid: rows are the two delta flavours, columns the three references.
