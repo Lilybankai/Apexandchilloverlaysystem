@@ -2039,8 +2039,19 @@ export interface FuelState {
    * {@link UNKNOWN_VALUE} if it cannot be estimated yet.
    */
   fuelDeltaLiters: number;
-  /** Litres to add at the next stop to reach the finish (`0` if none needed). */
+  /**
+   * Litres to add at the next stop to reach the finish EXACTLY (`0` if none
+   * needed) — the bare shortfall, no margin.
+   */
   refuelToFinishLiters: number;
+  /**
+   * Litres to ADD at a stop to reach the flag with one lap of average burn in
+   * hand — `fuelToFinish + perLap − level`, floored at 0 and capped at the
+   * tank's free space (`capacity − level`) when the capacity is known. What a
+   * "fuel to finish" pit-menu button should book. Omitted when the finish or
+   * the burn is unknown (outside a race, before any burn figure).
+   */
+  addToFinishLiters?: number;
   /** Earliest lap the pit window opens (enough fuel to finish); optional. */
   pitWindowOpenLap?: number;
   /**

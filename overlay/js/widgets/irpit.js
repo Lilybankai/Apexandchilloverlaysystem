@@ -242,7 +242,9 @@
     // Read-only: the burn the fuel numbers stand on — measured this session,
     // or before the first timed lap iRacing's own history for this car here.
     makeRow(svc, "burn", "FUEL / LAP", "fuel", null);
-    makeRow(svc, "finish", "FUEL TO FINISH", "fuel", function (refs) {
+    // Litres to ADD (not the total to finish): the shortfall plus one lap of
+    // burn in hand, capped at the tank's free space — what SET books.
+    makeRow(svc, "finish", "ADD TO FINISH", "fuel", function (refs) {
       return [
         button("SET", "irpit__wide", function () {
           post({ kind: "fuelToFinish" }, refs);
@@ -448,8 +450,8 @@
           ? fu.historyPerLapLiters.toFixed(2) + " L · HISTORY"
           : "—",
     );
-    var need = frame.fuel && frame.fuel.refuelToFinishLiters;
-    critText(rows.finish.value, "finish", typeof need === "number" && need >= 0 ? Math.ceil(need) + " L" : "—");
+    var need = frame.fuel && frame.fuel.addToFinishLiters;
+    critText(rows.finish.value, "finish", typeof need === "number" && need >= 0 ? Math.ceil(need) + " L · +1 LAP" : "—");
 
     var on = 0;
     CORNERS.forEach(function (c, i) {

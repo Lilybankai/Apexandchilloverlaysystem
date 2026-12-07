@@ -172,5 +172,55 @@ console.log('\n4) Caution laps stay out of the burn average');
   check('(control: unflagged, the slow laps do drag it)', d.s.perLapAvgLiters < 2.5, 'perLap=' + d.s.perLapAvgLiters);
 }
 
+console.log('\n5) Pit panel "add to finish": shortfall + one lap, capped at free tank space');
+{
+  // 20 laps to go at 3 L = 60 L needed, 40 L in a 100 L tank: short 20 L.
+  const c = new FuelCalculator();
+  c.seedPerLap(3);
+  const s = c.update(upd({ currentFuelLiters: 40 }));
+  check('bare shortfall unchanged (refuelToFinish 20)', s.refuelToFinishLiters === 20, 'refuel=' + s.refuelToFinishLiters);
+  check('add-to-finish carries one lap of burn (23)', s.addToFinishLiters === 23, 'add=' + s.addToFinishLiters);
+  // 40 laps to go: 120 L needed, only 60 L of room.
+  const c2 = new FuelCalculator();
+  c2.seedPerLap(3);
+  const s2 = c2.update(upd({ currentFuelLiters: 40, totalRaceLaps: 40 }));
+  check('capped at the tank\'s free space (60)', s2.addToFinishLiters === 60, 'add=' + s2.addToFinishLiters);
+  // Enough to finish but less than a lap in hand: tops up to a lap of margin.
+  const c3 = new FuelCalculator();
+  c3.seedPerLap(3);
+  const s3 = c3.update(upd({ currentFuelLiters: 61 }));
+  check('no shortfall, under a lap spare → tops up to +1 lap (2)', s3.refuelToFinishLiters === 0 && s3.addToFinishLiters === 2,
+    'refuel=' + s3.refuelToFinishLiters + ' add=' + s3.addToFinishLiters);
+  const c4 = new FuelCalculator();
+  c4.seedPerLap(3);
+  check('plenty in hand → 0', c4.update(upd({ currentFuelLiters: 90 })).addToFinishLiters === 0);
+  const c5 = new FuelCalculator();
+  c5.seedPerLap(3);
+  check('outside a race: absent', c5.update(upd({ isRace: false })).addToFinishLiters === undefined);
+
+  // The plan books it (rounded up) — and it is what the panel's SET sends.
+  const C = dist('server/irPitControl.js');
+  const B = dist('telemetry/iracing/irsdkBroadcast.js');
+  const svc = {
+    items: [{ id: 'fuel', label: 'FUEL', state: 'off' }],
+    fuelAddL: -1, autoFuel: false, pressuresKpa: [-1, -1, -1, -1], status: 'none',
+    active: false, elapsedSec: -1, lastStopSec: -1,
+  };
+  const plan = C.planPitIntent({ kind: 'fuelToFinish' }, { service: svc, addToFinishL: 22.3 });
+  check('plan: SET books add-to-finish, rounded up (23)', plan.length === 1 && plan[0].cmd === B.IR_PIT.Fuel && plan[0].param === 23,
+    JSON.stringify(plan));
+  let threw = false;
+  try { C.planPitIntent({ kind: 'fuelToFinish' }, { service: svc }); } catch { threw = true; }
+  check('plan: unknown → refused', threw);
+  const sent = [];
+  C.setIrPitBroadcaster(new B.IrsdkBroadcaster({ transport: { register: () => 1, send: (h, m, w, l) => (sent.push(l), true) } }));
+  C.setIracingPitCommands(true);
+  C.stampIrPit({ source: 'iracing', connected: true, player: { pitService: { ...svc } }, fuel: { ...s } });
+  const r = C.runPitIntent({ kind: 'fuelToFinish' }, 1000);
+  check('run: the frame\'s add-to-finish reaches the sim (23 L, not 20)', r.ok && sent[0] === 23, JSON.stringify(r) + ' ' + sent);
+  C.setIracingPitCommands(false);
+  C.setIrPitBroadcaster(null);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

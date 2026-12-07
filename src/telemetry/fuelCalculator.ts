@@ -408,6 +408,14 @@ export class FuelCalculator {
     // are different answers, and a flat `Refuel +0.0 L` in a practice session is
     // the first one given to the second question.
     const refuel = fuelDelta !== UNKNOWN_VALUE ? Math.max(0, -fuelDelta) : UNKNOWN_VALUE;
+    // What a pit menu should actually be set to: the shortfall plus one lap of
+    // average burn in hand, never more than the tank has room for. See
+    // {@link FuelState.addToFinishLiters}.
+    let addToFinish: number = UNKNOWN_VALUE;
+    if (fuelToFinish !== UNKNOWN_VALUE && perLap > 0) {
+      addToFinish = Math.max(0, fuelToFinish + perLap - fuel);
+      if (capacity !== UNKNOWN_VALUE) addToFinish = Math.min(addToFinish, Math.max(0, capacity - fuel));
+    }
 
     const state: FuelState = {
       levelLiters: round1(fuel),
@@ -421,6 +429,7 @@ export class FuelCalculator {
       levelLitersExact: Math.round(fuel * 1000) / 1000,
     };
     if (perLap > 0 && this.perLapIsEstimate) state.perLapEstimated = true;
+    if (addToFinish !== UNKNOWN_VALUE) state.addToFinishLiters = round1(addToFinish);
 
     // Pit window: earliest lap by which the tank runs dry — i.e. the last lap
     // you can complete before needing fuel. Only meaningful when we know burn.

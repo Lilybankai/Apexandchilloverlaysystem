@@ -67,8 +67,11 @@ export interface PitStep {
 /** What the plan needs from the frame. */
 export interface PlanContext {
   service: PitServiceState;
-  /** `fuel.refuelToFinishLiters`, when known. */
-  refuelToFinishL?: number;
+  /**
+   * `fuel.addToFinishLiters`, when known: the shortfall to the flag plus one
+   * lap of average burn, capped at the tank's free space (fuelCalculator).
+   */
+  addToFinishL?: number;
 }
 
 const isOn = (s: PitServiceState, id: string): boolean => s.items.some((i) => i.id === id && i.state === 'requested');
@@ -93,7 +96,10 @@ export function planPitIntent(intent: PitIntent, ctx: PlanContext): PitStep[] {
     case 'fuelToggle':
       return isOn(s, 'fuel') ? [{ cmd: IR_PIT.ClearFuel, param: 0 }] : [{ cmd: IR_PIT.Fuel, param: 0 }];
     case 'fuelToFinish': {
-      const need = ctx.refuelToFinishL;
+      // Not the bare shortfall: booking exactly that leaves nothing for a
+      // slower lap or the in-lap, so the calculator's figure carries one lap of
+      // average burn on top, capped at what the tank can take.
+      const need = ctx.addToFinishL;
       if (!known(need)) throw new Error('fuel to finish is not known yet');
       return setFuel(Math.ceil(need));
     }
@@ -195,7 +201,9 @@ export function runPitIntent(intent: PitIntent, nowMs = Date.now()): PitRunResul
   try {
     steps = planPitIntent(intent, {
       service: svc,
-      ...(f.fuel && f.fuel.refuelToFinishLiters >= 0 ? { refuelToFinishL: f.fuel.refuelToFinishLiters } : {}),
+      ...(f.fuel && typeof f.fuel.addToFinishLiters === 'number' && f.fuel.addToFinishLiters >= 0
+        ? { addToFinishL: f.fuel.addToFinishLiters }
+        : {}),
     });
   } catch (err) {
     return { ok: false, error: (err as Error).message };
