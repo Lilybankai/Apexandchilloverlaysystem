@@ -2007,14 +2007,27 @@ export interface FuelState {
   capacityLiters: number;
   /**
    * The sim's own per-lap burn history for this car at this track, litres —
-   * a prior from before this session (iRacing fueldata.ini), NOT part of
-   * {@link perLapAvgLiters}. Omitted when the sim keeps none.
+   * a prior from before this session (iRacing fueldata.ini). Stands in as
+   * {@link perLapAvgLiters} (with {@link perLapEstimated}) only until the first
+   * clean lap is measured; never averaged with the measurement. Omitted when
+   * the sim keeps none.
    */
   historyPerLapLiters?: number;
   /** How many recorded laps {@link historyPerLapLiters} averages. */
   historyLaps?: number;
-  /** Rolling-average consumption per lap, litres; {@link UNKNOWN_VALUE} until enough laps. */
+  /**
+   * Rolling-average consumption per lap, litres; {@link UNKNOWN_VALUE} until
+   * enough laps — or, before the first measured lap, a seeded prior (see
+   * {@link perLapEstimated}).
+   */
   perLapAvgLiters: number;
+  /**
+   * `true` while {@link perLapAvgLiters} — and so everything derived from it
+   * (laps left, to finish, margin, the pit alarm) — rests on a prior from
+   * outside this session rather than a lap measured in it. Omitted once a clean
+   * lap has been measured, and by providers that never seed.
+   */
+  perLapEstimated?: boolean;
   /** Estimated laps remaining on current fuel; {@link UNKNOWN_VALUE} if unknown. */
   lapsRemaining: number;
   /** Laps still required to reach the finish; {@link UNKNOWN_VALUE} if unknown. */

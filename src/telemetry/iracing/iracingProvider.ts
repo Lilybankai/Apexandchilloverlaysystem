@@ -1079,6 +1079,15 @@ export class IRacingProvider implements TelemetryProvider {
       this.fuelKey = fuelKey;
       this.fuel.reset();
     }
+    // iRacing's own per-lap history for this car here (fueldata.ini): the
+    // calculator's prior until the first clean lap is measured, so per-lap,
+    // laps left, to-finish and the pit alarm work from lap 1. Re-seeded every
+    // frame (the lookup is cached) because a reset forgets it.
+    const hist =
+      ownIsFocus && ownDriver?.carPath
+        ? this.fuelHistory.lookup(ownDriver.carPath, info.trackInternalName, info.driverCarFuelKgPerLtr ?? 0)
+        : null;
+    this.fuel.seedPerLap(hist ? hist.perLapLiters : 0);
     let fuel: FuelState;
     if (ownIsFocus && isOnTrack && fin(fuelLevel) && fuelLevel > 0) {
       // Per-lap burn comes from FuelLevel deltas at the line (the calculator's
@@ -1099,14 +1108,10 @@ export class IRacingProvider implements TelemetryProvider {
       fuel = unknownFuel(capacity);
     }
 
-    // iRacing's own per-lap history for this car here: a prior before the first
-    // timed lap, carried beside (never inside) the measured average.
-    if (ownIsFocus && ownDriver?.carPath) {
-      const hist = this.fuelHistory.lookup(ownDriver.carPath, info.trackInternalName, info.driverCarFuelKgPerLtr ?? 0);
-      if (hist) {
-        fuel.historyPerLapLiters = hist.perLapLiters;
-        fuel.historyLaps = hist.laps;
-      }
+    // The history itself, published beside the figure it seeded.
+    if (hist) {
+      fuel.historyPerLapLiters = hist.perLapLiters;
+      fuel.historyLaps = hist.laps;
     }
 
     const tyres = ownIsFocus ? readTyres(f, info) : unknownTyres();

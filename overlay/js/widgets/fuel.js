@@ -414,7 +414,10 @@
 
     // The four cubes: how much is in it, and how far that goes, per budget.
     setCube("fuelQty", lvl != null ? lvl.toFixed(1) + "<small> L</small>" : "—");
-    setCube("fuelLaps", fuelLaps != null ? fuelLaps.toFixed(1) : "—");
+    // `~` while the burn is a prior (iRacing's own history) rather than a lap
+    // measured this session — the same hedge the session strip uses.
+    var est = f.perLapEstimated === true;
+    setCube("fuelLaps", fuelLaps != null ? (est ? "~" : "") + fuelLaps.toFixed(1) : "—");
     setCube(
       "energyQty",
       hasEnergy ? f.virtualEnergyPct.toFixed(1) + "<small> %</small>" : "—"
@@ -431,7 +434,7 @@
       if (cache.tank !== hdr) { cache.tank = hdr; header.textContent = hdr; }
     }
 
-    setStat("perLap", fmt.liters(f.perLapAvgLiters), "L");
+    setStat("perLap", fmt.liters(f.perLapAvgLiters), est && fmt.has(f.perLapAvgLiters) ? "L · est" : "L");
     setStat("toFinish", fmt.liters(f.fuelToFinishLiters), "L");
     setMargin("margin", f.fuelDeltaLiters, f.perLapAvgLiters, fmt, "L");
 

@@ -443,7 +443,7 @@
       rows.burn.value,
       "burn",
       fu.perLapAvgLiters > 0
-        ? fu.perLapAvgLiters.toFixed(2) + " L"
+        ? fu.perLapAvgLiters.toFixed(2) + (fu.perLapEstimated ? " L · HISTORY" : " L")
         : fu.historyPerLapLiters > 0
           ? fu.historyPerLapLiters.toFixed(2) + " L · HISTORY"
           : "—",
