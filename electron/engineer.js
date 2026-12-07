@@ -250,7 +250,13 @@ const GRAMMAR = [
   { intent: 'fuelTargetOff', group: 'Fuel & energy', phrases: ['cancel fuel target', 'stop saving', 'target off', 'fuel target off', 'cancel target'] },
   { intent: 'hybrid', group: 'Fuel & energy', phrases: ['battery', 'hybrid', 'state of charge'] },
   // -- Pit ---------------------------------------------------------------------
-  { intent: 'pitStop', group: 'Pit', phrases: ['pit stop', 'stop time', 'how long is the stop'] },
+  // "What's the planned stop" / "what's booked" reached nothing in the list
+  // (the iRacing pit menu answer, 2026-12): the planning wordings join it.
+  {
+    intent: 'pitStop',
+    group: 'Pit',
+    phrases: ['pit stop', 'stop time', 'how long is the stop', 'planned stop', 'stop plan', 'pit service', "what's booked"],
+  },
   // "Where do I come out" — the projection off measured pit losses (pitExit.ts).
   {
     intent: 'pitExit',
