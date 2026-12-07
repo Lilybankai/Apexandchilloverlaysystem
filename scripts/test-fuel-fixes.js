@@ -145,5 +145,32 @@ console.log('\n2) Timed races count the strip\'s laps, not clock / best lap');
     prac.update(upd({ totalRaceLaps: 0, timeRemainingSec: 3000, lapsToFlag: 29, isRace: false })).lapsToFinish === -1);
 }
 
+console.log('\n4) Caution laps stay out of the burn average');
+{
+  const c = new FuelCalculator();
+  c.update(upd({ currentFuelLiters: 80, lapsCompleted: 0 }));
+  let r = laps(c, 3, 3.0, 80, 0);
+  check('three green laps: 3.0 L/lap', Math.abs(r.s.perLapAvgLiters - 3.0) < 0.02, 'perLap=' + r.s.perLapAvgLiters);
+  // Two laps behind the pace car at 1.2 L.
+  r = laps(c, 2, 1.2, r.fuel, 3, { caution: true });
+  check('caution laps do not drag it down', Math.abs(r.s.perLapAvgLiters - 3.0) < 0.02, 'perLap=' + r.s.perLapAvgLiters);
+  // A lap where caution clears half way round (restart lap) is still dirty.
+  let fuel = r.fuel, s;
+  for (let i = 0; i < 20; i++) {
+    s = c.update(upd({ currentFuelLiters: fuel, lapsCompleted: 5, lapFraction: i / 20, caution: i < 10 }));
+    fuel -= (i < 10 ? 1.2 : 3.0) / 20;
+  }
+  s = c.update(upd({ currentFuelLiters: fuel, lapsCompleted: 6, lapFraction: 0 }));
+  check('the restart lap (caution for part of it) is excluded too', Math.abs(s.perLapAvgLiters - 3.0) < 0.02, 'perLap=' + s.perLapAvgLiters);
+  r = laps(c, 1, 3.3, fuel, 6);
+  check('the next green lap counts again', r.s.perLapAvgLiters > 3.05, 'perLap=' + r.s.perLapAvgLiters);
+  // Control: the same laps without the flag WOULD have dragged it.
+  const ctl = new FuelCalculator();
+  ctl.update(upd({ currentFuelLiters: 80, lapsCompleted: 0 }));
+  const g = laps(ctl, 3, 3.0, 80, 0);
+  const d = laps(ctl, 2, 1.2, g.fuel, 3);
+  check('(control: unflagged, the slow laps do drag it)', d.s.perLapAvgLiters < 2.5, 'perLap=' + d.s.perLapAvgLiters);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

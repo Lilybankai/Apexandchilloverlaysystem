@@ -81,6 +81,14 @@ export interface FuelUpdate {
    */
   inPit?: boolean;
   /**
+   * Whether the race is running under caution right now (iRacing's full-course
+   * caution: the field behind the pace car). A lap any part of which was run at
+   * caution pace burns a fraction of a green lap, so — exactly like a pit lap —
+   * it is not a measurement of race consumption and is kept out of the average.
+   * Omitted / `false` leaves every lap eligible.
+   */
+  caution?: boolean;
+  /**
    * How far round the current lap the car is, `0..1`. Required for
    * {@link FuelState.pitThisLap} — "can I get round again" depends on how much
    * of this lap is still to pay for. {@link UNKNOWN_VALUE} (or omitted) when the
@@ -336,6 +344,9 @@ export class FuelCalculator {
     // catches the whole lap: entering the pits on the way in, and still being in
     // the box on the way out.
     if (u.inPit === true) this.lapDirty = true;
+    // Same for a lap run (even partly) behind the pace car — see
+    // {@link FuelUpdate.caution}.
+    if (u.caution === true) this.lapDirty = true;
 
     // --- lap-boundary detection -> record per-lap burn ------------------
     let crossedLine = false;

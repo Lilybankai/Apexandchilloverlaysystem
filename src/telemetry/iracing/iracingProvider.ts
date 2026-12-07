@@ -1105,6 +1105,9 @@ export class IRacingProvider implements TelemetryProvider {
         lapsToFlag: toFlag.laps,
         isRace,
         inPit: onPitRoad || inStall,
+        // Caution laps (SessionFlags caution / cautionWaving) burn far less
+        // than green ones; kept out of the average like pit laps.
+        caution,
         ...(fin(ownPct) && ownPct >= 0 && ownPct <= 1 ? { lapFraction: ownPct } : {}),
       });
     } else {
