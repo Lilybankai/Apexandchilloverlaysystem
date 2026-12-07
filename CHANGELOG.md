@@ -5,6 +5,59 @@
      app until it is renamed.
 -->
 
+## 1.3.21-beta.2 — 2026-12-07
+
+iRacing catches up with Le Mans Ultimate in a few places — every sector in
+Review, places gained in standings, a choice of what the Delta bar measures
+against, brake bias and traction control on the speedo — and the fuel numbers
+are fixed on both sims.
+
+### Added
+
+- **Every sector in Review on iRacing.** iRacing tracks with more or fewer
+  than three sectors (Winton has ten) used to show dashes for S1–S3. Review
+  now shows all of them: in the lap table, on the lap card, with the best of
+  each in purple, and as lines on the Compare charts.
+- **Choose what the Delta bar measures against on iRacing.** The Delta card
+  on the Overlays tab has a new **Reference** setting: your best lap, the
+  session's best lap by anyone, your optimal lap (your best sectors put
+  together), the session's optimal, or your last lap. The bar's header says
+  which one it is using, and turns amber if your pick has no lap yet and it
+  is showing the next best one instead.
+- **Places gained and lost in iRacing races.** The standings +/− column now
+  works on iRacing, counted from the grid. Tyre compound shows on the Team tab.
+- **Brake bias, traction control and ABS on the iRacing speedo**, for cars
+  that have them. Ask the engineer "what's my brake bias" or "what's my TC"
+  and you get an answer instead of "Le Mans Ultimate only".
+- **"What's the planned stop?" on iRacing.** The engineer reads the pit menu
+  back to you: tyres, litres, tear-off, fast repair, and any repairs you owe.
+
+### Fixed
+
+- **Fuel numbers from the first lap on iRacing.** The Fuel widget used to
+  show dashes until you had done a clean lap. It now starts from iRacing's
+  own fuel history for the car and track (marked "est") and switches to your
+  real figure after one clean lap.
+- **Fuel to finish in timed races** worked out the laps left from your best
+  lap, which counts too many laps. It now uses your average pace.
+- **Caution laps on iRacing no longer pull the fuel average down**, which
+  under-fuelled you after a restart.
+- **"Set fuel to finish" in the iRacing Pit panel** booked exactly what you
+  were short by. It now adds one lap spare and never more than the tank
+  holds, and the row says **ADD TO FINISH · +1 LAP**.
+- **The Fuel widget says "Pit by L35"** instead of "Pit window: L35" — it
+  was always the last lap you can reach, not when the window opens. In races
+  it also shows how much fuel to add to finish.
+- **The engineer calls the pit window two laps earlier.** "Pit window's
+  open" used to come with about a lap of fuel left and said "box when you're
+  ready". It now comes two laps before your last lap of fuel and tells you
+  the lap to box by. It stays quiet when you have the fuel to finish.
+- **iRacing standings before the green** were in the wrong order, and a car
+  that hadn't joined the track yet could show as P1. They now follow the
+  grid, so the engineer's "you start P…" call is right too.
+- **The virtual energy row no longer disappears at exactly 0%** in Le Mans
+  Ultimate.
+
 ## 1.3.21-beta.1 — 2026-12-07
 
 The beta picks up everything in 1.3.20: VR for everyone, your own car easier
