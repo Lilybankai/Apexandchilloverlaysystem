@@ -75,7 +75,7 @@ console.log('\n0) The planning wordings reach the phrase list (never the cloud)'
 console.log('\n1) The pit menu as booked');
 {
   check('pitStop is off the LMU-only list', !LMU_ONLY_INTENTS.has('pitStop'));
-  check('…and the rest of the list is untouched', ['energy', 'brakes', 'brakeBias', 'tractionControl', 'sectors'].every((i) => LMU_ONLY_INTENTS.has(i)));
+  check('…and the rest of the list is untouched', ['energy', 'brakes', 'sectors', 'hybrid', 'fuelRatio'].every((i) => LMU_ONLY_INTENTS.has(i)));
 
   let a = ask(service(IDS, { fuelAddL: 52.3 }));
   check('full service: "Next stop: four tyres, 52 litres, tear-off, fast repair."', a.ok && a.text === 'Next stop: four tyres, 52 litres, tear-off, fast repair.', a.text);
