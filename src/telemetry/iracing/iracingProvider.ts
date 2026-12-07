@@ -34,6 +34,9 @@
  *   `YawRate`, `LatAccel` and the steering angle are all > 0. The contract's
  *   axes are right-positive / nose-up / braking-positive, hence the negations.
  *
+ * The in-car `dc*` controls (bias, TC, ABS) go out as the read-only
+ * `driverAids` block (`irDriverControls.ts`), never as `mfd`.
+ *
  * Omitted on purpose (no truthful iRacing source): `mfd`, `damage`, `chassis`,
  * `hybrid`, `trackLimits`, `paceScore`, `ghost`, `coach`, VE fuel fields,
  * `manufacturer`/badges/ranks, `sectorFlags`, `pit.entryDistM`, per-car
@@ -90,6 +93,7 @@ import { refKeyOf } from '../paceDelta';
 import { IracingLapCapture, sectorBoundaries, sectorOf } from './irLapTrace';
 import { IrPitTracker, readDriverFlags } from './irPit';
 import { IrFuelHistory } from './irFuelData';
+import { readIrDriverAids } from './irDriverControls';
 
 /* -------------------------------------------------------------------------- */
 /*  Constants and enums                                                       */
@@ -1311,6 +1315,9 @@ export class IRacingProvider implements TelemetryProvider {
       ...(radar ? { radar } : {}),
       ...(trackMap ? { trackMap } : {}),
       ...(iracing ? { iracing } : {}),
+      // In-car dc* controls (irDriverControls.ts) — the car driven on this PC
+      // only, never in a replay; a block of its own, NOT `mfd` (see there).
+      ...(ownIsFocus && !replay ? { driverAids: readIrDriverAids(f) } : {}),
       weather: {
         trackTempC: round1(trackTemp),
         ambientTempC: round1(airTemp),

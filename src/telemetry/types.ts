@@ -2271,6 +2271,18 @@ export interface TelemetryFrame {
    */
   mfd?: MfdState;
   /**
+   * **Read-only** in-car driver controls (brake bias, traction control, ABS)
+   * for a sim with no controllable MFD — today iRacing's `dc*` variables (see
+   * `iracing/irDriverControls.ts`). Same row shape and keys as
+   * {@link MfdState.aids} so the speedos and the engineer can read either, but
+   * deliberately NOT inside `mfd`: nothing here can be written back, and the
+   * MFD widget, the pit-menu readers and the MFD cursor must never think an LMU
+   * MFD exists. Only rows the car actually publishes are present; an empty
+   * array means "driving, and this car publishes none". **Omitted** on LMU,
+   * when spectating another car, and in a replay.
+   */
+  driverAids?: MfdAid[];
+  /**
    * The setup loaded on the driven car: file name, edited-since-saved, and the
    * headline values, from LMU's garage summary — what the Team tab shows the
    * crew. **Optional and omitted** outside LMU, in a replay (the garage is this
