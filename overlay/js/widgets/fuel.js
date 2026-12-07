@@ -240,8 +240,8 @@
     // The fuel block, headed so it cannot be confused with the energy block
     // below it — both are on screen together now.
     makeSectionHead(mount, "FUEL", "fuel");
-    // Laps left is the LAPS cube above, and the fuel to add is the margin with
-    // its sign flipped, so neither is repeated here.
+    // Laps left is the LAPS cube above, so it is not repeated here; the fuel
+    // to add sits on the bottom line, worded as the instruction it is.
     var fuelGrid = document.createElement("div");
     fuelGrid.className = "fuel__grid fuel__grid--3";
     makeStat(fuelGrid, "perLap", "Per Lap", false);
@@ -458,8 +458,20 @@
       setMargin("veMargin", f.virtualEnergyDeltaPct, f.virtualEnergyPerLapPct, fmt, "%");
     }
 
-    // Bottom line: the pit window. (What to refuel is the fuel margin above
-    // with its sign flipped, so it is not printed twice.)
+    // Bottom line: what to put in, and the last lap the tank reaches.
+    //
+    // The fuel to add is the margin with its sign flipped, but a driver setting
+    // the pit menu wants it as the instruction — "Add 12.3 L" — not as a
+    // negative to negate in their head. Only in a race (nothing to finish
+    // otherwise) and only when there is something to add: a spectated LMU car
+    // publishes a placeholder 0, and "Add 0.0 L" would be noise.
+    var add = f.refuelToFinishLiters;
+    var isRace = !!(frame.session && frame.session.type === "race");
+    var refuel =
+      isRace && typeof add === "number" && fmt.has(add) && add > 0
+        ? "Add " + add.toFixed(1) + " L to finish"
+        : "";
+    if (cache.refuel !== refuel) { cache.refuel = refuel; refuelEl.textContent = refuel; }
 
     // `pitWindowOpenLap` is the last lap the tank can complete (see FuelState),
     // so it reads as a deadline — not a window opening.

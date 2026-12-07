@@ -7,10 +7,17 @@
  *      estimate, and is REPLACED (not averaged) by the first clean lap.
  *   2. A timed race converts the clock into laps with the session strip's
  *      prediction (rolling own pace), not the best lap.
+ *   4. iRacing caution laps stay out of the burn average, like pit laps.
+ *   5. The Pit panel's SET books the shortfall + one lap, capped at free tank.
+ *   6. The Fuel widget says "Pit by L35" (the last lap the tank reaches).
+ *   7. The Fuel widget shows the fuel to add, in races, when there is any.
+ *   8. LMU: a real 0 % virtual energy keeps the energy row (provider-level).
  */
 'use strict';
 
 const path = require('path');
+const fs = require('fs');
+const vm = require('vm');
 const dist = (m) => require(path.join(__dirname, '..', 'dist', m));
 const { FuelCalculator } = dist('telemetry/fuelCalculator.js');
 
@@ -220,6 +227,167 @@ console.log('\n5) Pit panel "add to finish": shortfall + one lap, capped at free
   check('run: the frame\'s add-to-finish reaches the sim (23 L, not 20)', r.ok && sent[0] === 23, JSON.stringify(r) + ' ' + sent);
   C.setIracingPitCommands(false);
   C.setIrPitBroadcaster(null);
+}
+
+/* ------------------------------------------------------------------------ */
+/*  The widgets, headless: a vm sandbox over a minimal fake DOM              */
+/* ------------------------------------------------------------------------ */
+
+class El {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase();
+    this.children = [];
+    this.attrs = {};
+    this.style = {};
+    this.hidden = false;
+    this._text = '';
+    this._html = null;
+    this.className = '';
+    const self = this;
+    this.classList = {
+      contains: (c) => self.className.split(/\s+/).includes(c),
+      add: (c) => { if (!self.classList.contains(c)) self.className = (self.className + ' ' + c).trim(); },
+      remove: (c) => { self.className = self.className.split(/\s+/).filter((x) => x !== c).join(' '); },
+      toggle: (c, on) => ((on === undefined ? !self.classList.contains(c) : on) ? self.classList.add(c) : self.classList.remove(c)),
+    };
+  }
+  appendChild(c) { this.children.push(c); c.parentNode = this; this._html = null; return c; }
+  insertBefore(c, ref) {
+    const i = this.children.indexOf(ref);
+    if (i < 0) this.children.push(c); else this.children.splice(i, 0, c);
+    c.parentNode = this; return c;
+  }
+  removeChild(c) { this.children = this.children.filter((x) => x !== c); return c; }
+  get firstChild() { return this.children[0] || null; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  hasAttribute(k) { return k in this.attrs; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener() {}
+  set textContent(t) { this._text = String(t); this._html = null; this.children = []; }
+  get textContent() {
+    if (this._html !== null) return this._html.replace(/<[^>]*>/g, '');
+    return this._text + this.children.map((c) => c.textContent).join('');
+  }
+  set innerHTML(h) { this._html = String(h); this._text = ''; this.children = []; }
+  get innerHTML() { return this._html !== null ? this._html : this._text; }
+  /** Only `[data-role="x"]` and `[data-stat="x"]` lookups are needed. */
+  querySelector(sel) {
+    const m = /^\[([\w-]+)="([^"]+)"\]$/.exec(sel);
+    if (!m) return null;
+    const walk = (n) => {
+      for (const c of n.children) {
+        if (c.attrs[m[1]] === m[2]) return c;
+        const r = walk(c);
+        if (r) return r;
+      }
+      return null;
+    };
+    return walk(this);
+  }
+  /** Find a descendant by className token, depth first. */
+  find(cls, pred) {
+    const out = [];
+    const walk = (n) => n.children.forEach((c) => { if (c.classList.contains(cls) && (!pred || pred(c))) out.push(c); walk(c); });
+    walk(this);
+    return out;
+  }
+}
+
+/** Load a widget file in a sandbox; returns { init, update, root, ctx }. */
+function loadWidget(file, name) {
+  let reg = null;
+  const fmt = {
+    UNKNOWN: -1,
+    has: (v) => typeof v === 'number' && v > -1,
+    liters: (l) => (typeof l === 'number' && l > -1 ? l.toFixed(1) : '—'),
+  };
+  const window = {
+    location: { search: '' },
+    ApexOverlay: {
+      registerWidget: (n, w) => { if (n === name) reg = w; },
+      sessionStrip: () => () => {},
+      alarmBar: () => () => {},
+      playerLapsCompleted: () => 0,
+    },
+  };
+  const sandbox = {
+    window, console, setTimeout, clearTimeout, URLSearchParams,
+    document: { createElement: (t) => new El(t), body: new El('body') },
+    fetch: () => Promise.resolve({ json: () => Promise.resolve({ ok: true }) }),
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'overlay', 'js', 'widgets', file), 'utf8'), sandbox, { filename: file });
+  const root = new El('div');
+  for (const role of ['tank', 'mount', 'meta']) {
+    const e = new El('div');
+    e.setAttribute('data-role', role);
+    root.appendChild(e);
+  }
+  const ctx = { fmt };
+  reg.init(root, ctx);
+  return { update: (frame) => reg.update(frame, ctx), root };
+}
+
+const fuelFrame = (fuel, sessionType) => ({
+  session: { type: sessionType || 'race', totalLaps: 20, currentLap: 8 },
+  standings: [],
+  fuel: {
+    levelLiters: 40, capacityLiters: 100, perLapAvgLiters: 3, lapsRemaining: 13.3,
+    lapsToFinish: 20, fuelToFinishLiters: 60, fuelDeltaLiters: -20, refuelToFinishLiters: 20,
+    pitWindowOpenLap: 21, ...fuel,
+  },
+});
+
+console.log('\n1/6/7) Fuel widget: est tag, "Pit by", fuel to add');
+{
+  const w = loadWidget('fuel.js', 'fuel');
+  const margin = w.root.find('fuel__margin')[0];
+  const [refuelEl, pitEl] = margin.children;
+  const statVal = (key) => w.root.find('fuel__stat', (c) => c.attrs['data-stat'] === key)[0].children[1];
+  const cube = (res) => w.root.find('fuel__cube', (c) => c.attrs['data-res'] === 'fuel')[res === 'laps' ? 1 : 0].children[1];
+
+  w.update(fuelFrame({}));
+  check('race, short: "Add 20.0 L to finish"', refuelEl.textContent === 'Add 20.0 L to finish', refuelEl.textContent);
+  check('"Pit by L21" (not "Pit window")', pitEl.textContent === 'Pit by L21', pitEl.textContent);
+  check('measured burn: no est tag', statVal('perLap').innerHTML === '3.0<small> L</small>', statVal('perLap').innerHTML);
+  check('measured burn: laps cube plain', cube('laps').innerHTML === '13.3', cube('laps').innerHTML);
+
+  w.update(fuelFrame({ perLapEstimated: true }));
+  check('estimated burn: "L · est" on per lap', statVal('perLap').innerHTML === '3.0<small> L · est</small>', statVal('perLap').innerHTML);
+  check('estimated burn: "~" on the laps cube', cube('laps').innerHTML === '~13.3', cube('laps').innerHTML);
+
+  w.update(fuelFrame({ refuelToFinishLiters: 0, fuelDeltaLiters: 5 }));
+  check('nothing to add: blank', refuelEl.textContent === '', refuelEl.textContent);
+  w.update(fuelFrame({ refuelToFinishLiters: -1 }));
+  check('unknown: blank', refuelEl.textContent === '', refuelEl.textContent);
+  w.update(fuelFrame({ refuelToFinishLiters: 20 }, 'practice'));
+  check('practice: blank even with a number', refuelEl.textContent === '', refuelEl.textContent);
+  w.update(fuelFrame({ pitWindowOpenLap: undefined }));
+  check('no burn yet: no "Pit by"', pitEl.textContent === '', pitEl.textContent);
+}
+
+console.log('\n5) iRacing Pit panel: ADD TO FINISH row');
+{
+  const w = loadWidget('irpit.js', 'irpit');
+  const row = w.root.find('mfd__row').find((r) => r.children[0].textContent === 'ADD TO FINISH');
+  check('row labelled "ADD TO FINISH"', !!row);
+  check('no "FUEL TO FINISH" label left', !w.root.find('mfd__label').some((l) => l.textContent === 'FUEL TO FINISH'));
+  const svc = {
+    items: [{ id: 'fuel', label: 'FUEL', state: 'off' }], fuelAddL: -1, autoFuel: false,
+    pressuresKpa: [-1, -1, -1, -1], status: 'none', active: false, elapsedSec: -1, lastStopSec: -1,
+  };
+  const fr = (fuel) => ({ source: 'iracing', connected: true, session: { type: 'race' }, standings: [],
+    player: { pitService: svc }, fuel: { perLapAvgLiters: 3, refuelToFinishLiters: 20, ...fuel } });
+  w.update(fr({ addToFinishLiters: 22.3 }));
+  check('shows add-to-finish rounded up, with the +1 lap hint', row && row.children[1].textContent === '23 L · +1 LAP', row && row.children[1].textContent);
+  w.update(fr({ addToFinishLiters: undefined }));
+  check('unknown → em dash', row && row.children[1].textContent === '—', row && row.children[1].textContent);
+  const burn = w.root.find('mfd__row').find((r) => r.children[0].textContent === 'FUEL / LAP');
+  w.update(fr({ perLapEstimated: true, perLapAvgLiters: 2.5, historyPerLapLiters: 2.5 }));
+  check('burn row keeps HISTORY while the prior is in use', burn && burn.children[1].textContent === '2.50 L · HISTORY', burn && burn.children[1].textContent);
+  w.update(fr({ perLapAvgLiters: 2.81, historyPerLapLiters: 2.5 }));
+  check('…and drops it once measured', burn && burn.children[1].textContent === '2.81 L', burn && burn.children[1].textContent);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
