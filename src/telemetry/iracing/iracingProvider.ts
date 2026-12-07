@@ -1012,17 +1012,18 @@ export class IRacingProvider implements TelemetryProvider {
       : undefined;
     const focusDriver = focusRow?.driver;
     const classEst = focusDriver && focusDriver.carClassEstLapTime > 0 ? focusDriver.carClassEstLapTime : -1;
+    // A car's race pace: its rolling recent-lap average (pit laps excluded,
+    // see paceAverage), falling back to its best — as the LMU provider does. A
+    // best lap divided into the clock counts laps nobody drives, and the Fuel
+    // widget converts time into laps with this same prediction.
+    const paceOf = (s: StandingEntry | undefined): number =>
+      !s ? -1 : s.avg5Sec !== undefined && s.avg5Sec > 0 ? s.avg5Sec : s.bestLapSec > 0 ? s.bestLapSec : -1;
     const toFlag = predictLapsToFlag({
       totalLaps,
       timeRemainingSec: isRace ? timeRemainingSec : UNKNOWN_VALUE,
       leaderLapsCompleted: standings[0]?.lapsCompleted ?? 0,
-      leaderPaceSec: or(standings[0]?.bestLapSec ?? NaN, classEst),
-      paceSec:
-        focusStanding && focusStanding.bestLapSec > 0
-          ? focusStanding.bestLapSec
-          : classLeader && classLeader.bestLapSec > 0
-            ? classLeader.bestLapSec
-            : classEst,
+      leaderPaceSec: or(paceOf(standings[0]) > 0 ? paceOf(standings[0]) : NaN, classEst),
+      paceSec: paceOf(focusStanding) > 0 ? paceOf(focusStanding) : paceOf(classLeader) > 0 ? paceOf(classLeader) : classEst,
     });
     const replayEnd = f.num('ReplayFrameNumEnd');
     const replaySpeed = f.num('ReplayPlaySpeed');
@@ -1100,6 +1101,8 @@ export class IRacingProvider implements TelemetryProvider {
         timeRemainingSec,
         avgLapTimeSec:
           focusStanding && focusStanding.bestLapSec > 0 ? focusStanding.bestLapSec : classEst > 0 ? classEst : 90,
+        // Timed races: the session strip's own laps-to-flag, so the two agree.
+        lapsToFlag: toFlag.laps,
         isRace,
         inPit: onPitRoad || inStall,
         ...(fin(ownPct) && ownPct >= 0 && ownPct <= 1 ? { lapFraction: ownPct } : {}),

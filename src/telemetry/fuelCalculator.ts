@@ -32,8 +32,21 @@ export interface FuelUpdate {
   totalRaceLaps: number;
   /** Seconds left in a timed race, or {@link UNKNOWN_VALUE} if lap-based. */
   timeRemainingSec: number;
-  /** Reference lap time in seconds, used to convert remaining time → laps. */
+  /**
+   * Reference lap time in seconds, used to convert remaining time → laps when
+   * no {@link lapsToFlag} prediction is supplied.
+   */
   avgLapTimeSec: number;
+  /**
+   * The provider's own prediction of the laps this car still has to run in a
+   * TIMED race, including the one being driven — the session strip's
+   * `predictLapsToFlag` figure (rolling own pace, not the best lap). When it is
+   * a number `>= 0` it is used in place of `timeRemainingSec / avgLapTimeSec`,
+   * so the fuel figures count the same laps the strip above them shows.
+   * Ignored in a lap-limited race. Omitted / {@link UNKNOWN_VALUE} falls back to
+   * the division.
+   */
+  lapsToFlag?: number;
   /**
    * Whether this session is one the car is required to reach the end of — i.e.
    * a race.
@@ -494,6 +507,12 @@ export class FuelCalculator {
     if (u.isRace === false) return UNKNOWN_VALUE;
     if (u.totalRaceLaps > 0) {
       return Math.max(0, u.totalRaceLaps - u.lapsCompleted);
+    }
+    // A timed race: the provider's prediction, when it made one — see
+    // {@link FuelUpdate.lapsToFlag}. A best lap divided into the clock counts
+    // laps nobody will drive (race pace is slower), and erring long under-fuels.
+    if (typeof u.lapsToFlag === 'number' && Number.isFinite(u.lapsToFlag) && u.lapsToFlag >= 0) {
+      return Math.round(u.lapsToFlag);
     }
     if (u.timeRemainingSec > 0 && u.avgLapTimeSec > 0) {
       // Round up: you must complete the lap you are on when time expires.

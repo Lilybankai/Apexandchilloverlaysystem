@@ -3465,6 +3465,9 @@ export class LmuRestProvider implements TelemetryProvider {
         totalRaceLaps: session.totalLaps,
         timeRemainingSec: session.timeRemainingSec,
         avgLapTimeSec: focus && focus.bestLapTime > 0 ? focus.bestLapTime : 90,
+        // Timed races count the session strip's laps (rolling pace), not the
+        // clock over a best lap — see FuelUpdate.lapsToFlag.
+        lapsToFlag: session.lapsRemaining,
         lapFraction: fracOf(playerCar),
         isRace,
         // The litres come from the DRIVEN car, so it is that car's pit state
@@ -3508,6 +3511,7 @@ export class LmuRestProvider implements TelemetryProvider {
       totalRaceLaps: session.totalLaps,
       timeRemainingSec: session.timeRemainingSec,
       avgLapTimeSec: avgLap,
+      lapsToFlag: session.lapsRemaining,
       lapFraction: fracOf(focus),
       isRace,
       inPit: focus !== undefined && isOnPitLane(focus),
@@ -3584,6 +3588,7 @@ export class LmuRestProvider implements TelemetryProvider {
       totalRaceLaps: session.totalLaps,
       timeRemainingSec: session.timeRemainingSec,
       avgLapTimeSec: avgLap,
+      lapsToFlag: session.lapsRemaining,
       lapFraction,
       isRace,
       inPit: isOnPitLane(focus),

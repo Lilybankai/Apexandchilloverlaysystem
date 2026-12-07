@@ -5,6 +5,8 @@
  *   1. A seeded prior (iRacing's fueldata.ini history) drives per-lap, laps
  *      left, to-finish and the pit alarm before the first lap, is flagged as an
  *      estimate, and is REPLACED (not averaged) by the first clean lap.
+ *   2. A timed race converts the clock into laps with the session strip's
+ *      prediction (rolling own pace), not the best lap.
  */
 'use strict';
 
@@ -112,6 +114,35 @@ console.log('\n1b) iRacing provider seeds from fueldata.ini (committed capture)'
   check('the measured average takes over (~1.4 L BMW M2)', measured && measured.perLapAvgLiters > 1.2 && measured.perLapAvgLiters < 1.7 && !measured.perLapEstimated,
     measured && 'perLap=' + measured.perLapAvgLiters);
   check('the estimate flag is exactly "the prior is in use" — never a blend', mixed === 0, mixed);
+}
+
+console.log('\n2) Timed races count the strip\'s laps, not clock / best lap');
+{
+  const { predictLapsToFlag } = dist('telemetry/lapsToFlag.js');
+  // 50 min left, best lap 100 s, rolling race pace 104 s: the old division
+  // says 30 laps, the strip 29 (3000 / 104 = 28.8, rounded up).
+  const pred = predictLapsToFlag({ totalLaps: 0, timeRemainingSec: 3000, leaderLapsCompleted: 10, leaderPaceSec: 100, paceSec: 104 });
+  const c = new FuelCalculator();
+  c.seedPerLap(3);
+  const old = c.update(upd({ totalRaceLaps: 0, timeRemainingSec: 3000, avgLapTimeSec: 100 }));
+  const c2 = new FuelCalculator();
+  c2.seedPerLap(3);
+  const fixed = c2.update(upd({ totalRaceLaps: 0, timeRemainingSec: 3000, avgLapTimeSec: 100, lapsToFlag: pred.laps }));
+  check('without a prediction: the old clock / best-lap division (30)', old.lapsToFinish === 30, 'lapsToFinish=' + old.lapsToFinish);
+  check('with the strip prediction: its laps (29)', pred.laps === 29 && fixed.lapsToFinish === 29, 'pred=' + pred.laps + ' lapsToFinish=' + fixed.lapsToFinish);
+  check('…and fuel to finish follows it', fixed.fuelToFinishLiters === 87, 'toFinish=' + fixed.fuelToFinishLiters);
+  const lapRace = new FuelCalculator();
+  lapRace.seedPerLap(3);
+  const lr = lapRace.update(upd({ totalRaceLaps: 20, lapsCompleted: 4, lapsToFlag: 99 }));
+  check('ignored in a lap-limited race', lr.lapsToFinish === 16, 'lapsToFinish=' + lr.lapsToFinish);
+  const unk = new FuelCalculator();
+  unk.seedPerLap(3);
+  const u = unk.update(upd({ totalRaceLaps: 0, timeRemainingSec: 3000, avgLapTimeSec: 100, lapsToFlag: -1 }));
+  check('an unknown prediction falls back to the division', u.lapsToFinish === 30, 'lapsToFinish=' + u.lapsToFinish);
+  const prac = new FuelCalculator();
+  prac.seedPerLap(3);
+  check('practice still projects nothing',
+    prac.update(upd({ totalRaceLaps: 0, timeRemainingSec: 3000, lapsToFlag: 29, isRace: false })).lapsToFinish === -1);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
