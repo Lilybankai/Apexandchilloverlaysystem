@@ -14,13 +14,17 @@
  *   repair warning) is what there is.
  * - **lapsLeft** in a lap-limited qualifying run — the run's laps, not a race
  *   distance counted off the leader.
+ * - **pitStop** — LMU reads its stop LENGTH off the repair screen; iRacing
+ *   publishes no length, but it does publish the pit menu as booked
+ *   (`PitSvFlags`, `PitSvFuel`) and the repair flags, so the answer is WHAT
+ *   the crew will do: tyres, fuel, tear-off, fast repair, repairs owed.
  * - Questions only LMU has data for (virtual energy, hybrid, aids, reference
- *   pace, sector splits, brake wear, the planned stop) — said plainly rather
- *   than "no data", so the driver knows it is not a fault.
+ *   pace, sector splits, brake wear) — said plainly rather than "no data", so
+ *   the driver knows it is not a fault.
  */
 
 import { UNKNOWN_VALUE } from './types';
-import type { TelemetryFrame } from './types';
+import type { PitServiceItem, PitServiceState, RepairState, TelemetryFrame } from './types';
 import type { CommandAnswer, CommandIntent } from './engineerCommands';
 
 /** Intents with no iRacing data (keep in step with engineer-panel.js LMU_ONLY_INTENTS). */
@@ -38,7 +42,6 @@ export const LMU_ONLY_INTENTS: ReadonlySet<string> = new Set([
   'brakes',
   'brakeBias',
   'tractionControl',
-  'pitStop',
 ]);
 
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
@@ -114,7 +117,105 @@ export function iracingAnswer(intent: CommandIntent, frame: TelemetryFrame): Com
       return yes(`${word(left).replace(/^./, (c) => c.toUpperCase())} timed laps left, including this one.`);
     }
 
+    case 'pitStop': {
+      const line = pitStopLine(frame.player?.pitService, frame.player?.repair);
+      return line ? yes(line) : no('No pit menu read — not in the car.');
+    }
+
     default:
       return null;
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  pitStop                                                                   */
+/* -------------------------------------------------------------------------- */
+
+const cap = (s: string): string => s.replace(/^./, (c) => c.toUpperCase());
+
+/** The tyres in `ids` as a driver says them: "four tyres", "fronts", "left front". */
+function tyresPhrase(ids: ReadonlySet<PitServiceItem['id']>): string | undefined {
+  const lf = ids.has('lf');
+  const rf = ids.has('rf');
+  const lr = ids.has('lr');
+  const rr = ids.has('rr');
+  const n = +lf + +rf + +lr + +rr;
+  if (n === 0) return undefined;
+  if (n === 4) return 'four tyres';
+  if (n === 3) return 'three tyres';
+  if (n === 2) {
+    if (lf && rf) return 'front tyres';
+    if (lr && rr) return 'rear tyres';
+    if (lf && lr) return 'left-side tyres';
+    if (rf && rr) return 'right-side tyres';
+    return 'two tyres';
+  }
+  return lf ? 'left front tyre' : rf ? 'right front tyre' : lr ? 'left rear tyre' : 'right rear tyre';
+}
+
+/** "52 litres", "autofuel", or undefined when no fuel goes in. */
+function fuelPhrase(ps: PitServiceState, ids: ReadonlySet<PitServiceItem['id']>): string | undefined {
+  if (!ids.has('fuel')) return undefined;
+  if (ps.autoFuel) return 'autofuel';
+  if (known(ps.fuelAddL)) return ps.fuelAddL > 0 ? `${Math.round(ps.fuelAddL)} ${Math.round(ps.fuelAddL) === 1 ? 'litre' : 'litres'}` : undefined;
+  return 'fuel';
+}
+
+/** The booked items as one list, "four tyres, 52 litres, tear-off, fast repair". */
+function serviceList(ps: PitServiceState, ids: ReadonlySet<PitServiceItem['id']>, sayNone: boolean): string[] {
+  const tyres = tyresPhrase(ids);
+  const fuel = fuelPhrase(ps, ids);
+  const out: string[] = [];
+  if (tyres) out.push(tyres);
+  else if (sayNone && fuel) out.push('no tyres');
+  if (fuel) out.push(fuel);
+  else if (sayNone && tyres) out.push('no fuel');
+  if (ids.has('tearoff')) out.push('tear-off');
+  if (ids.has('fastRepair')) out.push('fast repair');
+  return out;
+}
+
+/** What the repair flags add to a stop answer, or ''. */
+function repairNote(rep: RepairState | undefined): string {
+  if (!rep || rep.required === 'none') return '';
+  if (rep.required === 'optional') {
+    return known(rep.optionalRepairSec)
+      ? `Optional repairs available, about ${Math.round(rep.optionalRepairSec)} seconds.`
+      : 'Optional repairs available.';
+  }
+  const secs = known(rep.repairSec) ? `, about ${Math.round(rep.repairSec)} seconds` : '';
+  if (rep.fastRepairQueued) return `Mandatory repairs owed${secs} — the fast repair covers it.`;
+  let fr = '';
+  if (rep.fastRepairsUnlimited) fr = ' Fast repairs are unlimited — tick one.';
+  else if (known(rep.fastRepairsLeft)) {
+    const n = rep.fastRepairsLeft;
+    fr = n === 0 ? ' No fast repairs left.' : ` ${cap(word(n))} fast ${n === 1 ? 'repair' : 'repairs'} left — tick one.`;
+  }
+  return `Mandatory repairs owed${secs}.${fr}`;
+}
+
+/**
+ * The planned stop as iRacing's pit menu has it booked, or null without one.
+ * Mid-stop it is what the crew still has to do; a stop just finished (still on
+ * pit road) is its length.
+ */
+export function pitStopLine(ps: PitServiceState | undefined, rep: RepairState | undefined): string | null {
+  if (!ps || !Array.isArray(ps.items)) return null;
+  const of = (state: PitServiceItem['state']): Set<PitServiceItem['id']> =>
+    new Set(ps.items.filter((i) => i.state === state).map((i) => i.id));
+  const requested = of('requested');
+  const repair = repairNote(rep);
+  const join = (...xs: string[]): string => xs.filter(Boolean).join(' ');
+
+  if (ps.active) {
+    const at = known(ps.elapsedSec) ? ` — ${Math.round(ps.elapsedSec)} seconds in` : '';
+    const left = serviceList(ps, requested, false);
+    return left.length ? `Crew's working${at}. Still to do: ${left.join(', ')}.` : `Crew's working${at}. Nearly done.`;
+  }
+  if (of('done').size > 0) {
+    return known(ps.lastStopSec) ? `Stop's done — ${Math.round(ps.lastStopSec)} seconds.` : "Stop's done.";
+  }
+  const list = serviceList(ps, requested, true);
+  if (!list.length) return join('Nothing booked — no fuel, no tyres.', repair);
+  return join(`Next stop: ${list.join(', ')}.`, repair);
 }

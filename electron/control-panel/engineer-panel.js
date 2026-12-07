@@ -33,7 +33,7 @@
   /** Phrase-list intents with no iRacing data (keep in step with irEngineerAnswers.ts). */
   const LMU_ONLY_INTENTS = new Set([
     'energy', 'fuelRatio', 'hybrid', 'pace', 'paceAlien', 'paceCompetitive', 'paceMidpack',
-    'sectors', 'mySector', 'sectorsVs', 'brakes', 'brakeBias', 'tractionControl', 'pitStop',
+    'sectors', 'mySector', 'sectorsVs', 'brakes', 'brakeBias', 'tractionControl',
   ]);
   const pttChip = $('#eng-ptt-chip');
   const pttBind = $('#eng-ptt-bind');
