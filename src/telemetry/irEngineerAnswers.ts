@@ -18,9 +18,12 @@
  *   publishes no length, but it does publish the pit menu as booked
  *   (`PitSvFlags`, `PitSvFuel`) and the repair flags, so the answer is WHAT
  *   the crew will do: tyres, fuel, tear-off, fast repair, repairs owed.
- * - Questions only LMU has data for (virtual energy, hybrid, aids, reference
- *   pace, sector splits, brake wear) — said plainly rather than "no data", so
- *   the driver knows it is not a fault.
+ * - **brakeBias / tractionControl** — from the read-only `driverAids` block
+ *   (the car's `dc*` controls, `iracing/irDriverControls.ts`), in the LMU
+ *   answer's words; a car without the control is told so, not "no MFD".
+ * - Questions only LMU has data for (virtual energy, hybrid, reference pace,
+ *   sector splits, brake wear) — said plainly rather than
+ *   "no data", so the driver knows it is not a fault.
  */
 
 import { UNKNOWN_VALUE } from './types';
@@ -40,8 +43,6 @@ export const LMU_ONLY_INTENTS: ReadonlySet<string> = new Set([
   'mySector',
   'sectorsVs',
   'brakes',
-  'brakeBias',
-  'tractionControl',
 ]);
 
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
@@ -120,6 +121,28 @@ export function iracingAnswer(intent: CommandIntent, frame: TelemetryFrame): Com
     case 'pitStop': {
       const line = pitStopLine(frame.player?.pitService, frame.player?.repair);
       return line ? yes(line) : no('No pit menu read — not in the car.');
+    }
+
+    // Same words as the LMU answers in engineerCommands; the rows come from
+    // `driverAids`, which is only on the car driven on this PC.
+    case 'brakeBias': {
+      const aids = frame.driverAids;
+      if (!aids) return no('No bias reading — not in the car.');
+      const aid = aids.find((a) => a.key === 'BRAKE_BIAS');
+      if (!aid) return no("This car doesn't give us a brake bias reading.");
+      const m = /^([\d.]+):[\d.]+$/.exec(aid.text.trim());
+      return yes(m ? `Brake bias ${m[1]} front.` : `Brake bias ${aid.text.trim()}.`);
+    }
+
+    case 'tractionControl': {
+      const aids = frame.driverAids;
+      if (!aids) return no('No aid readings — not in the car.');
+      const tc = aids.find((a) => a.key === 'tc');
+      const tc2 = aids.find((a) => a.key === 'tc2');
+      if (!tc && !tc2) return no('No traction control on this car.');
+      if (tc && tc2) return yes(`${tc.label} ${tc.text}, TC2 ${tc2.text}.`);
+      const one = (tc ?? tc2)!;
+      return yes(`${one.label} ${one.text}.`);
     }
 
     default:
