@@ -390,5 +390,32 @@ console.log('\n5) iRacing Pit panel: ADD TO FINISH row');
   check('…and drops it once measured', burn && burn.children[1].textContent === '2.81 L', burn && burn.children[1].textContent);
 }
 
+console.log('\n2b/8) LMU provider: strip laps reach the fuel block; a real 0 % VE keeps the energy row');
+{
+  const { LmuRestProvider } = dist('telemetry/lmuRestProvider.js');
+  // Constructed, never started: buildFuel touches no timer, socket or mapping.
+  const p = new LmuRestProvider({ verbose: false });
+  const car = (o) => ({
+    slotID: 3, position: 2, driverName: 'X', carClass: 'Hypercar', bestLapTime: 100, lastLapTime: 104,
+    lapsCompleted: 10, lapDistance: 0, fuelFraction: 0.5, veFraction: 0.4, pitting: false, inGarageStall: false, ...o,
+  });
+  const session = (o) => ({ type: 'race', track: 'Spa', totalLaps: 0, timeRemainingSec: 3000, lapsRemaining: 29, ...o });
+  const run = (c, s) => p.buildFuel(c, s, null, [c], 7000, c);
+
+  let f = run(car({}), session({}));
+  check('timed race: fuel laps-to-finish is the strip\'s 29, not 3000 s / 100 s best', f.lapsToFinish === 29, 'lapsToFinish=' + f.lapsToFinish);
+  check('energy row present at 40 %', f.virtualEnergyPct === 40, f.virtualEnergyPct);
+  f = run(car({ veFraction: 0 }), session({}));
+  check('the same car at exactly 0 %: row kept, reads 0', f.virtualEnergyPct === 0, String(f.virtualEnergyPct));
+
+  // A car that never had a budget (LMP2 reads a flat 0 all race).
+  f = run(car({ slotID: 9, veFraction: 0, carClass: 'LMP2' }), session({}));
+  check('a car with no budget (flat 0 from the start): no energy row', f.virtualEnergyPct === undefined, String(f.virtualEnergyPct));
+
+  // A new session forgets which cars had one.
+  f = run(car({ veFraction: 0 }), session({ track: 'Monza' }));
+  check('new session: a first reading of 0 is "no budget" again', f.virtualEnergyPct === undefined, String(f.virtualEnergyPct));
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
