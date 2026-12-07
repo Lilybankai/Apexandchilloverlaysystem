@@ -921,7 +921,7 @@ function playerRowOver(over) {
   // The strategy window opening, off the fuel calculator's own lap — which is
   // counted in the PLAYER's laps, so it is compared with the player's lap.
   const me = (lapsCompleted) => [{ ...baseFrame().standings[0], lapsCompleted }];
-  const r = rig({}, { fuel: { pitWindowOpenLap: 6 } });
+  const r = rig({}, { fuel: { pitWindowOpenLap: 8, lapsRemaining: 4 } });
   r.fire({ standings: me(4) });
   check('one lap short of the window stays quiet', !r.kinds().includes('pitWindowOpen'), r.kinds().join());
   const cue = r.fire({ standings: me(5) });
@@ -929,9 +929,31 @@ function playerRowOver(over) {
 }
 
 {
+  // 2026-12-07: the window is called TWO laps before the last lap the tank
+  // completes (pitWindowOpenLap), and names that lap as the one to box by.
+  const me = (lapsCompleted) => [{ ...baseFrame().standings[0], lapsCompleted }];
+  const r = rig({}, { fuel: { pitWindowOpenLap: 8, lapsRemaining: 4 } });
+  const cue = r.fire({ standings: me(5) });
+  check('window call comes two laps before the last lap the fuel reaches', cue && cue.kind === 'pitWindowOpen', cue && cue.line);
+  check('…and names the lap to box by', cue && cue.triggers[0].facts.boxBy === 8, cue && JSON.stringify(cue.triggers[0].facts));
+  // A second "window's open" from the 3-laps-of-fuel call is not made after it.
+  r.hold(DEFAULT_GLOBAL_MIN_INTERVAL_MS * 2);
+  r.fire({ standings: me(5), fuel: { pitWindowOpenLap: 8, lapsRemaining: 2.9 } });
+  check('the fuel-window call does not repeat it in a race', !r.kinds().includes('fuelWindow'), r.kinds().join());
+}
+
+{
+  // Fuel that covers the finish: no stop, so no window to call.
+  const me = (lapsCompleted) => [{ ...baseFrame().standings[0], lapsCompleted }];
+  const r = rig({}, { fuel: { pitWindowOpenLap: 8, lapsRemaining: 4, lapsToFinish: 3 } });
+  r.fire({ standings: me(7) });
+  check('fuel to the flag calls no window', !r.kinds().includes('pitWindowOpen') && !r.kinds().includes('fuelWindow'), r.kinds().join());
+}
+
+{
   // Multiclass: the overall leader (a Hypercar) is on lap 30 while our lapped
   // GT3 has done 3. The window is counted in OUR laps, so it is not open.
-  const r = rig({}, { fuel: { pitWindowOpenLap: 6 }, session: { currentLap: 30, classLeaderLap: 5 } });
+  const r = rig({}, { fuel: { pitWindowOpenLap: 8, lapsRemaining: 4 }, session: { currentLap: 30, classLeaderLap: 5 } });
   r.fire({ session: { currentLap: 31 } });
   check('a lapped car is not told the window is open off the overall leader’s lap',
     !r.kinds().includes('pitWindowOpen'), r.kinds().join());
@@ -943,7 +965,7 @@ function playerRowOver(over) {
 {
   // No player row (a trimmed recording): fall back to the session lap, which
   // is right in the single-class field such a frame comes from.
-  const r = rig({}, { fuel: { pitWindowOpenLap: 6 }, standings: [] });
+  const r = rig({}, { fuel: { pitWindowOpenLap: 8, lapsRemaining: 4 }, standings: [] });
   r.fire({ session: { currentLap: 5 } });
   check('without a player row, one lap short stays quiet', !r.kinds().includes('pitWindowOpen'), r.kinds().join());
   const cue = r.fire({ session: { currentLap: 6 } });
@@ -1163,7 +1185,7 @@ console.log('\n11) The phrasebook turns cues into radio lines');
   r4.hold(DEFAULT_GLOBAL_MIN_INTERVAL_MS);
   r4.fire(grid({ pBest: 98.2, r2Best: 97, r5Best: 96.1, pPos: 6, r2Pit: true })); // rival boxes
   r4.hold(DEFAULT_GLOBAL_MIN_INTERVAL_MS);
-  r4.fire({ fuel: { pitWindowOpenLap: 4 } });
+  r4.fire({ fuel: { pitWindowOpenLap: 4, lapsRemaining: 3.5 } });
   r4.hold(DEFAULT_GLOBAL_MIN_INTERVAL_MS);
   r4.fire({ relative: [{ slotId: 9, position: 2, driverName: 'Hyper Car', relativeGapSec: -2.1,
     lapsDifference: 0, inPit: false, isPlayer: false, yieldTo: true }] });

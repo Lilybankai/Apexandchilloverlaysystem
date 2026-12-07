@@ -110,7 +110,9 @@ console.log('\n2) A race with a crash and a finish (iracing-cap4-race)');
 {
   const calls = replay(fx('iracing-cap4-race'));
   const start = has(calls, 'raceStart')[0];
-  check('race start called, grid slot P9', start && start.facts.startPosition === 9, start && start.text);
+  // Grid P10 of 10 (QualifyResultsInfo: no qualifying time). Until 2026-12-07 this read P9 —
+  // the pre-green order came from track progress and a car not yet in the world sorted P1.
+  check('race start called, grid slot P10', start && start.facts.startPosition === 10, start && start.text);
   const inc = has(calls, 'irIncident');
   check('the crash: one settled +2, then the +1 off track — not three calls', inc.length >= 2 && inc[0].byKind.irIncident.added === 2 && inc[1].byKind.irIncident.added === 1 && inc[1].byKind.irIncident.type === 'offTrack', inc.map((c) => `${c.t}s ${c.text}`).join(' | '));
   check('…said against the limit ("of 17")', inc[0] && /of 17/.test(inc[0].text), inc[0] && inc[0].text);
@@ -125,7 +127,7 @@ console.log('\n2) A race with a crash and a finish (iracing-cap4-race)');
   check('late contact: "Plus four, contact — 7 of 17"', late.length === 1 && /Plus four, contact/.test(late[0].text) && /7 of 17/.test(late[0].text), late.map((c) => c.text).join(' | '));
   const flag = has(calls, 'checkered');
   check('chequered flag once, after the white flag', flag.length === 1 && white[0] && flag[0].t > white[0].t + 60, flag.map((c) => `${c.t}s ${c.text}`).join(' | '));
-  check('…with the result P9 against the grid', flag[0] && flag[0].facts.position === 9 && flag[0].facts.startPosition === 9 && /P9/.test(flag[0].text), flag[0] && flag[0].text);
+  check('…with the result P9 against the grid (up one from P10)', flag[0] && flag[0].facts.position === 9 && flag[0].facts.startPosition === 10 && /P9, up one/.test(flag[0].text), flag[0] && flag[0].text);
   check('no penalty or LMU limits calls in a clean race', has(calls, 'penalty').length === 0 && has(calls, 'trackLimits').length === 0);
   const blue = has(calls, 'yieldTo');
   check('blue flags never say "0.0 seconds"', blue.every((c) => !/0\.0 seconds/.test(c.text)), blue.map((c) => c.text).join(' | '));

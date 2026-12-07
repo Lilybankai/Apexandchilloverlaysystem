@@ -54,6 +54,8 @@ function replay(name) {
     gridMismatch: null,
     ownTyre: new Set(),
     otherTyre: 0,
+    preGreenFrames: 0,
+    preGreenBad: null,
   };
   let lastNow = 0;
   while (!src.done()) {
@@ -74,6 +76,14 @@ function replay(name) {
       if (s.some((r) => r.gridPosition !== undefined)) out.nonRaceGrid++;
     } else {
       out.raceFrames++;
+      // Before the green the order is the grid (2026-12-07 fix: a car not yet
+      // in the world used to sort P1 off track progress 0).
+      if (['garage', 'gridwalk', 'formation'].includes(fr.session.phase)) {
+        out.preGreenFrames++;
+        const slots = s.map((r) => r.gridPosition);
+        const sorted = slots.every((v, i) => i === 0 || (v !== undefined && slots[i - 1] !== undefined && v > slots[i - 1]));
+        if (!sorted && !out.preGreenBad) out.preGreenBad = `order by grid slot: ${slots.join(',')}`;
+      }
       const q = new Map(info.qualifyResults.map((x) => [x.carIdx, x.position]));
       const slots = s.map((r) => r.gridPosition).filter((v) => v !== undefined).sort((a, b) => a - b);
       if (slots.length === s.length && slots.every((v, i) => v === i + 1)) out.raceGridFull++;
@@ -100,6 +110,7 @@ for (const name of ['iracing-cap1', 'iracing-cap4-race', 'iracing-cap2-dq']) {
   check('race frames seen', r.raceFrames > 0, r.raceFrames);
   check('every race frame: grid slots are the whole field 1..N', r.raceGridFull === r.raceFrames, `${r.raceGridFull}/${r.raceFrames}`);
   check('grid slot = QualifyResultsInfo overall position', r.gridMismatch === null, r.gridMismatch);
+  if (r.preGreenFrames) check(`pre-green standings follow the grid (${r.preGreenFrames} frames)`, r.preGreenBad === null, r.preGreenBad);
   check('own row compound = "Hard" (PlayerTireCompound 0 → DriverTires[0])', r.ownTyre.size === 1 && r.ownTyre.has('Hard'), [...r.ownTyre].join());
   check('other cars blank (capture has no CarIdxTireCompound)', r.otherTyre === 0, r.otherTyre);
 }

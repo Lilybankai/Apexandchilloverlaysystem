@@ -568,12 +568,12 @@ function unit() {
 
   // pit window
   const engW = new EngineerCommands();
-  engW.update(frame({ session: { currentLap: 5 }, fuel: { pitWindowOpenLap: 12 } }));
+  engW.update(frame({ session: { currentLap: 5 }, fuel: { pitWindowOpenLap: 14, lapsRemaining: 9.5 } }));
   a = engW.answer('pitWindow');
-  check('pitWindow: opens later', a.ok && /opens lap 12 — 7 laps away/.test(a.text), a.text);
+  check('pitWindow: opens later', a.ok && /opens lap 12 — 7 laps away\. Box by lap 14/.test(a.text), a.text);
   engW.update(frame({ session: { currentLap: 13 }, fuel: { pitWindowOpenLap: 12, lapsRemaining: 4.2 } }));
   a = engW.answer('pitWindow');
-  check('pitWindow: open now', a.ok && /window is open/i.test(a.text) && /4\.2 more laps/.test(a.text), a.text);
+  check('pitWindow: open now', a.ok && /window is open — box by the end of lap 12/i.test(a.text) && /4\.2 more laps/.test(a.text), a.text);
 
   // Multiclass: the overall leader is on lap 30, our lapped GT3 has done 8.
   // The window is counted in OUR laps (the fuel calculator's lapsCompleted),
@@ -584,7 +584,7 @@ function unit() {
     car(2, { carClass: 'GT3', isPlayer: true, lapsCompleted: 8 }),
   ];
   engMC.update(frame({ session: { currentLap: 30, classLeaderLap: 10 }, standings: lapped,
-    fuel: { pitWindowOpenLap: 12 } }));
+    fuel: { pitWindowOpenLap: 14, lapsRemaining: 5.5 } }));
   a = engMC.answer('pitWindow');
   check('pitWindow: a lapped car counts from its OWN lap, not the overall leader’s',
     a.ok && /opens lap 12 — 3 laps away/.test(a.text), a.text);

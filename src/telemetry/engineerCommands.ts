@@ -42,7 +42,7 @@
 
 import { UNKNOWN_VALUE } from './types';
 import type { DamageState, StandingEntry, TelemetryFrame } from './types';
-import { playerLapForWindow, sessionKeyOf } from './triggers';
+import { pitWindowOpensLap, playerLapForWindow, sessionKeyOf } from './triggers';
 import { damageGrade, gradeWorse, overallGrade } from './damage';
 import { PitLossModel } from './pitExit';
 import { findYellowCause, speakableWhere } from './yellowCause';
@@ -1118,17 +1118,21 @@ export class EngineerCommands {
       case 'pitWindow': {
         const f = frame.fuel;
         if (!f) return no('No pit window projection yet.');
-        const open = f.pitWindowOpenLap;
+        const last = f.pitWindowOpenLap;
         // The player's own lap — the window is counted in their laps, and the
         // overall leader's lap would open it early for a lapped car.
         const lap = playerLapForWindow(frame);
-        if (!known(open) || !known(lap) || lap <= 0) return no('No pit window projection yet.');
-        if (lap >= open!) {
+        if (!known(last) || !known(lap) || lap <= 0) return no('No pit window projection yet.');
+        // `pitWindowOpenLap` is the LAST lap the tank completes; the window
+        // opens PIT_WINDOW_LEAD_LAPS before it (the same rule as the call).
+        const open = pitWindowOpensLap(frame);
+        if (open === null) return yes("No stop needed — the fuel gets you to the flag.");
+        if (lap >= open) {
           const left = known(f.lapsRemaining) ? ` Fuel for ${f.lapsRemaining.toFixed(1)} more laps.` : '';
-          return yes(`Pit window is open.${left}`);
+          return yes(`Pit window is open — box by the end of lap ${last}.${left}`);
         }
-        const away = open! - lap;
-        return yes(`Window opens lap ${open} — ${away} ${away === 1 ? 'lap' : 'laps'} away.`);
+        const away = open - lap;
+        return yes(`Window opens lap ${open} — ${away} ${away === 1 ? 'lap' : 'laps'} away. Box by lap ${last}.`);
       }
 
       case 'energy': {
