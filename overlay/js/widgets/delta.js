@@ -149,7 +149,10 @@
   /** One link of a chain: the delta it names, or UNK while it has none. */
   function refValue(key, lap, refs, pace) {
     var v;
-    if (key === "best") v = lap.delta;
+    // iRacing's own best-lap delta, then lap.delta (the same channel, or the
+    // app's session-best delta while iRacing's is invalid). refs.best first
+    // because lap.delta cannot carry a real −1.000: that is the UNKNOWN value.
+    if (key === "best") v = refs.best !== UNK && typeof refs.best === "number" ? refs.best : lap.delta;
     else if (key === "sessbest") v = refs.sessionBest;
     else if (key === "optimal") v = refs.optimal;
     else if (key === "sessopt") v = refs.sessionOptimal;
