@@ -76,6 +76,7 @@ import {
 import type { ServerConfig } from '../../server/config';
 import { LiveIrsdkSource, type IrsdkFrame, type IrsdkSource } from './irsdk';
 import { SessionInfoCache, warmSessionInfoParser, type IrDriver, type IrResult, type IrSessionInfo } from './sessionInfo';
+import { irGridSlots, irTyreCompound } from './irStandingsExtras';
 import { iRatingDeltasByClass, type IRatingEntry } from './irating';
 import { toIracingDemo } from './irDemo';
 import { LiveRaceOrder } from './liveOrder';
@@ -894,6 +895,8 @@ export class IRacingProvider implements TelemetryProvider {
     const leader = rows[0];
     const leaderBest = leader && leader.best > 0 ? leader.best : -1;
     const leaderF2 = leader ? Math.max(0, leader.f2) : 0;
+    // Grid (race, QualifyResultsInfo) + compound: irStandingsExtras.ts.
+    const grid = isRace ? irGridSlots(info, sessionNum) : null;
     const standings: StandingEntry[] = rows.map((r, n) => {
       const d = r.driver;
       const lapsBehind =
@@ -912,9 +915,11 @@ export class IRacingProvider implements TelemetryProvider {
         gapToLeader = round3(r.best - leaderBest);
       }
       const pa = avg.get(r.idx);
+      const tyre = irTyreCompound(f, info, r.idx, ownIdx);
       const row: StandingEntry = {
         slotId: r.idx,
         position: n + 1,
+        ...(grid?.has(r.idx) ? { gridPosition: grid.get(r.idx) } : {}),
         driverName: d.userName || d.teamName || `#${d.carNumber || r.idx}`,
         ...(d.carNumber ? { carNumber: d.carNumber } : {}),
         ...(normalizeClassFor('iracing', d.carClassShortName)
@@ -932,6 +937,7 @@ export class IRacingProvider implements TelemetryProvider {
           r.onPitRoad || r.surface === TRK.InPitStall || r.surface === TRK.NotInWorld,
         ...(isRace && r.result && r.result.reasonOutId !== 0 ? { retired: true } : {}),
         pitStops: stops.get(r.idx) ?? 0,
+        ...(tyre ? { tyreCompound: tyre } : {}),
         isPlayer: r.idx === focusIdx,
         ...(r.idx === ownIdx && stint.drivingHere ? { isOwn: true } : {}),
         ...(r.idx === ownIdx && stint.teammateDriving ? { teammateDriving: true } : {}),

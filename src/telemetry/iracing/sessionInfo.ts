@@ -143,7 +143,7 @@ export interface IrSessionInfo {
   driverCarMaxFuelPct: number;
   driverCarRedLine: number;
   driverCarEstLapTime: number;
-  /** `DriverTires[]` compound names by tyre index. */
+  /** `DriverTires[]` compound names by `TireIndex` (`''` for a gap). */
   tires: string[];
   drivers: IrDriver[];
   sessions: IrSession[];
@@ -363,7 +363,14 @@ export function parseSessionInfo(text: string): IrSessionInfo | null {
   const sectors = arr(obj(doc.SplitTimeInfo).Sectors)
     .map((s) => num(obj(s).SectorStartPct, NaN))
     .filter((n) => Number.isFinite(n));
-  const tires = arr(di.DriverTires).map((t) => str(obj(t).TireCompoundType));
+  // Indexed by `TireIndex` (what `PlayerTireCompound` / `CarIdxTireCompound`
+  // hold), not by list order — the same thing in every capture so far.
+  const tires: string[] = [];
+  arr(di.DriverTires).forEach((t, n) => {
+    const at = num(obj(t).TireIndex, n);
+    if (Number.isInteger(at) && at >= 0 && at < 16) tires[at] = str(obj(t).TireCompoundType);
+  });
+  for (let n = 0; n < tires.length; n++) if (tires[n] === undefined) tires[n] = '';
 
   return {
     trackId: num(wi.TrackID),
