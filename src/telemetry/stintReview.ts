@@ -112,6 +112,12 @@ export interface ReviewLap {
   s1Ms?: number;
   s2Ms?: number;
   s3Ms?: number;
+  /**
+   * Every sector time when the circuit is cut into N ≠ 3 of them —
+   * `LapRecord.sectorsMs` (iRacing: Winton has four, some circuits ten).
+   * Absent on three-sector laps, where {@link s1Ms}..{@link s3Ms} say it all.
+   */
+  sectorsMs?: number[];
   clean: boolean;
   dirty: DirtyReason[];
   /**
@@ -158,7 +164,18 @@ export interface ReviewStats {
   medianMs: number | null;
   /** The best S1, S2 and S3 seen, each from whichever lap set it. */
   bestSectors: [number | null, number | null, number | null];
-  /** Sum of {@link bestSectors}; `null` unless all three exist. */
+  /**
+   * The best of each sector on a circuit cut into N ≠ 3 of them, from
+   * whichever lap set it — {@link bestSectors} for `ReviewLap.sectorsMs`.
+   * Present only when the laps carry such splits; its length is the sector
+   * count the most laps agree on (a circuit has one count; a lap with another
+   * is a different layout's and is left out). `null` per sector never set.
+   */
+  bestSectorsN?: (number | null)[];
+  /**
+   * Sum of {@link bestSectors}; `null` unless all three exist. On an N-sector
+   * circuit, the sum of {@link bestSectorsN} under the same rule.
+   */
   optimalMs: number | null;
   /** Best minus optimal — the time left on the table. `null` if either is. */
   untappedMs: number | null;
@@ -312,6 +329,13 @@ function quad(x: unknown): [number, number, number, number] | undefined {
   return [x[0], x[1], x[2], x[3]] as [number, number, number, number];
 }
 
+/** An N ≠ 3 sector list worth showing: two or more positive times, never three. */
+function nSectors(x: unknown): number[] | undefined {
+  if (!Array.isArray(x) || x.length < 2 || x.length === 3) return undefined;
+  if (!x.every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0)) return undefined;
+  return x.slice() as number[];
+}
+
 /** Instant the lap STARTED — its completion time less its own duration. */
 function startedMs(rec: LapRecord): number {
   const end = Date.parse(rec.at);
@@ -362,6 +386,7 @@ function toReviewLap(rec: LapRecord, lapNo: number, stintNo: number, stintLap: n
   // the car up in the pits, which is not a lap's consumption.
   const veUsed =
     veStart !== undefined && veEnd !== undefined && veStart > veEnd ? veStart - veEnd : undefined;
+  const many = nSectors(rec.sectorsMs);
   let hasTrace = false;
   if (rec.id && traces) {
     try {
@@ -380,6 +405,7 @@ function toReviewLap(rec: LapRecord, lapNo: number, stintNo: number, stintLap: n
     s1Ms: num(rec.s1Ms),
     s2Ms: num(rec.s2Ms),
     s3Ms: num(rec.s3Ms),
+    ...(many ? { sectorsMs: many } : {}),
     clean: rec.clean === true,
     dirty,
     timed: lapMs > 0 && !dirty.includes('implausible'),
@@ -426,7 +452,28 @@ export function statsOf(laps: ReviewLap[]): ReviewStats {
     if (lap.s3Ms !== undefined && lap.s3Ms > 0 && (bs3 === null || lap.s3Ms < bs3)) bs3 = lap.s3Ms;
   }
   const bestSectors: [number | null, number | null, number | null] = [bs1, bs2, bs3];
-  const optimalMs = bs1 !== null && bs2 !== null && bs3 !== null ? bs1 + bs2 + bs3 : null;
+  let optimalMs = bs1 !== null && bs2 !== null && bs3 !== null ? bs1 + bs2 + bs3 : null;
+
+  // N ≠ 3 sectors (iRacing). The count is the one most laps carry.
+  let bestSectorsN: (number | null)[] | undefined;
+  const counts = new Map<number, number>();
+  for (const lap of laps) {
+    if (lap.sectorsMs) counts.set(lap.sectorsMs.length, (counts.get(lap.sectorsMs.length) || 0) + 1);
+  }
+  if (counts.size) {
+    const n = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]![0];
+    bestSectorsN = new Array<number | null>(n).fill(null);
+    for (const lap of clean) {
+      if (!lap.sectorsMs || lap.sectorsMs.length !== n) continue;
+      lap.sectorsMs.forEach((ms, i) => {
+        const cur = (bestSectorsN as (number | null)[])[i];
+        if (cur === null || cur === undefined || ms < cur) (bestSectorsN as (number | null)[])[i] = ms;
+      });
+    }
+    if (optimalMs === null && bestSectorsN.every((x) => x !== null)) {
+      optimalMs = (bestSectorsN as number[]).reduce((a, b) => a + b, 0);
+    }
+  }
   // A theoretical lap slower than one actually driven means the sectors and the
   // lap time came from different laps' feeds. Report the real lap as optimal
   // rather than an "untapped potential" of minus two tenths.
@@ -480,6 +527,7 @@ export function statsOf(laps: ReviewLap[]): ReviewStats {
     averageMs: avg,
     medianMs: med,
     bestSectors,
+    ...(bestSectorsN ? { bestSectorsN } : {}),
     optimalMs: optimal,
     untappedMs,
     spreadMs: spread,

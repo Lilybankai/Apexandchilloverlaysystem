@@ -32,8 +32,21 @@ export interface FuelUpdate {
   totalRaceLaps: number;
   /** Seconds left in a timed race, or {@link UNKNOWN_VALUE} if lap-based. */
   timeRemainingSec: number;
-  /** Reference lap time in seconds, used to convert remaining time → laps. */
+  /**
+   * Reference lap time in seconds, used to convert remaining time → laps when
+   * no {@link lapsToFlag} prediction is supplied.
+   */
   avgLapTimeSec: number;
+  /**
+   * The provider's own prediction of the laps this car still has to run in a
+   * TIMED race, including the one being driven — the session strip's
+   * `predictLapsToFlag` figure (rolling own pace, not the best lap). When it is
+   * a number `>= 0` it is used in place of `timeRemainingSec / avgLapTimeSec`,
+   * so the fuel figures count the same laps the strip above them shows.
+   * Ignored in a lap-limited race. Omitted / {@link UNKNOWN_VALUE} falls back to
+   * the division.
+   */
+  lapsToFlag?: number;
   /**
    * Whether this session is one the car is required to reach the end of — i.e.
    * a race.
@@ -67,6 +80,14 @@ export interface FuelUpdate {
    * is the historical behaviour.
    */
   inPit?: boolean;
+  /**
+   * Whether the race is running under caution right now (iRacing's full-course
+   * caution: the field behind the pace car). A lap any part of which was run at
+   * caution pace burns a fraction of a green lap, so — exactly like a pit lap —
+   * it is not a measurement of race consumption and is kept out of the average.
+   * Omitted / `false` leaves every lap eligible.
+   */
+  caution?: boolean;
   /**
    * How far round the current lap the car is, `0..1`. Required for
    * {@link FuelState.pitThisLap} — "can I get round again" depends on how much
@@ -212,9 +233,17 @@ export class FuelCalculator {
     this.window = Math.max(1, Math.floor(sampleWindow));
   }
 
+  /**
+   * A prior per-lap burn from outside this session (iRacing's fueldata.ini
+   * history for this car here), used ONLY while no lap has been measured — see
+   * {@link seedPerLap}. {@link UNKNOWN_VALUE} when there is none.
+   */
+  private seed: number = UNKNOWN_VALUE;
+
   /** Clears all history. Call on session change or car swap. */
   public reset(): void {
     this.burns.length = 0;
+    this.seed = UNKNOWN_VALUE;
     this.lastLapsCompleted = UNKNOWN_VALUE;
     this.fuelAtLapStart = UNKNOWN_VALUE;
     this.pitArmed = false;
@@ -223,16 +252,40 @@ export class FuelCalculator {
   }
 
   /**
-   * Seeds the rolling average with a known per-lap figure (e.g. from a prior
-   * stint), so the widget shows a sensible estimate before a full lap has been
-   * observed. Ignored for non-positive values.
+   * Gives the calculator a prior per-lap figure (e.g. the sim's own history for
+   * this car at this track), so per-lap, laps left, to-finish and the pit alarm
+   * work from the first frame instead of after the first clean lap.
+   *
+   * The prior is a STAND-IN, not a sample: it is used only while no lap has
+   * been measured, and the first clean measured lap replaces it outright rather
+   * than being averaged with it — a history from another setup, another fuel
+   * map or another weather must not dilute this session's own evidence for
+   * five laps. While it is in use the published state carries
+   * {@link FuelState.perLapEstimated} so the widgets can say so. Calling it
+   * again replaces the prior; non-positive values clear it. {@link reset}
+   * forgets it, so a caller that has one re-seeds every frame.
    */
   public seedPerLap(litersPerLap: number): void {
-    if (litersPerLap > 0) this.burns.push(litersPerLap);
+    this.seed = litersPerLap > 0 && Number.isFinite(litersPerLap) ? litersPerLap : UNKNOWN_VALUE;
   }
 
-  /** Current rolling-average burn, litres/lap, or {@link UNKNOWN_VALUE}. */
+  /**
+   * Current burn, litres/lap: the rolling average of measured laps, or the
+   * {@link seedPerLap} prior before any lap has been measured, or
+   * {@link UNKNOWN_VALUE}.
+   */
   public get perLapAverage(): number {
+    const measured = this.measuredAverage;
+    return measured !== UNKNOWN_VALUE ? measured : this.seed;
+  }
+
+  /** Whether {@link perLapAverage} is the seeded prior rather than a measurement. */
+  public get perLapIsEstimate(): boolean {
+    return this.burns.length === 0 && this.seed !== UNKNOWN_VALUE;
+  }
+
+  /** Rolling average of measured laps only, or {@link UNKNOWN_VALUE}. */
+  private get measuredAverage(): number {
     if (this.burns.length === 0) return UNKNOWN_VALUE;
     const sum = this.burns.reduce((a, b) => a + b, 0);
     return sum / this.burns.length;
@@ -291,6 +344,9 @@ export class FuelCalculator {
     // catches the whole lap: entering the pits on the way in, and still being in
     // the box on the way out.
     if (u.inPit === true) this.lapDirty = true;
+    // Same for a lap run (even partly) behind the pace car — see
+    // {@link FuelUpdate.caution}.
+    if (u.caution === true) this.lapDirty = true;
 
     // --- lap-boundary detection -> record per-lap burn ------------------
     let crossedLine = false;
@@ -300,8 +356,12 @@ export class FuelCalculator {
       this.fuelAtLapStart = fuel;
       this.lapDirty = this.anchoredMidLap(u);
     } else if (u.lapsCompleted < this.lastLapsCompleted) {
-      // Laps went backwards (session restart / new car): re-anchor.
+      // Laps went backwards (session restart / new car): re-anchor. The seeded
+      // prior survives — it describes the car and track, not this run of them,
+      // and a caller that changes car resets (and re-seeds) for itself.
+      const seed = this.seed;
       this.reset();
+      this.seed = seed;
       this.lastLapsCompleted = u.lapsCompleted;
       this.fuelAtLapStart = fuel;
       this.lastFuel = fuel;
@@ -315,8 +375,10 @@ export class FuelCalculator {
       const maxBurn = budget * MAX_LAP_BURN_BUDGET_FRACTION;
       // Reject a spike well above the established average (a bad reading on a lap
       // boundary) so it cannot poison the rolling average; the first samples,
-      // before any average exists, are always accepted to bootstrap it.
-      const avg = this.perLapAverage;
+      // before any average exists, are always accepted to bootstrap it. Judged
+      // against MEASURED laps only: a seeded prior is someone else's evidence,
+      // and the first real lap must be free to disagree with it.
+      const avg = this.measuredAverage;
       const isOutlier = avg > 0 && burn > avg * BURN_OUTLIER_FACTOR;
       // Only count plausible consumption: a lap whose level was rewritten part
       // way round is not a measurement, and neither are refuel/telemetry noise,
@@ -346,6 +408,14 @@ export class FuelCalculator {
     // are different answers, and a flat `Refuel +0.0 L` in a practice session is
     // the first one given to the second question.
     const refuel = fuelDelta !== UNKNOWN_VALUE ? Math.max(0, -fuelDelta) : UNKNOWN_VALUE;
+    // What a pit menu should actually be set to: the shortfall plus one lap of
+    // average burn in hand, never more than the tank has room for. See
+    // {@link FuelState.addToFinishLiters}.
+    let addToFinish: number = UNKNOWN_VALUE;
+    if (fuelToFinish !== UNKNOWN_VALUE && perLap > 0) {
+      addToFinish = Math.max(0, fuelToFinish + perLap - fuel);
+      if (capacity !== UNKNOWN_VALUE) addToFinish = Math.min(addToFinish, Math.max(0, capacity - fuel));
+    }
 
     const state: FuelState = {
       levelLiters: round1(fuel),
@@ -358,9 +428,13 @@ export class FuelCalculator {
       refuelToFinishLiters: refuel !== UNKNOWN_VALUE ? round1(refuel) : UNKNOWN_VALUE,
       levelLitersExact: Math.round(fuel * 1000) / 1000,
     };
+    if (perLap > 0 && this.perLapIsEstimate) state.perLapEstimated = true;
+    if (addToFinish !== UNKNOWN_VALUE) state.addToFinishLiters = round1(addToFinish);
 
-    // Pit window: earliest lap by which the tank runs dry — i.e. the last lap
-    // you can complete before needing fuel. Only meaningful when we know burn.
+    // "Pit by" lap: the last lap the tank can complete — laps done plus whole
+    // laps of fuel left. (Named pitWindowOpenLap for its readers; it is the
+    // latest stop, not a window opening — see FuelState.pitWindowOpenLap.)
+    // Only meaningful when we know burn.
     if (lapsRemaining !== UNKNOWN_VALUE && lapsRemaining >= 0) {
       state.pitWindowOpenLap = u.lapsCompleted + Math.floor(lapsRemaining);
     }
@@ -455,6 +529,12 @@ export class FuelCalculator {
     if (u.isRace === false) return UNKNOWN_VALUE;
     if (u.totalRaceLaps > 0) {
       return Math.max(0, u.totalRaceLaps - u.lapsCompleted);
+    }
+    // A timed race: the provider's prediction, when it made one — see
+    // {@link FuelUpdate.lapsToFlag}. A best lap divided into the clock counts
+    // laps nobody will drive (race pace is slower), and erring long under-fuels.
+    if (typeof u.lapsToFlag === 'number' && Number.isFinite(u.lapsToFlag) && u.lapsToFlag >= 0) {
+      return Math.round(u.lapsToFlag);
     }
     if (u.timeRemainingSec > 0 && u.avgLapTimeSec > 0) {
       // Round up: you must complete the lap you are on when time expires.

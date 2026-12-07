@@ -476,7 +476,8 @@
     ctx.crit(elLapsRem, fmt.has(f.lapsRemaining) ? f.lapsRemaining.toFixed(1) : "—");
 
     /* --- aids --- */
-    var mfd = frame.mfd;
+    // LMU's MFD aids, or iRacing's read-only in-car controls (same rows).
+    var mfd = frame.mfd || (frame.driverAids ? { aids: frame.driverAids } : null);
     aidBox(ctx, "tc", findAid(mfd, "tc"));
     aidBox(ctx, "tcCut", findAid(mfd, "tcCut"));
     aidBox(ctx, "BRAKE_BIAS", findAid(mfd, "BRAKE_BIAS"));

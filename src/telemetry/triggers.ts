@@ -279,6 +279,27 @@ export const DEFAULT_MAX_HOLD_MS = 4_000;
 /** Laps of fuel/energy left at which the pit window is called. */
 export const DEFAULT_FUEL_WINDOW_LAPS = 3;
 
+/**
+ * How many laps before the last lap the tank can complete the strategy window
+ * is called. `fuel.pitWindowOpenLap` is that LAST lap (the latest stop), not an
+ * opening, so calling "window's open" on it left the driver one lap of fuel to
+ * act on. Carl, 2026-12-07: say it two laps before.
+ */
+export const PIT_WINDOW_LEAD_LAPS = 2;
+
+/**
+ * The lap the strategy window opens on, from the fuel calculator's latest-stop
+ * lap — or null when there is no projection, or the fuel already covers the
+ * finish (no stop is needed, so there is no window to call).
+ */
+export function pitWindowOpensLap(frame: TelemetryFrame): number | null {
+  const f = frame.fuel;
+  const last = f?.pitWindowOpenLap;
+  if (!f || !known(last)) return null;
+  if (known(f.lapsToFinish) && known(f.lapsRemaining) && f.lapsRemaining >= f.lapsToFinish) return null;
+  return Math.max(1, last! - PIT_WINDOW_LEAD_LAPS);
+}
+
 /** Completed practice laps between unchanged reference-pace reminders. */
 export const DEFAULT_PRACTICE_PACE_LAP_INTERVAL = 4;
 
@@ -852,9 +873,10 @@ function raceStoryLevels(frame: TelemetryFrame, me: StandingEntry | undefined): 
   }
 
   // The player's own lap, never the overall leader's: see playerLapForWindow.
-  const openLap = frame.fuel?.pitWindowOpenLap;
+  // It opens PIT_WINDOW_LEAD_LAPS before the last lap the tank reaches.
+  const opensLap = pitWindowOpensLap(frame);
   const lap = playerLapForWindow(frame);
-  const windowOpen = known(openLap) && known(lap) && lap > 0 && lap >= openLap!;
+  const windowOpen = opensLap !== null && known(lap) && lap > 0 && lap >= opensLap;
 
   return { holder, neighbourPit, yieldAny, nearestYield, windowOpen };
 }
@@ -1380,7 +1402,15 @@ export class EngineerTriggers {
     const laps = tighterFuelLaps(frame);
     if (!Number.isFinite(laps)) return;
 
-    if (laps <= this.fuelWindowLaps && this.fuelWindowArmed && !this.cooling('fuelWindow', now)) {
+    // In a race the strategy window call (pitWindowOpen, two laps before the
+    // last lap the tank reaches) already said it — a second "window's open" a
+    // lap later is noise. And no window at all when the fuel covers the finish.
+    const windowCalled = this.lastSessionType === 'race' && this.prevWindowOpen;
+    const coversFinish = known(fuel.lapsToFinish) && laps >= fuel.lapsToFinish;
+    if (
+      laps <= this.fuelWindowLaps && this.fuelWindowArmed && !windowCalled && !coversFinish &&
+      !this.cooling('fuelWindow', now)
+    ) {
       if (
         this.offer('fuelWindow', now, `pit window — ${laps.toFixed(1)} laps of ${energyLaps < fuelLaps ? 'energy' : 'fuel'} left`, {
           budget: energyLaps < fuelLaps ? 'energy' : 'fuel',
@@ -1494,7 +1524,9 @@ export class EngineerTriggers {
     // window to a future lap.
     if (cur.windowOpen && !this.prevWindowOpen && known(frame.fuel?.pitWindowOpenLap)) {
       this.offer('pitWindowOpen', now, 'strategy pit window open', {
-        openLap: frame.fuel.pitWindowOpenLap!,
+        openLap: pitWindowOpensLap(frame) ?? frame.fuel.pitWindowOpenLap!,
+        // The last lap the tank completes: the stop has to come by its end.
+        boxBy: frame.fuel.pitWindowOpenLap!,
       });
     }
 

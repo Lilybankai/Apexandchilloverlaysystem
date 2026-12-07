@@ -97,7 +97,8 @@
  * no hybrid, and an absent block is not a flat one), and the limiter chip (a
  * feed with no shared memory cannot see the limiter, and a chip that
  * permanently reads OFF is a claim we can't make). The TC chips likewise come
- * from `frame.mfd`, which is LMU-only.
+ * from `frame.mfd` (LMU) or `frame.driverAids` (iRacing's in-car controls),
+ * and each is hidden when the car does not publish it.
  *
  * Speed units are NOT this widget's business: `fmt.speedValue` /
  * `fmt.speedUnitLabel` do the conversion, so the cluster, both pedal panels and
@@ -1509,7 +1510,8 @@
     setHidden(chipLimiter, "lim", !hasLimiter);
     if (hasLimiter) ctx.critAttr(chipLimiter, "data-on", String(limiter));
 
-    var mfd = frame.mfd;
+    // LMU's MFD aids, or iRacing's read-only in-car controls (same rows).
+    var mfd = frame.mfd || (frame.driverAids ? { aids: frame.driverAids } : null);
     var ped = p.pedals || {};
     watchAids(mfd);
     // Only the TC map and ABS light on live intervention. The power-cut and slip

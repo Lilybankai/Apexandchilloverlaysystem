@@ -542,12 +542,17 @@ function leadSentence(
       );
     }
 
-    case 'pitWindowOpen':
+    case 'pitWindowOpen': {
+      // Called two laps before the last lap the tank reaches — so it names the
+      // lap the stop has to come by, not "whenever you're ready".
+      const by = num(f.boxBy);
+      if (by === undefined) return pick(v, ["Pit window's open.", 'Pit window is open — plan the stop.']);
       return pick(v, [
-        "Pit window's open.",
-        "Window's open — box when you're ready.",
-        'Pit window is open. Talk to me when you want the stop.',
+        `Pit window's open — box by the end of lap ${by}.`,
+        `Window's open. Fuel gets you to the end of lap ${by}, box by then.`,
+        `Pit window is open — we need you in by lap ${by}.`,
       ]);
+    }
 
     case 'yieldTo': {
       const gap = yieldGap(f.gapSec);

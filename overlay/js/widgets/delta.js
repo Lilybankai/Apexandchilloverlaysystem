@@ -22,6 +22,19 @@
  *   • **The projected lap time** (`sessionBest + delta`), the number LMU's own
  *     dashboards show. The delta says how you are doing; this says what it adds
  *     up to, which is the one a driver chasing a target actually wants.
+ *
+ * ## Reference lap (iRacing, 2026-12-07)
+ *
+ * iRacing publishes a live delta to five references (`frame.player.lap
+ * .deltaRefs`, irDeltaRefs.ts), and the card's REFERENCE dropdown (main.js
+ * WIDGET_MODES.delta, `?ref=` to pin one in an OBS URL) picks which the bar
+ * shows: my best (default, what it always showed), the session best by anyone,
+ * my optimal, the session optimal, my last lap. While the chosen one is
+ * invalid (iRacing's `_OK` false — no such lap yet, an off, a reset) the bar
+ * steps down to the next reference that is valid — see CHAINS — and the
+ * header's "vs BEST" names the lap it is really measuring against ("vs SESS
+ * BEST"), amber when that is a stand-in for the one picked. LMU sends no
+ * `deltaRefs`, so there the bar and its "vs BEST" are exactly as before.
  */
 (function () {
   "use strict";
@@ -32,8 +45,34 @@
   var CHEV_SLOW_S = 1.4;
   var CHEV_FAST_S = 0.28;
 
-  var mount, fillEl, valueEl, predEl, root;
+  var mount, fillEl, valueEl, predEl, refEl, root;
   var chevDur = "";
+
+  /** Tag text per reference, in the overlay's micro-caps voice. */
+  var REF_TAG = {
+    best: "BEST",
+    sessbest: "SESS BEST",
+    optimal: "OPTIMAL",
+    sessopt: "SESS OPT",
+    last: "LAST",
+  };
+  /**
+   * What each choice falls back through while its own channel is invalid, most
+   * faithful first. "best" is `lap.delta`, which is iRacing's own best-lap delta
+   * with the app's session-best delta behind it — so it is the floor of every
+   * chain. "last" first tries the app's own delta to the last lap (Pace Delta's
+   * LAST column) before giving up on the last lap altogether.
+   */
+  var CHAINS = {
+    best: ["best"],
+    sessbest: ["sessbest", "best"],
+    optimal: ["optimal", "best"],
+    sessopt: ["sessopt", "optimal", "best"],
+    last: ["last", "lastApp", "best"],
+  };
+  /** The picked reference: the card's choice, or `?ref=` when the URL pins one. */
+  var refMode = "best";
+  var refPinned = false;
 
   function init(rootEl) {
     root = rootEl;
@@ -83,7 +122,77 @@
     fillEl = fill;
     valueEl = value;
     predEl = predVal;
+    // The header's "vs BEST" (shells.js): which lap the delta is against.
+    refEl = rootEl.querySelector('[data-role="ref"]');
     setState("none");
+
+    var pin = (new URLSearchParams(window.location.search).get("ref") || "").toLowerCase();
+    if (CHAINS[pin]) {
+      refMode = pin;
+      refPinned = true;
+    }
+    if (window.ApexAppearance && window.ApexAppearance.onModes) {
+      window.ApexAppearance.onModes(function (modes) {
+        // An absent or unknown mode is the default, my best lap.
+        var m = modes && modes.delta;
+        if (!refPinned) refMode = CHAINS[m] ? m : "best";
+      });
+    }
+  }
+
+  var UNK = -1; // fmt.UNKNOWN, the frame's "no value" sentinel
+
+  /** One link of a chain: the delta it names, or UNK while it has none. */
+  function refValue(key, lap, refs, pace) {
+    var v;
+    // iRacing's own best-lap delta, then lap.delta (the same channel, or the
+    // app's session-best delta while iRacing's is invalid). refs.best first
+    // because lap.delta cannot carry a real −1.000: that is the UNKNOWN value.
+    if (key === "best") v = refs.best !== UNK && typeof refs.best === "number" ? refs.best : lap.delta;
+    else if (key === "sessbest") v = refs.sessionBest;
+    else if (key === "optimal") v = refs.optimal;
+    else if (key === "sessopt") v = refs.sessionOptimal;
+    else if (key === "last") v = refs.last;
+    else if (key === "lastApp") v = pace ? pace.tLast : UNK;
+    return typeof v === "number" && isFinite(v) && v !== UNK ? v : UNK;
+  }
+
+  /**
+   * The delta to show and the reference it is against. Without `deltaRefs`
+   * (LMU) it is `lap.delta` and no tag — the bar as it always was.
+   */
+  function pickDelta(frame) {
+    var lap = frame.player && frame.player.lap;
+    if (!lap) return { d: UNK, tag: "", fallback: false };
+    var refs = lap.deltaRefs;
+    if (!refs || typeof refs !== "object") return { d: lap.delta, tag: "", fallback: false };
+    var chain = CHAINS[refMode] || CHAINS.best;
+    var pace = frame.player.paceDeltas;
+    for (var i = 0; i < chain.length; i++) {
+      var v = refValue(chain[i], lap, refs, pace);
+      if (v !== UNK) {
+        var key = chain[i] === "lastApp" ? "last" : chain[i];
+        return { d: v, tag: REF_TAG[key], fallback: key !== refMode };
+      }
+    }
+    // Nothing valid at all: say what was asked for, over a blank bar.
+    return { d: UNK, tag: REF_TAG[refMode] || "", fallback: false };
+  }
+
+  var refFallback = null;
+  function setRef(tag, fallback) {
+    if (!refEl) return;
+    // No tag (LMU) is the shell's own "vs BEST", so LMU reads as it always did.
+    var txt = "vs " + (tag || "BEST");
+    if (refEl.textContent !== txt) refEl.textContent = txt;
+    var fb = fallback ? "1" : "0";
+    if (fb !== refFallback) {
+      refFallback = fb;
+      refEl.setAttribute("data-fallback", fb);
+      refEl.title = fallback
+        ? "The reference you picked has no valid lap yet — showing the nearest one that does"
+        : "The lap this delta is measured against";
+    }
   }
 
   /**
@@ -120,7 +229,9 @@
 
   function update(frame, ctx) {
     var fmt = ctx.fmt;
-    var d = frame.player && frame.player.lap ? frame.player.lap.delta : fmt.UNKNOWN;
+    var pick = pickDelta(frame);
+    var d = pick.d;
+    setRef(pick.tag, pick.fallback);
     var pace = frame.player ? frame.player.paceDeltas : null;
     var proj = projTime(pace ? pace.predictedLapSec : -1);
     if (predEl.textContent !== proj) predEl.textContent = proj;

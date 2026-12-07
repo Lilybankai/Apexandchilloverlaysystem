@@ -34,6 +34,26 @@
 
   const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
+  /**
+   * Every sector line of a lap, as `[{d, name}]`, the start line first.
+   *
+   * Three sectors (`{s1, s2}`, LMU and three-split iRacing circuits) give the
+   * three marks they always have. A lap cut into N != 3 sectors carries
+   * `sectors.lines` — the N-1 boundaries `lapDetail.sectorMarks` placed — and
+   * gets S1..SN. A line that could not be placed is `d: null` and is skipped
+   * by the painters, never guessed.
+   */
+  function sectorMarksOf(sectors) {
+    const out = [{ d: 0, name: 'S1' }];
+    if (sectors && Array.isArray(sectors.lines)) {
+      sectors.lines.forEach((d, i) => out.push({ d: isNum(d) ? d : null, name: `S${i + 2}` }));
+      return out;
+    }
+    out.push({ d: sectors ? sectors.s1 : null, name: 'S2' });
+    out.push({ d: sectors ? sectors.s2 : null, name: 'S3' });
+    return out;
+  }
+
 
   /** Prepare a canvas at device resolution; returns `{ctx, w, h}` in CSS px. */
   function surface(canvas) {
@@ -892,11 +912,7 @@
 
     // Sector lines, drawn across every band at once — the reason these share a
     // canvas. S1 starts at the line, so the first mark is the lap's start.
-    const marks = [
-      { d: 0, name: 'S1' },
-      { d: o.sectors ? o.sectors.s1 : null, name: 'S2' },
-      { d: o.sectors ? o.sectors.s2 : null, name: 'S3' },
-    ];
+    const marks = sectorMarksOf(o.sectors);
     ctx.setLineDash([3, 3]);
     ctx.strokeStyle = CSS.line2;
     ctx.lineWidth = 1;
@@ -1666,7 +1682,7 @@
     ctx.globalAlpha = 1;
 
     // Sector lines, as bars across the road at the right distance.
-    for (const dd of [0, o.sectors ? o.sectors.s1 : null, o.sectors ? o.sectors.s2 : null]) {
+    for (const dd of sectorMarksOf(o.sectors).map((m) => m.d)) {
       if (typeof dd !== 'number' || dd < 0) continue;
       const i = Math.min(g.n - 1, Math.max(0, Math.round(dd * g.n)));
       const sc = g.screen[i];
@@ -2975,6 +2991,6 @@
     drawLapChart, drawTrend, drawPositions, drawRaceProgress, drawChannels, drawLapMap, drawWear,
     channelBands, distanceAtPoint, stationNear, holdPlan,
     brakePoints, brakePointPairs,
-    aidsKnown, steerRangeOf, drawWheel, gearKnown, gearDrawn,
+    aidsKnown, steerRangeOf, drawWheel, gearKnown, gearDrawn, sectorMarksOf,
   };
 });

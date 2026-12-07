@@ -131,7 +131,26 @@ const OVERLAY_CATALOG = [
     },
   },
   { id: 'relative', label: 'Relative / Timing', description: 'Nearest cars, live delta' },
-  { id: 'delta', label: 'Delta', description: 'Live gap to your best lap' },
+  {
+    id: 'delta',
+    label: 'Delta',
+    description: 'Live gap to your best lap — or, in iRacing, to the session best, your optimal or your last lap',
+    // Which lap the bar measures against (2026-12-07). iRacing publishes a live
+    // delta to five references (irDeltaRefs.ts); LMU only to your own best, so
+    // the dropdown is iRacing's alone: `designsSims` tags the card row
+    // `data-sims` and `designsLabel` names it (both generic, like `designs`).
+    // In step with WIDGET_MODES.delta; the first entry is the default and is
+    // what the bar always showed.
+    designsLabel: 'REFERENCE',
+    designsSims: ['iracing'],
+    designs: [
+      { id: 'best', label: 'My best lap' },
+      { id: 'sessbest', label: 'Session best (anyone)' },
+      { id: 'optimal', label: 'My optimal (best sectors)' },
+      { id: 'sessopt', label: 'Session optimal (anyone)' },
+      { id: 'last', label: 'My last lap' },
+    ],
+  },
   { id: 'pacedelta', label: 'Pace Delta', description: 'Time and speed gained or lost against your best laps' },
   {
     id: 'refpace',
@@ -871,6 +890,9 @@ const WIDGET_MODES = {
   // The track map's look: 'ribbon' is the raised 2.5-D road, 'flat' the 2D
   // outline with numbered cars. In step with the trackmap catalog `designs`.
   trackmap: ['ribbon', 'flat'],
+  // The Delta bar's reference lap (iRacing only — LMU publishes no other).
+  // In step with the delta catalog `designs`; 'best' is the original bar.
+  delta: ['best', 'sessbest', 'optimal', 'sessopt', 'last'],
 };
 
 /** Action ids whose binding is mirrored by a legacy single-purpose setting. */

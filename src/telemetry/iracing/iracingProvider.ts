@@ -34,6 +34,9 @@
  *   `YawRate`, `LatAccel` and the steering angle are all > 0. The contract's
  *   axes are right-positive / nose-up / braking-positive, hence the negations.
  *
+ * The in-car `dc*` controls (bias, TC, ABS) go out as the read-only
+ * `driverAids` block (`irDriverControls.ts`), never as `mfd`.
+ *
  * Omitted on purpose (no truthful iRacing source): `mfd`, `damage`, `chassis`,
  * `hybrid`, `trackLimits`, `paceScore`, `ghost`, `coach`, VE fuel fields,
  * `manufacturer`/badges/ranks, `sectorFlags`, `pit.entryDistM`, per-car
@@ -46,6 +49,7 @@ import { SimulatorProvider } from '../simulatorProvider';
 import { FuelCalculator } from '../fuelCalculator';
 import { PaceAverageTracker } from '../paceAverage';
 import { PitStopCounter } from '../pitStopCounter';
+import { readDeltaRefs } from './irDeltaRefs';
 import { predictLapsToFlag } from '../lapsToFlag';
 import { shouldWarnTraffic, shouldYield } from '../yieldAlert';
 import { assignClassPositions, copyClassPositions, normalizeClassFor } from '../carClass';
@@ -76,6 +80,7 @@ import {
 import type { ServerConfig } from '../../server/config';
 import { LiveIrsdkSource, type IrsdkFrame, type IrsdkSource } from './irsdk';
 import { SessionInfoCache, warmSessionInfoParser, type IrDriver, type IrResult, type IrSessionInfo } from './sessionInfo';
+import { irGridSlots, irTyreCompound } from './irStandingsExtras';
 import { iRatingDeltasByClass, type IRatingEntry } from './irating';
 import { toIracingDemo } from './irDemo';
 import { LiveRaceOrder } from './liveOrder';
@@ -90,6 +95,7 @@ import { refKeyOf } from '../paceDelta';
 import { IracingLapCapture, sectorBoundaries, sectorOf } from './irLapTrace';
 import { IrPitTracker, readDriverFlags } from './irPit';
 import { IrFuelHistory } from './irFuelData';
+import { readIrDriverAids } from './irDriverControls';
 
 /* -------------------------------------------------------------------------- */
 /*  Constants and enums                                                       */
@@ -834,7 +840,16 @@ export class IRacingProvider implements TelemetryProvider {
       (r.lapsRaw === -1 && r.pct >= 0 && r.pct <= 1 ? -1 : lapsOf(r)) + (r.pct >= 0 && r.pct <= 1 ? r.pct : 0);
 
     // Official order from telemetry; cars it has not scored (0) fall back to
-    // the session's YAML results, then to track progress.
+    // the session's YAML results, then — before the green — to the grid, then
+    // to track progress. CarIdxPosition is 0 for every car until the green and
+    // the race's ResultsPositions is empty, so pre-green the order came from
+    // progress alone, where a car not yet in the world (lap −1, pct −1) scores
+    // 0 and sorted P1 ahead of the whole grid (cars on the grid sit at lap −1,
+    // pct ~0.98 = −0.02). Seen in both captured races; it also fed the
+    // engineer's "Started P…" call.
+    const grid = isRace ? irGridSlots(info, sessionNum) : null;
+    const preGreen = isRace && state < SS.Racing;
+    const gridOf = (r: CarRow): number => (preGreen && grid?.get(r.idx)) || Infinity;
     rows.sort((a, b) => {
       const pa = a.telemPos > 0 ? a.telemPos : Infinity;
       const pb = b.telemPos > 0 ? b.telemPos : Infinity;
@@ -842,6 +857,9 @@ export class IRacingProvider implements TelemetryProvider {
       const ra = a.result && a.result.position > 0 ? a.result.position : Infinity;
       const rb = b.result && b.result.position > 0 ? b.result.position : Infinity;
       if (ra !== rb) return ra - rb;
+      const ga = gridOf(a);
+      const gb = gridOf(b);
+      if (ga !== gb) return ga - gb;
       const d = progress(b) - progress(a);
       if (d !== 0) return d;
       return a.idx - b.idx;
@@ -894,6 +912,7 @@ export class IRacingProvider implements TelemetryProvider {
     const leader = rows[0];
     const leaderBest = leader && leader.best > 0 ? leader.best : -1;
     const leaderF2 = leader ? Math.max(0, leader.f2) : 0;
+    // Grid (race, QualifyResultsInfo) + compound: irStandingsExtras.ts.
     const standings: StandingEntry[] = rows.map((r, n) => {
       const d = r.driver;
       const lapsBehind =
@@ -912,9 +931,11 @@ export class IRacingProvider implements TelemetryProvider {
         gapToLeader = round3(r.best - leaderBest);
       }
       const pa = avg.get(r.idx);
+      const tyre = irTyreCompound(f, info, r.idx, ownIdx);
       const row: StandingEntry = {
         slotId: r.idx,
         position: n + 1,
+        ...(grid?.has(r.idx) ? { gridPosition: grid.get(r.idx) } : {}),
         driverName: d.userName || d.teamName || `#${d.carNumber || r.idx}`,
         ...(d.carNumber ? { carNumber: d.carNumber } : {}),
         ...(normalizeClassFor('iracing', d.carClassShortName)
@@ -932,6 +953,7 @@ export class IRacingProvider implements TelemetryProvider {
           r.onPitRoad || r.surface === TRK.InPitStall || r.surface === TRK.NotInWorld,
         ...(isRace && r.result && r.result.reasonOutId !== 0 ? { retired: true } : {}),
         pitStops: stops.get(r.idx) ?? 0,
+        ...(tyre ? { tyreCompound: tyre } : {}),
         isPlayer: r.idx === focusIdx,
         ...(r.idx === ownIdx && stint.drivingHere ? { isOwn: true } : {}),
         ...(r.idx === ownIdx && stint.teammateDriving ? { teammateDriving: true } : {}),
@@ -1012,17 +1034,18 @@ export class IRacingProvider implements TelemetryProvider {
       : undefined;
     const focusDriver = focusRow?.driver;
     const classEst = focusDriver && focusDriver.carClassEstLapTime > 0 ? focusDriver.carClassEstLapTime : -1;
+    // A car's race pace: its rolling recent-lap average (pit laps excluded,
+    // see paceAverage), falling back to its best — as the LMU provider does. A
+    // best lap divided into the clock counts laps nobody drives, and the Fuel
+    // widget converts time into laps with this same prediction.
+    const paceOf = (s: StandingEntry | undefined): number =>
+      !s ? -1 : s.avg5Sec !== undefined && s.avg5Sec > 0 ? s.avg5Sec : s.bestLapSec > 0 ? s.bestLapSec : -1;
     const toFlag = predictLapsToFlag({
       totalLaps,
       timeRemainingSec: isRace ? timeRemainingSec : UNKNOWN_VALUE,
       leaderLapsCompleted: standings[0]?.lapsCompleted ?? 0,
-      leaderPaceSec: or(standings[0]?.bestLapSec ?? NaN, classEst),
-      paceSec:
-        focusStanding && focusStanding.bestLapSec > 0
-          ? focusStanding.bestLapSec
-          : classLeader && classLeader.bestLapSec > 0
-            ? classLeader.bestLapSec
-            : classEst,
+      leaderPaceSec: or(paceOf(standings[0]) > 0 ? paceOf(standings[0]) : NaN, classEst),
+      paceSec: paceOf(focusStanding) > 0 ? paceOf(focusStanding) : paceOf(classLeader) > 0 ? paceOf(classLeader) : classEst,
     });
     const replayEnd = f.num('ReplayFrameNumEnd');
     const replaySpeed = f.num('ReplayPlaySpeed');
@@ -1079,6 +1102,15 @@ export class IRacingProvider implements TelemetryProvider {
       this.fuelKey = fuelKey;
       this.fuel.reset();
     }
+    // iRacing's own per-lap history for this car here (fueldata.ini): the
+    // calculator's prior until the first clean lap is measured, so per-lap,
+    // laps left, to-finish and the pit alarm work from lap 1. Re-seeded every
+    // frame (the lookup is cached) because a reset forgets it.
+    const hist =
+      ownIsFocus && ownDriver?.carPath
+        ? this.fuelHistory.lookup(ownDriver.carPath, info.trackInternalName, info.driverCarFuelKgPerLtr ?? 0)
+        : null;
+    this.fuel.seedPerLap(hist ? hist.perLapLiters : 0);
     let fuel: FuelState;
     if (ownIsFocus && isOnTrack && fin(fuelLevel) && fuelLevel > 0) {
       // Per-lap burn comes from FuelLevel deltas at the line (the calculator's
@@ -1091,22 +1123,23 @@ export class IRacingProvider implements TelemetryProvider {
         timeRemainingSec,
         avgLapTimeSec:
           focusStanding && focusStanding.bestLapSec > 0 ? focusStanding.bestLapSec : classEst > 0 ? classEst : 90,
+        // Timed races: the session strip's own laps-to-flag, so the two agree.
+        lapsToFlag: toFlag.laps,
         isRace,
         inPit: onPitRoad || inStall,
+        // Caution laps (SessionFlags caution / cautionWaving) burn far less
+        // than green ones; kept out of the average like pit laps.
+        caution,
         ...(fin(ownPct) && ownPct >= 0 && ownPct <= 1 ? { lapFraction: ownPct } : {}),
       });
     } else {
       fuel = unknownFuel(capacity);
     }
 
-    // iRacing's own per-lap history for this car here: a prior before the first
-    // timed lap, carried beside (never inside) the measured average.
-    if (ownIsFocus && ownDriver?.carPath) {
-      const hist = this.fuelHistory.lookup(ownDriver.carPath, info.trackInternalName, info.driverCarFuelKgPerLtr ?? 0);
-      if (hist) {
-        fuel.historyPerLapLiters = hist.perLapLiters;
-        fuel.historyLaps = hist.laps;
-      }
+    // The history itself, published beside the figure it seeded.
+    if (hist) {
+      fuel.historyPerLapLiters = hist.perLapLiters;
+      fuel.historyLaps = hist.laps;
     }
 
     const tyres = ownIsFocus ? readTyres(f, info) : unknownTyres();
@@ -1286,6 +1319,9 @@ export class IRacingProvider implements TelemetryProvider {
                     ? round3(paceDeltas.tSession)
                     : UNKNOWN_VALUE,
               sector: sectorNow,
+              // Every reference iRacing deltas against, for the Delta bar's
+              // reference picker (irDeltaRefs.ts).
+              deltaRefs: readDeltaRefs(f),
             }
           : {
               current: UNKNOWN_VALUE,
@@ -1311,6 +1347,9 @@ export class IRacingProvider implements TelemetryProvider {
       ...(radar ? { radar } : {}),
       ...(trackMap ? { trackMap } : {}),
       ...(iracing ? { iracing } : {}),
+      // In-car dc* controls (irDriverControls.ts) — the car driven on this PC
+      // only, never in a replay; a block of its own, NOT `mfd` (see there).
+      ...(ownIsFocus && !replay ? { driverAids: readIrDriverAids(f) } : {}),
       weather: {
         trackTempC: round1(trackTemp),
         ambientTempC: round1(airTemp),

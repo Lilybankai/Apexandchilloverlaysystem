@@ -74,7 +74,9 @@
     var p = frame && frame.player ? frame.player : {};
     var lap = p.lap || {};
     var f = (frame && frame.fuel) || {};
-    var mfd = frame ? frame.mfd : null;
+    // LMU's MFD aids, or the read-only in-car controls a sim with no MFD
+    // publishes (iRacing's dc* vars) — same rows, same keys.
+    var mfd = frame ? frame.mfd || (frame.driverAids ? { aids: frame.driverAids } : null) : null;
     var w = (frame && frame.weather) || {};
     var pd = p.paceDeltas || null;
     var ped = p.pedals || null;

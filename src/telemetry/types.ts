@@ -374,6 +374,30 @@ export interface LapTiming {
   delta: number;
   /** Current sector, `1`..`3`; {@link UNKNOWN_VALUE} if unknown. */
   sector: number;
+  /**
+   * The sim's own live deltas against each reference it publishes — iRacing
+   * only (LMU never sets this, and the Delta bar keys its reference picker off
+   * its presence). Each is seconds, negative = ahead, and
+   * {@link UNKNOWN_VALUE} while the sim flags it invalid or does not publish it.
+   */
+  deltaRefs?: LapDeltaRefs;
+}
+
+/**
+ * iRacing's `LapDeltaTo*` channels, each already gated on its `_OK` flag.
+ * See src/telemetry/iracing/irDeltaRefs.ts.
+ */
+export interface LapDeltaRefs {
+  /** Own best lap this session (`LapDeltaToBestLap`). */
+  best: number;
+  /** Fastest lap by anyone in the session (`LapDeltaToSessionBestLap`). */
+  sessionBest: number;
+  /** Own best sectors combined (`LapDeltaToOptimalLap`). */
+  optimal: number;
+  /** Best sectors by anyone combined (`LapDeltaToSessionOptimalLap`). */
+  sessionOptimal: number;
+  /** Own last lap (`LapDeltaToSessionLastlLap` — the SDK's spelling). */
+  last: number;
 }
 
 /**
@@ -2007,14 +2031,27 @@ export interface FuelState {
   capacityLiters: number;
   /**
    * The sim's own per-lap burn history for this car at this track, litres —
-   * a prior from before this session (iRacing fueldata.ini), NOT part of
-   * {@link perLapAvgLiters}. Omitted when the sim keeps none.
+   * a prior from before this session (iRacing fueldata.ini). Stands in as
+   * {@link perLapAvgLiters} (with {@link perLapEstimated}) only until the first
+   * clean lap is measured; never averaged with the measurement. Omitted when
+   * the sim keeps none.
    */
   historyPerLapLiters?: number;
   /** How many recorded laps {@link historyPerLapLiters} averages. */
   historyLaps?: number;
-  /** Rolling-average consumption per lap, litres; {@link UNKNOWN_VALUE} until enough laps. */
+  /**
+   * Rolling-average consumption per lap, litres; {@link UNKNOWN_VALUE} until
+   * enough laps — or, before the first measured lap, a seeded prior (see
+   * {@link perLapEstimated}).
+   */
   perLapAvgLiters: number;
+  /**
+   * `true` while {@link perLapAvgLiters} — and so everything derived from it
+   * (laps left, to finish, margin, the pit alarm) — rests on a prior from
+   * outside this session rather than a lap measured in it. Omitted once a clean
+   * lap has been measured, and by providers that never seed.
+   */
+  perLapEstimated?: boolean;
   /** Estimated laps remaining on current fuel; {@link UNKNOWN_VALUE} if unknown. */
   lapsRemaining: number;
   /** Laps still required to reach the finish; {@link UNKNOWN_VALUE} if unknown. */
@@ -2026,9 +2063,27 @@ export interface FuelState {
    * {@link UNKNOWN_VALUE} if it cannot be estimated yet.
    */
   fuelDeltaLiters: number;
-  /** Litres to add at the next stop to reach the finish (`0` if none needed). */
+  /**
+   * Litres to add at the next stop to reach the finish EXACTLY (`0` if none
+   * needed) — the bare shortfall, no margin.
+   */
   refuelToFinishLiters: number;
-  /** Earliest lap the pit window opens (enough fuel to finish); optional. */
+  /**
+   * Litres to ADD at a stop to reach the flag with one lap of average burn in
+   * hand — `fuelToFinish + perLap − level`, floored at 0 and capped at the
+   * tank's free space (`capacity − level`) when the capacity is known. What a
+   * "fuel to finish" pit-menu button should book. Omitted when the finish or
+   * the burn is unknown (outside a race, before any burn figure).
+   */
+  addToFinishLiters?: number;
+  /**
+   * **The last lap the car can complete on what is in the tank** — the laps
+   * completed so far plus the whole laps of fuel left. Pit by the end of this
+   * lap or run dry. Despite the name it is NOT the lap a window *opens* (when
+   * a stop would leave enough to finish): nothing computes that. The name is
+   * kept because the engineer layer, the relay and the Fuel Planner read it.
+   * Optional; absent until a burn rate is known.
+   */
   pitWindowOpenLap?: number;
   /**
    * **Come in at the end of this lap or you will not get back.** True when, from
@@ -2270,6 +2325,18 @@ export interface TelemetryFrame {
    * session, in menus), so the widget never drives the MFD from stale data.
    */
   mfd?: MfdState;
+  /**
+   * **Read-only** in-car driver controls (brake bias, traction control, ABS)
+   * for a sim with no controllable MFD — today iRacing's `dc*` variables (see
+   * `iracing/irDriverControls.ts`). Same row shape and keys as
+   * {@link MfdState.aids} so the speedos and the engineer can read either, but
+   * deliberately NOT inside `mfd`: nothing here can be written back, and the
+   * MFD widget, the pit-menu readers and the MFD cursor must never think an LMU
+   * MFD exists. Only rows the car actually publishes are present; an empty
+   * array means "driving, and this car publishes none". **Omitted** on LMU,
+   * when spectating another car, and in a replay.
+   */
+  driverAids?: MfdAid[];
   /**
    * The setup loaded on the driven car: file name, edited-since-saved, and the
    * headline values, from LMU's garage summary — what the Team tab shows the

@@ -1012,6 +1012,11 @@
 #widget-delta[data-delta="ahead"] .delta__predval { color: var(--pos-gain); }
 #widget-delta[data-delta="behind"] .delta__predval { color: var(--pos-loss); }
 
+/* The header's "vs BEST" names the lap the delta is against; in iRacing the
+   card can pick another (widgets/delta.js). Amber while the bar is showing a
+   stand-in because the picked reference has no valid lap yet. */
+#widget-delta .panel__meta[data-fallback="1"] { color: var(--warn); }
+
 /* =========================================================================
  * PACE DELTA WIDGET — Pacelogic-style Δt + Δv vs session/all-time/last.
  * A 2×3 grid: rows are the two delta flavours, columns the three references.

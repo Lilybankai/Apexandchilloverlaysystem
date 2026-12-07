@@ -664,6 +664,13 @@ export class LmuRestProvider implements TelemetryProvider {
    * which the focus cannot change.
    */
   private fuelFocusSlot: number | null = null;
+  /**
+   * Slots that have shown a positive `veFraction` this session — i.e. cars that
+   * RUN a virtual-energy budget. A car without one reports a flat 0 all race
+   * (LMP2), so a 0 alone cannot say "no budget"; a 0 from a car in this set is
+   * a real, empty 0 %. Cleared with the fuel history on a session change.
+   */
+  private readonly veBudgetSlots = new Set<number>();
   /** Reads the locally-driven car's inputs + fuel from shared memory. */
   private readonly localCar = new LmuLocalCarReader();
   /**
@@ -3441,6 +3448,10 @@ export class LmuRestProvider implements TelemetryProvider {
       this.fuel.reset();
       this.energyCalc.reset();
       this.fuelFocusSlot = focus ? focus.slotID : null;
+      this.veBudgetSlots.clear();
+    }
+    for (const c of cars) {
+      if (typeof c.veFraction === 'number' && c.veFraction > 0) this.veBudgetSlots.add(c.slotID);
     }
     const focusSlot = focus ? focus.slotID : null;
     if (focusSlot !== this.fuelFocusSlot) {
@@ -3465,6 +3476,9 @@ export class LmuRestProvider implements TelemetryProvider {
         totalRaceLaps: session.totalLaps,
         timeRemainingSec: session.timeRemainingSec,
         avgLapTimeSec: focus && focus.bestLapTime > 0 ? focus.bestLapTime : 90,
+        // Timed races count the session strip's laps (rolling pace), not the
+        // clock over a best lap — see FuelUpdate.lapsToFlag.
+        lapsToFlag: session.lapsRemaining,
         lapFraction: fracOf(playerCar),
         isRace,
         // The litres come from the DRIVEN car, so it is that car's pit state
@@ -3508,6 +3522,7 @@ export class LmuRestProvider implements TelemetryProvider {
       totalRaceLaps: session.totalLaps,
       timeRemainingSec: session.timeRemainingSec,
       avgLapTimeSec: avgLap,
+      lapsToFlag: session.lapsRemaining,
       lapFraction: fracOf(focus),
       isRace,
       inPit: focus !== undefined && isOnPitLane(focus),
@@ -3571,10 +3586,10 @@ export class LmuRestProvider implements TelemetryProvider {
       | 'pitThisLap'
     >
   > {
-    const ve =
-      focus && typeof focus.veFraction === 'number' && focus.veFraction > 0
-        ? clamp01(focus.veFraction)
-        : -1;
+    // "Has a budget" is the latch, not the reading: a car that runs one and
+    // reaches exactly 0 % must keep its energy row (empty is the most important
+    // thing it can show), while a car without one reads 0 from the start.
+    const ve = this.veOf(focus);
     if (ve < 0 || !focus) return {};
     const avgLap = focus.bestLapTime > 5 && focus.bestLapTime < 600 ? focus.bestLapTime : 90;
     const s = this.energyCalc.update({
@@ -3584,6 +3599,7 @@ export class LmuRestProvider implements TelemetryProvider {
       totalRaceLaps: session.totalLaps,
       timeRemainingSec: session.timeRemainingSec,
       avgLapTimeSec: avgLap,
+      lapsToFlag: session.lapsRemaining,
       lapFraction,
       isRace,
       inPit: isOnPitLane(focus),
@@ -3604,6 +3620,17 @@ export class LmuRestProvider implements TelemetryProvider {
     if (s.pitThisLap) out.pitThisLap = true;
     Object.assign(out, this.buildEnergyOverlap(focus, cars, s.perLapAvgLiters, s.lapsRemaining));
     return out;
+  }
+
+  /**
+   * A car's virtual-energy fraction `0..1`, or `-1` when it runs no energy
+   * budget (or the field is absent). A reading of 0 counts only for a car that
+   * has been seen with a positive one — see {@link veBudgetSlots}.
+   */
+  private veOf(c: RestStanding | undefined): number {
+    if (!c || typeof c.veFraction !== 'number' || !Number.isFinite(c.veFraction)) return -1;
+    if (c.veFraction > 0) return clamp01(c.veFraction);
+    return this.veBudgetSlots.has(c.slotID) ? 0 : -1;
   }
 
   /**
@@ -3645,10 +3672,11 @@ export class LmuRestProvider implements TelemetryProvider {
       if (c.slotID === focus.slotID) continue;
       if (c.position >= focus.position) continue; // only cars AHEAD
       if (normalizeClass(c.carClass) !== playerClass) continue;
-      if (typeof c.veFraction !== 'number' || c.veFraction <= 0) continue;
+      const cve = this.veOf(c);
+      if (cve < 0) continue;
 
       compared++;
-      const lapsLeft = (clamp01(c.veFraction) * 100) / perLapPct;
+      const lapsLeft = (cve * 100) / perLapPct;
       const margin = playerLapsLeft - lapsLeft;
       if (margin > 0) {
         pittingFirst++;

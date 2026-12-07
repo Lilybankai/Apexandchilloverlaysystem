@@ -481,6 +481,19 @@ async function sendBest(row, cache) {
  * re-arms by itself when a faster lap replaces the best — see
  * `traceNeedsSend` in lapLog.ts.
  */
+/**
+ * The `p_data` a trace file is sent as: its trace, plus the lap's sector list
+ * when the circuit is cut into N != 3 sectors (iRacing publishes its own count
+ * per circuit). `lap_traces` keeps s1_ms..s3_ms only, so the list rides INSIDE
+ * the payload, where `get_lap_trace` hands it back untouched and
+ * `lapDetail.detailFromCloudTrace` reads it (and strips it from the channels).
+ * A three-sector lap's payload is the trace exactly as before.
+ */
+function tracePayload(file) {
+  const many = file && Array.isArray(file.sectorsMs) && file.sectorsMs.length > 1 && file.sectorsMs.length !== 3;
+  return many ? { ...file.trace, sectorsMs: file.sectorsMs } : file.trace;
+}
+
 async function sendTrace(row, cache) {
   const traces = requireLapTrace();
   const file = traces ? traces.readTrace(row.lapId, row.setAt) : null;
@@ -500,7 +513,7 @@ async function sendTrace(row, cache) {
     p_s1_ms: file.s1Ms ?? null,
     p_s2_ms: file.s2Ms ?? null,
     p_s3_ms: file.s3Ms ?? null,
-    p_data: file.trace,
+    p_data: tracePayload(file),
     p_app_version: appVersion,
     // The lap's setup fingerprint, so the server can link this trace to the
     // shared setup it was driven on (migration 0009). Absent on pre-v4 laps.
@@ -635,6 +648,7 @@ module.exports = {
   stateForUi,
   // Exported for the offline test.
   paceFor,
+  tracePayload,
   timerTick,
   SYNC_INTERVAL_MS,
   MAX_PER_RUN,
