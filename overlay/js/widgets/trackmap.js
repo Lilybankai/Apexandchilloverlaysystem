@@ -122,7 +122,8 @@
  * ## The flat design (2026-12-02)
  * Carl's ask, from a reference screenshot: a plain top-down outline of the
  * circuit, and every car a filled circle in its class colour with its CLASS
- * position written inside, the player's a size up. Chosen per widget from the
+ * position written inside, the player's a white teardrop pointing along the
+ * road (found without relying on hue — see FLAT_EGO_TIP). Chosen per widget from the
  * card's Design dropdown (main.js WIDGET_MODES.trackmap) or `?design=flat`.
  *
  * It reuses the whole pipeline above — the shape, the orientation, the fit and
@@ -221,7 +222,31 @@
   var FLAT_DOT_SHARE = 0.021;
   var FLAT_DOT_MIN = 6.5;
   var FLAT_DOT_MAX = 11;
-  var FLAT_EGO_MUL = 1.4;
+  var FLAT_EGO_MUL = 1.45;
+  /**
+   * The player's marker on the flat map, which must be found WITHOUT hue: in a
+   * GT3-only field every disc is the same green, the player's included, so a
+   * class-colour disc a size up with a green glow was one green dot among
+   * twenty. What tells it apart now is everything but hue — a WHITE body (no
+   * class is white) with the class colour kept as its rim, a teardrop nose
+   * pointing along the direction of travel (the only non-circle on the map), a
+   * slow white ring pulsing out from it, and the rest of the field drawn a
+   * touch dimmer so it is the brightest thing on the panel.
+   *
+   * Tip distance from the centre, as a multiple of the radius.
+   */
+  var FLAT_EGO_TIP = 1.7;
+  /** Half the angle between the nose's two flanks, where they meet the disc. */
+  var FLAT_EGO_FLANK = Math.acos(1 / FLAT_EGO_TIP);
+  /** The class-colour rim inside the player's white body, as a share of r. */
+  var FLAT_EGO_RIM = 0.24;
+  /** One pulse: how long it takes, and how far past the body it travels (px). */
+  var FLAT_PULSE_MS = 1700;
+  var FLAT_PULSE_PX = 9;
+  /** Opacity of every other car while the player is on the map. */
+  var FLAT_FIELD_ALPHA = 0.8;
+  /** How far ahead round the lap to look for the direction of travel. */
+  var FLAT_HEADING_STEP = 0.004;
 
   /* -------------------------------- lighting ------------------------------- */
 
@@ -382,6 +407,8 @@
   var ground = true;
   /** The 2D design (see the module note). Set from `?design=` or the card. */
   var flat = false;
+  /** This frame has the player on the flat map, so the field is drawn dimmer. */
+  var flatEgoOnMap = false;
   /** True when `?design=` pinned the design, so the card's choice is ignored. */
   var designPinned = false;
 
@@ -1271,44 +1298,114 @@
   }
 
   /**
+   * The direction of travel on screen, in radians, from the circuit's own
+   * tangent at the car's lap fraction — the path runs in lap order, so a step
+   * forward in fraction is a step forward on the road. `NaN` when the car has no
+   * fraction; it is then drawn without a nose rather than with a wrong one.
+   */
+  function headingAt(g, car) {
+    if (typeof car.lapFraction !== "number") return NaN;
+    var a = pointAtFraction(g, car.lapFraction);
+    var b = pointAtFraction(g, car.lapFraction + FLAT_HEADING_STEP);
+    var pa = project(g, a[0], a[1], a[2]);
+    var pb = project(g, b[0], b[1], b[2]);
+    var dx = pb.x - pa.x, dy = pb.y - pa.y;
+    if (dx === 0 && dy === 0) return NaN;
+    return Math.atan2(dy, dx);
+  }
+
+  /**
+   * The player's body: a disc with a nose on the side it is driving towards
+   * (just the disc when `heading` is unknown). The two flanks are tangents from
+   * the tip, so the outline is one smooth teardrop rather than a circle with a
+   * triangle stuck to it.
+   */
+  function egoPath(cx, cy, r, heading) {
+    gctx.beginPath();
+    if (heading !== heading) {
+      gctx.arc(cx, cy, r, 0, Math.PI * 2);
+      return;
+    }
+    var tip = r * FLAT_EGO_TIP;
+    gctx.moveTo(cx + Math.cos(heading) * tip, cy + Math.sin(heading) * tip);
+    gctx.arc(cx, cy, r, heading + FLAT_EGO_FLANK, heading - FLAT_EGO_FLANK + Math.PI * 2);
+    gctx.closePath();
+  }
+
+  /**
    * One car on the flat map: a disc in its class colour with its class position
-   * inside (overall position when the class is unknown). The player's disc is a
-   * size up with a white ring and a glow, so it is found first.
+   * inside (overall position when the class is unknown).
+   *
+   * The player is drawn differently in every way that does not depend on hue
+   * (see {@link FLAT_EGO_TIP}): a white teardrop pointing along the road with
+   * its class colour as the rim, a pulse ring, and a size up — while the field
+   * steps back to {@link FLAT_FIELD_ALPHA}. No shadow blur anywhere: a blurred
+   * glow is a Gaussian per frame, and it was in the class colour, so in a
+   * one-class field it glowed the same green as everything round it.
    */
   function drawCarFlat(car, info, pos) {
     var isEgo = car.isPlayer;
     var r = flatDotR() * (isEgo ? FLAT_EGO_MUL : 1);
     var fill = classColor(info && info.carClass);
-    gctx.globalAlpha = car.inPit ? 0.42 : 1;
+    var alpha = car.inPit ? 0.42 : 1;
+    if (!isEgo && flatEgoOnMap) alpha *= FLAT_FIELD_ALPHA;
+    gctx.globalAlpha = alpha;
 
     if (isEgo) {
-      gctx.save();
-      gctx.shadowColor = fill;
-      gctx.shadowBlur = r * 1.4;
+      var heading = headingAt(geom, car);
+
+      // The pulse: a white ring leaving the body and fading as it goes. One
+      // stroked arc; its phase is the wall clock, so it needs no state.
+      var t = (Date.now() % FLAT_PULSE_MS) / FLAT_PULSE_MS;
       gctx.beginPath();
-      gctx.arc(pos.x, pos.y, r + 2.2, 0, Math.PI * 2);
-      gctx.fillStyle = "rgba(255,255,255,0.92)";
-      gctx.fill();
+      gctx.arc(pos.x, pos.y, r + 2 + t * FLAT_PULSE_PX, 0, Math.PI * 2);
+      gctx.lineWidth = 2;
+      gctx.strokeStyle = "rgba(255,255,255," + (0.7 * (1 - t) * alpha).toFixed(3) + ")";
+      gctx.stroke();
+
+      // Drop shadow by offset, not blur.
+      gctx.fillStyle = "rgba(0,0,0,0.5)";
+      gctx.save();
+      gctx.translate(0, 1.6);
+      egoPath(pos.x, pos.y, r + 1.4, heading);
       gctx.restore();
+      gctx.fill();
+
+      egoPath(pos.x, pos.y, r, heading);
+      gctx.fillStyle = "#ffffff";
+      gctx.fill();
+      // Dark keyline outside, then the class colour as the rim inside it — the
+      // class is still on the marker, but as a border, not as the body.
+      var rim = Math.max(1.6, r * FLAT_EGO_RIM);
+      gctx.lineJoin = "round";
+      gctx.lineWidth = rim + 2.4;
+      gctx.strokeStyle = "#0a0b12";
+      gctx.stroke();
+      gctx.lineWidth = rim;
+      gctx.strokeStyle = fill;
+      gctx.stroke();
+      fill = "#ffffff"; // the number sits on white
     } else {
       gctx.fillStyle = "rgba(0,0,0,0.45)";
       gctx.beginPath();
       gctx.arc(pos.x, pos.y + 1.2, r + 0.8, 0, Math.PI * 2);
       gctx.fill();
-    }
 
-    gctx.beginPath();
-    gctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-    gctx.fillStyle = fill;
-    gctx.fill();
-    gctx.lineWidth = 1.2;
-    gctx.strokeStyle = "#0a0b12";
-    gctx.stroke();
+      gctx.beginPath();
+      gctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+      gctx.fillStyle = fill;
+      gctx.fill();
+      gctx.lineWidth = 1.2;
+      gctx.strokeStyle = "#0a0b12";
+      gctx.stroke();
+    }
 
     var n = info ? (info.classPosition || info.position) : 0;
     if (n > 0) {
       var label = String(n);
-      var size = r * (label.length === 1 ? 1.25 : label.length === 2 ? 1.05 : 0.8);
+      // The player's rim eats into the disc, so its number is set a little
+      // smaller to stay clear of it.
+      var size = r * (isEgo ? 0.88 : 1) * (label.length === 1 ? 1.25 : label.length === 2 ? 1.05 : 0.8);
       gctx.font = "700 " + size.toFixed(1) + 'px "Bahnschrift", "Segoe UI", sans-serif';
       gctx.textAlign = "center";
       gctx.textBaseline = "middle";
@@ -1529,6 +1626,7 @@
     }
     drawable.sort(function (a, b) { return a.pos.depth - b.pos.depth; });
     var draw = flat ? drawCarFlat : drawCar;
+    flatEgoOnMap = !!ego;
     for (i = 0; i < drawable.length; i++) {
       draw(drawable[i].car, drawable[i].info, drawable[i].pos);
     }
