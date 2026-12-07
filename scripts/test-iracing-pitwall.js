@@ -186,7 +186,7 @@ console.log('\n4) intent planning against the read-back menu');
   check('fuel 30', plan({ kind: 'fuel', litres: 30 }, svc([])) === `${P.Fuel}:30`);
   check('fuel +1 on 20 booked → 21', plan({ kind: 'fuelDelta', litres: 1 }, svc(['fuel'])) === `${P.Fuel}:21`);
   check('fuel −1 with none booked → clear fuel', plan({ kind: 'fuelDelta', litres: -1 }, svc([])) === `${P.ClearFuel}:0`);
-  check('fuel to finish rounds up', plan({ kind: 'fuelToFinish' }, svc([]), { refuelToFinishL: 12.2 }) === `${P.Fuel}:13`);
+  check('fuel to finish rounds up', plan({ kind: 'fuelToFinish' }, svc([]), { addToFinishL: 12.2 }) === `${P.Fuel}:13`);
   check('fuel to finish unknown → refused', throws(() => C.planPitIntent({ kind: 'fuelToFinish' }, { service: svc([]) })));
   check('all tyres = clear tyres + four ticks', plan({ kind: 'tyres', set: 'all' }, svc([])) === `${P.ClearTires}:0 ${P.LF}:0 ${P.RF}:0 ${P.LR}:0 ${P.RR}:0`);
   check('no tyres = clear tyres', plan({ kind: 'tyres', set: 'none' }, svc(['lf'])) === `${P.ClearTires}:0`);

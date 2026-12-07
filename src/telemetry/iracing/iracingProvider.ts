@@ -1023,17 +1023,18 @@ export class IRacingProvider implements TelemetryProvider {
       : undefined;
     const focusDriver = focusRow?.driver;
     const classEst = focusDriver && focusDriver.carClassEstLapTime > 0 ? focusDriver.carClassEstLapTime : -1;
+    // A car's race pace: its rolling recent-lap average (pit laps excluded,
+    // see paceAverage), falling back to its best — as the LMU provider does. A
+    // best lap divided into the clock counts laps nobody drives, and the Fuel
+    // widget converts time into laps with this same prediction.
+    const paceOf = (s: StandingEntry | undefined): number =>
+      !s ? -1 : s.avg5Sec !== undefined && s.avg5Sec > 0 ? s.avg5Sec : s.bestLapSec > 0 ? s.bestLapSec : -1;
     const toFlag = predictLapsToFlag({
       totalLaps,
       timeRemainingSec: isRace ? timeRemainingSec : UNKNOWN_VALUE,
       leaderLapsCompleted: standings[0]?.lapsCompleted ?? 0,
-      leaderPaceSec: or(standings[0]?.bestLapSec ?? NaN, classEst),
-      paceSec:
-        focusStanding && focusStanding.bestLapSec > 0
-          ? focusStanding.bestLapSec
-          : classLeader && classLeader.bestLapSec > 0
-            ? classLeader.bestLapSec
-            : classEst,
+      leaderPaceSec: or(paceOf(standings[0]) > 0 ? paceOf(standings[0]) : NaN, classEst),
+      paceSec: paceOf(focusStanding) > 0 ? paceOf(focusStanding) : paceOf(classLeader) > 0 ? paceOf(classLeader) : classEst,
     });
     const replayEnd = f.num('ReplayFrameNumEnd');
     const replaySpeed = f.num('ReplayPlaySpeed');
@@ -1090,6 +1091,15 @@ export class IRacingProvider implements TelemetryProvider {
       this.fuelKey = fuelKey;
       this.fuel.reset();
     }
+    // iRacing's own per-lap history for this car here (fueldata.ini): the
+    // calculator's prior until the first clean lap is measured, so per-lap,
+    // laps left, to-finish and the pit alarm work from lap 1. Re-seeded every
+    // frame (the lookup is cached) because a reset forgets it.
+    const hist =
+      ownIsFocus && ownDriver?.carPath
+        ? this.fuelHistory.lookup(ownDriver.carPath, info.trackInternalName, info.driverCarFuelKgPerLtr ?? 0)
+        : null;
+    this.fuel.seedPerLap(hist ? hist.perLapLiters : 0);
     let fuel: FuelState;
     if (ownIsFocus && isOnTrack && fin(fuelLevel) && fuelLevel > 0) {
       // Per-lap burn comes from FuelLevel deltas at the line (the calculator's
@@ -1102,22 +1112,23 @@ export class IRacingProvider implements TelemetryProvider {
         timeRemainingSec,
         avgLapTimeSec:
           focusStanding && focusStanding.bestLapSec > 0 ? focusStanding.bestLapSec : classEst > 0 ? classEst : 90,
+        // Timed races: the session strip's own laps-to-flag, so the two agree.
+        lapsToFlag: toFlag.laps,
         isRace,
         inPit: onPitRoad || inStall,
+        // Caution laps (SessionFlags caution / cautionWaving) burn far less
+        // than green ones; kept out of the average like pit laps.
+        caution,
         ...(fin(ownPct) && ownPct >= 0 && ownPct <= 1 ? { lapFraction: ownPct } : {}),
       });
     } else {
       fuel = unknownFuel(capacity);
     }
 
-    // iRacing's own per-lap history for this car here: a prior before the first
-    // timed lap, carried beside (never inside) the measured average.
-    if (ownIsFocus && ownDriver?.carPath) {
-      const hist = this.fuelHistory.lookup(ownDriver.carPath, info.trackInternalName, info.driverCarFuelKgPerLtr ?? 0);
-      if (hist) {
-        fuel.historyPerLapLiters = hist.perLapLiters;
-        fuel.historyLaps = hist.laps;
-      }
+    // The history itself, published beside the figure it seeded.
+    if (hist) {
+      fuel.historyPerLapLiters = hist.perLapLiters;
+      fuel.historyLaps = hist.laps;
     }
 
     const tyres = ownIsFocus ? readTyres(f, info) : unknownTyres();

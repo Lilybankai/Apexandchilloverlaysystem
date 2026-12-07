@@ -3,8 +3,9 @@
  * -----------------------------------------------------------------------------
  * Renders `frame.fuel` (FuelState) computed server-side by the fuel calculator:
  * consumption per lap, laps remaining on current fuel, litres to the finish and
- * the margin at the flag (colour-coded surplus/short), plus refuel-to-finish
- * and the pit window. Values are display-ready; this widget only formats them.
+ * the margin at the flag (colour-coded surplus/short), plus the fuel to add
+ * (races only) and the last lap the tank reaches ("Pit by L35"). Values are
+ * display-ready; this widget only formats them.
  *
  * A session strip across the top says how much of the session is left — the lap
  * counter and laps to go in a race, the session name and the clock in practice
@@ -239,8 +240,8 @@
     // The fuel block, headed so it cannot be confused with the energy block
     // below it — both are on screen together now.
     makeSectionHead(mount, "FUEL", "fuel");
-    // Laps left is the LAPS cube above, and the fuel to add is the margin with
-    // its sign flipped, so neither is repeated here.
+    // Laps left is the LAPS cube above, so it is not repeated here; the fuel
+    // to add sits on the bottom line, worded as the instruction it is.
     var fuelGrid = document.createElement("div");
     fuelGrid.className = "fuel__grid fuel__grid--3";
     makeStat(fuelGrid, "perLap", "Per Lap", false);
@@ -414,7 +415,10 @@
 
     // The four cubes: how much is in it, and how far that goes, per budget.
     setCube("fuelQty", lvl != null ? lvl.toFixed(1) + "<small> L</small>" : "—");
-    setCube("fuelLaps", fuelLaps != null ? fuelLaps.toFixed(1) : "—");
+    // `~` while the burn is a prior (iRacing's own history) rather than a lap
+    // measured this session — the same hedge the session strip uses.
+    var est = f.perLapEstimated === true;
+    setCube("fuelLaps", fuelLaps != null ? (est ? "~" : "") + fuelLaps.toFixed(1) : "—");
     setCube(
       "energyQty",
       hasEnergy ? f.virtualEnergyPct.toFixed(1) + "<small> %</small>" : "—"
@@ -431,7 +435,7 @@
       if (cache.tank !== hdr) { cache.tank = hdr; header.textContent = hdr; }
     }
 
-    setStat("perLap", fmt.liters(f.perLapAvgLiters), "L");
+    setStat("perLap", fmt.liters(f.perLapAvgLiters), est && fmt.has(f.perLapAvgLiters) ? "L · est" : "L");
     setStat("toFinish", fmt.liters(f.fuelToFinishLiters), "L");
     setMargin("margin", f.fuelDeltaLiters, f.perLapAvgLiters, fmt, "L");
 
@@ -454,10 +458,24 @@
       setMargin("veMargin", f.virtualEnergyDeltaPct, f.virtualEnergyPerLapPct, fmt, "%");
     }
 
-    // Bottom line: the pit window. (What to refuel is the fuel margin above
-    // with its sign flipped, so it is not printed twice.)
+    // Bottom line: what to put in, and the last lap the tank reaches.
+    //
+    // The fuel to add is the margin with its sign flipped, but a driver setting
+    // the pit menu wants it as the instruction — "Add 12.3 L" — not as a
+    // negative to negate in their head. Only in a race (nothing to finish
+    // otherwise) and only when there is something to add: a spectated LMU car
+    // publishes a placeholder 0, and "Add 0.0 L" would be noise.
+    var add = f.refuelToFinishLiters;
+    var isRace = !!(frame.session && frame.session.type === "race");
+    var refuel =
+      isRace && typeof add === "number" && fmt.has(add) && add > 0
+        ? "Add " + add.toFixed(1) + " L to finish"
+        : "";
+    if (cache.refuel !== refuel) { cache.refuel = refuel; refuelEl.textContent = refuel; }
 
-    var pit = fmt.has(f.pitWindowOpenLap) ? "Pit window: L" + Math.round(f.pitWindowOpenLap) : "";
+    // `pitWindowOpenLap` is the last lap the tank can complete (see FuelState),
+    // so it reads as a deadline — not a window opening.
+    var pit = fmt.has(f.pitWindowOpenLap) ? "Pit by L" + Math.round(f.pitWindowOpenLap) : "";
     if (cache.pit !== pit) { cache.pit = pit; pitEl.textContent = pit; }
   }
 
