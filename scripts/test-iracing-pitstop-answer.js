@@ -61,6 +61,17 @@ const frame = (pitService, rep) => ({
 });
 const ask = (ps, rep) => iracingAnswer('pitStop', frame(ps, rep));
 
+console.log('\n0) The planning wordings reach the phrase list (never the cloud)');
+{
+  const { matchGrammarText } = require('../electron/engineer');
+  for (const q of ["what's the planned stop", 'whats booked', "what's the stop plan", 'pit service', 'pit stop']) {
+    check(`"${q}" → pitStop`, matchGrammarText(q) === 'pitStop', String(matchGrammarText(q)));
+  }
+  check('"pit window" still the window', matchGrammarText('pit window') === 'pitWindow');
+  check('"when do we pit" still the window', matchGrammarText('when do we pit') === 'pitWindow');
+  check('"stop saving" still the fuel target', matchGrammarText('stop saving') === 'fuelTargetOff');
+}
+
 console.log('\n1) The pit menu as booked');
 {
   check('pitStop is off the LMU-only list', !LMU_ONLY_INTENTS.has('pitStop'));
