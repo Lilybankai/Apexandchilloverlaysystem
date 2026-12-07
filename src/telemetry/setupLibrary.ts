@@ -98,6 +98,33 @@ function sanitizeName(name: string): string {
 }
 
 /**
+ * The file name a setup gets inside LMU's own Settings/<track>/ folder.
+ *
+ * LMU silently leaves out of Browse Setups any .svm whose name is not plain
+ * ASCII. 2026-12-07: a tester's three downloads named "track — GT3 — …" (the
+ * app's default save name, U+2014 em dashes) sat in the folder but never
+ * showed in game; the one plain-named setup did, and renaming a missing one
+ * to plain text made it appear. So: dashes to "-", curly quotes to straight,
+ * accents off, anything else non-ASCII dropped. Display names inside the app
+ * keep their em dashes; only what lands in the sim's tree is folded.
+ */
+export function simFileBase(name: string): string {
+  const folded = String(name ?? '')
+    .replace(/[‐-―−]/g, '-')
+    .replace(/[‘-‛′]/g, "'")
+    .replace(/[“-‟″]/g, ' ')
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/[<>:"/\\|?*]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60)
+    .replace(/[ .]+$/, '');
+  return folded || 'Apex setup';
+}
+
+/**
  * What a driver is told when the game's folder is unknown.
  *
  * Names the fix, because the bare "LMU install not found" was actively
@@ -230,7 +257,7 @@ export class SetupLibrary {
       }
       for (const f of files) {
         if (path.extname(f).toLowerCase() !== '.svm') continue;
-        const key = sanitizeName(path.basename(f, path.extname(f))).toLowerCase();
+        const key = simFileBase(path.basename(f, path.extname(f))).toLowerCase();
         const list = byName.get(key) ?? [];
         list.push(path.join(this.settingsDir, folder, f));
         byName.set(key, list);
@@ -244,7 +271,7 @@ export class SetupLibrary {
       } catch {
         continue;
       }
-      for (const candidate of byName.get(e.name.toLowerCase()) ?? []) {
+      for (const candidate of byName.get(simFileBase(e.name).toLowerCase()) ?? []) {
         let theirs: string;
         try {
           theirs = sameSetupKey(fs.readFileSync(candidate, 'utf8'));
@@ -432,7 +459,7 @@ export class SetupLibrary {
     const dir = path.join(this.settingsDir, trackFolder);
     try {
       fs.mkdirSync(dir, { recursive: true });
-      const base = sanitizeName(name);
+      const base = simFileBase(name);
       let inGameName = base;
       // Never clobber a file already sitting in the sim's folder: it could be
       // the driver's own tune under the same name. Suffix instead.
@@ -453,6 +480,51 @@ export class SetupLibrary {
     } catch {
       /* sim not running — it rescans on launch */
     }
+  }
+
+  /**
+   * One-off repair for files this app wrote before simFileBase existed: every
+   * .svm under Settings/<track>/ whose name is not plain ASCII is renamed to
+   * its simFileBase form (suffixed, never overwriting). Safe because LMU could
+   * not list those files, so nothing relies on the old names. Async so a big
+   * Settings tree never stalls the main process. Returns how many were renamed.
+   */
+  public async repairSimNames(): Promise<number> {
+    if (!this.settingsDir) return 0;
+    const fsp = fs.promises;
+    let folders: string[];
+    try {
+      folders = await fsp.readdir(this.settingsDir);
+    } catch {
+      return 0;
+    }
+    let renamed = 0;
+    for (const folder of folders) {
+      const dir = path.join(this.settingsDir, folder);
+      let files: string[];
+      try {
+        files = await fsp.readdir(dir);
+      } catch {
+        continue; // not a folder
+      }
+      for (const f of files) {
+        const ext = path.extname(f);
+        if (ext.toLowerCase() !== '.svm' || /^[\x20-\x7E]*$/.test(f)) continue;
+        const base = simFileBase(path.basename(f, ext));
+        let target = base;
+        for (let n = 2; fs.existsSync(path.join(dir, `${target}.svm`)) && n < 100; n++) {
+          target = `${base} (${n})`;
+        }
+        try {
+          await fsp.rename(path.join(dir, f), path.join(dir, `${target}.svm`));
+          renamed++;
+        } catch {
+          /* locked or vanished — leave it, try again next launch */
+        }
+      }
+    }
+    if (renamed) await this.pokeSim();
+    return renamed;
   }
 
   /** Copies the raw .svm out — the share artifact any LMU player can use. */

@@ -4807,6 +4807,7 @@ function registerIpc() {
   };
 
   let setupLibrary = null;
+  let setupSimNamesRepaired = false;
   const getSetupLibrary = () => {
     const controller = getSetupController();
     const kb = lmuPaths();
@@ -4840,6 +4841,21 @@ function registerIpc() {
       // Cached alongside the controller so a folder picked in Settings takes
       // effect on the next Get/Load, with no restart and no stale null.
       setupLibrary.__settingsDir = settingsDir;
+      // Files written before 2026-12-07 kept "track — GT3 — …" em dashes in
+      // their names, and LMU never listed them. Rename them once per launch,
+      // in the background, off the first call's critical path.
+      if (settingsDir && !setupSimNamesRepaired) {
+        setupSimNamesRepaired = true;
+        const lib0 = setupLibrary;
+        setTimeout(() => {
+          lib0
+            .repairSimNames()
+            .then((n) => {
+              if (n) console.log(`[setups] renamed ${n} setup file(s) LMU could not list`);
+            })
+            .catch(() => {});
+        }, 5000);
+      }
     }
     return setupLibrary;
   };
@@ -5643,12 +5659,12 @@ function registerIpc() {
     if (!body.ok || !body.setup) return { ok: false, error: `Download refused (${body.reason || 'unknown'}).` };
     const s = body.setup;
     try {
-      const safe =
-        String(s.name)
-          .replace(/[<>:"/\\|?*]/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 60) || 'Community setup';
+      // One name rule for every file we put on disk: plain ASCII, because LMU
+      // leaves non-ASCII .svm names out of Browse Setups (simFileBase). The
+      // library and the cloud keep the real name.
+      const { simFileBase } = require(path.join(__dirname, '..', 'dist', 'telemetry', 'setupLibrary.js'));
+      const displayName = String(s.name || '').trim() || 'Community setup';
+      const safe = simFileBase(displayName);
 
       // Stage the file once under its readable name, then let the normal
       // import path file it into the library with full metadata.
@@ -5668,7 +5684,7 @@ function registerIpc() {
       // install land under identical names and neither can clobber a file the
       // driver already had.
       const lib = getSetupLibrary();
-      const placed = lib.writeIntoSim(s.svm, safe, s.trackFolder || '');
+      const placed = lib.writeIntoSim(s.svm, displayName, s.trackFolder || '');
       if (placed.ok) {
         await lib.pokeSim();
         sendIngameNotice({
