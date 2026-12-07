@@ -374,6 +374,30 @@ export interface LapTiming {
   delta: number;
   /** Current sector, `1`..`3`; {@link UNKNOWN_VALUE} if unknown. */
   sector: number;
+  /**
+   * The sim's own live deltas against each reference it publishes — iRacing
+   * only (LMU never sets this, and the Delta bar keys its reference picker off
+   * its presence). Each is seconds, negative = ahead, and
+   * {@link UNKNOWN_VALUE} while the sim flags it invalid or does not publish it.
+   */
+  deltaRefs?: LapDeltaRefs;
+}
+
+/**
+ * iRacing's `LapDeltaTo*` channels, each already gated on its `_OK` flag.
+ * See src/telemetry/iracing/irDeltaRefs.ts.
+ */
+export interface LapDeltaRefs {
+  /** Own best lap this session (`LapDeltaToBestLap`). */
+  best: number;
+  /** Fastest lap by anyone in the session (`LapDeltaToSessionBestLap`). */
+  sessionBest: number;
+  /** Own best sectors combined (`LapDeltaToOptimalLap`). */
+  optimal: number;
+  /** Best sectors by anyone combined (`LapDeltaToSessionOptimalLap`). */
+  sessionOptimal: number;
+  /** Own last lap (`LapDeltaToSessionLastlLap` — the SDK's spelling). */
+  last: number;
 }
 
 /**

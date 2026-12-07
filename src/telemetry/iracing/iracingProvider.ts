@@ -49,6 +49,7 @@ import { SimulatorProvider } from '../simulatorProvider';
 import { FuelCalculator } from '../fuelCalculator';
 import { PaceAverageTracker } from '../paceAverage';
 import { PitStopCounter } from '../pitStopCounter';
+import { readDeltaRefs } from './irDeltaRefs';
 import { predictLapsToFlag } from '../lapsToFlag';
 import { shouldWarnTraffic, shouldYield } from '../yieldAlert';
 import { assignClassPositions, copyClassPositions, normalizeClassFor } from '../carClass';
@@ -1296,6 +1297,9 @@ export class IRacingProvider implements TelemetryProvider {
                     ? round3(paceDeltas.tSession)
                     : UNKNOWN_VALUE,
               sector: sectorNow,
+              // Every reference iRacing deltas against, for the Delta bar's
+              // reference picker (irDeltaRefs.ts).
+              deltaRefs: readDeltaRefs(f),
             }
           : {
               current: UNKNOWN_VALUE,
