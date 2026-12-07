@@ -31,10 +31,10 @@
  * shows: my best (default, what it always showed), the session best by anyone,
  * my optimal, the session optimal, my last lap. While the chosen one is
  * invalid (iRacing's `_OK` false — no such lap yet, an off, a reset) the bar
- * steps down to the next reference that is valid — see CHAINS — and a small tag
- * beside PROJ always names the lap it is measuring against, amber when that is
- * a stand-in for the one picked. LMU sends no `deltaRefs`, so there the bar,
- * and the absence of any tag, are exactly as before.
+ * steps down to the next reference that is valid — see CHAINS — and the
+ * header's "vs BEST" names the lap it is really measuring against ("vs SESS
+ * BEST"), amber when that is a stand-in for the one picked. LMU sends no
+ * `deltaRefs`, so there the bar and its "vs BEST" are exactly as before.
  */
 (function () {
   "use strict";
@@ -113,13 +113,8 @@
     var predVal = document.createElement("span");
     predVal.className = "delta__predval";
     predVal.textContent = "—";
-    // Which lap the delta is against — iRacing only, empty (and so hidden by
-    // :empty) wherever the frame carries no `deltaRefs`.
-    var ref = document.createElement("span");
-    ref.className = "delta__ref";
     pred.appendChild(label);
     pred.appendChild(predVal);
-    pred.appendChild(ref);
     wrap.appendChild(pred);
 
     mount.appendChild(wrap);
@@ -127,7 +122,8 @@
     fillEl = fill;
     valueEl = value;
     predEl = predVal;
-    refEl = ref;
+    // The header's "vs BEST" (shells.js): which lap the delta is against.
+    refEl = rootEl.querySelector('[data-role="ref"]');
     setState("none");
 
     var pin = (new URLSearchParams(window.location.search).get("ref") || "").toLowerCase();
@@ -183,13 +179,12 @@
     return { d: UNK, tag: REF_TAG[refMode] || "", fallback: false };
   }
 
-  var refTag = "";
   var refFallback = null;
   function setRef(tag, fallback) {
-    if (tag !== refTag) {
-      refTag = tag;
-      refEl.textContent = tag;
-    }
+    if (!refEl) return;
+    // No tag (LMU) is the shell's own "vs BEST", so LMU reads as it always did.
+    var txt = "vs " + (tag || "BEST");
+    if (refEl.textContent !== txt) refEl.textContent = txt;
     var fb = fallback ? "1" : "0";
     if (fb !== refFallback) {
       refFallback = fb;

@@ -249,10 +249,11 @@ function bootWidget(search) {
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'overlay', 'js', 'widgets', 'delta.js'), 'utf8'), ctx, { filename: 'delta.js' });
   const root = el('section');
-  root.__roles = { mount: el('div') };
+  root.__roles = { mount: el('div'), ref: el('span') };
+  root.__roles.ref.textContent = 'vs BEST'; // the shell's header text
   widget.init(root, {});
   const value = findClass(root.__roles.mount, 'delta__value');
-  const ref = findClass(root.__roles.mount, 'delta__ref');
+  const ref = root.__roles.ref;
   return {
     root,
     ref,
@@ -274,62 +275,62 @@ console.log('\n4) The widget (vm)');
 {
   const w = bootWidget('');
   w.update(lapFrame(-0.2, null));
-  check('LMU frame (no deltaRefs): own delta, no tag', w.value.textContent === '−0.20' && w.ref.textContent === '',
+  check('LMU frame (no deltaRefs): own delta, header stays vs BEST', w.value.textContent === '−0.20' && w.ref.textContent === 'vs BEST',
     `${w.value.textContent} / "${w.ref.textContent}"`);
   check('and the bar state is ahead as before', w.root.getAttribute('data-delta') === 'ahead');
 
   w.update(lapFrame(-0.2, REFS));
-  check('iRacing default: my best, tagged BEST', w.value.textContent === '−0.20' && w.ref.textContent === 'BEST' &&
+  check('iRacing default: my best, header vs BEST', w.value.textContent === '−0.20' && w.ref.textContent === 'vs BEST' &&
     w.ref.getAttribute('data-fallback') === '0', `${w.value.textContent} ${w.ref.textContent}`);
 
   const want = { sessbest: ['+0.60', 'SESS BEST'], optimal: ['+0.30', 'OPTIMAL'], sessopt: ['+0.90', 'SESS OPT'], last: ['−0.40', 'LAST'] };
   for (const [mode, [txt, tag]] of Object.entries(want)) {
     w.setModes({ delta: mode });
     w.update(lapFrame(-0.2, REFS));
-    check(`${mode}: ${txt} tagged ${tag}`, w.value.textContent === txt && w.ref.textContent === tag &&
+    check(`${mode}: ${txt} tagged ${tag}`, w.value.textContent === txt && w.ref.textContent === 'vs ' + tag &&
       w.ref.getAttribute('data-fallback') === '0', `${w.value.textContent} ${w.ref.textContent}`);
   }
 
   w.setModes({ delta: 'sessbest' });
   w.update(lapFrame(-0.2, { ...REFS, sessionBest: UNKNOWN }));
   check('session best invalid: falls back to my best, amber', w.value.textContent === '−0.20' &&
-    w.ref.textContent === 'BEST' && w.ref.getAttribute('data-fallback') === '1', `${w.value.textContent} ${w.ref.textContent}`);
+    w.ref.textContent === 'vs BEST' && w.ref.getAttribute('data-fallback') === '1', `${w.value.textContent} ${w.ref.textContent}`);
 
   w.setModes({ delta: 'sessopt' });
   w.update(lapFrame(-0.2, { ...REFS, sessionOptimal: UNKNOWN }));
-  check('session optimal invalid: my optimal next', w.value.textContent === '+0.30' && w.ref.textContent === 'OPTIMAL' &&
+  check('session optimal invalid: my optimal next', w.value.textContent === '+0.30' && w.ref.textContent === 'vs OPTIMAL' &&
     w.ref.getAttribute('data-fallback') === '1');
 
   w.setModes({ delta: 'last' });
   w.update(lapFrame(-0.2, { ...REFS, last: UNKNOWN }, 0.15));
   check("last invalid: the app's own last-lap delta, still LAST, not amber", w.value.textContent === '+0.15' &&
-    w.ref.textContent === 'LAST' && w.ref.getAttribute('data-fallback') === '0', `${w.value.textContent} ${w.ref.textContent}`);
+    w.ref.textContent === 'vs LAST' && w.ref.getAttribute('data-fallback') === '0', `${w.value.textContent} ${w.ref.textContent}`);
   w.update(lapFrame(-0.2, { ...REFS, last: UNKNOWN }));
-  check('and with neither: my best, amber', w.value.textContent === '−0.20' && w.ref.textContent === 'BEST' &&
+  check('and with neither: my best, amber', w.value.textContent === '−0.20' && w.ref.textContent === 'vs BEST' &&
     w.ref.getAttribute('data-fallback') === '1');
 
   w.setModes({ delta: 'optimal' });
   w.update(lapFrame(UNKNOWN, { best: UNKNOWN, sessionBest: UNKNOWN, optimal: UNKNOWN, sessionOptimal: UNKNOWN, last: UNKNOWN }));
   check('nothing valid: a blank bar that still names the pick', w.value.textContent === '—' &&
-    w.ref.textContent === 'OPTIMAL' && w.root.getAttribute('data-delta') === 'none');
+    w.ref.textContent === 'vs OPTIMAL' && w.root.getAttribute('data-delta') === 'none');
 
   w.setModes({ delta: 'best' });
   w.update(lapFrame(UNKNOWN, { ...REFS, best: -1.001 }));
   check("my best at a real -1.000 (lap.delta can't carry it) still shows", w.value.textContent === '−1.00' &&
-    w.ref.textContent === 'BEST', w.value.textContent);
+    w.ref.textContent === 'vs BEST', w.value.textContent);
 
   w.setModes({ delta: 'bogus' });
   w.update(lapFrame(-0.2, REFS));
-  check('an unknown mode reads as my best', w.ref.textContent === 'BEST');
+  check('an unknown mode reads as my best', w.ref.textContent === 'vs BEST');
 
   w.setModes({ delta: 'sessbest' });
   w.update(lapFrame(-0.2, null));
-  check('a picked reference does nothing on LMU', w.value.textContent === '−0.20' && w.ref.textContent === '');
+  check('a picked reference does nothing on LMU', w.value.textContent === '−0.20' && w.ref.textContent === 'vs BEST');
 
   const pinned = bootWidget('?ref=last');
   pinned.setModes({ delta: 'sessbest' });
   pinned.update(lapFrame(-0.2, REFS));
-  check('?ref= pins the reference over the card', pinned.value.textContent === '−0.40' && pinned.ref.textContent === 'LAST');
+  check('?ref= pins the reference over the card', pinned.value.textContent === '−0.40' && pinned.ref.textContent === 'vs LAST');
 }
 
 /* -------------------------------------------------------------------------- */
