@@ -731,6 +731,45 @@ const LINE_FACTS = {
   'qualiTimeLeft@iracing': [{ verdict: 'lastLapLimit', timeLeftSec: 250, lapLimit: 2 }, { verdict: 'outLap', lapLimit: 2 }],
   'qualiGrid@iracing': [{ classPosition: 4, position: 4, provisional: false, lapLimited: true }, { classPosition: 4, position: 4, provisional: true, lapLimited: true }],
   'qualiLap@iracing': [{ verdict: 'deleted', sim: 'iracing' }],
+  // RaceRoom (r3eEngineerCalls.ts, 2026-12-08): incident points, cut warnings,
+  // penalties by kind and reason, the last lap off the clock, the rating.
+  r3eIncident: [
+    { sim: 'r3e', added: 4, type: 'contact', points: 8, cuts: 0, pointsLimit: 30, left: 22 },
+    { sim: 'r3e', added: 1, cut: true, points: 9, cuts: 1, pointsLimit: 30, left: 21 },
+    { sim: 'r3e', added: 1, cut: true, points: 21, cuts: 9, pointsLimit: 30, left: 9, warn: 'near' },
+    { sim: 'r3e', added: 4, type: 'contact', points: 28, cuts: 9, pointsLimit: 30, left: 2, warn: 'last' },
+    { sim: 'r3e', added: 1, cut: true, cuts: 3 },
+    { sim: 'r3e', added: 2, points: 6 },
+  ],
+  'penalty@r3e': [
+    { sim: 'r3e', penalty: 'driveThrough', penaltyType: 'drive-through', reason: 'falseStart' },
+    { sim: 'r3e', penalty: 'stopAndGo', penaltyType: 'stop-and-go', reason: 'pitSpeeding', seconds: 10 },
+    { sim: 'r3e', penalty: 'slowDown', penaltyType: 'slow-down', reason: 'cutTrack', seconds: 1 },
+    { sim: 'r3e', penalty: 'timeDeduction', penaltyType: 'time penalty', seconds: 5 },
+    { sim: 'r3e', penalty: 'pitStop', penaltyType: 'pit-stop penalty', reason: 'ignoredPitWindow' },
+    { sim: 'r3e', flag: 'dq', penaltyType: 'disqualification', reason: 'excessiveCutting' },
+    { sim: 'r3e', flag: 'dq', penaltyType: 'disqualification', points: 30, pointsLimit: 30 },
+    { sim: 'r3e', flag: 'furled', warning: 'blueFlag' },
+    { sim: 'r3e', flag: 'furled', warning: 'blueFlagFinal' },
+    { sim: 'r3e', flag: 'furled', warning: 'wrongWay' },
+    { sim: 'r3e', flag: 'yellowGain', places: 2 },
+    { sim: 'r3e', flag: 'black', penaltyType: 'black flag' },
+  ],
+  'penaltyServed@r3e': [
+    { sim: 'r3e', penalty: 'slowDown', stillToServe: 'driveThrough' },
+    { sim: 'r3e', penalty: 'driveThrough' },
+    { sim: 'r3e', penalty: 'stopAndGo', stillToServe: 'pitStop' },
+    { sim: 'r3e', flag: 'black' },
+  ],
+  'finalLap@r3e': [{ sim: 'r3e', position: 15 }, { sim: 'r3e' }],
+  'checkered@r3e': [
+    { sim: 'r3e', position: 15, startPosition: 5 },
+    { sim: 'r3e', position: 3, ratingDelta: -12, reputationDelta: 1.3 },
+    { sim: 'r3e', position: 3, ratingDelta: 8 },
+  ],
+  'sectorYellow@r3e': [{ sim: 'r3e', sectors: '3', aheadM: 206, lapM: 4897 }, { sim: 'r3e', sectors: '1,3', aheadM: 1200, lapM: 4897 }],
+  'raceStart@r3e': [{ sim: 'r3e', startPosition: 5, startClassPosition: 5 }],
+  'yieldTo@r3e': [{ sim: 'r3e', blueFlag: true, name: 'Driver 3', gapSec: 1.2, lapping: true, sameClass: true }],
 };
 
 function lineDiscipline() {
@@ -861,7 +900,7 @@ async function matureRadio() {
 
   // Safety and everything else: the same words whatever the tone.
   const isMistake = ([k, f]) =>
-    ['incident', 'penalty', 'trackLimits', 'yieldTo', 'irIncident'].includes(k) ||
+    ['incident', 'penalty', 'trackLimits', 'yieldTo', 'irIncident', 'r3eIncident'].includes(k) ||
     (k === 'positionChange' && f.gained === false) ||
     ((k === 'qualiLap' || k === 'practiceLap') && f.verdict === 'deleted');
   const notMistakes = sweep.filter((e) => !isMistake(e));

@@ -178,7 +178,8 @@ if (ruleMatch) {
     }
     check(`${sim}: untagged shows`, !hides(sim, undefined));
   }
-  check('r3e: "lmu iracing" (the Engineer tab) is hidden', hides('r3e', 'lmu iracing'));
+  check('r3e: an "lmu iracing" tag is hidden', hides('r3e', 'lmu iracing'));
+  check('r3e: "lmu iracing r3e" (the Engineer tab) shows', !hides('r3e', 'lmu iracing r3e'));
   check('r3e: "iracing r3e" (rating rows) shows', !hides('r3e', 'iracing r3e'));
   check('lmu: "iracing r3e" is hidden', hides('lmu', 'iracing r3e'));
   check('no data-sim reads as LMU', !hides(undefined, 'lmu') && hides(undefined, 'r3e') && hides(undefined, 'iracing'));
@@ -230,7 +231,9 @@ const engView = tagOf(/data-view="engineer" data-sims="([^"]*)"/);
 const engSims = [...GATES.ENGINEER_SIMS].sort().join(' ');
 check('Engineer tab tags = sim-gates ENGINEER_SIMS', engTab && engTab.split(' ').sort().join(' ') === engSims, engTab);
 check('Engineer view tags = sim-gates ENGINEER_SIMS', engView && engView.split(' ').sort().join(' ') === engSims, engView);
-check('Engineer is hidden on RaceRoom in v1', hides('r3e', engTab));
+// The race engineer runs on RaceRoom since 2026-12-08 (r3eEngineerCalls.ts);
+// Practice and Training too (coaching, beta-gated like LMU).
+check('Engineer shows on RaceRoom', !hides('r3e', engTab));
 for (const tab of ['setups', 'fuel', 'schedule']) {
   check(`${tab} stays LMU-only`, tagOf(new RegExp(`data-tab="${tab}" data-sims="([^"]*)"`)) === 'lmu');
 }
@@ -297,7 +300,11 @@ const { createActions } = require('../electron/actions.js');
 const acts = createActions({ engineerAsk: async () => ({}), engineerSpeak: async () => ({}) }).list();
 const eng = acts.filter((a) => a.group === 'Engineer');
 check('engineer actions exist', eng.length > 0);
-check('no engineer binding is offered on RaceRoom', eng.every((a) => Array.isArray(a.sims) && !a.sims.includes('r3e')));
+check('every engineer binding is offered on RaceRoom', eng.every((a) => Array.isArray(a.sims) && a.sims.includes('r3e')));
+check('the sector-times call: LMU and RaceRoom, not iRacing', (() => {
+  const a = eng.find((x) => x.id === 'engineer.call.sectors');
+  return !!a && a.sims.includes('lmu') && a.sims.includes('r3e') && !a.sims.includes('iracing');
+})());
 check('engineer bindings still on LMU', eng.every((a) => a.sims.includes('lmu')));
 check('Pit strategy stays LMU-only', acts.filter((a) => a.group === 'Pit strategy').every((a) => a.sims.join() === 'lmu'));
 

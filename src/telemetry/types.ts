@@ -2554,6 +2554,84 @@ export interface R3eSessionInfo {
   corners?: number;
   /** The live global leaderboard for this layout + class (Leaderboard Challenge only). */
   qualiBoard?: R3eQualiBoard;
+  /**
+   * The race engineer's facts (flags, penalties, incidents, the last lap) —
+   * `r3e/r3eRaceControl.ts`. Only while the car driven on this PC is the
+   * focused one; omitted while spectating.
+   */
+  raceControl?: R3eRaceControl;
+}
+
+/** A RaceRoom penalty type (`penalties.*` / `penaltyType`). */
+export type R3ePenaltyKind = 'driveThrough' | 'stopAndGo' | 'pitStop' | 'timeDeduction' | 'slowDown';
+
+/** One penalty the player has pending. */
+export interface R3ePendingPenalty {
+  kind: R3ePenaltyKind;
+  /**
+   * The struct's value: 0 for a drive-through, seconds to stand for a
+   * stop-and-go, seconds left to give back for a slow-down (counts down to 0
+   * as the driver lifts — 1.0 → 0 over ~46 s in the 2026-12-08 race).
+   */
+  value: number;
+  /** Why, as a key (`falseStart`, `cutTrack`, …), when it was read as it was issued. */
+  reason?: string;
+}
+
+/**
+ * RaceRoom race control for the race engineer, read from `$R3E` each poll
+ * (verified against the 2026-12-08 ranked race capture — see r3eRaceControl.ts).
+ */
+export interface R3eRaceControl {
+  /** `flags.yellow`: the player is in, or ~350 m from, a yellow zone. */
+  yellow: boolean;
+  /** `flags.yellowCausedIt`. */
+  yellowCausedIt: boolean;
+  /** `flags.yellowPositionsGained`: places taken under yellow, to give back. */
+  yellowPositionsGained: number;
+  /** Signed metres to the nearest yellow incident (+ = ahead); {@link UNKNOWN_VALUE} when none. */
+  closestYellowM: number;
+  blue: boolean;
+  black: boolean;
+  /** The chequered flag is out FOR US (from ~16 s after the leader finished until we cross). */
+  checkered: boolean;
+  /** `flags.black_and_white`: a warning and why. */
+  warning: 'none' | 'blueFlag' | 'blueFlagFinal' | 'wrongWay' | 'cut';
+  /** Penalties pending, one entry per type. */
+  pending: R3ePendingPenalty[];
+  /** `num_penalties`. */
+  numPenalties: number;
+  /** -1 when the session does not count them. */
+  incidentPoints: number;
+  /** -1 when unlimited. */
+  maxIncidentPoints: number;
+  cutWarnings: number;
+  /** `finish_status` of our car. */
+  finishStatus: 'none' | 'finished' | 'dnf' | 'dnq' | 'dns' | 'dq' | 'unknown';
+  /** Why we were disqualified, as a key, when read. */
+  dqReason?: string;
+  /**
+   * Our current lap is the last one: the leader takes the flag before we
+   * next reach the line (timed races from the clock and the leader's pace;
+   * lap races from the count — never `flags.white`, which pulses with yellows).
+   */
+  finalLap: boolean;
+  /** Our lap fraction when {@link finalLap} was established ({@link UNKNOWN_VALUE} before). */
+  finalLapAtFraction: number;
+  /** 0 off, 1-5 reds, 6 green (lights out); -1 n/a. */
+  startLights: number;
+  inPitlane: boolean;
+  /** `control_type` 1: the game is driving our car (pit-lane penalty run, the in-lap). */
+  gameDriving: boolean;
+  /** `fuel_use_active`: -1 n/a, 0 off, else the multiplier. */
+  fuelUse: number;
+  /** `tire_wear_active`: -1 n/a, 0 off, else the multiplier. */
+  tyreWear: number;
+  /** Component HEALTH 0..1 (1 = intact); absent when damage is off. */
+  damage?: { engine: number; transmission: number; aero: number; suspension: number };
+  /** Aid states: -1 n/a, 0 off, 1 on (5 = acting, reported as 1). */
+  tc: number;
+  abs: number;
 }
 
 /** The global Time Attack board for the current layout + class. */

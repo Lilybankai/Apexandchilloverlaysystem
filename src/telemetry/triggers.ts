@@ -76,6 +76,7 @@ import {
 } from './paceTargets';
 import { TrafficCallTracker } from './trafficCalls';
 import { IrEngineerCalls, type IrCallHost } from './irEngineerCalls';
+import { R3eEngineerCalls, type R3eCallHost } from './r3eEngineerCalls';
 
 /* -------------------------------------------------------------------------- */
 /*  What the engineer can be told about                                        */
@@ -163,6 +164,11 @@ export type EngineerTriggerKind =
   | 'irRepair'
   /** Under an iRacing caution: pits open / closed, one lap to green. */
   | 'irCaution'
+  /**
+   * RaceRoom incident points / cut warnings (r3eEngineerCalls.ts): the
+   * settled step, whether it was a cut, and the count against the limit.
+   */
+  | 'r3eIncident'
   /** Qualifying/practice hotlap calls — see `sessionCalls.ts` for each kind. */
   | SessionCallKind;
 
@@ -189,6 +195,8 @@ export const TRIGGER_PRIORITY: Readonly<Record<EngineerTriggerKind, number>> = {
   // iRacing incident points — the same story as LMU's limits points, with a
   // disqualification at the end of it.
   irIncident: 57,
+  // RaceRoom's incident points and cut warnings — the same story again.
+  r3eIncident: 57,
   checkered: 65,
   finalLap: 60,
   penaltyServed: 55,
@@ -330,6 +338,9 @@ const COOLDOWN_MS: Readonly<Partial<Record<EngineerTriggerKind, number>>> = {
   irIncident: 8_000,
   irRepair: 5_000, // the meatball and the tow were 9 s apart and both are news
   irCaution: 20_000,
+  // A cut call is already rate-limited in r3eEngineerCalls.ts (45 s); this
+  // only stops a contact and a cut landing back to back.
+  r3eIncident: 8_000,
   fuelWindow: 90_000,
   fuelCritical: 60_000,
   fullCourseYellow: 30_000,
@@ -393,7 +404,18 @@ const GLOBAL_GATE_EXEMPT: ReadonlySet<EngineerTriggerKind> = new Set<EngineerTri
   'incident',
   'irIncident',
   'irRepair',
+  'r3eIncident',
 ]);
+
+/**
+ * A RaceRoom penalty skips the gate too: each one carries an instruction with a
+ * clock on it (lift and give a second back, serve the drive-through), and in
+ * the 2026-12-08 race the second slow-down landed 8 s after a contact call
+ * and was dropped stale behind it. LMU and iRacing penalties are unchanged.
+ */
+function gateExempt(t: EngineerTrigger): boolean {
+  return GLOBAL_GATE_EXEMPT.has(t.kind) || (t.kind === 'penalty' && t.facts.sim === 'r3e');
+}
 
 /** The whole car's damage as one number: aero plus the four corners. */
 function damageTotal(d: { aero?: number; suspension?: readonly number[] }): number {
@@ -989,6 +1011,12 @@ export class EngineerTriggers {
     offer: (kind, atMs, detail, facts) => this.offer(kind, atMs, detail, facts),
     cooling: (kind, atMs) => this.cooling(kind, atMs),
   };
+  /** RaceRoom's incident, penalty, flag and last-lap calls (r3eEngineerCalls.ts). */
+  private readonly r3eCalls = new R3eEngineerCalls();
+  private readonly r3eHost: R3eCallHost = {
+    offer: (kind, atMs, detail, facts) => this.offer(kind, atMs, detail, facts),
+    cooling: (kind, atMs) => this.cooling(kind, atMs),
+  };
   private readonly sessionHost: SessionCallHost = {
     offer: (kind, atMs, detail, facts) => this.offer(kind, atMs, detail, facts),
     cooling: (kind, atMs) => this.cooling(kind, atMs),
@@ -1070,6 +1098,7 @@ export class EngineerTriggers {
     this.lastPracticePaceLap = UNKNOWN_VALUE;
     this.sessionCalls.reset();
     this.irCalls.reset();
+    this.r3eCalls.reset();
     this.traffic.reset();
     this.lastFiredAt.clear();
     this.firedOnce.clear();
@@ -1137,6 +1166,7 @@ export class EngineerTriggers {
       this.observePracticePace(frame);
       this.sessionCalls.observe(frame, now);
       this.irCalls.observe(frame);
+      this.r3eCalls.observe(frame);
       this.primed = true;
       return null;
     }
@@ -1160,6 +1190,7 @@ export class EngineerTriggers {
     this.detectPracticePace(frame, now);
     this.sessionCalls.detect(frame, now, this.sessionHost);
     this.irCalls.detect(frame, now, this.irHost);
+    this.r3eCalls.detect(frame, now, this.r3eHost);
   }
 
   /**
@@ -1172,7 +1203,10 @@ export class EngineerTriggers {
     // iRacing says these differently (a white flag, a pace car, a grid to
     // compare the result with) — the phrasebook reads `sim`.
     const ir = frame.source === 'iracing';
-    const sim: Record<string, string | number | boolean> = ir ? { sim: 'iracing' } : {};
+    // RaceRoom: the grid slot, the yellow's distance, the last lap from the
+    // clock (r3eEngineerCalls.ts — its flags.white pulses with yellows).
+    const r3e = frame.source === 'r3e';
+    const sim: Record<string, string | number | boolean> = ir ? { sim: 'iracing' } : r3e ? { sim: 'r3e' } : {};
     const edges = flagEdges(
       {
         phase: this.prevPhase,
@@ -1215,6 +1249,15 @@ export class EngineerTriggers {
             if (cause.aheadM !== undefined) facts.aheadM = cause.aheadM;
             if (frame.session.trackLengthM) facts.lapM = frame.session.trackLengthM;
           }
+          if (r3e) {
+            // RaceRoom publishes how far up the road the nearest incident is.
+            facts.sim = 'r3e';
+            const m = frame.r3e?.raceControl?.closestYellowM;
+            if (facts.aheadM === undefined && known(m) && m! > 0) {
+              facts.aheadM = m!;
+              if (frame.session.trackLengthM) facts.lapM = frame.session.trackLengthM;
+            }
+          }
           this.offer('sectorYellow', now, `local yellow — S${lit.join(' S')}`, facts);
           break;
         }
@@ -1234,10 +1277,15 @@ export class EngineerTriggers {
             ...(ir && known(this.irCalls.gridPosition().position)
               ? { startPosition: this.irCalls.gridPosition().position, startClassPosition: this.irCalls.gridPosition().classPosition }
               : {}),
+            ...(r3e && known(this.r3eCalls.gridPosition().position)
+              ? { startPosition: this.r3eCalls.gridPosition().position, startClassPosition: this.r3eCalls.gridPosition().classPosition }
+              : {}),
           });
           this.seenGreen = true;
           break;
         case 'finalLap':
+          // RaceRoom: r3eEngineerCalls.ts calls it at the start of OUR last lap.
+          if (r3e) break;
           this.offer('finalLap', now, 'last lap', {
             position: frame.player?.position ?? UNKNOWN_VALUE,
             ...sim,
@@ -1261,6 +1309,8 @@ export class EngineerTriggers {
                   startClassPosition: this.irCalls.startPosition().classPosition,
                 }
               : {}),
+            // RaceRoom: the start we watched, and the projected rating change.
+            ...(r3e ? this.r3eCalls.checkeredFacts(frame) : {}),
           });
           break;
       }
@@ -1324,8 +1374,9 @@ export class EngineerTriggers {
    * counted (see `trackLimits.ts`).
    */
   private detectPenalties(frame: TelemetryFrame, now: number): void {
-    // iRacing's black flag, warning and DQ are irEngineerCalls.ts' calls.
-    if (frame.source === 'iracing') return;
+    // iRacing's black flag, warning and DQ are irEngineerCalls.ts' calls;
+    // RaceRoom's penalties (with their kind and reason) are r3eEngineerCalls.ts'.
+    if (frame.source === 'iracing' || frame.source === 'r3e') return;
     const penalties = frame.player?.trackLimits?.penalties;
     if (!known(penalties)) return;
     if (!known(this.prevPenalties)) return;
@@ -1351,8 +1402,9 @@ export class EngineerTriggers {
    * their cuts are invisible to us and the total would be ours alone.
    */
   private detectTrackLimits(frame: TelemetryFrame, now: number): void {
-    // On iRacing the block carries incident points: irEngineerCalls.ts says those.
-    if (frame.source === 'iracing') return;
+    // On iRacing the block carries incident points: irEngineerCalls.ts says
+    // those; on RaceRoom incident points and cut warnings, r3eEngineerCalls.ts.
+    if (frame.source === 'iracing' || frame.source === 'r3e') return;
     const tl = frame.player?.trackLimits;
     const charged = tl?.charged;
     if (!tl || !known(charged) || !known(this.prevCharged)) return;
@@ -1692,10 +1744,10 @@ export class EngineerTriggers {
     if (now - this.pendingSince < this.coalesceMs) return null;
 
     const gated = this.lastCueAt !== 0 && now - this.lastCueAt < this.globalMinIntervalMs;
-    if (gated && this.pending.some((t) => GLOBAL_GATE_EXEMPT.has(t.kind))) {
+    if (gated && this.pending.some(gateExempt)) {
       // Send the exempt call now, alone; the rest keep waiting on the gate.
-      const go = this.pending.filter((t) => GLOBAL_GATE_EXEMPT.has(t.kind));
-      this.pending = this.pending.filter((t) => !GLOBAL_GATE_EXEMPT.has(t.kind));
+      const go = this.pending.filter(gateExempt);
+      this.pending = this.pending.filter((t) => !gateExempt(t));
       if (this.pending.length) this.pendingSince = Math.min(...this.pending.map((t) => t.atMs));
       return this.emit(frame, now, go);
     }

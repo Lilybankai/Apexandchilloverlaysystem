@@ -89,6 +89,7 @@ import { R3eLaps } from './r3eLaps';
 import { R3eRanked, type R3eFetchJson } from './ranked';
 import { toR3eDemo } from './r3eDemo';
 import { R3ePitWall, r3eFuelUseOff, r3eFuelUseOffState, withR3eFuelUse } from './r3ePit';
+import { R3eRaceControlReader } from './r3eRaceControl';
 
 /* -------------------------------------------------------------------------- */
 /*  Constants and enums                                                       */
@@ -382,6 +383,8 @@ export class R3eProvider implements TelemetryProvider {
   private readonly pitWall = new R3ePitWall();
   private readonly paceAvg = new PaceAverageTracker();
   private readonly profile = new LapProfile();
+  /** The race engineer's block (r3eRaceControl.ts). */
+  private readonly raceControl = new R3eRaceControlReader();
   /** Our RaceRoom user id, learned while we (or the pit-lane AI) drive; -1 until then. */
   private ownUserId = -1;
   /** Leader's lap count when a timed race's clock ran out (-1 = not yet). */
@@ -546,6 +549,7 @@ export class R3eProvider implements TelemetryProvider {
     this.laps.reset();
     this.ranked.reset();
     this.profile.reset(0);
+    this.raceControl.reset();
   }
 
   /**
@@ -1040,6 +1044,9 @@ export class R3eProvider implements TelemetryProvider {
       cutTrackWarnings: or(cutWarnings, -1),
       ...(rk.corners !== undefined ? { corners: rk.corners } : {}),
       ...(rk.qualiBoard ? { qualiBoard: rk.qualiBoard } : {}),
+      ...(ownIsFocus && !inReplay
+        ? { raceControl: this.raceControl.read(buf, { isRace, phase, lengthFormat, totalLaps, refLapSec: refLap, standings, playerSlot }) }
+        : {}),
     };
 
     const maxRpm = fin(maxRps) && maxRps > 0 ? Math.round(maxRps * RPS_TO_RPM) : 8000;
