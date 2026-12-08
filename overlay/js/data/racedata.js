@@ -178,6 +178,24 @@
       dlc: "US Track Pass 2",
       layouts: [{ id: "road_atlanta", name: "Full Circuit", length: 4.088 }],
     },
+    // US Track Pack 3 (LMU 1.5, 2026-12-08).
+    {
+      id: "watkins_glen",
+      name: "Watkins Glen International",
+      location: "Watkins Glen, USA",
+      dlc: "US Track Pack 3",
+      layouts: [
+        { id: "watkins_glen_gp", name: "Grand Prix", length: 5.552 },
+        { id: "watkins_glen_short", name: "Short Course", length: 3.907 },
+      ],
+    },
+    {
+      id: "indianapolis",
+      name: "Indianapolis Motor Speedway",
+      location: "Indianapolis, USA",
+      dlc: "US Track Pack 3",
+      layouts: [{ id: "indianapolis_rc", name: "Road Course", length: 3.925 }],
+    },
   ];
 
   var CAR_CLASSES = [
@@ -496,6 +514,9 @@
     laguna_seca: { hypercar: 71.5, lmp2: 74.8, lmp3: 77.9, gte: 80.5, lmgt3: 81.8 },
     long_beach: { hypercar: 72.5, lmp2: 75.5, lmp3: 78.5, gte: 80.5, lmgt3: 82.0 },
     road_atlanta: { hypercar: 70.0, lmp2: 73.0, lmp3: 76.5, gte: 78.5, lmgt3: 80.0 },
+    watkins_glen_gp: { hypercar: 92.0, lmp2: 95.5, lmp3: 100.5, gte: 102.5, lmgt3: 104.0 },
+    watkins_glen_short: { hypercar: 66.5, lmp2: 69.0, lmp3: 72.5, gte: 74.0, lmgt3: 75.0 },
+    indianapolis_rc: { hypercar: 78.0, lmp2: 81.0, lmp3: 84.5, gte: 86.0, lmgt3: 87.5 },
   };
 
   /* --------------------------------- helpers ------------------------------ */

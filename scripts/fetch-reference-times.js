@@ -128,7 +128,15 @@ async function main() {
       `${data.doc.sheetUpdated ? ` — sheet updated ${data.doc.sheetUpdated}` : ''}`,
   );
   for (const s of data.skipped) console.log(`  skipped: ${s}`);
-  for (const p of data.pending) console.log(`  pending: ${p} (on the sheet, no times yet)`);
+  const upcoming = new Set(
+    CIRCUITS.flatMap((c) => c.layouts).filter((l) => l.upcoming).map((l) => l.id),
+  );
+  for (const p of data.pending) {
+    // An `upcoming` layout may simply not be on the sheet yet; once its label
+    // turns up, it is pending like any other until the times fill in.
+    const why = upcoming.has(p) ? 'shipped in the game, no sheet times yet' : 'on the sheet, no times yet';
+    console.log(`  pending: ${p} (${why})`);
+  }
 
   let before = '';
   try {

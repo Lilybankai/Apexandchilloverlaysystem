@@ -330,7 +330,9 @@ export function spokenClass(cls: string, plural = false): string {
       ? 'Hypercar'
       : cls === 'LMP2_ELMS'
         ? 'LMP2'
-        : cls;
+        : cls === 'GARAGE56'
+          ? 'Garage 56'
+          : cls;
   return plural ? `${base}s` : base;
 }
 

@@ -131,15 +131,20 @@ const HYPERCARS = [
 ];
 
 const CLASS_MARKERS = [
-  { cls: 'LMGT3', test: (n) => n.includes('lmgt3') || n.includes('_gt3') || n.endsWith('gt3') },
+  // Any 'gt3' in the folder name: Porsche_911GT3R, Mercedes_AMGGT3Evo and
+  // McLaren_720sGT3Evo carry it with no underscore before it.
+  { cls: 'LMGT3', test: (n) => n.includes('gt3') },
   { cls: 'LMGTE', test: (n) => n.includes('lmgte') || n.includes('gte_') || n.includes('_gte') },
   { cls: 'LMP2', test: (n) => n.includes('lmp2') || n.includes('oreca_07') || n.includes('_p217') },
-  { cls: 'LMP3', test: (n) => n.includes('lmp3') || n.includes('jsp3') || n.includes('duqueine') },
+  { cls: 'LMP3', test: (n) => n.includes('lmp3') || n.includes('jsp3') || n.includes('duqueine') ||
+      n.includes('ginetta') || n.includes('adess') },
+  // LMU 1.5 (2026-12-08): the Garage 56 NASCAR, folder Camaro_ZL1_2023.
+  { cls: 'Garage 56', test: (n) => n.includes('camaro') || n.includes('garage56') || n.includes('g56') },
   { cls: 'Hypercar', test: (n) => HYPERCARS.some((h) => n.includes(h)) },
 ];
 
 /** Display order for the chips, so two events never disagree on arrangement. */
-const CLASS_ORDER = ['Hypercar', 'LMP2', 'LMP3', 'LMGTE', 'LMGT3'];
+const CLASS_ORDER = ['Hypercar', 'LMP2', 'Garage 56', 'LMP3', 'LMGTE', 'LMGT3'];
 
 /**
  * The distinct classes an event runs, from its car list. Unrecognised cars are

@@ -13,10 +13,10 @@
  *   - Default VE %/lap is derived (fuelPerLap / fuelCapacity) * 100 — an
  *     approximation the driver should override with the in-game HUD value.
  *   - LMP2 runs a 75L cap at Le Mans (getDefaultTankCapacity handles it).
- *   - Daytona / Laguna Seca / Long Beach / Road Atlanta numbers are estimates
- *     until US Track Pass matures; pack 2 (Long Beach + Road Atlanta) landed
- *     2026-09-22, pack 3 (Dec 2026) adds two more — extend CIRCUITS +
- *     DEFAULT_LAP_TIMES when they land.
+ *   - Daytona / Laguna Seca / Long Beach / Road Atlanta / Watkins Glen /
+ *     Indianapolis numbers are estimates until US Track Pass matures; pack 2
+ *     (Long Beach + Road Atlanta) landed 2026-09-22, pack 3 (Watkins Glen GP +
+ *     Short, Indianapolis road course) with LMU 1.5 on 2026-12-08.
  *
  * Loaded as a classic script by the panel (window.APEX_FUEL_DATA) and
  * require()d by scripts/test-fuelcalc.js — keep it dependency-free.
@@ -202,6 +202,28 @@
       dlc: "US Track Pass 2",
       layouts: [
         { id: "road_atlanta", name: "Full Circuit", length: 4.088 },
+      ],
+    },
+    {
+      id: "watkins_glen",
+      name: "Watkins Glen International",
+      location: "Watkins Glen, USA",
+      dlc: "US Track Pack 3",
+      layouts: [
+        // LMU 1.5 (2026-12-08). Lengths as LMU's /rest/race/track lists them
+        // ("Watkins Glen International" / "Watkins Glen Short").
+        { id: "watkins_glen_gp", name: "Grand Prix", length: 5.552 },
+        { id: "watkins_glen_short", name: "Short Course", length: 3.907 },
+      ],
+    },
+    {
+      id: "indianapolis",
+      name: "Indianapolis Motor Speedway",
+      location: "Indianapolis, USA",
+      dlc: "US Track Pack 3",
+      layouts: [
+        // "Indianapolis Road Course" in /rest/race/track.
+        { id: "indianapolis_rc", name: "Road Course", length: 3.925 },
       ],
     },
   ];
@@ -546,6 +568,12 @@
     // IMSA reference laps, override in-app until measured
     long_beach:               { hypercar: 72.5, lmp2: 75.5, lmp3: 78.5, gte: 80.5, lmgt3: 82.0 },
     road_atlanta:             { hypercar: 70.0, lmp2: 73.0, lmp3: 76.5, gte: 78.5, lmgt3: 80.0 },
+    // Watkins Glen / Indianapolis (US Track Pack 3, LMU 1.5, 2026-12-08) —
+    // estimated from IMSA reference laps (the short course scaled off the GP),
+    // override in-app until measured
+    watkins_glen_gp:          { hypercar: 92.0, lmp2: 95.5, lmp3: 100.5, gte: 102.5, lmgt3: 104.0 },
+    watkins_glen_short:       { hypercar: 66.5, lmp2: 69.0, lmp3: 72.5, gte: 74.0, lmgt3: 75.0 },
+    indianapolis_rc:          { hypercar: 78.0, lmp2: 81.0, lmp3: 84.5, gte: 86.0, lmgt3: 87.5 },
   };
 
   // Layouts that share consumption data with another layout of the same circuit

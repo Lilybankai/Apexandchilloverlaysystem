@@ -28,11 +28,22 @@ import { UNKNOWN_VALUE, type RelativeEntry, type StandingEntry } from './types';
  * group in the tower that is really two, and score both against one reference.
  * They sit adjacent because they are adjacent in pace: the ELMS car is the
  * slower of the two, so it ranks just behind.
+ *
+ * GARAGE56 is LMU 1.5's (2026-12-08) Garage 56 NASCAR Camaro, raced as a class
+ * of its own (a G56 sprint, and a Hypercar + G56 one-stint daily). It sits
+ * where the real car sat at Le Mans 2023: well off the prototypes, quicker
+ * than GTE and GT3 (3:49 against the GTE-Am pole's 3:51 and LMP2's 3:32).
+ * LMU's own class string is **`Innovative`** (read off `/rest/race/car`'s
+ * `fullPathTree` on release day, the same field that says `LMP2_ELMS`); the
+ * other aliases are the names the game uses for it elsewhere (`G56` in its
+ * event art, "Garage 56" in its event names). The canonical key is GARAGE56,
+ * not INNOVATIVE, because that is what a driver calls it.
  */
 export const CLASS_ORDER = [
   'HYPERCAR',
   'LMP2',
   'LMP2_ELMS',
+  'GARAGE56',
   'LMP3',
   'GTE',
   'GT3',
@@ -60,6 +71,12 @@ const ALIASES: Record<string, CanonicalClass> = {
   // LMU spells it `LMP2_ELMS`; the key strips the underscore.
   LMP2ELMS: 'LMP2_ELMS',
   P2ELMS: 'LMP2_ELMS',
+  GARAGE56: 'GARAGE56',
+  G56: 'GARAGE56',
+  NASCAR: 'GARAGE56',
+  NASCARG56: 'GARAGE56',
+  INNOVATIVE: 'GARAGE56',
+  INNOVATIVECAR: 'GARAGE56',
   LMP3: 'LMP3',
   P3: 'LMP3',
   GTE: 'GTE',

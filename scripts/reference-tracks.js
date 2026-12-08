@@ -266,6 +266,20 @@ const CIRCUITS = [
     layouts: [{ id: 'imola_gp', name: 'Grand Prix', sheet: 'Imola', lengthM: 4909, primary: true }],
   },
   {
+    id: 'indianapolis',
+    name: 'Indianapolis Motor Speedway',
+    match: ['indianapolis', 'indy'],
+    layouts: [
+      // US Track Pack 3, LMU 1.5 (2026-12-08): the road course,
+      // `layoutIndianapolis_RC.mas`, "Indianapolis Road Course" in
+      // /rest/race/track at 3.925 km. `upcoming`: the sheet had
+      // no row on release day, so the label is a guess in the sheet's own style;
+      // the bake says "unplaced" if Ohne spells it differently, and this is
+      // where to fix it.
+      { id: 'indianapolis_rc', name: 'Road Course', sheet: 'Indianapolis', lengthM: 3925, primary: true, upcoming: true },
+    ],
+  },
+  {
     id: 'interlagos',
     name: 'Autódromo José Carlos Pace',
     match: ['interlagos', 'carlos pace'],
@@ -523,6 +537,28 @@ const CIRCUITS = [
       // The sheet carries one Spa row; LMU's GP and Endurance layouts share a
       // centreline and the sheet does not distinguish them, so neither do we.
       { id: 'spa_gp', name: 'Grand Prix', sheet: 'Spa', lengthM: 7004, primary: true },
+    ],
+  },
+  {
+    id: 'watkins_glen',
+    name: 'Watkins Glen International',
+    match: ['watkins', 'glen'],
+    layouts: [
+      // US Track Pack 3, LMU 1.5 (2026-12-08): `layoutWatkinsGlen.mas`
+      // ("Watkins Glen International", 5.552 km in /rest/race/track) and
+      // `layoutWatkinsGlenShort.mas` ("Watkins Glen Short", 3.907 km). 1.6 km
+      // apart, so the length rule separates them without a course name. Both `upcoming` (no sheet rows on release day;
+      // labels are guesses in the sheet's style, see Indianapolis).
+      { id: 'watkins_glen_gp', name: 'Grand Prix', sheet: 'Watkins Glen', lengthM: 5552, primary: true, upcoming: true },
+      {
+        id: 'watkins_glen_short',
+        name: 'Short Course',
+        sheet: 'Watkins Glen (short)',
+        lengthM: 3907,
+        config: ['short'],
+        sim: ['short'],
+        upcoming: true,
+      },
     ],
   },
 ];

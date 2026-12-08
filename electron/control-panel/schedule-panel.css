@@ -405,6 +405,7 @@
 .sk-cls[data-cls="LMP3"]     { color: var(--purple); }
 .sk-cls[data-cls="LMGTE"]    { color: var(--blue); }
 .sk-cls[data-cls="LMGT3"]    { color: var(--ok); }
+.sk-cls[data-cls="Garage 56"] { color: #e879f9; }
 
 .sk-facts {
   margin: 2px 0 0;
