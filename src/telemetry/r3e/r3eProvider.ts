@@ -140,9 +140,17 @@ const round3 = (v: number): number => Math.round(v * 1000) / 1000;
 /** A time the sim publishes as -1 when absent. */
 const timeOrUnknown = (v: number): number => (fin(v) && v > 0 ? round3(v) : UNKNOWN_VALUE);
 
-/** `r3e_session` → contract session type. Track Test is a test day whatever it says. */
+/**
+ * `r3e_session` → contract session type. Track Test is a test day whatever it
+ * says. The Leaderboard Challenge reports itself as qualifying, but it is an
+ * open-ended hot-lap session — the driver laps alone against their own ghost
+ * for as long as they like — so it is PRACTICE to the app (Carl, 2026-12-08):
+ * Practice tab, live coach, training overlays. Its ranked-qualifying board
+ * keys on the game mode, not on this.
+ */
 export function mapR3eSessionType(sessionType: number, gameMode: R3eGameMode): SessionType {
   if (gameMode === 'trackTest') return 'testday';
+  if (gameMode === 'leaderboardChallenge') return 'practice';
   switch (sessionType) {
     case 0:
       return 'practice';

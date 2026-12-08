@@ -109,7 +109,7 @@ console.log('\n1) layout vs the capture header');
 console.log('\n2) pure helpers');
 {
   check('session type: 0 practice, 1 qualifying, 2 race, 3 warmup',
-    mapR3eSessionType(0, 'multiplayer') === 'practice' && mapR3eSessionType(1, 'leaderboardChallenge') === 'qualifying' &&
+    mapR3eSessionType(0, 'multiplayer') === 'practice' && mapR3eSessionType(1, 'leaderboardChallenge') === 'practice' && mapR3eSessionType(1, 'multiplayer') === 'qualifying' &&
     mapR3eSessionType(2, 'multiplayerRanked') === 'race' && mapR3eSessionType(3, 'singlePlayer') === 'warmup');
   check('session type: Track Test is a test day', mapR3eSessionType(0, 'trackTest') === 'testday');
   check('phase: 1 garage, 4 countdown, 5 green, 6 checkered',
@@ -186,7 +186,7 @@ console.log('\n4) Leaderboard Challenge lap');
   });
   const first = frames.find((f) => f.connected);
   check('frames are live RaceRoom', liveFrames > 100 && first.source === 'r3e', `${liveFrames} live`);
-  check('session: qualifying, Leaderboard Challenge', first.session.type === 'qualifying' && gm === 'leaderboardChallenge', `${first.session.type}/${gm}`);
+  check('session: Leaderboard Challenge counts as practice', first.session.type === 'practice' && gm === 'leaderboardChallenge', `${first.session.type}/${gm}`);
   check('track name from the struct, layout as the config', /Enzo e Dino Ferrari/.test(first.session.track) && first.session.trackConfig === 'Grand Prix', `${first.session.track} / ${first.session.trackConfig}`);
   check('the ghost is dropped: one standings row', maxCars === 1, maxCars);
   check('player row is ours (isOwn)', ownRow === liveFrames, `${ownRow}/${liveFrames}`);
