@@ -42,6 +42,12 @@
  * match is remembered (`racelog/r3e/links.json`) and the result cached
  * forever. Only races with another human in them are looked up.
  *
+ * A file the game wrote at the START and never rewrote (nobody on a lap —
+ * 2026-12-08, a ranked race whose finish came 1096 s after the file) is
+ * matched FORWARD instead (`matchStartFile`: the same layout finishing within
+ * 3 h after it, unless another of our results files starts in between), and
+ * the race is then built from RaceRoom's result (`fileFromWeb`).
+ *
  * All IO is async; nothing here blocks Electron's main process for long. The
  * list never touches the network itself: it starts a background prefetch, so
  * the next list (and the race opened) has the ranked figures.
@@ -63,7 +69,16 @@ import { loadLiveLog } from '../raceLogRecorder';
 import { provisionalLog } from '../raceLogMerge';
 import { formatLapTime, racelogDir } from '../raceLog';
 import { findR3eUserRoot, loadR3eNames, namesFrom, type R3eNameTables, type R3eNames } from './racelogData';
-import { matchCareerEntry, R3eRaceWeb, type R3eFetchJson, type R3eWebDriver, type R3eWebRace } from './r3eRaceWeb';
+import {
+  matchCareerEntry,
+  matchStartFile,
+  R3eRaceWeb,
+  START_FILE_HORIZON_S,
+  type R3eCareerEntry,
+  type R3eFetchJson,
+  type R3eWebDriver,
+  type R3eWebRace,
+} from './r3eRaceWeb';
 
 /* -------------------------------------------------------------------------- */
 /*  The results file                                                          */
@@ -212,6 +227,62 @@ export function lapEnds(d: R3eResultsDriver, greenMs: number): (number | null)[]
 
 /** Real people in the race: user ids above 0. */
 const humans = (file: R3eResultsFile): number => file.drivers.filter((d) => d.userId > 0).length;
+
+/**
+ * The file the game writes as a race STARTS: the field, nobody on a lap. It
+ * is rewritten at our flag — unless we never saw the flag in-game (2026-12-08:
+ * a ranked race's file stayed like this, mtime 10:17, the race finishing at
+ * 10:34). For a ranked race RaceRoom's published result then fills it in.
+ */
+export function isStartFile(file: R3eResultsFile): boolean {
+  return !file.drivers.some((d) => d.laps.length > 0);
+}
+
+/**
+ * A start-of-race file rebuilt from RaceRoom's published result: each web
+ * driver becomes a results-file driver (names, cars and liveries from the
+ * local file by user id), with RaceRoom's own per-lap times — invalid laps
+ * keep their time, validity rides on the web laps — and a race time when the
+ * car took the flag. Real laps, not invented ones: the web lists every lap.
+ *
+ * Who took the flag: every lap timed, no `Disconnect`, and not the
+ * unserved-penalty-out-of-lap-order DQ (see `statusOf`). Online, a car that
+ * stops is a disconnect, so a short-lapped car without one finished lapped.
+ */
+export function fileFromWeb(file: R3eResultsFile, web: R3eWebRace): R3eResultsFile {
+  const local = new Map(file.drivers.filter((d) => d.userId > 0).map((d) => [d.userId, d]));
+  const drivers: R3eResultsDriver[] = web.drivers.map((w) => {
+    const d = local.get(w.userId);
+    let t = 0;
+    const laps: R3eResultsLap[] = w.laps.map((l, i) => {
+      const ms = l.time > 0 ? l.time : -1;
+      const lap = { number: i, startEtMs: -1, lapTimeMs: ms };
+      if (ms > 0) t += ms;
+      return lap;
+    });
+    const timed = laps.length > 0 && laps.every((l) => l.lapTimeMs > 0);
+    const has = (type: string) => w.incidents.some((i) => i.type === type);
+    const dq =
+      has('NonServedPenalty') &&
+      web.drivers.some((o) => o.finishPosition > 0 && o.finishPosition < w.finishPosition && o.laps.length < w.laps.length);
+    const finished = w.starter && timed && !has('Disconnect') && !dq;
+    const valid = w.laps.filter((l) => l.valid && l.time > 0).map((l) => l.time);
+    return {
+      name: d?.name || w.fullName,
+      userId: w.userId,
+      carId: d?.carId ?? 0,
+      liveryId: d?.liveryId ?? 0,
+      teamId: d?.teamId ?? 0,
+      penaltyKg: d?.penaltyKg ?? 0,
+      totalLaps: laps.length,
+      laps,
+      bestLapTimeMs: valid.length ? Math.min(...valid) : -1,
+      raceTimeMs: finished ? t : -1,
+      place: w.finishPosition,
+    };
+  });
+  return { ...file, drivers };
+}
 
 /**
  * Our RaceRoom id from the results files alone: the id in more files than any
@@ -368,7 +439,9 @@ interface Car {
 
 /** One RaceRoom race's log. `ownUserId` null or absent from the file → `slot: null`. */
 export function buildR3eRaceLog(input: R3eRaceInput): RaceLog {
-  const { file, names, web, report, live } = input;
+  const { names, web, report, live } = input;
+  // A start-of-race file with RaceRoom's result to hand: the race is the web's.
+  const file = web && isStartFile(input.file) && web.drivers.length ? fileFromWeb(input.file, web) : input.file;
   const greenMs = greenEtMs(file);
   const greenEt = greenMs / 1000;
   const webBy = new Map<number, R3eWebDriver>();
@@ -640,7 +713,7 @@ function ourEvents(
     case 'Running':
       text = laps
         ? `Last classified ${placed || '—'} after ${laps} laps (the race was still running)`
-        : 'No laps yet: the game wrote this file as the race started';
+        : 'No laps in this file: the game wrote it as the race started and never updated it. For a ranked race, RaceRoom’s published result fills it in once Apex is online.';
       break;
     default:
       text = `Retired after ${laps} laps${placed ? `, classified ${placed}` : ''}`;
@@ -704,6 +777,16 @@ export function pairR3eLive(
 /** A race only the live recorder saw (the game crashed, or wrote no file). */
 export function buildR3eLiveOnlyLog(live: LiveRace): RaceLog {
   return { ...provisionalLog(live), id: `${LIVE_PREFIX}${live.header.key}`, sim: 'r3e' };
+}
+
+/**
+ * When the race was over, wall ms: the file's write, or — for a start-of-race
+ * file filled in from the web — the start plus the last line's race clock, so
+ * Review's overlap pairing sees the race's real span.
+ */
+export function endedAtMs(log: RaceLog, writtenAtMs: number): number {
+  const lastEt = log.events.reduce((m, e) => Math.max(m, e.et), 0);
+  return Math.max(writtenAtMs, log.startedAt * 1000 + Math.round(lastEt * 1000));
 }
 
 /** The list row for a log. */
@@ -915,17 +998,32 @@ async function saveLink(stateDir: string, id: string, hash: string): Promise<voi
 }
 
 /**
- * Worth asking RaceRoom about: online (another human), we are in it, and it
- * has been raced (the game writes a lapless file at the start, then again at
- * our flag).
+ * Worth asking RaceRoom about: online (another human) and we are in it. A
+ * start-of-race file most of all: for a ranked race it is the only way to
+ * have the race at all.
  */
 function wantsWeb(h: FileHit, own: number | null): boolean {
-  return (
-    !!own &&
-    humans(h.file) >= 2 &&
-    h.file.drivers.some((d) => d.userId === own) &&
-    h.file.drivers.some((d) => d.laps.length > 0)
-  );
+  return !!own && humans(h.file) >= 2 && h.file.drivers.some((d) => d.userId === own);
+}
+
+/** When a file's session started, unix s: its header time, else its name's stamp; never after its mtime. */
+function startOfS(h: FileHit): number {
+  const ms = parseLocalTime(h.file.time) ?? stampOfName(h.id) ?? h.writtenAtMs;
+  return Math.round(Math.min(ms, h.writtenAtMs) / 1000);
+}
+
+/** Every results file's start (any session), unix s, from the names alone. */
+async function resultStarts(userRoot: string | null): Promise<number[]> {
+  if (!userRoot) return [];
+  try {
+    const names = await fs.promises.readdir(path.join(userRoot, 'UserData', 'Log', 'Results'));
+    return names
+      .map((n) => stampOfName(n))
+      .filter((t): t is number => t !== null)
+      .map((t) => Math.round(t / 1000));
+  } catch {
+    return [];
+  }
 }
 
 /** The web result for a file: linked already, or matched via the career list. Network only when `fetch`. */
@@ -935,6 +1033,7 @@ async function webFor1(
   web: R3eRaceWeb,
   stateDir: string,
   fetch: boolean,
+  starts: readonly number[] = [],
 ): Promise<R3eWebRace | null> {
   const links = await readLinks(stateDir);
   const ok = (r: R3eWebRace | null): r is R3eWebRace =>
@@ -945,8 +1044,18 @@ async function webFor1(
     return ok(r) ? r : null;
   }
   const writtenAtS = Math.round(h.writtenAtMs / 1000);
-  const entries = fetch ? await web.careerEntries(own, writtenAtS) : await web.cachedCareer(own);
-  const entry = entries ? matchCareerEntry({ layoutId: h.file.layoutId, writtenAtS }, entries) : null;
+  let entry: R3eCareerEntry | null;
+  if (isStartFile(h.file)) {
+    // The race finishes AFTER this file. A career list fetched mid-race does
+    // not cover it: ask for one fetched after the latest plausible finish,
+    // which careerEntries refreshes at its short cadence until then.
+    const startS = startOfS(h);
+    const entries = fetch ? await web.careerEntries(own, startS + START_FILE_HORIZON_S) : await web.cachedCareer(own);
+    entry = entries ? matchStartFile({ layoutId: h.file.layoutId, startS }, entries, starts) : null;
+  } else {
+    const entries = fetch ? await web.careerEntries(own, writtenAtS) : await web.cachedCareer(own);
+    entry = entries ? matchCareerEntry({ layoutId: h.file.layoutId, writtenAtS }, entries) : null;
+  }
   if (!entry) return null;
   const r = fetch ? await web.race(entry.raceHash) : await web.cachedRace(entry.raceHash);
   if (!ok(r)) return null;
@@ -972,7 +1081,13 @@ const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
 let prefetching: Promise<void> | null = null;
 
 /** Fetch the web results of the newest online races that have none yet, one by one. */
-function prefetch(hits: readonly FileHit[], own: number, web: R3eRaceWeb, stateDir: string): Promise<void> {
+function prefetch(
+  hits: readonly FileHit[],
+  own: number,
+  web: R3eRaceWeb,
+  stateDir: string,
+  starts: readonly number[],
+): Promise<void> {
   if (prefetching || !web.online) return prefetching ?? Promise.resolve();
   prefetching = (async () => {
     const links = await readLinks(stateDir);
@@ -982,7 +1097,7 @@ function prefetch(hits: readonly FileHit[], own: number, web: R3eRaceWeb, stateD
       .slice(0, 5);
     for (const h of todo) {
       if (!web.online) break;
-      await webFor1(h, own, web, stateDir, true);
+      await webFor1(h, own, web, stateDir, true, starts);
     }
   })()
     .catch(() => undefined)
@@ -1019,11 +1134,12 @@ export async function listR3eRaceLogs(opts: R3eRaceLogOptions = {}): Promise<Rac
     const stateDir = opts.stateDir ?? racelogDir();
     const now = opts.now ?? Date.now();
     const userRoot = await userRootOf(opts);
-    const [hits, reports, live, names] = await Promise.all([
+    const [hits, reports, live, names, starts] = await Promise.all([
       raceFiles(userRoot),
       sessionReports(userRoot),
       liveR3e(stateDir, now),
       namesOf(opts, userRoot),
+      resultStarts(userRoot),
     ]);
     const own = await resolveOwnUserId(opts, hits, reports);
     const web = webFor(opts, stateDir);
@@ -1032,16 +1148,16 @@ export async function listR3eRaceLogs(opts: R3eRaceLogOptions = {}): Promise<Rac
     for (const h of hits) {
       const writtenAtS = Math.round(h.writtenAtMs / 1000);
       const online = wantsWeb(h, own);
-      const w = online && own ? await webFor1(h, own, web, stateDir, false) : null;
+      const w = online && own ? await webFor1(h, own, web, stateDir, false, starts) : null;
       const report = online ? null : matchReport({ layoutId: h.file.layoutId, writtenAtS }, reports);
       const startedAtMs = parseLocalTime(h.file.time) ?? h.writtenAtMs;
       const l = pairR3eLive({ startedAtMs, writtenAtMs: h.writtenAtMs }, live);
       if (l) used.add(l);
       const log = buildR3eRaceLog({ id: h.id, file: h.file, writtenAtMs: h.writtenAtMs, ownUserId: own, names, web: w, report, live: l });
-      out.push(r3eSummaryOf(log, h.writtenAtMs));
+      out.push(r3eSummaryOf(log, endedAtMs(log, h.writtenAtMs)));
     }
     for (const l of live) if (!used.has(l)) out.push(r3eSummaryOf(buildR3eLiveOnlyLog(l), l.lastAt));
-    if (own) void prefetch(hits, own, web, stateDir);
+    if (own) void prefetch(hits, own, web, stateDir, starts);
     return out.sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? 1 : -1));
   } catch {
     return [];
@@ -1077,7 +1193,9 @@ export async function loadR3eRaceLog(id: string, opts: R3eRaceLogOptions = {}): 
     const writtenAtS = Math.round(h.writtenAtMs / 1000);
     const online = wantsWeb(h, own);
     const web = webFor(opts, stateDir);
-    const w = online && own ? await withTimeout(webFor1(h, own, web, stateDir, true), opts.webWaitMs ?? 8000, null) : null;
+    const starts = await resultStarts(userRoot);
+    const w =
+      online && own ? await withTimeout(webFor1(h, own, web, stateDir, true, starts), opts.webWaitMs ?? 8000, null) : null;
     const report = online ? null : matchReport({ layoutId: h.file.layoutId, writtenAtS }, reports);
     const startedAtMs = parseLocalTime(h.file.time) ?? h.writtenAtMs;
     const l = pairR3eLive({ startedAtMs, writtenAtMs: h.writtenAtMs }, live);
