@@ -44,6 +44,9 @@ import type { R3ePenaltyKind, R3eRaceControl, TelemetryFrame } from './types';
 /** How long the incident count must hold still before a rise is called, ms. */
 export const R3E_INCIDENT_SETTLE_MS = 2000;
 
+/** How long a settled rise is held for the radio before it is dropped, ms. */
+export const INCIDENT_HOLD_MS = 60_000;
+
 /** Minimum gap between two plain cut calls, ms. */
 export const CUT_CALL_GAP_MS = 45_000;
 
@@ -85,7 +88,7 @@ export class R3eEngineerCalls {
   private incPrev = -1;
   private cutPrev = -1;
   /** A rise waiting to settle: where points and cuts started, when the count last moved. */
-  private incPending: { from: number; cutsFrom: number; lastAt: number } | null = null;
+  private incPending: { from: number; cutsFrom: number; lastAt: number; firstAt: number } | null = null;
   private lastCutCallAt = 0;
   private cutCalled = false;
   private dq = false;
@@ -280,7 +283,7 @@ export class R3eEngineerCalls {
     }
     if (level > prevLevel) {
       if (this.incPending) this.incPending.lastAt = now;
-      else this.incPending = { from: usePoints ? this.incPrev : -1, cutsFrom: this.cutPrev, lastAt: now };
+      else this.incPending = { from: usePoints ? this.incPrev : -1, cutsFrom: this.cutPrev, lastAt: now, firstAt: now };
       this.incPrev = pts;
       this.cutPrev = cuts;
     } else if (cuts > this.cutPrev) {
@@ -288,6 +291,12 @@ export class R3eEngineerCalls {
     }
     const p = this.incPending;
     if (!p || now - p.lastAt < R3E_INCIDENT_SETTLE_MS) return;
+    // The last call is still cooling (or still waiting to be said): HOLD the
+    // rise instead of dropping it, so it merges with whatever comes next and
+    // goes out the moment the radio may speak. The 2026-12-08 race lost
+    // 21 → 25 → 29 of 30 this way — the two calls that mattered most, inside
+    // 8 s of a cut call — and the next thing said was the DQ.
+    if (host.cooling('r3eIncident', now) && now - p.firstAt < INCIDENT_HOLD_MS) return;
     this.incPending = null;
 
     const cutsAdded = cuts >= 0 && p.cutsFrom >= 0 ? cuts - p.cutsFrom : 0;
@@ -330,6 +339,8 @@ export class R3eEngineerCalls {
       this.cutCalled = true;
       this.lastCutCallAt = now;
     }
+    // Refused (another incident call already queued): try again next poll.
+    if (!said && now - p.firstAt < INCIDENT_HOLD_MS) this.incPending = p;
     void frame;
   }
 

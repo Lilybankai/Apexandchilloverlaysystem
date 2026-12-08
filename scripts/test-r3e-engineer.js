@@ -158,6 +158,21 @@ console.log('\n2) slow-downs, cut warnings and serving (r3e-slowdown, r3e-mid, r
 }
 
 /* -------------------------------------------------------------------------- */
+console.log('\n2b) running up to the limit: 20 → 21 → 25 → 29 → 30 = DQ (r3e-limit, 2026-12-08 race 2)');
+{
+  // A cut call, then +4 and +4 inside its 8 s cooldown: both used to be
+  // DROPPED, so the radio's last word before the DQ was "21 of 30".
+  const lim = replay(fx('limit')).calls;
+  const inc = has(lim, 'r3eIncident').map((c) => c.byKind.r3eIncident);
+  const at29 = inc.find((f) => f.points === 29);
+  check('29 of 30 is called (held through the cooldown, not dropped)', !!at29, JSON.stringify(inc));
+  check('…as the merged rise since the last call, with the last-points warning', !!at29 && at29.added === 8 && at29.warn === 'last' && at29.left === 1, JSON.stringify(at29));
+  const c29 = has(lim, 'r3eIncident').find((c) => c.byKind.r3eIncident.points === 29);
+  check('…said before the DQ', !!c29 && /29 of 30/.test(c29.text) && has(lim, 'penalty').every((x) => x.t > c29.t), c29 && c29.text);
+  const dq = has(lim, 'penalty').find((c) => /DQ/.test(c.text));
+  check('the DQ at 30 points is called', !!dq && /30 incident points/.test(dq.text), dq && dq.text);
+}
+
 console.log('\n3) flags.white pulsing with a yellow mid-race (r3e-white)');
 {
   let white = 0;
