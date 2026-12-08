@@ -5,6 +5,28 @@
      app until it is renamed.
 -->
 
+## 1.3.21 — 2026-12-08
+
+Ready for Le Mans Ultimate 1.5: the Garage 56 Camaro gets a class of its own,
+and the new US tracks are ready for reference pace.
+
+### Added
+
+- **Garage 56 is its own class.** The NASCAR Camaro shows as **Garage 56**,
+  with a **G56** tag and a colour of its own in the standings, relative, radar
+  and track map. It is ranked between LMP2 and LMP3, so in the Hypercar +
+  Garage 56 races the faster-car warnings and the radio know who is quicker,
+  and the radio calls it "Garage 56". Garage 56 races are marked in the
+  Schedule tab.
+
+### Fixed
+
+- **Reference pace for Watkins Glen and Indianapolis.** When Ohne Speed adds
+  Watkins Glen International, Watkins Glen Short and the Indianapolis Road
+  Course to their lap-time sheet, the app takes the new sheet straight away.
+  Before this update it would have refused the whole sheet, every track
+  included, until the next app update.
+
 ## 1.3.20 — 2026-12-07
 
 VR is out of beta and available to everyone. Your own car is easier to spot
