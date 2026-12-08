@@ -84,6 +84,16 @@ committed, anonymised windows are `scripts/fixtures/r3e-*.bin.gz` (`npm run test
   `control_type` **1 (AI)** for the whole pit-lane run: the game drives our car through
   the lane. `num_pitstops` counted it (1). The lap completed inside the pit lane (Imola's
   lane crosses the line).
+- **Pit menu / window (B8, `r3ePit.ts`).** The menu is published ONLY while it is up:
+  `pit_menu_selection` −1 and all 12 `pit_menu_state` −1 all session, except the
+  drive-through's lane-entry frame (cursor 1 = PENALTY, PENALTY ticked), then cursor 12
+  (= nothing selected) with every state −1 again → the booking is latched. `pit_action`
+  stayed 0 and `pit_total_duration`/`pit_elapsed_time` −1 through the drive-through.
+  `pit_window_status` 0 in LBC, 2 (open, start/end −1) in ranked practice + race;
+  `session_pit_speed_limit` 22.2 m/s; `pit_min_duration_*` −1; garage spawn reads
+  `in_pitlane` 1 + `pit_state` 4. A real stop (`pit_state` 3, action bits), the menu's
+  fuel/tyre/repair ticks, window 1/3/4 and `pitstop_status` are NOT yet seen live.
+  Fixture `r3e-pitlane.bin.gz` = the drive-through.
 - **`time_delta_front` / `_behind`** = seconds to the car directly ahead / behind **in
   place order** (not on the road); leader's front −1, last car's behind −1. Chaining the
   front deltas down the order gives the gap to the leader — monotone on every race frame.

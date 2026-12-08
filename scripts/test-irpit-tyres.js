@@ -47,7 +47,14 @@ console.log('\n1) the catalog: Tyre Temps is LMU-only');
   };
   const tyres = entry('tyres');
   check('tyres entry found', tyres.length > 0);
-  check("tyres carries sims: ['lmu']", /sims:\s*\[\s*'lmu'\s*\]/.test(tyres), tyres.slice(0, 200));
+  // RaceRoom joined LMU here (live temps every frame, docs/r3e-plan.md §1a);
+  // what matters for this file is that iRacing is NOT offered it.
+  const tyreSims = /sims:\s*\[([^\]]*)\]/.exec(tyres);
+  check(
+    "tyres carries sims with 'lmu' and without 'iracing'",
+    !!tyreSims && /'lmu'/.test(tyreSims[1]) && !/'iracing'/.test(tyreSims[1]),
+    tyres.slice(0, 200),
+  );
   check("irpit still carries sims: ['iracing']", /sims:\s*\[\s*'iracing'\s*\]/.test(entry('irpit')));
 }
 

@@ -155,6 +155,7 @@
     limits: 'Track limits',
     mfd: 'MFD',
     irpit: 'iRacing pit',
+    r3epit: 'RaceRoom pit',
   };
   const igEditBtn = $('#ig-edit-btn');
   const igResetBtn = $('#ig-reset-btn');

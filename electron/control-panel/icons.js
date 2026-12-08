@@ -240,6 +240,7 @@
     racecontrol: 'flag',
     mfd: 'sliders-horizontal',
     irpit: 'sliders-horizontal',
+    r3epit: 'sliders-horizontal',
     chat: 'message-circle',
   };
 })();

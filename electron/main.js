@@ -300,6 +300,21 @@ const OVERLAY_CATALOG = [
       { id: 'always', label: 'Always shown' },
     ],
   },
+  // RaceRoom's pit menu and pit window, read back (telemetry/r3e/r3ePit.ts).
+  // Read-only — RaceRoom has no way to set the menu from outside — so unlike
+  // the iRacing panel it is in the in-game set by default; it fades out on
+  // track and comes up in the pit lane by itself.
+  {
+    id: 'r3epit',
+    label: 'RaceRoom Pit',
+    description: 'Pit window, the stop booked in the pit menu with the damage it fixes, and the stop or drive-through as it happens (RaceRoom)',
+    sims: ['r3e'],
+    // In step with WIDGET_MODES.r3epit; the first entry is the default.
+    designs: [
+      { id: 'pits', label: 'Pit lane only (auto)' },
+      { id: 'always', label: 'Always shown' },
+    ],
+  },
   // Stream chat pulls its own feed from the /chat socket, not the telemetry
   // frame. Off in the in-game set by default — it is a deliberate add (a side
   // monitor on a triple-screen rig), not something to drop over everyone's sim.
@@ -891,6 +906,8 @@ const WIDGET_MODES = {
   // When the iRacing Pit panel shows: 'pits' = by itself on pit road / in the
   // stall (default), 'always' = always up. The irpit.toggle binding flips them.
   irpit: ['pits', 'always'],
+  // The same two for the RaceRoom Pit panel; the r3epit.toggle binding flips them.
+  r3epit: ['pits', 'always'],
   // The track map's look: 'ribbon' is the raised 2.5-D road, 'flat' the 2D
   // outline with numbered cars. In step with the trackmap catalog `designs`.
   trackmap: ['ribbon', 'flat'],
