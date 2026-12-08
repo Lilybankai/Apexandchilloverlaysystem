@@ -1,0 +1,209 @@
+{
+ "context": {
+  "c": {
+   "results": [
+    {
+     "index": 0,
+     "global_index": 1,
+     "placement_index": 0,
+     "driver": {
+      "name": "Driver 27",
+      "path": "",
+      "avatar": "https://game.raceroomracing.com/game/user_avatar/100027",
+      "is_user": false,
+      "vip": false,
+      "rank": "A"
+     },
+     "friends": "no",
+     "car_class": {
+      "car": {
+       "name": "Volvo S40 Super Touring",
+       "path": "https://game.raceroomracing.com/store/item_redirect?id=12829",
+       "class-name": "Super Touring",
+       "icon": "https://game.raceroomracing.com/store/image_redirect?id=12829&size=thumb"
+      },
+      "class": {
+       "name": "Super Touring"
+      }
+     },
+     "track": {
+      "name": "Autódromo Internazionale Enzo e Dino Ferrari - Grand Prix",
+      "image": "https://game.raceroomracing.com/store/image_redirect?id=1850&size=thumb"
+     },
+     "laptime": "1m 50.014s",
+     "rank": "A",
+     "relative_laptime": "",
+     "country": {
+      "code": "gb",
+      "name": "United Kingdom"
+     },
+     "driving_model": "Get Real",
+     "team": "",
+     "class_position": 0,
+     "date_time": "2026-12-07T18:49:19"
+    },
+    {
+     "index": 1,
+     "global_index": 2,
+     "placement_index": 1,
+     "driver": {
+      "name": "Driver 189",
+      "path": "",
+      "avatar": "https://game.raceroomracing.com/game/user_avatar/100189",
+      "is_user": false,
+      "vip": false,
+      "rank": "A"
+     },
+     "friends": "no",
+     "car_class": {
+      "car": {
+       "name": "Honda Accord Super Touring",
+       "path": "https://game.raceroomracing.com/store/item_redirect?id=8645",
+       "class-name": "Super Touring",
+       "icon": "https://game.raceroomracing.com/store/image_redirect?id=8645&size=thumb"
+      },
+      "class": {
+       "name": "Super Touring"
+      }
+     },
+     "track": {
+      "name": "Autódromo Internazionale Enzo e Dino Ferrari - Grand Prix",
+      "image": "https://game.raceroomracing.com/store/image_redirect?id=1850&size=thumb"
+     },
+     "laptime": "1m 50.021s, +00.007s",
+     "rank": "A",
+     "relative_laptime": "00.007s",
+     "country": {
+      "code": "gb",
+      "name": "United Kingdom"
+     },
+     "driving_model": "Get Real",
+     "team": "",
+     "class_position": 1,
+     "date_time": "2026-12-07T17:46:28"
+    },
+    {
+     "index": 2,
+     "global_index": 3,
+     "placement_index": 2,
+     "driver": {
+      "name": "Driver 89",
+      "path": "",
+      "avatar": "https://game.raceroomracing.com/game/user_avatar/100089",
+      "is_user": false,
+      "vip": false,
+      "rank": "A"
+     },
+     "friends": "no",
+     "car_class": {
+      "car": {
+       "name": "BMW 320i E36 Super Touring",
+       "path": "https://game.raceroomracing.com/store/item_redirect?id=12556",
+       "class-name": "Super Touring",
+       "icon": "https://game.raceroomracing.com/store/image_redirect?id=12556&size=thumb"
+      },
+      "class": {
+       "name": "Super Touring"
+      }
+     },
+     "track": {
+      "name": "Autódromo Internazionale Enzo e Dino Ferrari - Grand Prix",
+      "image": "https://game.raceroomracing.com/store/image_redirect?id=1850&size=thumb"
+     },
+     "laptime": "1m 50.088s, +00.074s",
+     "rank": "A",
+     "relative_laptime": "00.074s",
+     "country": {
+      "code": "fr",
+      "name": "France"
+     },
+     "driving_model": "Get Real",
+     "team": "",
+     "class_position": 2,
+     "date_time": "2026-12-07T17:19:18"
+    },
+    {
+     "index": 3,
+     "global_index": 4,
+     "placement_index": 3,
+     "driver": {
+      "name": "Driver 190",
+      "path": "",
+      "avatar": "https://game.raceroomracing.com/game/user_avatar/100190",
+      "is_user": false,
+      "vip": false,
+      "rank": "A"
+     },
+     "friends": "no",
+     "car_class": {
+      "car": {
+       "name": "Alfa Romeo 156 Super Touring",
+       "path": "https://game.raceroomracing.com/store/item_redirect?id=13049",
+       "class-name": "Super Touring",
+       "icon": "https://game.raceroomracing.com/store/image_redirect?id=13049&size=thumb"
+      },
+      "class": {
+       "name": "Super Touring"
+      }
+     },
+     "track": {
+      "name": "Autódromo Internazionale Enzo e Dino Ferrari - Grand Prix",
+      "image": "https://game.raceroomracing.com/store/image_redirect?id=1850&size=thumb"
+     },
+     "laptime": "1m 50.104s, +00.090s",
+     "rank": "A",
+     "relative_laptime": "00.090s",
+     "country": {
+      "code": "rs",
+      "name": "Serbia"
+     },
+     "driving_model": "Get Real",
+     "team": "",
+     "class_position": 3,
+     "date_time": "2026-12-07T19:44:03"
+    },
+    {
+     "index": 4,
+     "global_index": 5,
+     "placement_index": 4,
+     "driver": {
+      "name": "Driver 191",
+      "path": "",
+      "avatar": "https://game.raceroomracing.com/game/user_avatar/100191",
+      "is_user": false,
+      "vip": false,
+      "rank": "A"
+     },
+     "friends": "no",
+     "car_class": {
+      "car": {
+       "name": "Alfa Romeo 156 Super Touring",
+       "path": "https://game.raceroomracing.com/store/item_redirect?id=13049",
+       "class-name": "Super Touring",
+       "icon": "https://game.raceroomracing.com/store/image_redirect?id=13049&size=thumb"
+      },
+      "class": {
+       "name": "Super Touring"
+      }
+     },
+     "track": {
+      "name": "Autódromo Internazionale Enzo e Dino Ferrari - Grand Prix",
+      "image": "https://game.raceroomracing.com/store/image_redirect?id=1850&size=thumb"
+     },
+     "laptime": "1m 50.164s, +00.150s",
+     "rank": "A",
+     "relative_laptime": "00.150s",
+     "country": {
+      "code": "ch",
+      "name": "Switzerland"
+     },
+     "driving_model": "Get Real",
+     "team": "",
+     "class_position": 4,
+     "date_time": "2026-12-07T17:59:02"
+    }
+   ]
+  }
+ },
+ "template": "leaderboard-listing"
+}

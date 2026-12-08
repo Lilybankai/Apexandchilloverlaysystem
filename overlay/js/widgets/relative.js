@@ -39,6 +39,11 @@
  * race change on its tooltip). Both appear only when the frame carries them
  * (`license`, `iRating`), so an LMU table is exactly the table it always was.
  * `?relative=ir=off` / `lic=off` drop either for one OBS source.
+ *
+ * ## RaceRoom: rating and reputation
+ * The same two toggles: `ir` puts the ranked rating in the IR cell ("1.5k"),
+ * `lic` the reputation in the licence chip's slot (a whole number, banded
+ * good / neutral / warning). The projected changes ride the tooltips.
  */
 (function () {
   "use strict";
@@ -408,8 +413,62 @@
     return String(Math.round(ir));
   }
 
+  /** Reputation band, as the tower draws it: ≥85 good, 70–85 neutral, below 70 a warning. */
+  function repBand(rep) {
+    return rep >= 85 ? "good" : rep >= 70 ? "ok" : "warn";
+  }
+
+  /** "+2.3" / "−11.0" / "0.0" — a projected RaceRoom change, one decimal. */
+  function signed1(d) {
+    var n = Math.round(d * 10) / 10;
+    return n > 0 ? "+" + n.toFixed(1) : n < 0 ? "−" + (-n).toFixed(1) : "0.0";
+  }
+
+  /**
+   * RaceRoom: the rating in the IR cell (same short form), the reputation in
+   * the licence chip's slot (a whole number, banded), the projections on the
+   * tooltips — the relative panel is a glance, the tower carries R±.
+   */
+  function renderR3e(row, e, irOn, licOn) {
+    if (irOn) {
+      var has = typeof e.r3eRating === "number" && e.r3eRating > 0;
+      set(row, "ir", row.irTd, "textContent", has ? irShort(e.r3eRating) : "");
+      var d = typeof e.r3eRatingDelta === "number" && isFinite(e.r3eRatingDelta) ? e.r3eRatingDelta : null;
+      set(row, "irTitle", row.irTd, "title", has
+        ? "Rating " + Math.round(e.r3eRating) + (d === null ? "" : " (" + signed1(d) + " if the race finished now)")
+        : "");
+    }
+    var hasRep = licOn && typeof e.r3eReputation === "number" && isFinite(e.r3eReputation);
+    var repText = hasRep ? String(Math.round(e.r3eReputation)) : "";
+    if (row.cache.lic !== "rep:" + repText) {
+      row.cache.lic = "rep:" + repText;
+      row.licChip.textContent = repText;
+      row.licChip.hidden = !repText;
+    }
+    var rd = typeof e.r3eReputationDelta === "number" && isFinite(e.r3eReputationDelta) ? e.r3eReputationDelta : null;
+    set(row, "licTitle", row.licChip, "title", hasRep
+      ? "Reputation " + e.r3eReputation.toFixed(1) +
+        (rd === null ? "" : " (" + (rd > 0 ? "+" : rd < 0 ? "−" : "") + Math.abs(rd).toFixed(2) + " if the race finished now)")
+      : "");
+    if (row.cache.licCls !== "") {
+      row.cache.licCls = "";
+      row.licChip.removeAttribute("data-lic");
+    }
+    var band = hasRep ? repBand(e.r3eReputation) : "";
+    if (row.cache.repBand !== band) {
+      row.cache.repBand = band;
+      if (band) row.licChip.setAttribute("data-rep", band);
+      else row.licChip.removeAttribute("data-rep");
+    }
+  }
+
   /** The IR cell and the licence chip for one row (iRacing only). */
   function renderIRacing(row, e, irOn, licOn) {
+    if (row.cache.repBand) {
+      // Back from a RaceRoom frame: the chip is a licence again.
+      row.cache.repBand = "";
+      row.licChip.removeAttribute("data-rep");
+    }
     if (irOn) {
       var has = typeof e.iRating === "number" && e.iRating > 0;
       set(row, "ir", row.irTd, "textContent", has ? irShort(e.iRating) : "");
@@ -429,6 +488,7 @@
       row.licChip.textContent = licText;
       row.licChip.hidden = !licText;
       row.licChip.title = licText ? "Licence " + licText : "";
+      row.cache.licTitle = undefined;
     }
     // The chip wears the Apex palette, not iRacing's print colours: only the
     // licence CLASS letter is passed to CSS (data-lic), which maps it onto the
@@ -485,9 +545,16 @@
     var inClass = classMode(frame, list);
 
     // The iRacing column and chip: open only when some row carries the data.
+    // On RaceRoom the same toggles carry its ranked rating and reputation.
+    var r3e = !!frame && frame.source === "r3e";
     var irOn = false;
     var licOn = false;
     for (var q = 0; q < list.length; q++) {
+      if (r3e) {
+        if (typeof list[q].r3eRating === "number" && list[q].r3eRating > 0) irOn = true;
+        if (typeof list[q].r3eReputation === "number" && isFinite(list[q].r3eReputation)) licOn = true;
+        continue;
+      }
       if (typeof list[q].iRating === "number" && list[q].iRating > 0) irOn = true;
       if (list[q].license && list[q].license.text) licOn = true;
     }
@@ -617,7 +684,8 @@
       if (e.carNumber) name = "#" + e.carNumber + " " + name;
       set(row, "name", row.nameSpan, "textContent", name);
 
-      renderIRacing(row, e, irOn, licOn);
+      if (r3e) renderR3e(row, e, irOn, licOn);
+      else renderIRacing(row, e, irOn, licOn);
 
       var gapText = e.isPlayer ? "—" : fmt.relGap(e.relativeGapSec);
       set(row, "delta", row.deltaTd, "textContent", gapText);
