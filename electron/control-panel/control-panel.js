@@ -1845,7 +1845,7 @@
   // GT3 is the canonical key (src/telemetry/carClass.ts) but the game calls the
   // class LMGT3, and so does Review — one name on every tab. LMU's names only:
   // an iRacing board's classes are iRacing's own and pass through as they are.
-  const CLASS_LABELS = { LMP2_ELMS: 'LMP2 ELMS', GT3: 'LMGT3', GARAGE56: 'Garage 56' };
+  const CLASS_LABELS = { LMP2_ELMS: 'LMP2 ELMS', GT3: 'LMGT3', INNOVATIVE: 'Garage 56' };
   function classLabel(cls, sim = 'lmu') {
     if (sim !== 'lmu') return cls || '';
     return CLASS_LABELS[cls] || cls || '';
