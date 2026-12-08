@@ -2216,7 +2216,7 @@
    * One league board view.
    *
    * `cfg`:
-   *   - `sim`      — `'lmu'` | `'iracing'`, passed on every league read.
+   *   - `sim`      — `'lmu'` | `'iracing'` | `'r3e'`, passed on every league read.
    *   - `ids`      — the selectors of this instance's markup. Written out as
    *                  literal `'#…'` strings at each call site, so the panel
    *                  parity test sees (and protects) every one of them.
@@ -2228,7 +2228,7 @@
    */
   function createLeaderboard(cfg) {
     const ids = cfg.ids;
-    const sim = cfg.sim === 'iracing' ? 'iracing' : 'lmu';
+    const sim = cfg.sim === 'iracing' || cfg.sim === 'r3e' ? cfg.sim : 'lmu';
     const scoring = !!cfg.scoring;
     const notes = cfg.notes || {};
 
@@ -2912,6 +2912,32 @@
   });
 
   /**
+   * RaceRoom's boards (migration 0051): the iRacing board again, on RaceRoom's
+   * own tracks rows — one per layout (`r3e-<layoutId>`). No reference pace.
+   */
+  const r3eBoard = createLeaderboard({
+    sim: 'r3e',
+    scoring: false,
+    title: 'Leaderboard',
+    noTracksLabel: 'No circuits yet',
+    ids: {
+      track: '#r3eboard-track',
+      classes: '#r3eboard-classes',
+      condField: '#r3eboard-cond-field',
+      conditions: '#r3eboard-conditions',
+      car: '#r3eboard-car',
+      title: '#r3eboard-title',
+      count: '#r3eboard-count',
+      list: '#r3eboard-list',
+      empty: '#r3eboard-empty',
+      cmpnote: '#r3eboard-cmpnote',
+      welcome: '#r3eboard-welcome',
+      head: '#r3eboard-head',
+    },
+    notes: { filter: 'action:r3eboard.filter', compare: 'action:r3eboard.compare' },
+  });
+
+  /**
    * The sim the panel is showing — `<html data-sim>`, set by the sim switch.
    * Absent means LMU: every install before iRacing support, and the default.
    */
@@ -2921,7 +2947,9 @@
   }
 
   /** Each sim's leaderboard tab. One is hidden at a time (`data-sims`). */
-  const BOARD_TAB_FOR_SIM = { lmu: 'leaderboard', iracing: 'iracingboard' };
+  const BOARD_TAB_FOR_SIM = { lmu: 'leaderboard', iracing: 'iracingboard', r3e: 'r3eboard' };
+  /** Whether a view name is one of the per-sim Leaderboard tabs. */
+  const isBoardTab = (name) => Object.values(BOARD_TAB_FOR_SIM).includes(name);
 
   // --- Lap sync ------------------------------------------------------------
   /*
@@ -7448,7 +7476,7 @@
     // Each sim has its own Leaderboard tab and only one is on the rail at a
     // time. A remembered tab, a tour link or a checklist row that names the
     // other sim's board lands on this sim's instead of on a hidden view.
-    if (name === 'leaderboard' || name === 'iracingboard') name = BOARD_TAB_FOR_SIM[activeSim()];
+    if (isBoardTab(name)) name = BOARD_TAB_FOR_SIM[activeSim()] || 'leaderboard';
     // A tab this sim does not have is as good as unknown: a remembered or
     // tour-driven visit to Setups in iRacing mode lands on Dashboard.
     const known = views.some((v) => v.dataset.view === name) && !viewHiddenForSim(name);
@@ -7484,6 +7512,7 @@
       lmuBoard.refreshFilters();
     }
     if (target === 'iracingboard') iracingBoard.refreshFilters();
+    if (target === 'r3eboard') r3eBoard.refreshFilters();
     if (target === 'admin') {
       void loadAdmin();
     }
@@ -7752,8 +7781,8 @@
       if (lastShownView === 'dashboard') {
         refreshWeek();
         refreshPace();
-      } else if (lastShownView === 'leaderboard' || lastShownView === 'iracingboard') {
-        showView(BOARD_TAB_FOR_SIM[sim]);
+      } else if (isBoardTab(lastShownView)) {
+        showView(BOARD_TAB_FOR_SIM[sim] || 'leaderboard');
       }
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sim'] });
   }

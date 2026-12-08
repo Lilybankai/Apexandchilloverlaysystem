@@ -139,9 +139,10 @@ function reasonText(reason) {
 /**
  * The sims a channel can announce (discord_targets.sims, 0047). Every channel
  * is LMU-only until its owner adds iRacing: an iRacing record never lands in
- * an LMU league's Discord unasked. Set through set_discord_target_sims (0048).
+ * an LMU league's Discord unasked. Set through set_discord_target_sims (0048);
+ * RaceRoom ('r3e') allowed by 0051, opt-in the same way.
  */
-const SIMS = Object.freeze(['lmu', 'iracing']);
+const SIMS = Object.freeze(['lmu', 'iracing', 'r3e']);
 
 /** Known sims only, de-duplicated, in SIMS order; [] when none survive. Mirrors 0048. */
 function normalizeSims(list) {

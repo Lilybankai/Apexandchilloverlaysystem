@@ -33,9 +33,12 @@ window.apexDiscord = (function () {
   let state = { signedIn: false, communities: [], personal: [], loaded: false, kinds: [], sims: [], simsAvailable: false };
 
   /** The sims a channel can announce, in words. */
-  const SIM_LABEL = { lmu: 'Le Mans Ultimate', iracing: 'iRacing' };
+  const SIM_LABEL = { lmu: 'Le Mans Ultimate', iracing: 'iRacing', r3e: 'RaceRoom' };
   /** The sim the panel is in: a new channel starts announcing that one. */
-  const activeSim = () => (document.documentElement.dataset.sim === 'iracing' ? 'iracing' : 'lmu');
+  const activeSim = () => {
+    const s = document.documentElement.dataset.sim;
+    return s === 'iracing' || s === 'r3e' ? s : 'lmu';
+  };
   /** A channel's sims; a cloud without 0048 reports none, which is LMU's alone. */
   const simsOf = (ch) => (ch && Array.isArray(ch.sims) && ch.sims.length ? ch.sims : ['lmu']);
   /** Which channel editor is open, as `${scope}:${id}` — 'new' for an unsaved one. */
@@ -312,14 +315,15 @@ window.apexDiscord = (function () {
   }
 
   /**
-   * Which sims this channel announces (discord_targets.sims). LMU and iRacing
-   * have separate boards, so "New record at Spa" means a different board in
-   * each; a channel hears iRacing only once its owner ticks it here.
+   * Which sims this channel announces (discord_targets.sims). LMU, iRacing and
+   * RaceRoom have separate boards, so "New record at Spa" means a different
+   * board in each; a channel hears iRacing or RaceRoom (0051) only once its
+   * owner ticks it here.
    */
   function simsHtml(ch) {
     const on = ch ? simsOf(ch) : [activeSim()];
     const can = !!state.simsAvailable;
-    const boxes = (state.sims && state.sims.length ? state.sims : ['lmu', 'iracing'])
+    const boxes = (state.sims && state.sims.length ? state.sims : ['lmu', 'iracing', 'r3e'])
       .map(
         (s) => `
         <label class="field field--toggle">
@@ -333,7 +337,7 @@ window.apexDiscord = (function () {
           <span class="field__label">Sims this channel announces</span>
           <span class="field__hint">${
             can
-              ? 'LMU and iRacing keep separate leaderboards. Tick iRacing and its records and personal bests post here too.'
+              ? 'LMU, iRacing and RaceRoom keep separate leaderboards. Tick a sim and its records and personal bests post here too.'
               : 'Choosing sims needs a cloud update that has not reached your account yet — this channel announces Le Mans Ultimate only for now.'
           }</span>
         </div>

@@ -69,6 +69,8 @@
     { id: 'leaderboard', label: 'Leaderboard' },
     // iRacing's boards: the same board, its own tab (shown in iRacing mode).
     { id: 'iracingboard', label: 'Leaderboard (iRacing)' },
+    // RaceRoom's boards (0051): the same board, its own tab (RaceRoom mode).
+    { id: 'r3eboard', label: 'Leaderboard (RaceRoom)' },
     { id: 'schedule', label: 'Schedule' },
     { id: 'suggestions', label: 'Suggestions' },
     { id: 'settings', label: 'Settings' },
@@ -165,6 +167,8 @@
     { slug: 'action:board.compare', tab: 'leaderboard', label: "Opened someone else's lap" },
     { slug: 'action:irboard.filter', tab: 'iracingboard', label: 'Filtered the iRacing board' },
     { slug: 'action:irboard.compare', tab: 'iracingboard', label: "Opened someone else's iRacing lap" },
+    { slug: 'action:r3eboard.filter', tab: 'r3eboard', label: 'Filtered the RaceRoom board' },
+    { slug: 'action:r3eboard.compare', tab: 'r3eboard', label: "Opened someone else's RaceRoom lap" },
 
     // Streamers.
     { slug: 'action:stream.bot', tab: 'streamers', label: 'Turned the chat bot on' },
