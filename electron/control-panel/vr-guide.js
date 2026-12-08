@@ -45,10 +45,20 @@
    * the sentence that would do on its own; the points are what you would tell
    * a driver sitting next to you with the tab open.
    */
-  /** iRacing mode (`<html data-sim>`): the launch step and the game's name differ, and the MFD is LMU's. */
-  const IR = typeof document !== 'undefined' && !!document.documentElement
-    && document.documentElement.dataset.sim === 'iracing';
-  const GAME = IR ? 'iRacing' : 'LMU';
+  /**
+   * The active sim (`<html data-sim>`): the launch step and the game's name
+   * differ, and the MFD is LMU's. RaceRoom, like LMU, is started in its
+   * SteamVR mode from Steam's launch options.
+   */
+  const SIM_HERE = (function () {
+    const s = typeof document !== 'undefined' && document.documentElement
+      ? document.documentElement.dataset.sim : undefined;
+    return s === 'iracing' || s === 'r3e' ? s : 'lmu';
+  })();
+  const IR = SIM_HERE === 'iracing';
+  const LMU = SIM_HERE === 'lmu';
+  const GAME = { lmu: 'LMU', iracing: 'iRacing', r3e: 'RaceRoom' }[SIM_HERE];
+  const GAME_FULL = { lmu: 'Le Mans Ultimate', iracing: 'iRacing', r3e: 'RaceRoom' }[SIM_HERE];
 
   const ALL_STEPS = [
     {
@@ -58,7 +68,7 @@
       lead: 'This tab puts your widgets on panels in VR — the speedo, the relative, standings, fuel and the rest — each one fixed in the cockpit exactly where you put it.',
       points: [
         'Every widget is its own panel. Put the relative by the left mirror and the speedo under the dash; each stays where it is while you look around.',
-        `The panels are drawn by SteamVR from outside the game, the same way fpsVR draws its panels. Nothing is injected into ${IR ? 'iRacing' : 'Le Mans Ultimate'}, so anti-cheat has nothing to see.`,
+        `The panels are drawn by SteamVR from outside the game, the same way fpsVR draws its panels. Nothing is injected into ${GAME_FULL}, so anti-cheat has nothing to see.`,
         'It should work with any headset that runs through SteamVR. So far it has been tested on a PSVR2.',
       ],
     },
@@ -71,9 +81,9 @@
         'SteamVR is installed. It is free on Steam. If it is missing, the line under the switch says so.',
         IR
           ? 'iRacing runs in VR through SteamVR: OpenVR, or OpenXR with SteamVR set as the OpenXR runtime. Started on the Oculus runtime, or OpenXR on another runtime, no SteamVR panel can appear, however the settings here are set.'
-          : 'Le Mans Ultimate is started with the SteamVR launch option. When you press Play in Steam, pick the SteamVR option. Started any other way, LMU runs through a different VR runtime and no SteamVR panel can appear, however the settings here are set.',
+          : `${GAME_FULL} is started with the SteamVR launch option. When you press Play in Steam, pick the SteamVR option. Started any other way, ${GAME} runs through a different VR runtime and no SteamVR panel can appear, however the settings here are set.`,
         'Apex is running, with the server started. The panels come from this app, so they go when it closes.',
-        `Quest over Link or Virtual Desktop: the same rule applies, and it matters more. Both use their own VR runtime by default, so ${IR ? 'iRacing has to run on SteamVR' : 'LMU has to be launched with the SteamVR option'} or the panels will not show.`,
+        `Quest over Link or Virtual Desktop: the same rule applies, and it matters more. Both use their own VR runtime by default, so ${IR ? 'iRacing has to run on SteamVR' : `${GAME} has to be launched with the SteamVR option`} or the panels will not show.`,
       ],
     },
     {
@@ -129,7 +139,7 @@
   ];
 
   // The MFD is LMU's pit menu: there is no headset MFD in iRacing.
-  const STEPS = IR ? ALL_STEPS.filter((st) => st.id !== 'mfd') : ALL_STEPS;
+  const STEPS = LMU ? ALL_STEPS : ALL_STEPS.filter((st) => st.id !== 'mfd');
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
 

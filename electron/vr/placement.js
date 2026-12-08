@@ -195,9 +195,10 @@ function enabledWidgets(vr) {
 /**
  * The settings block with every widget this sim does not offer switched off,
  * for the headset page. `offered(id)` is main's catalog rule (the overlay
- * catalog's `sims`): in iRacing mode the MFD, damage and reference pace are
- * LMU-only, so a headset set up in LMU must not keep drawing them there. The
- * stored settings are untouched, so switching back to LMU brings them back.
+ * catalog's `sims`): the MFD and reference pace are LMU-only, the tyre temps
+ * LMU and RaceRoom, the iRacing Pit panel iRacing's, so a headset set up in
+ * one sim must not keep drawing another's widgets. The stored settings are
+ * untouched, so switching back brings them back.
  */
 function vrForSim(vr, offered) {
   if (!vr || !vr.widgets || typeof offered !== 'function') return vr;

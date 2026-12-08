@@ -379,7 +379,7 @@ console.log('\n5) The card dropdown (real designRow, vm)');
     speedo.dataset.sims === undefined && /design/.test(speedo.children[1].getAttribute('aria-label')));
   const css = fs.readFileSync(path.join(ROOT, 'electron', 'control-panel', 'hub.css'), 'utf8');
   check('hub.css still hides [data-sims] rows for other sims', /html\[data-sim="iracing"\] \[data-sims\]:not\(\[data-sims~="iracing"\]\)/.test(css) &&
-    /html:not\(\[data-sim="iracing"\]\) \[data-sims\]:not\(\[data-sims~="lmu"\]\)/.test(css));
+    /html:not\(\[data-sim="iracing"\]\)(?::not\(\[data-sim="\w+"\]\))* \[data-sims\]:not\(\[data-sims~="lmu"\]\)/.test(css));
 }
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

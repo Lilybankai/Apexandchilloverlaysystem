@@ -692,12 +692,13 @@
    */
   function renderGrammar(grammar) {
     const groups = new Map(); // name → entries, insertion-ordered like GRAMMAR
-    // In iRacing mode the questions only LMU can answer (virtual energy,
-    // hybrid, reference pace, sector splits, brake wear) are left off
+    // Outside LMU (iRacing today) the questions only LMU can answer (virtual
+    // energy, hybrid, reference pace, sector splits, brake wear) are left off
     // the list — the engineer says so if asked anyway (irEngineerAnswers.ts).
-    const iracing = document.documentElement.dataset.sim === 'iracing';
+    const ds = document.documentElement.dataset.sim;
+    const notLmu = !!ds && ds !== 'lmu';
     for (const g of grammar) {
-      if (iracing && LMU_ONLY_INTENTS.has(g.intent)) continue;
+      if (notLmu && LMU_ONLY_INTENTS.has(g.intent)) continue;
       const name = g.group || 'More';
       if (!groups.has(name)) groups.set(name, []);
       groups.get(name).push(g);

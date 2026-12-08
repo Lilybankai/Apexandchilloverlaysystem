@@ -103,17 +103,21 @@ html, body { height: 100%; overflow: hidden; }
 
 /* ------------------------------ active sim ------------------------------- */
 
-/* THE per-sim rule. `<html data-sim>` is 'lmu' or 'iracing', stamped from
- * ?sim= by sim-boot.js before first paint; anything tagged
- * `data-sims="lmu"` (a space-separated list of sims) is hidden in any other
- * sim. No data-sim at all (the web pit wall, a harness) reads as LMU.
+/* THE per-sim rule. `<html data-sim>` is 'lmu', 'iracing' or 'r3e', stamped
+ * from ?sim= by sim-boot.js before first paint; anything tagged
+ * `data-sims="lmu"` (a space-separated list of sims) is hidden in any sim its
+ * list lacks. No data-sim at all, or one this build does not know (the web
+ * pit wall, a harness), reads as LMU. One selector per sim: CSS cannot compare
+ * two attributes, so a new sim adds one line here and one to the first
+ * selector's :not() chain (sims.js lists them).
  *
  * `!important` so it composes with every other gate instead of racing it:
  * the beta gates set `hidden` on tabs from script, and none of them can
  * un-hide something this has hidden. Renderer code that needs the sim reads
  * `document.documentElement.dataset.sim`. */
-html:not([data-sim="iracing"]) [data-sims]:not([data-sims~="lmu"]),
-html[data-sim="iracing"] [data-sims]:not([data-sims~="iracing"]) {
+html:not([data-sim="iracing"]):not([data-sim="r3e"]) [data-sims]:not([data-sims~="lmu"]),
+html[data-sim="iracing"] [data-sims]:not([data-sims~="iracing"]),
+html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
   display: none !important;
 }
 

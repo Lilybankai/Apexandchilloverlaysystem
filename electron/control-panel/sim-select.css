@@ -128,15 +128,16 @@ body {
 
 .pick__form {
   width: 100%;
-  max-width: 760px;
+  max-width: 980px;
   margin-top: 34px;
 }
 
 /* -------------------------------- cards --------------------------------- */
 
+/* One column per sim (LMU, iRacing, RaceRoom). */
 .cards {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 18px;
 }
 

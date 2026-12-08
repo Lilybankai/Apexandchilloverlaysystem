@@ -7,6 +7,7 @@
   <title>Apex AIO System</title>
   <!-- First of all: <html data-sim> from ?sim=, so the per-sim rule in hub.css
        hides LMU-only things before first paint. -->
+  <script src="sims.js"></script>
   <script src="sim-boot.js"></script>
   <link rel="stylesheet" href="control-panel.css" />
   <!-- Second, so the Hub shell's frame rules win over the original
@@ -70,8 +71,8 @@
          telemetry server and reloads the panel (main.js chooseSim). -->
     <button class="sim-chip" id="sim-chip" type="button" aria-haspopup="menu"
             aria-expanded="false" aria-controls="sim-menu" title="Switch sim">
-      <b class="sim-chip__tag" data-sims="lmu">LMU</b><b class="sim-chip__tag" data-sims="iracing">iR</b>
-      <span class="sim-chip__name" data-sims="lmu">Le Mans Ultimate</span><span class="sim-chip__name" data-sims="iracing">iRacing</span>
+      <b class="sim-chip__tag" data-sims="lmu">LMU</b><b class="sim-chip__tag" data-sims="iracing">iR</b><b class="sim-chip__tag" data-sims="r3e">R3E</b>
+      <span class="sim-chip__name" data-sims="lmu">Le Mans Ultimate</span><span class="sim-chip__name" data-sims="iracing">iRacing</span><span class="sim-chip__name" data-sims="r3e">RaceRoom</span>
       <svg class="icon sim-chip__caret"><use href="#i-chevron-down" /></svg>
     </button>
 
@@ -127,6 +128,11 @@
     <button class="sim-menu__opt" type="button" role="menuitemradio" data-sim-pick="iracing">
       <b class="sim-menu__tag">iR</b>
       <span class="sim-menu__text"><strong>iRacing</strong><small>Overlays, Team and Review</small></span>
+      <svg class="icon sim-menu__check"><use href="#i-check" /></svg>
+    </button>
+    <button class="sim-menu__opt" type="button" role="menuitemradio" data-sim-pick="r3e">
+      <b class="sim-menu__tag">R3E</b>
+      <span class="sim-menu__text"><strong>RaceRoom</strong><small>Overlays, ratings and Review</small></span>
       <svg class="icon sim-menu__check"><use href="#i-check" /></svg>
     </button>
     <label class="sim-menu__remember">
@@ -510,7 +516,7 @@
           <div class="weekchart" id="week-chart"></div>
 
           <p class="weekempty" id="week-empty" hidden>
-            No laps yet this week. Drive a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span> and they'll show up here.
+            No laps yet this week. Drive a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span><span data-sims="r3e">RaceRoom</span> and they'll show up here.
           </p>
 
           <!-- Whether these laps have actually reached the league. Laps are kept
@@ -724,7 +730,8 @@
             <span data-sims="lmu">start LMU with the <strong>SteamVR</strong>
             launch option.</span><span data-sims="iracing">start iRacing in VR
             with <strong>SteamVR</strong> as the runtime (OpenVR, or OpenXR on
-            SteamVR).</span> Positions are measured from your head at the last
+            SteamVR).</span><span data-sims="r3e">start RaceRoom in its
+            <strong>SteamVR</strong> mode (Steam's VR launch option).</span> Positions are measured from your head at the last
             recentre, and recentring in the sim brings the panels with you. Panels always draw over the game, hands included,
             so keep them clear of the wheel or turn their opacity down.
           </p>
@@ -2599,7 +2606,7 @@
 
         <div class="team-empty" id="team-empty">
           <svg class="icon"><use href="#i-users" /></svg>
-          <p>Nothing to show yet. Press <strong>Start</strong> (top right), then join a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span> — the pit wall fills in as soon as you're on track. When a teammate is driving with Apex AIO running, switch to <strong>Team</strong> to watch their car.</p>
+          <p>Nothing to show yet. Press <strong>Start</strong> (top right), then join a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span><span data-sims="r3e">RaceRoom</span> — the pit wall fills in as soon as you're on track. When a teammate is driving with Apex AIO running, switch to <strong>Team</strong> to watch their car.</p>
         </div>
 
         <!-- ── The board ─────────────────────────────────────────────────
@@ -4433,7 +4440,7 @@
             <ul class="binding-list" id="binding-list"><!-- rows injected by JS --></ul>
             <p class="field__hint binding-note">
               A bound key is <strong>consumed</strong> — it will not also reach the sim.
-              Pick keys <span data-sims="lmu">LMU doesn't</span><span data-sims="iracing">iRacing doesn't</span> use.
+              Pick keys <span data-sims="lmu">LMU doesn't</span><span data-sims="iracing">iRacing doesn't</span><span data-sims="r3e">RaceRoom doesn't</span> use.
             </p>
             <p class="field__hint binding-note">
               <button type="button" class="btn btn--ghost btn--sm" id="bindings-guide-open"

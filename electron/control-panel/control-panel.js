@@ -15,14 +15,68 @@
   const $ = (sel) => document.querySelector(sel);
 
   /**
-   * The sim this panel is set up for, 'lmu' | 'iracing' — stamped on <html>
-   * from ?sim= by sim-boot.js before anything here runs. Fixed for the life
-   * of the page: switching sims reloads the panel (main.js chooseSim). The
-   * LMU-only markup is hidden by hub.css's `[data-sims]` rule; this is for the
-   * script side — LMU probes not to fire, text that names the sim.
+   * The sim this panel is set up for, 'lmu' | 'iracing' | 'r3e' — stamped on
+   * <html> from ?sim= by sim-boot.js before anything here runs. Fixed for the
+   * life of the page: switching sims reloads the panel (main.js chooseSim).
+   * The LMU-only markup is hidden by hub.css's `[data-sims]` rule; this is for
+   * the script side — LMU probes not to fire, text that names the sim.
    */
-  const SIM = document.documentElement.dataset.sim === 'iracing' ? 'iracing' : 'lmu';
+  const SIMS_API = window.APEX_SIMS || null;
+  const SIM = SIMS_API
+    ? SIMS_API.simOr(document.documentElement.dataset.sim)
+    : document.documentElement.dataset.sim === 'iracing' || document.documentElement.dataset.sim === 'r3e'
+      ? document.documentElement.dataset.sim
+      : 'lmu';
   const IS_LMU = SIM === 'lmu';
+  /** The active sim's display name ('Le Mans Ultimate' / 'iRacing' / 'RaceRoom'). */
+  const SIM_NAME = SIMS_API ? SIMS_API.label(SIM) : { lmu: 'Le Mans Ultimate', iracing: 'iRacing', r3e: 'RaceRoom' }[SIM];
+
+  /**
+   * The rating rows' names in this sim (the standings / relative cards). The
+   * settings keys (`ir`, `irdelta`, `lic`) are iRacing's, kept so stored
+   * configs and OBS `?standings=` pins carry on; RaceRoom reuses them for its
+   * rating, its projected rating change and its reputation (the standings and
+   * relative widgets read them the same way). Up here, not beside the card
+   * builders, so no early render can meet it in its temporal dead zone.
+   */
+  const RANKED_ROWS =
+    SIM === 'r3e'
+      ? {
+          ir: {
+            label: 'RATING',
+            standings: 'Each driver’s RaceRoom ranked rating. RaceRoom only',
+            relative: 'Each nearby driver’s RaceRoom ranked rating. RaceRoom only',
+          },
+          irdelta: {
+            label: 'R ±',
+            standings:
+              'What each driver would gain or lose in rating if the race finished in ' +
+              'the current order (RaceRoom’s ranked formula, overall order). Races only',
+          },
+          lic: {
+            label: 'REP',
+            standings: 'Each driver’s RaceRoom reputation (0–100). RaceRoom only',
+            relative: 'Each nearby driver’s RaceRoom reputation (0–100). RaceRoom only',
+          },
+        }
+      : {
+          ir: {
+            label: 'IRATING',
+            standings: 'Each driver’s iRating, from the session. iRacing only',
+            relative: 'Each nearby driver’s iRating (1.6k style). iRacing only',
+          },
+          irdelta: {
+            label: 'IR ±',
+            standings:
+              'What each driver would gain or lose in iRating if the race finished in ' +
+              'the current order (community formula, per class). Races only',
+          },
+          lic: {
+            label: 'LICENCE',
+            standings: 'The licence class and safety rating chip (e.g. A 3.45), in iRacing’s colours',
+            relative: 'The licence class and safety rating chip, in iRacing’s colours',
+          },
+        };
 
   // --- Elements ------------------------------------------------------------
   const feedPill = $('#feed-pill');
@@ -330,7 +384,9 @@
     } else {
       text = IS_LMU
         ? 'Waiting for SteamVR — start LMU with the SteamVR launch option and the panel appears.'
-        : 'Waiting for SteamVR — start iRacing in VR with SteamVR as the runtime (OpenVR, or OpenXR on SteamVR) and the panel appears.';
+        : SIM === 'r3e'
+          ? "Waiting for SteamVR — start RaceRoom in its SteamVR mode (Steam's VR launch option) and the panel appears."
+          : 'Waiting for SteamVR — start iRacing in VR with SteamVR as the runtime (OpenVR, or OpenXR on SteamVR) and the panel appears.';
     }
     vrStatus.textContent = text;
   }
@@ -440,7 +496,7 @@
         ? 'press Start for live data'
         : feed === 'demo'
           ? 'sample data'
-          : `${IS_LMU ? 'Le Mans Ultimate' : 'iRacing'} · ${rateRange.value} Hz`,
+          : `${SIM_NAME} · ${rateRange.value} Hz`,
     );
   }
 
@@ -939,16 +995,17 @@
     wrap.appendChild(nmHead);
     wrap.appendChild(avgHead);
     wrap.appendChild(penHead);
-    // iRacing columns, tagged so they only appear in iRacing mode (hub.css).
-    wrap.appendChild(irOnOffRow('IRATING', 'standings-ir', v.ir, 'Shown',
-      'Each driver’s iRating, from the session. iRacing only',
+    // Rating columns, tagged so they only appear in iRacing and RaceRoom mode
+    // (hub.css). The same three settings mean iRating / iR ± / licence in
+    // iRacing and Rating / Rating ± / Reputation in RaceRoom (RANKED_ROWS).
+    wrap.appendChild(irOnOffRow(RANKED_ROWS.ir.label, 'standings-ir', v.ir, 'Shown',
+      RANKED_ROWS.ir.standings,
       (val) => void send({ ir: val })));
-    wrap.appendChild(irOnOffRow('IR ±', 'standings-irdelta', v.irdelta, 'Shown in races',
-      'What each driver would gain or lose in iRating if the race finished in ' +
-      'the current order (community formula, per class). Races only',
+    wrap.appendChild(irOnOffRow(RANKED_ROWS.irdelta.label, 'standings-irdelta', v.irdelta, 'Shown in races',
+      RANKED_ROWS.irdelta.standings,
       (val) => void send({ irdelta: val })));
-    wrap.appendChild(irOnOffRow('LICENCE', 'standings-lic', v.lic, 'Shown',
-      'The licence class and safety rating chip (e.g. A 3.45), in iRacing’s colours',
+    wrap.appendChild(irOnOffRow(RANKED_ROWS.lic.label, 'standings-lic', v.lic, 'Shown',
+      RANKED_ROWS.lic.standings,
       (val) => void send({ lic: val })));
     wrap.appendChild(flHead);
     wrap.appendChild(posHead);
@@ -997,18 +1054,18 @@
     penHead.appendChild(penLabel);
     penHead.appendChild(pen);
     wrap.appendChild(penHead);
-    wrap.appendChild(irOnOffRow('IRATING', 'relative-ir', v.ir, 'Shown',
-      'Each nearby driver’s iRating (1.6k style). iRacing only',
+    wrap.appendChild(irOnOffRow(RANKED_ROWS.ir.label, 'relative-ir', v.ir, 'Shown',
+      RANKED_ROWS.ir.relative,
       (val) => void window.apex.updateSettings({ relative: { ir: val } })));
-    wrap.appendChild(irOnOffRow('LICENCE', 'relative-lic', v.lic, 'Shown',
-      'The licence class and safety rating chip, in iRacing’s colours',
+    wrap.appendChild(irOnOffRow(RANKED_ROWS.lic.label, 'relative-lic', v.lic, 'Shown',
+      RANKED_ROWS.lic.relative,
       (val) => void window.apex.updateSettings({ relative: { lic: val } })));
     return wrap;
   }
 
   /**
-   * One on/off view row for an iRacing-only column, in the same shape as the
-   * PENALTY row. Tagged `data-sims="iracing"` so LMU mode never shows it.
+   * One on/off view row for a rating column, in the same shape as the PENALTY
+   * row. Tagged `data-sims="iracing r3e"` so LMU mode never shows it.
    */
   function irOnOffRow(labelText, id, current, onText, title, onChange) {
     const label = document.createElement('span');
@@ -1028,7 +1085,7 @@
     sel.addEventListener('change', () => onChange(sel.value));
     const head = document.createElement('div');
     head.className = 'ovcard__view-head';
-    head.dataset.sims = 'iracing';
+    head.dataset.sims = 'iracing r3e';
     head.appendChild(label);
     head.appendChild(sel);
     return head;
@@ -1705,7 +1762,7 @@
       mid.className = 'lbrow__mid';
       const cls = document.createElement('span');
       cls.className = 'chip';
-      cls.textContent = (row && row.ok && row.sheetClass) || classLabel(b.carClass) || '—';
+      cls.textContent = (row && row.ok && row.sheetClass) || classLabel(b.carClass, activeSim()) || '—';
       mid.append(cls);
       if (row && !row.ok) {
         // The reason, where the eye already is. A driver who wonders why one row
@@ -2913,11 +2970,13 @@
 
   /**
    * The sim the panel is showing — `<html data-sim>`, set by the sim switch.
-   * Absent means LMU: every install before iRacing support, and the default.
+   * Absent (or unknown) means LMU: every install before iRacing support, and
+   * the default.
    */
   function activeSim() {
     const root = document.documentElement;
-    return root && root.dataset && root.dataset.sim === 'iracing' ? 'iracing' : 'lmu';
+    const s = root && root.dataset ? root.dataset.sim : undefined;
+    return SIMS_API ? SIMS_API.simOr(s) : s === 'iracing' || s === 'r3e' ? s : 'lmu';
   }
 
   /** Each sim's leaderboard tab. One is hidden at a time (`data-sims`). */
@@ -7652,7 +7711,7 @@
         }
         for (const o of simMenu.querySelectorAll('[data-sim-pick]')) o.disabled = true;
         if (simNote) {
-          simNote.textContent = `Switching to ${pick === 'iracing' ? 'iRacing' : 'Le Mans Ultimate'}…`;
+          simNote.textContent = `Switching to ${SIMS_API ? SIMS_API.label(pick) : pick === 'iracing' ? 'iRacing' : 'Le Mans Ultimate'}…`;
           simNote.hidden = false;
         }
         // On success main reloads this page; anything else is said here.
