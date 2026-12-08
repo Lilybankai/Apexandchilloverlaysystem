@@ -35,6 +35,23 @@
     'energy', 'fuelRatio', 'hybrid', 'pace', 'paceAlien', 'paceCompetitive', 'paceMidpack',
     'sectors', 'mySector', 'sectorsVs', 'brakes',
   ]);
+  /**
+   * Phrase-list intents with no RaceRoom data (keep in step with
+   * r3eEngineerAnswers.ts R3E_UNAVAILABLE_INTENTS). RaceRoom DOES publish
+   * every car's sector splits, so those stay.
+   */
+  const R3E_HIDDEN_INTENTS = new Set([
+    'energy', 'fuelRatio', 'hybrid', 'pace', 'paceAlien', 'paceCompetitive', 'paceMidpack',
+    'brakes', 'brakeBias', 'weather',
+  ]);
+  /** Intents hidden on LMU: it publishes no driver rating. */
+  const LMU_HIDDEN_INTENTS = new Set(['rating']);
+  /** The intents the grammar list leaves off for a sim. */
+  function hiddenIntents(sim) {
+    if (!sim || sim === 'lmu') return LMU_HIDDEN_INTENTS;
+    if (sim === 'r3e') return R3E_HIDDEN_INTENTS;
+    return LMU_ONLY_INTENTS;
+  }
   const pttChip = $('#eng-ptt-chip');
   const pttBind = $('#eng-ptt-bind');
   const pttClear = $('#eng-ptt-clear');
@@ -151,6 +168,7 @@
     weather: 'Weather & rain risk',
     brakeBias: 'Brake bias',
     tractionControl: 'Traction control setting',
+    rating: 'Your rating, and the projected change',
     coachLap: 'Practice: that lap against your reference, and where it went',
     coachLoss: 'Practice: where the time goes, lap after lap',
     coachWorkOn: 'Practice: the corners to work on, and what to change in each',
@@ -695,10 +713,11 @@
     // Outside LMU (iRacing today) the questions only LMU can answer (virtual
     // energy, hybrid, reference pace, sector splits, brake wear) are left off
     // the list — the engineer says so if asked anyway (irEngineerAnswers.ts).
-    const ds = document.documentElement.dataset.sim;
-    const notLmu = !!ds && ds !== 'lmu';
+    // RaceRoom hides its own short list (r3eEngineerAnswers.ts); LMU hides the
+    // rating question.
+    const hidden = hiddenIntents(document.documentElement.dataset.sim);
     for (const g of grammar) {
-      if (notLmu && LMU_ONLY_INTENTS.has(g.intent)) continue;
+      if (hidden.has(g.intent)) continue;
       const name = g.group || 'More';
       if (!groups.has(name)) groups.set(name, []);
       groups.get(name).push(g);

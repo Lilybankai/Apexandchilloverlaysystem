@@ -14,10 +14,10 @@
  *     use the same list, so they can never disagree again (finding 3: iRacing
  *     cars published while the overlay end was LMU-gated).
  *   • RaceRoom ('r3e', 2026-12-08) is a known sim without the relay (it has
- *     no team events) and, in v1, without the race engineer (docs/r3e-plan.md
- *     §3). Every rule here lists the sims that HAVE the feature, so a sim
- *     added later starts with it off instead of reading as LMU — and turning
- *     the engineer on for RaceRoom is one word in ENGINEER_SIMS.
+ *     no team events). It has the race engineer since 2026-12-08
+ *     (r3eEngineerCalls.ts / r3eEngineerAnswers.ts). Every rule here lists the
+ *     sims that HAVE the feature, so a sim added later starts with it off
+ *     instead of reading as LMU.
  */
 
 'use strict';
@@ -27,8 +27,8 @@ const { isKnownSim } = require('./control-panel/sims.js');
 /** Sims whose frames carry `isOwn` / `teammateDriving` the relay can trust. */
 const RELAY_SIMS = Object.freeze(['lmu', 'iracing']);
 
-/** Sims the race engineer has calls for (irEngineerCalls.ts for iRacing). */
-const ENGINEER_SIMS = Object.freeze(['lmu', 'iracing']);
+/** Sims the race engineer has calls for (irEngineerCalls.ts for iRacing, r3eEngineerCalls.ts for RaceRoom). */
+const ENGINEER_SIMS = Object.freeze(['lmu', 'iracing', 'r3e']);
 
 /** Whether frames from this `source` take part in the team relay at all. */
 function relaySim(source) {

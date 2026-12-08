@@ -99,7 +99,7 @@ function createActions(deps = {}) {
    * (2026-11-10); a callout with no iRacing answer says so itself (`sims`).
    * main.js filters the Bindings list and the registered hotkeys on it.
    * The 'Engineer' group defaults to the sims the engineer runs on
-   * (sim-gates.js ENGINEER_SIMS — not RaceRoom in v1), so no engineer button
+   * (sim-gates.js ENGINEER_SIMS — RaceRoom too since 2026-12-08), so no engineer button
    * is offered where the engineer can never answer it.
    */
   const LMU_GROUPS = ['Pit strategy'];

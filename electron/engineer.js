@@ -339,7 +339,10 @@ const GRAMMAR = [
       'minutes left',
     ],
   },
-  { intent: 'trackLimits', group: 'Race control', phrases: ['track limits', 'limits', 'penalty points'] },
+  // 'incident points' / 'cut warnings': RaceRoom's words (and iRacing's incidents).
+  { intent: 'trackLimits', group: 'Race control', phrases: ['track limits', 'limits', 'penalty points', 'incident points', 'incidents', 'cut warnings', 'penalties'] },
+  // iRacing iRating, RaceRoom ranked rating + reputation (and the projection).
+  { intent: 'rating', group: 'Race control', phrases: ['my rating', 'rating', 'whats my rating', 'projected rating', 'reputation', 'irating', 'i rating'] },
   {
     intent: 'flags',
     group: 'Race control',
@@ -463,8 +466,8 @@ const NOT_REPEATABLE = new Set(['Say again?', NOTHING_TO_REPEAT, ...Object.value
  */
 const ENGINEER_CALLOUTS = [
   { intent: 'lastLap', label: 'Call last lap time' },
-  // iRacing publishes no per-car sector splits live: LMU only.
-  { intent: 'sectors', label: 'Call sector times', sims: ['lmu'] },
+  // iRacing publishes no per-car sector splits live; LMU and RaceRoom do.
+  { intent: 'sectors', label: 'Call sector times', sims: ['lmu', 'r3e'] },
   { intent: 'bestLap', label: 'Call best lap' },
   { intent: 'gapAhead', label: 'Call gap ahead' },
   { intent: 'gapBehind', label: 'Call gap behind' },
@@ -510,6 +513,9 @@ const TRIGGER_TIERS = {
   irIncident: 'essential',
   irRepair: 'essential',
   irCaution: 'essential',
+  // RaceRoom (r3eEngineerCalls.ts): incident points against the server's
+  // limit and cut warnings — rules, not story.
+  r3eIncident: 'essential',
   fuelWindow: 'essential',
   fuelCritical: 'essential',
   fastestLapSelf: 'standard',

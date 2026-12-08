@@ -2467,8 +2467,9 @@ async function syncEngineer(settings) {
   const installed = eng.engineInstalled() && eng.voiceInstalled(s.engineerVoice);
   // LMU and iRacing (2026-11-10): the calls read generic frame fields, and the
   // iRacing ones (incidents, flags, cautions, lap-limited qualifying) come from
-  // the provider's `iracing` block — telemetry/irEngineerCalls.ts. Not
-  // RaceRoom in v1 (sim-gates.js ENGINEER_SIMS).
+  // the provider's `iracing` block — telemetry/irEngineerCalls.ts. RaceRoom
+  // since 2026-12-08: its `r3e.raceControl` block — r3eEngineerCalls.ts
+  // (sim-gates.js ENGINEER_SIMS).
   const wanted = !!s.engineerEnabled && engineerSim(simOf(s)) && status.running && installed;
   if (eng.running) eng.stop();
   if (wanted) {

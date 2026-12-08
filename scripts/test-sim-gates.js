@@ -47,7 +47,7 @@ check('relayOffSim: RaceRoom is a known sim without the relay', gates.relayOffSi
 check('relayOffSim: LMU / iRacing are relay sims', !gates.relayOffSim('lmu') && !gates.relayOffSim('iracing'));
 check('relayOffSim: a non-sim source keeps its old behaviour', !gates.relayOffSim('simulator') && !gates.relayOffSim('rf2'));
 check('engineer: LMU and iRacing', gates.engineerSim('lmu') && gates.engineerSim('iracing'));
-check('engineer: not RaceRoom in v1', !gates.engineerSim('r3e'));
+check('engineer: RaceRoom too (since 2026-12-08)', gates.engineerSim('r3e'));
 check('engineer: not an unknown sim', !gates.engineerSim('ams2'));
 check('every relay sim is a known sim', gates.RELAY_SIMS.every(sims.isKnownSim));
 check('every engineer sim is a known sim', gates.ENGINEER_SIMS.every(sims.isKnownSim));
