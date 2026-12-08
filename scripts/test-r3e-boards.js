@@ -68,11 +68,11 @@ function boardSimChecks() {
     'review:sessions', 'review:board', 'review:bestLap',
   ]) {
     const body = handler(name);
-    check(`${name} asks boardSim`, /boardSim\(/.test(body), body ? 'found' : 'handler missing');
+    check(`${name} resolves the sim N-way (boardSim or SIM_FACTS.simOr)`, /(?:boardSim|SIM_FACTS\.simOr)\(/.test(body), body ? 'found' : 'handler missing');
   }
   check('laps:pace stays LMU-only (no pace card outside LMU)',
-    /if \(boardSim\(sim\) !== 'lmu'\) return \{ rows: \[\]/.test(handler('laps:pace')));
-  check('laps:score refuses a non-LMU lap', /boardSim\(lap\.sim\) !== 'lmu'/.test(handler('laps:score')));
+    /if \((?:boardSim|SIM_FACTS\.simOr)\(sim\) !== 'lmu'\) return \{ rows: \[\]/.test(handler('laps:pace')));
+  check('laps:score refuses a non-LMU lap', /(?:boardSim|SIM_FACTS\.simOr)\(lap\.sim\) !== 'lmu'/.test(handler('laps:score')));
   check('no two-way boardSim left in main', !/value === 'iracing' \? 'iracing' : 'lmu'/.test(main));
 }
 

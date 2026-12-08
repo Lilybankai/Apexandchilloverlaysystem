@@ -160,12 +160,23 @@ committed, anonymised windows are `scripts/fixtures/r3e-*.bin.gz` (`npm run test
   m = 2 in the first 21 ranked races else 1. Corners per layout back-solve to a constant
   (Imola GP 1850 = 17, Brands National 12389 = 7, layout 12506 = 12, Mantorp Long 6010 = 12).
   Only race-session incidents; only completed laps count.
-- **Rating (fitted Elo, verified):** `ΔR_i = K_i · Σ_{j≠i, starters} (S_ij − 1/(1+10^((R_j−R_i)/400)))`,
-  S = 1/0.5/0 by OVERALL finish order, **not averaged**.
-  `K = 1.6 × (R_i < 1900 ? 2 : 1) × (racesCompleted < 21 ? 2 : 1)`.
-  Check: 104 driver-races with |Σ|>1 → 85 at ratio ≈1, 19 at ≈2 (= new drivers), none
-  elsewhere. Small-Σ rows carry ~±0.5 noise. Multiclass: overall order (1 race only — low
-  confidence).
+- **Rating (fitted Elo — CORRECTED 2026-12-08 by B4, re-verified by the coordinator):**
+  drivers are processed in FINISHING ORDER; each driver's sum uses the ALREADY-UPDATED
+  ratings of the drivers ahead and the before-ratings of those behind:
+  `ΔR_i = K_i · Σ_{j≠i, starters} (S_ij − 1/(1+10^((R_j−R_i)/400)))`, S by OVERALL order, not averaged,
+  `K = 1.6 · (26/N)^0.185 × (R_i < 1900 ? 2 : 1) × (racesCompleted < 21 ? 2 : 1)`, N = starters.
+  The first "simultaneous" version in this doc was WRONG (75/104 within ±0.6, max err 5.4).
+  Sequential: all 131 starters of six races within 0.213 (RMS 0.051) — independently
+  re-implemented. **Out-of-sample** (Carl's race ZWPe7X, N=22, 2026-12-08): residuals are a
+  systematic ~2.3 % of the change (K measured 1.689 vs model 1.650) — the grid-size factor is
+  the weak part (effective K by N: 26→1.600 ×4 races, 22→1.689, 16→1.753, 11→1.870, not a
+  clean function of N or of finishers). Treat R± as ±3 % of the real change.
+  **Reputation (exact, out-of-sample too):** all 22 drivers of ZWPe7X within 0.0005, with two
+  rules B4 found: a lap still running at retirement is not "completed", and a driver with a
+  `Disconnect` incident gains nothing (losses stand).
+- **Shared memory carries ratings in ranked races:** `driver_info.rating/reputation` are filled
+  for every driver in game_mode 6 (pre-race values, constant all race); −1 in Leaderboard
+  Challenge. They are authoritative; the web supplies RacesCompleted and fills gaps.
 
 ## 3. Scope
 
