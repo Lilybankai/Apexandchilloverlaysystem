@@ -290,7 +290,10 @@ function buildReferenceTable(csv, tables, opts = {}) {
   for (const circuit of circuits) {
     for (const layout of circuit.layouts) {
       if (times[layout.id]) continue;
-      if (seen.has(layout.sheet)) pending.push(layout.id);
+      // `upcoming`: a layout the game has shipped and the sheet has not listed
+      // yet (its label is our best guess at how the sheet will spell it). Not
+      // on the sheet is expected for those, so it is pending, not a rename.
+      if (seen.has(layout.sheet) || layout.upcoming) pending.push(layout.id);
       else empty.push(`${layout.id} ("${layout.sheet}")`);
     }
   }
@@ -377,7 +380,17 @@ function some(list, n = 4) {
  * Returns `{ ok, problems: [{ kind, message }] }`.
  */
 function validateReferenceTable(built, { baked, current } = {}) {
-  const problems = [...((built && built.problems) || [])];
+  const raw = (built && built.problems) || [];
+  // An unplaced label ALONE is a circuit the sheet has added (Watkins Glen and
+  // Indianapolis on the day LMU 1.5 shipped them), not a rename: a renamed
+  // track also leaves its old layout `empty`, and its combos `missing` below.
+  // Refusing it would freeze every install on yesterday's numbers until an app
+  // release maps the new label, so the rows are dropped (they cannot be
+  // placed, exactly as before the sheet had them) and the rest is taken. The
+  // bake (scripts/fetch-reference-times.js) still fails loudly on it, which is
+  // where a human adds the mapping.
+  const onlyNewCircuits = raw.length > 0 && raw.every((p) => p.kind === 'unplaced');
+  const problems = onlyNewCircuits ? [] : [...raw];
   const data = built && built.data;
   if (!data) {
     if (!problems.length) problems.push({ kind: 'header', message: 'nothing was built' });

@@ -5,7 +5,7 @@
  *
  *   1. the parser (electron/referenceSheet.js) — the ONE CSV → table code, used
  *      by the bake and by the app. Run against a captured copy of the real sheet
- *      (scripts/fixtures/ohne-sheet.csv, 2026-11-27): it must reproduce the
+ *      (scripts/fixtures/ohne-sheet.csv, 2026-12-01): it must reproduce the
  *      shipped table exactly, whether it places rows with reference-tracks.js
  *      (the bake) or with the maps the shipped table carries (the app);
  *   2. the validator — the gate a fetched sheet passes before a driver's scores
@@ -104,10 +104,10 @@ check(
   real.data.doc.credit.author,
 );
 check('198 entries placed', real.data.stats.placed === 198, real.data.stats.placed);
-check('the banner date is read', real.data.doc.sheetUpdated === '2026.11.27. 13:28 CET', real.data.doc.sheetUpdated);
+check('the banner date is read', real.data.doc.sheetUpdated === '2026.12.01. 14:20 CET', real.data.doc.sheetUpdated);
 check(
   '...and made machine-readable, keeping the sheet\'s offset',
-  real.data.doc.sheetUpdatedAt === '2026-11-27T13:28:00+01:00',
+  real.data.doc.sheetUpdatedAt === '2026-12-01T14:20:00+01:00',
   real.data.doc.sheetUpdatedAt,
 );
 check('the ladder keeps an open top rung (null, not Infinity)', real.data.bands[real.data.bands.length - 1].maxPercent === null);
@@ -186,7 +186,17 @@ const ok = (built, ctx) => sheet.validateReferenceTable(built, ctx || { baked: B
     rows.push(extra);
   });
   const v = ok(sheet.buildReferenceTable(csv, BAKED_TABLES));
-  check('rejects an unplaced row', !v.ok && kinds(v).includes('unplaced'), kinds(v));
+  // A new circuit on the sheet (LMU 1.5's Watkins Glen / Indianapolis) must not
+  // freeze every install on old numbers until a release maps it.
+  check('accepts a sheet whose only problem is a NEW circuit (rows dropped)', v.ok, kinds(v));
+}
+{
+  const csv = editCsv((rows, cols) => {
+    for (const r of rows) if (r[cols.track] === 'Bahrain (wec)') r[cols.track] = 'Bahrain GP';
+  });
+  const v = ok(sheet.buildReferenceTable(csv, BAKED_TABLES));
+  check('still rejects a RENAMED track (unplaced + empty + missing)', !v.ok && kinds(v).includes('unplaced') &&
+    kinds(v).includes('missing'), kinds(v));
 }
 {
   const v = ok(sheet.buildReferenceTable(bahrainGt3Race('#DIV/0!'), BAKED_TABLES));
@@ -206,7 +216,7 @@ const ok = (built, ctx) => sheet.validateReferenceTable(built, ctx || { baked: B
   const v = ok(sheet.buildReferenceTable(withDate(CSV, '2026.11.20. 09:00 CET'), BAKED_TABLES));
   check('rejects a sheet older than the shipped one', !v.ok && kinds(v) === 'older', kinds(v));
   const newer = clone(BAKED);
-  newer.doc.sheetUpdatedAt = '2026-12-01T09:00:00+01:00';
+  newer.doc.sheetUpdatedAt = '2026-12-03T09:00:00+01:00';
   const v2 = ok(sheet.buildReferenceTable(CSV, BAKED_TABLES), { baked: BAKED, current: newer });
   check('rejects a sheet older than the FETCHED one in use (no rollback)', !v2.ok && kinds(v2) === 'older', kinds(v2));
 }
@@ -241,7 +251,7 @@ function writeCache(mutate) {
   const credit = refPace.referenceCredit();
   const { updated, ...rest } = credit;
   check('credit is the shipped credit, field for field', JSON.stringify(rest) === JSON.stringify(BAKED.doc.credit));
-  check('...plus the sheet date a driver reads', updated === '27 Nov 2026', updated);
+  check('...plus the sheet date a driver reads', updated === '1 Dec 2026', updated);
 }
 {
   writeCache((t) => {
@@ -342,7 +352,7 @@ async function updaterTests() {
 
   await step('fetched again: unchanged, not rewritten', (r) => r.ok && !r.changed);
 
-  body = CSV; // the 27 Nov sheet again — a stale CDN copy
+  body = CSV; // the 1 Dec sheet again — a stale CDN copy
   await step('an older sheet is refused; the newer table stays', (r) => !r.ok && r.reason === 'older' &&
     refMs() === tweaked);
 

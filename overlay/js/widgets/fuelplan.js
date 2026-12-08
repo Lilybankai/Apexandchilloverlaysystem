@@ -66,6 +66,8 @@
     laguna_seca: ["laguna"],
     long_beach: ["long beach"],
     road_atlanta: ["road atlanta", "atlanta"],
+    watkins_glen: ["watkins", "glen"],
+    indianapolis: ["indianapolis", "indy"],
   };
 
   // Persisted planning state (track/car identity + manual overrides + UI).

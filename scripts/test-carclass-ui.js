@@ -142,7 +142,7 @@ console.log('\n5) A colour is stable, and stable across spellings');
   check('an unknown class hashes on its normalised form, so case cannot fork it',
     classColor('TCR Cup') === classColor('tcr-cup'),
     classColor('TCR Cup') + ' vs ' + classColor('tcr-cup'));
-  check('every known class has a colour', ['HYPERCAR', 'LMP2', 'LMP2_ELMS', 'LMP3', 'GT3', 'GTE', 'GT4']
+  check('every known class has a colour', ['HYPERCAR', 'LMP2', 'LMP2_ELMS', 'GARAGE56', 'LMP3', 'GT3', 'GTE', 'GT4']
     .every((c) => /^#[0-9a-f]{6}$/i.test(classColor(c))));
   // The two LMP2 rulesets share a grid in LMU and must not share a colour: they
   // are the pair a viewer is most likely to mistake for one group.

@@ -40,6 +40,9 @@ const fixtureDir = path.join(__dirname, 'fixtures');
 const fixtures = fs
   .readdirSync(fixtureDir)
   .filter((f) => /^garage-[a-z0-9-]+\.json$/.test(f))
+  // garage-summary-*.json is the Team tab's garage SUMMARY (no settings list);
+  // test-setup-on-car.js reads it. It is not a getPlayerGarageData capture.
+  .filter((f) => !f.startsWith('garage-summary-'))
   .map((f) => ({ name: f, data: JSON.parse(fs.readFileSync(path.join(fixtureDir, f), 'utf8')) }));
 
 if (fixtures.length === 0) {

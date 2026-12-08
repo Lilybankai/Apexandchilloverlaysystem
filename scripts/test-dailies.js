@@ -179,6 +179,12 @@ console.log('\nCar classes — never guessed');
   check('display order is fixed, not arrival order', multi.join('/') === 'LMP2/LMP3/LMGT3', multi.join('/'));
   check('a repeat class appears once', dailies.classesOf(['BMW_M4_LMGT3_2023', 'Ferrari_296GT3_2023']).length === 1);
   check('an unknown car contributes no chip', dailies.classesOf(['Some_New_Thing_2031']).length === 0);
+  check('Garage 56 from the LMU 1.5 Camaro', dailies.classesOf(['Camaro_ZL1_2023']).join() === 'Garage 56');
+  check('Hypercar + G56 daily orders the chips', dailies.classesOf(['Camaro_ZL1_2023', 'Ferrari_499P_2023']).join() === 'Hypercar,Garage 56');
+  check('GT3 folders with no underscore before GT3', ['911GT3R_2024', 'Mercedes_AMGGT3Evo_2025', 'McLaren_720sGT3Evo_2023']
+    .every((c) => dailies.classesOf([c]).join() === 'LMGT3'));
+  check('the newer LMP3s', ['ADESS_AD25_2026', 'Ginetta_G61Evo_2025', 'Duqueine_D09LMP3_2026']
+    .every((c) => dailies.classesOf([c]).join() === 'LMP3'));
   check('a non-array is not a crash', dailies.classesOf(null).length === 0);
 }
 

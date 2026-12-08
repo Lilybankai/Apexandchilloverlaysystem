@@ -16,7 +16,7 @@
     },
     "sheetUpdated": "2026.12.01. 14:20 CET",
     "sheetUpdatedAt": "2026-12-01T14:20:00+01:00",
-    "generatedAt": "2026-12-01T13:33:42.997Z",
+    "generatedAt": "2026-12-08T14:16:37.674Z",
     "generatedBy": "scripts/fetch-reference-times.js",
     "warning": "Generated file — edit reference-tracks.js and re-run, never this."
   },
@@ -291,6 +291,24 @@
           "sheet": "Imola",
           "lengthM": 4909,
           "primary": true
+        }
+      ]
+    },
+    {
+      "id": "indianapolis",
+      "name": "Indianapolis Motor Speedway",
+      "match": [
+        "indianapolis",
+        "indy"
+      ],
+      "layouts": [
+        {
+          "id": "indianapolis_rc",
+          "name": "Road Course",
+          "sheet": "Indianapolis",
+          "lengthM": 3925,
+          "primary": true,
+          "upcoming": true
         }
       ]
     },
@@ -689,6 +707,37 @@
           "sheet": "Spa",
           "lengthM": 7004,
           "primary": true
+        }
+      ]
+    },
+    {
+      "id": "watkins_glen",
+      "name": "Watkins Glen International",
+      "match": [
+        "watkins",
+        "glen"
+      ],
+      "layouts": [
+        {
+          "id": "watkins_glen_gp",
+          "name": "Grand Prix",
+          "sheet": "Watkins Glen",
+          "lengthM": 5552,
+          "primary": true,
+          "upcoming": true
+        },
+        {
+          "id": "watkins_glen_short",
+          "name": "Short Course",
+          "sheet": "Watkins Glen (short)",
+          "lengthM": 3907,
+          "config": [
+            "short"
+          ],
+          "sim": [
+            "short"
+          ],
+          "upcoming": true
         }
       ]
     }
@@ -2120,8 +2169,12 @@
   "stats": {
     "placed": 198,
     "skipped": 0,
-    "pending": 0
+    "pending": 3
   },
   "skipped": [],
-  "pending": []
+  "pending": [
+    "indianapolis_rc",
+    "watkins_glen_gp",
+    "watkins_glen_short"
+  ]
 }

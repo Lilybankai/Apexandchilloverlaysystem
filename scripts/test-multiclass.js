@@ -47,6 +47,14 @@ check('LMP3 faster than GT3', isFasterClass('LMP3', 'GT3'));
 check('unknown class is never "faster"', !isFasterClass('TCR CUP', 'GT3'));
 check('nothing is faster than an unknown class', !isFasterClass('HYPERCAR', 'TCR CUP'));
 check('undefined ranks last', classRank(undefined) >= classRank('GT4'));
+// LMU 1.5's Garage 56 Camaro: its spellings collapse, and it sits between the
+// prototypes and the GT classes (Le Mans 2023 pace).
+check('Garage 56 spellings collapse',
+  ['Garage 56', 'GARAGE56', 'G56', 'NASCAR', 'Innovative Car'].every((s) => normalizeClass(s) === 'GARAGE56'),
+  ['Garage 56', 'GARAGE56', 'G56', 'NASCAR', 'Innovative Car'].map(normalizeClass).join(','));
+check('Hypercar faster than Garage 56', isFasterClass('HYPERCAR', 'GARAGE56'));
+check('Garage 56 faster than GT3 and GTE', isFasterClass('GARAGE56', 'GT3') && isFasterClass('GARAGE56', 'GTE'));
+check('Garage 56 not faster than LMP2', !isFasterClass('GARAGE56', 'LMP2'));
 
 /* -------------------------------------------------------------------------- */
 console.log('\n3) Position in class and gap to class leader');
