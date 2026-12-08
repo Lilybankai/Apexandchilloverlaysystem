@@ -43,7 +43,7 @@ export const UNKNOWN_VALUE = -1 as const;
 /* -------------------------------------------------------------------------- */
 
 /** Which producer generated a frame. */
-export type TelemetrySource = 'simulator' | 'rf2' | 'lmu' | 'iracing';
+export type TelemetrySource = 'simulator' | 'rf2' | 'lmu' | 'iracing' | 'r3e';
 
 /** High-level session category. */
 export type SessionType =
@@ -1668,6 +1668,27 @@ export interface StandingEntry {
    */
   license?: { text: string; color?: string };
   /**
+   * **RaceRoom only.** Ranked multiplayer rating (Elo, starts 1500) from
+   * `game.raceroom.com/multiplayer-rating/user/<id>.json`, keyed by the shared
+   * memory `driver_info.user_id`. Omitted for AI/ghosts (user_id <= 0) and
+   * until the fetch lands. See `telemetry/r3e/ranked.ts`.
+   */
+  r3eRating?: number;
+  /**
+   * **RaceRoom only.** Projected rating change if the race finished in the
+   * current OVERALL order (fitted Elo, see docs/r3e-plan.md), one decimal.
+   * Ranked races only (game_mode 6).
+   */
+  r3eRatingDelta?: number;
+  /** **RaceRoom only.** Ranked reputation 1..100 (starts 70). */
+  r3eReputation?: number;
+  /**
+   * **RaceRoom only.** Projected reputation change — only ever on OUR row
+   * (incident points are published for the player alone), and only when the
+   * layout's corner count is known.
+   */
+  r3eReputationDelta?: number;
+  /**
    * **iRacing only.** The class colour as `#rrggbb`, from
    * `DriverInfo.Drivers[].CarClassColor`. Omitted when it is `0xffffff`, which
    * iRacing uses in single-class sessions, and for LMU/rF2.
@@ -1780,6 +1801,27 @@ export interface RelativeEntry {
    * (`"A 3.45"`), and its colour as `#rrggbb` (`LicColor`). Omitted elsewhere.
    */
   license?: { text: string; color?: string };
+  /**
+   * **RaceRoom only.** Ranked multiplayer rating (Elo, starts 1500) from
+   * `game.raceroom.com/multiplayer-rating/user/<id>.json`, keyed by the shared
+   * memory `driver_info.user_id`. Omitted for AI/ghosts (user_id <= 0) and
+   * until the fetch lands. See `telemetry/r3e/ranked.ts`.
+   */
+  r3eRating?: number;
+  /**
+   * **RaceRoom only.** Projected rating change if the race finished in the
+   * current OVERALL order (fitted Elo, see docs/r3e-plan.md), one decimal.
+   * Ranked races only (game_mode 6).
+   */
+  r3eRatingDelta?: number;
+  /** **RaceRoom only.** Ranked reputation 1..100 (starts 70). */
+  r3eReputation?: number;
+  /**
+   * **RaceRoom only.** Projected reputation change — only ever on OUR row
+   * (incident points are published for the player alone), and only when the
+   * layout's corner count is known.
+   */
+  r3eReputationDelta?: number;
   /**
    * **iRacing only.** The class colour as `#rrggbb`, from
    * `DriverInfo.Drivers[].CarClassColor`. Omitted when it is `0xffffff`, which
@@ -2351,6 +2393,75 @@ export interface TelemetryFrame {
    * car and no replay is playing. See {@link IracingRaceControl}.
    */
   iracing?: IracingRaceControl;
+  /**
+   * RaceRoom-only session facts no generic block carries. Omitted on every
+   * other sim. Built by `telemetry/r3e/r3eProvider.ts`.
+   */
+  r3e?: R3eSessionInfo;
+}
+
+/** RaceRoom game modes (`r3e_gamemode`). */
+export type R3eGameMode =
+  | 'trackTest' | 'leaderboardChallenge' | 'competition' | 'singleRace'
+  | 'championship' | 'multiplayer' | 'multiplayerRanked' | 'tryBeforeYouBuy' | 'unknown';
+
+/**
+ * RaceRoom session facts. Ranked "qualifying" is NOT a multiplayer session: it
+ * is the offline Leaderboard Challenge (game_mode 1, the player + their own
+ * ghost) and the ranked grid is the GLOBAL leaderboard order for the layout +
+ * class. So in that mode the standings widget shows {@link qualiBoard}.
+ */
+export interface R3eSessionInfo {
+  gameMode: R3eGameMode;
+  /** `game_mode === MULTIPLAYERRANKED`. */
+  ranked: boolean;
+  trackId: number;
+  layoutId: number;
+  /** Player's class id (`vehicle_info.class_id`). */
+  classId: number;
+  /** Player's RaceRoom user id; -1 when unknown. */
+  userId: number;
+  /** Player's incident points this session (-1 when the sim does not track them). */
+  incidentPoints: number;
+  /** Max incident points before a DQ, -1 when unlimited. */
+  maxIncidentPoints: number;
+  /** Cut-track warnings this session. */
+  cutTrackWarnings: number;
+  /** Corners on this layout for the reputation formula, when known. */
+  corners?: number;
+  /** The live global leaderboard for this layout + class (Leaderboard Challenge only). */
+  qualiBoard?: R3eQualiBoard;
+}
+
+/** The global Time Attack board for the current layout + class. */
+export interface R3eQualiBoard {
+  /** Epoch ms the board was fetched. */
+  fetchedAt: number;
+  /** Total entries on the board. */
+  total: number;
+  /** Rows around the top and around the player (not necessarily contiguous; use `rank`). */
+  rows: R3eQualiRow[];
+  /** Player's best lap this session in ms (valid laps only), if any. */
+  sessionBestMs?: number;
+  /** Where {@link sessionBestMs} would rank on the fetched board (1-based). */
+  projectedRank?: number;
+}
+
+export interface R3eQualiRow {
+  /** 1-based global rank on the class board. */
+  rank: number;
+  name: string;
+  /** Parsed from the avatar URL; -1 when not parseable. */
+  userId: number;
+  lapMs: number;
+  car: string;
+  country?: string;
+  /** Time-attack division letter (A–D) from the board, if present. */
+  division?: string;
+  /** `true` on the player's own row. */
+  isOwn?: boolean;
+  /** Epoch ms the lap was set. */
+  setAt?: number;
 }
 
 /**
