@@ -37,6 +37,8 @@
  *   optimal window), unlike iRacing's pit-only readings.
  */
 
+import * as os from 'node:os';
+import * as path from 'node:path';
 import type { TelemetryProvider } from '../provider';
 import { SimulatorProvider } from '../simulatorProvider';
 import { FuelCalculator } from '../fuelCalculator';
@@ -333,9 +335,34 @@ function memRating(r: CarRow): { rating: number; reputation: number } | undefine
   return { rating: Math.round(r.memRating), reputation: Math.round(r.memReputation * 10) / 10 };
 }
 
-/** The ranked module's live fetcher: public JSON, 8 s cap, never on the poll path. */
-function liveFetch(url: string): Promise<unknown> {
-  return fetch(url, { signal: AbortSignal.timeout(8000) }).then((r) => r.json());
+/** `driver_info.rating`/`reputation` at a driver record, when the game publishes them. */
+function memRatingOf(buf: Buffer, b: number): { rating: number; reputation: number } | undefined {
+  const rating = r3eDrvNum(buf, b, 'driver_info.rating');
+  const reputation = r3eDrvNum(buf, b, 'driver_info.reputation');
+  if (!(fin(rating) && rating > 0)) return undefined;
+  return { rating: round1(rating), reputation: fin(reputation) && reputation > 0 ? round1(reputation) : UNKNOWN_VALUE };
+}
+
+/**
+ * The ranked module's live fetcher: public JSON, 8 s cap, never on the poll
+ * path. Resolves the parsed body on 2xx, `null` on 404 (a user who has never
+ * raced ranked — the module defaults them to 1500 / 70), and rejects with an
+ * Error carrying the numeric `status` on any other HTTP error.
+ */
+export function liveFetch(url: string): Promise<unknown> {
+  return fetch(url, { signal: AbortSignal.timeout(8000) }).then((r) => {
+    if (r.status === 404) return null;
+    if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status} for ${url}`), { status: r.status });
+    return r.json() as Promise<unknown>;
+  });
+}
+
+/**
+ * Where the ranked module keeps the corner counts it learns from results:
+ * beside the server's other state (`~/.apex-overlay/` — laps, pb, tracks).
+ */
+export function r3eCornersFile(): string {
+  return path.join(os.homedir(), '.apex-overlay', 'r3e-corners.json');
 }
 
 export class R3eProvider implements TelemetryProvider {
@@ -350,6 +377,12 @@ export class R3eProvider implements TelemetryProvider {
   private readonly fuel = new FuelCalculator();
   private readonly paceAvg = new PaceAverageTracker();
   private readonly profile = new LapProfile();
+  /** Our RaceRoom user id, learned while we (or the pit-lane AI) drive; -1 until then. */
+  private ownUserId = -1;
+  /** Leader's lap count when a timed race's clock ran out (-1 = not yet). */
+  private expiryLeaderLaps = -1;
+  /** Per car: last lap count / fraction and whether a wrap is being credited. */
+  private readonly progressState = new Map<number, { laps: number; frac: number; bump: number }>();
   private readonly verbose: boolean;
   private live = false;
   private demoStartedAt = -1;
@@ -387,7 +420,13 @@ export class R3eProvider implements TelemetryProvider {
     this.mapRadar = opts.mapRadar ?? new R3eMapRadar();
     this.laps = opts.laps ?? new R3eLaps({ persist: !offline });
     const fetchJson = opts.fetchJson ?? (offline ? undefined : liveFetch);
-    this.ranked = opts.ranked ?? new R3eRanked(fetchJson ? { fetchJson } : {});
+    // Live: network + the learned-corners file + the server log. Offline
+    // (capture / tests): none of them. A variable, not a literal, so the
+    // contract stub's narrower options type still accepts it.
+    const rankedOpts = offline
+      ? { ...(fetchJson ? { fetchJson } : {}) }
+      : { ...(fetchJson ? { fetchJson } : {}), cornersFile: r3eCornersFile(), log: (m: string): void => console.log(`[r3e] ${m}`) };
+    this.ranked = opts.ranked ?? new R3eRanked(rankedOpts);
   }
 
   public start(): void {
@@ -441,8 +480,29 @@ export class R3eProvider implements TelemetryProvider {
 
   /* ------------------------------------------------------------------------ */
 
+  /**
+   * A car's race progress (laps + fraction). RaceRoom wraps
+   * `lap_distance_fraction` a tick or more BEFORE it bumps `completed_laps`
+   * (seen on every car in the race capture), which reads as a one-lap jump
+   * backwards — "lapped" for a frame. Until the lap count catches up the wrap
+   * is credited by hand.
+   */
+  private progress(v: R3eDriverView): number {
+    const laps = Math.max(0, v.completedLaps);
+    const frac = v.lapFraction >= 0 && v.lapFraction <= 1 ? v.lapFraction : 0;
+    const prev = this.progressState.get(v.slotId);
+    let bump = 0;
+    if (prev && prev.laps === laps) {
+      if (prev.bump === 1 && frac < 0.5) bump = 1;
+      else if (prev.frac > 0.9 && frac < 0.1) bump = 1;
+    }
+    this.progressState.set(v.slotId, { laps, frac, bump });
+    return laps + frac + bump;
+  }
+
   private resetSession(): void {
     this.gapHistory.clear();
+    this.progressState.clear();
     this.finishLatch.clear();
     this.lapStartSim = NaN;
     this.lapStartLaps = -1;
@@ -472,7 +532,16 @@ export class R3eProvider implements TelemetryProvider {
     let restart = false;
     if (base === this.baseKey) {
       if (this.lastPlayerLaps >= 0 && playerLaps >= 0 && playerLaps < this.lastPlayerLaps) restart = true;
-      if (fin(this.lastTimeRemaining) && this.lastTimeRemaining >= 0 && timeRemaining > this.lastTimeRemaining + 30) {
+      // The clock jumping back up means a restart — except at the flag: when
+      // the leader finishes RaceRoom goes to phase 6 and re-arms the clock for
+      // the post-race period (0 → 359.9 s in the race capture).
+      if (
+        fin(this.lastTimeRemaining) &&
+        this.lastTimeRemaining >= 0 &&
+        timeRemaining > this.lastTimeRemaining + 30 &&
+        phase < PHASE.checkered &&
+        this.lastPhase < PHASE.checkered
+      ) {
         restart = true;
       }
       if (this.lastPhase >= PHASE.green && phase >= PHASE.garage && phase < PHASE.green) restart = true;
@@ -528,6 +597,7 @@ export class R3eProvider implements TelemetryProvider {
         timeDeltaFront: or(r3eDrvNum(buf, b, 'time_delta_front'), -1),
         timeDeltaBehind: or(r3eDrvNum(buf, b, 'time_delta_behind'), -1),
         numPitstops: r3eDrvNum(buf, b, 'num_pitstops'),
+        ...(memRatingOf(buf, b) ?? {}),
         carWidth: or(r3eDrvNum(buf, b, 'driver_info.car_width'), 1.9),
         carLength: or(r3eDrvNum(buf, b, 'driver_info.car_length'), 4.5),
         isPlayer: slotId === playerSlot,
@@ -622,9 +692,19 @@ export class R3eProvider implements TelemetryProvider {
     });
     const drivers = rows.map((r) => r.view);
     const playerRow = rows.find((r) => r.view.isPlayer);
-    // The car is ours to read physics for only while WE drive it.
-    const ownIsFocus = controlType === CONTROL.player && !inReplay;
+    // Whose car is in focus. vehicle_info follows the FOCUSED car: spectating
+    // in multiplayer switches it to another driver (control_type 2 = remote,
+    // game_in_menus 1, sim time 0). In a race the game itself drives OUR car
+    // down the pit lane (control_type 1 = AI) — still our car, still our in-lap.
+    // So: our car is the one carrying our user id, learned while control_type
+    // is 0/1; slot alone is trusted only until that id is known.
+    const focusUserId = r3eNum(buf, 'vehicle_info.user_id');
+    const ourControl = (controlType === CONTROL.player || controlType === CONTROL.ai) && !inReplay;
+    if (ourControl && focusUserId > 0) this.ownUserId = focusUserId;
+    const ownIsFocus = ourControl && (this.ownUserId <= 0 || focusUserId <= 0 || focusUserId === this.ownUserId);
     const driving = ownIsFocus && !inMenus && !inGarage;
+    const isOwnCar = (v: R3eDriverView): boolean =>
+      this.ownUserId > 0 && v.userId > 0 ? v.userId === this.ownUserId : v.isPlayer && ownIsFocus;
 
     /* --- player view ------------------------------------------------------- */
     const simTime = or(r3eNum(buf, 'player.game_simulation_time'), NaN);
@@ -727,15 +807,16 @@ export class R3eProvider implements TelemetryProvider {
       })),
       key,
     );
-    const progress = (v: R3eDriverView): number =>
-      Math.max(0, v.completedLaps) + (v.lapFraction >= 0 && v.lapFraction <= 1 ? v.lapFraction : 0);
     const leader = rows[0];
     const leaderBest = leader?.view.bestLapMs;
     const raceGaps = isRace ? raceGapsToLeader(rows) : null;
 
+    const prog = new Map<number, number>();
+    for (const r of rows) prog.set(r.view.slotId, this.progress(r.view));
+    const leaderProg = leader ? (prog.get(leader.view.slotId) as number) : 0;
     const standings: StandingEntry[] = rows.map((r, n) => {
       const v = r.view;
-      const lapsBehind = isRace && leader ? Math.max(0, Math.floor(progress(leader.view) - progress(v) + 1e-6)) : 0;
+      const lapsBehind = isRace && leader ? Math.max(0, Math.floor(leaderProg - (prog.get(v.slotId) as number) + 1e-6)) : 0;
       let gapToLeader: number = UNKNOWN_VALUE;
       if (n === 0) gapToLeader = 0;
       else if (isRace) gapToLeader = raceGaps?.get(v.slotId) ?? UNKNOWN_VALUE;
@@ -744,10 +825,10 @@ export class R3eProvider implements TelemetryProvider {
       const compound = r3eCompound(r.tyreType, r.tyreSubtype);
       const pens = penaltyCount(r);
       const retired = v.finishStatus === FINISH.dnf || v.finishStatus === FINISH.dns || v.finishStatus === FINISH.dq;
-      // The ranked module (web profiles) first; the game's own driver_info
-      // values otherwise — RaceRoom fills them for every driver in ranked
-      // multiplayer (§1a race findings), -1 for an unrated/new driver.
-      const rating = (v.userId > 0 ? rk.ratings.get(v.userId) : undefined) ?? memRating(r);
+      // The game's own driver_info values first — RaceRoom fills them for
+      // every driver in ranked multiplayer (§1a race findings); the ranked
+      // module's web profile fills the gaps (LBC, unrated / -1 drivers).
+      const rating = memRating(r) ?? (v.userId > 0 ? rk.ratings.get(v.userId) : undefined);
       const rDelta = v.userId > 0 ? rk.ratingDelta.get(v.userId) : undefined;
       const sector = r.sector === 0 ? 3 : r.sector;
       const row: StandingEntry = {
@@ -775,7 +856,7 @@ export class R3eProvider implements TelemetryProvider {
         pitStops: v.numPitstops >= 0 ? v.numPitstops : 0,
         ...(compound ? { tyreCompound: compound } : {}),
         isPlayer: v.isPlayer,
-        ...(v.isPlayer && ownIsFocus ? { isOwn: true } : {}),
+        ...(isOwnCar(v) ? { isOwn: true } : {}),
         ...(rating ? { r3eRating: rating.rating, r3eReputation: rating.reputation } : {}),
         ...(rDelta !== undefined ? { r3eRatingDelta: round1(rDelta) } : {}),
         ...(v.isPlayer && rk.reputationDelta !== undefined ? { r3eReputationDelta: round1(rk.reputationDelta) } : {}),
@@ -807,15 +888,34 @@ export class R3eProvider implements TelemetryProvider {
     const refLap =
       lapBest > 0 ? lapBest : leaderBest !== undefined ? leaderBest / 1000 : layoutLength > 0 ? layoutLength / 40 : 90;
     if (driving) this.profile.update(lapDist, lapCurrent, playerLapsRaw, or(lapPrev, -1));
-    const relative = playerRow ? this.buildRelative(rows, playerRow, standings, isRace, refLap, nowMs) : [];
+    const relative = playerRow ? this.buildRelative(rows, playerRow, standings, isRace, refLap, nowMs, prog) : [];
     copyClassPositions(standings, relative);
 
     /* --- session block ------------------------------------------------------ */
     const playerStanding = standings.find((s) => s.isPlayer);
     const timed = lengthFormat === LENGTH.time || lengthFormat === LENGTH.timeAndLap;
-    const timeRemainingSec = timed && fin(timeRemainingRaw) && timeRemainingRaw >= 0 ? round1(timeRemainingRaw) : UNKNOWN_VALUE;
+    // After the flag the struct's clock counts the post-race period; the race's own clock is out.
+    const timeRemainingSec =
+      timed && phase === 'checkered'
+        ? 0
+        : timed && fin(timeRemainingRaw) && timeRemainingRaw >= 0
+          ? round1(timeRemainingRaw)
+          : UNKNOWN_VALUE;
     const numberOfLaps = r3eNum(buf, 'number_of_laps');
     const totalLaps = lengthFormat === LENGTH.laps && numberOfLaps > 0 ? numberOfLaps : 0;
+    // The last lap, from the clock / lap count. NOT from flags.white: in the
+    // ranked race capture RaceRoom raised it for seconds at a time mid-race,
+    // alongside local yellows (a slow car ahead), nowhere near the end.
+    const leaderLaps = standings[0]?.lapsCompleted ?? 0;
+    const clockOut = timed && fin(timeRemainingRaw) && timeRemainingRaw <= 0 && phase === 'green';
+    if (!clockOut) this.expiryLeaderLaps = -1;
+    else if (this.expiryLeaderLaps < 0) this.expiryLeaderLaps = leaderLaps;
+    const finalLap =
+      isRace &&
+      phase === 'green' &&
+      ((lengthFormat === LENGTH.time && clockOut) ||
+        (lengthFormat === LENGTH.timeAndLap && clockOut && leaderLaps > this.expiryLeaderLaps) ||
+        (totalLaps > 0 && leaderLaps >= totalLaps - 1));
     const classLeader = playerStanding?.carClass
       ? standings.find((s) => s.carClass === playerStanding.carClass)
       : standings[0];
@@ -834,7 +934,6 @@ export class R3eProvider implements TelemetryProvider {
     const flagBlue = r3eNum(buf, 'flags.blue');
     const flagBlack = r3eNum(buf, 'flags.black');
     const flagChequer = r3eNum(buf, 'flags.checkered');
-    const flagWhite = r3eNum(buf, 'flags.white');
     const flagBw = r3eNum(buf, 'flags.black_and_white');
     const sectorYellow = [0, 1, 2].map((i) => r3eNum(buf, 'flags.sector_yellow', i));
     const flag: FlagState =
@@ -842,7 +941,7 @@ export class R3eProvider implements TelemetryProvider {
         ? 'checkered'
         : flagYellow === 1
           ? 'yellow'
-          : flagWhite === 1
+          : finalLap
             ? 'white'
             : flagBlue === 1
               ? 'blue'
@@ -850,7 +949,7 @@ export class R3eProvider implements TelemetryProvider {
                 ? 'green'
                 : 'none';
     const elapsed =
-      timed && fin(durationRaw) && durationRaw >= 0 && fin(timeRemainingRaw) && timeRemainingRaw >= 0
+      timed && phase !== 'checkered' && fin(durationRaw) && durationRaw >= 0 && fin(timeRemainingRaw) && timeRemainingRaw >= 0
         ? round2(durationRaw - timeRemainingRaw)
         : undefined;
 
@@ -873,7 +972,7 @@ export class R3eProvider implements TelemetryProvider {
     const finishStatus = r3eNum(buf, 'finish_status');
     const driverFlags: DriverFlagState = {
       checkered: flagChequer === 1,
-      white: flagWhite === 1,
+      white: finalLap && flagChequer !== 1,
       green: flagGreen === 1,
       localYellow: flagYellow === 1,
       caution: false,
@@ -937,7 +1036,7 @@ export class R3eProvider implements TelemetryProvider {
           ? { sectorFlags: sectorYellow.map((v) => (v === 1 ? 'yellow' : 'none')) as [FlagState, FlagState, FlagState] }
           : {}),
         ...(layoutLength > 0 ? { trackLengthM: round1(layoutLength) } : {}),
-        ...(flagWhite >= 0 || flagChequer >= 0 ? { finalLap: flagWhite === 1 || flagChequer === 1 } : {}),
+        ...(isRace ? { finalLap: finalLap || flagChequer === 1 } : {}),
         onTrack: !inMenus && !inGarage && !inReplay,
         ...(elapsed !== undefined ? { elapsedSec: elapsed } : {}),
         ...(inReplay ? { replay: true as const } : {}),
@@ -992,12 +1091,13 @@ export class R3eProvider implements TelemetryProvider {
     isRace: boolean,
     refLapSec: number,
     nowMs: number,
+    prog: Map<number, number>,
   ): RelativeEntry[] {
     const mv = me.view;
     if (!(mv.lapDistance >= 0) || !(mv.lapFraction >= 0)) return [];
     const bySlot = new Map<number, StandingEntry>();
     for (const s of standings) bySlot.set(s.slotId, s);
-    const myProgress = Math.max(0, mv.completedLaps) + mv.lapFraction;
+    const myProgress = prog.get(mv.slotId) ?? Math.max(0, mv.completedLaps) + mv.lapFraction;
     const myPerf = this.data.classPerformance(mv.classId);
 
     const cand: Array<{ r: CarRow; gap: number; laps: number }> = [];
@@ -1009,7 +1109,8 @@ export class R3eProvider implements TelemetryProvider {
       if (dPct > 0.5) dPct -= 1;
       else if (dPct < -0.5) dPct += 1;
       const gap = this.profile.gap(mv.lapDistance, v.lapDistance, refLapSec);
-      const laps = isRace ? Math.round(Math.max(0, v.completedLaps) + v.lapFraction - myProgress - dPct) : 0;
+      const carProgress = prog.get(v.slotId) ?? Math.max(0, v.completedLaps) + v.lapFraction;
+      const laps = isRace ? Math.round(carProgress - myProgress - dPct) : 0;
       cand.push({ r, gap, laps });
     }
     cand.sort((a, b) => b.gap - a.gap);
@@ -1223,7 +1324,10 @@ export function raceGapsToLeader(rows: ReadonlyArray<{ view: R3eDriverView; delt
       out.set(r.view.slotId, 0);
       return;
     }
-    if (!chain || !(r.deltaFront >= 0)) {
+    // A retired car keeps its slot (parked, frozen fraction) with garbage
+    // deltas — 195 s, 255 s, -2.7 s in the race capture: no gap from there on.
+    const retired = r.view.finishStatus === FINISH.dnf || r.view.finishStatus === FINISH.dns || r.view.finishStatus === FINISH.dq;
+    if (!chain || retired || !(r.deltaFront >= 0)) {
       chain = false;
       return;
     }

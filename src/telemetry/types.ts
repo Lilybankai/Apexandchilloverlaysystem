@@ -2462,6 +2462,8 @@ export interface R3eQualiRow {
   isOwn?: boolean;
   /** Epoch ms the lap was set. */
   setAt?: number;
+  /** In our ranked split, from the public servers list. */
+  inSplit?: boolean;
 }
 
 /**

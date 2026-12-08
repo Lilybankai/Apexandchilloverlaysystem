@@ -284,21 +284,125 @@ console.log('\n6) ranked race: traffic, laps, pits');
   check('relative: ahead ≥ 0 ≥ behind, ordered, within half a lap', relFrames > 50 && relOk === relFrames, `${relOk}/${relFrames}`);
 }
 
+{
+  // Every record (stride 1) while the field crosses the line: RaceRoom wraps
+  // lap_distance_fraction a tick before completed_laps, which read as a
+  // one-frame "lapped" car before the provider credited the wrap.
+  const lb = new Map();
+  let flicker = 0;
+  let lapRel = 0;
+  replay(fx('line'), (f) => {
+    if (!f.connected) return;
+    for (const s of f.standings) {
+      const h = lb.get(s.slotId) || [];
+      h.push(s.lapsBehind);
+      if (h.length > 3) h.shift();
+      if (h.length === 3 && h[0] === h[2] && h[1] !== h[0] && !s.retired) flicker++;
+      lb.set(s.slotId, h);
+    }
+    if (f.relative.some((r) => r.lapsDifference !== 0)) lapRel++;
+  });
+  check('no one-frame "lapped" flicker as the field crosses the line', flicker === 0, flicker);
+  check('relative: nobody a lap up/down in a same-lap pack', lapRel === 0, lapRel);
+}
+
+/* -------------------------------------------------------------------------- */
+console.log('\n6b) whose car: pit-lane AI control, spectating');
+{
+  // Real race records, then the same records edited the way RaceRoom shows
+  // (a) the game driving OUR car down the pit lane (control_type 1) and
+  // (b) spectating another driver (control_type 2: vehicle_info switches to
+  // the watched car, game_in_menus 1, sim time 0).
+  const cap = new R3eCaptureSource(fx('mid'));
+  const base = [];
+  for (let k = 0; k < 30; k++) base.push(Buffer.from(cap.recordAt(k)));
+  const i32 = (b, key, v) => b.writeInt32LE(v, L.R3E[key].o);
+  const h = r3eHeader(base[0]);
+  const me = r3eNum(base[0], 'vehicle_info.slot_id');
+  let other = -1;
+  let otherUser = -1;
+  for (let k = 0; k < r3eNum(base[0], 'num_cars'); k++) {
+    const at = h.driversOffset + k * h.driverSize;
+    const slot = r3eDrvNum(base[0], at, 'driver_info.slot_id');
+    const uid = r3eDrvNum(base[0], at, 'driver_info.user_id');
+    if (slot !== me && uid > 0 && r3eDrvNum(base[0], at, 'finish_status') === 0) {
+      other = slot;
+      otherUser = uid;
+      break;
+    }
+  }
+  const ai = base.slice(10, 20).map((b) => {
+    const c = Buffer.from(b);
+    i32(c, 'control_type', 1);
+    return c;
+  });
+  const spec = base.slice(20, 30).map((b) => {
+    const c = Buffer.from(b);
+    i32(c, 'control_type', 2);
+    i32(c, 'vehicle_info.slot_id', other);
+    i32(c, 'vehicle_info.user_id', otherUser);
+    i32(c, 'game_in_menus', 1);
+    c.writeDoubleLE(0, L.R3E['player.game_simulation_time'].o);
+    return c;
+  });
+  const seq = [...base.slice(0, 10), ...ai, ...spec];
+  let n = -1;
+  const src = { open: () => true, close: () => {}, isOpen: () => true, read: () => (n + 1 < seq.length ? seq[++n] : null) };
+  const lapCalls = [];
+  const radarPlayer = [];
+  const laps = { update: () => (lapCalls.push(n), {}), reset: () => {} };
+  const mapRadar = { update: (inp) => (radarPlayer.push(!!inp.player), {}), reset: () => {} };
+  const pr = new R3eProvider({ verbose: false }, { source: src, data: testData(), laps, mapRadar });
+  const log = console.log;
+  console.log = () => {};
+  pr.start();
+  console.log = log;
+  const out = seq.map((_, k) => pr.poll(1_700_000_000_000 + k * 100, 100));
+  const ownSlot = (f) => (f.standings.find((x) => x.isOwn) || {}).slotId;
+  const focusSlot = (f) => (f.standings.find((x) => x.isPlayer) || {}).slotId;
+  check('test setup: a second rated car to watch', other >= 0 && otherUser > 0, other);
+  check('driving: isOwn = isPlayer = our slot', out.slice(0, 10).every((f) => ownSlot(f) === me && focusSlot(f) === me));
+  check('pit-lane AI control: still our car (isOwn, laps + radar fed)',
+    out.slice(10, 20).every((f) => ownSlot(f) === me) && lapCalls.filter((k) => k >= 10 && k < 20).length === 10 && radarPlayer.slice(10, 20).every(Boolean),
+    `laps ${lapCalls.filter((k) => k >= 10 && k < 20).length}/10`);
+  check('spectating: isOwn stays on OUR car, isPlayer follows the watched car',
+    out.slice(20).every((f) => ownSlot(f) === me && focusSlot(f) === other), `own ${ownSlot(out[25])} focus ${focusSlot(out[25])}`);
+  check('spectating: no player view to laps / map-radar, no radar', lapCalls.filter((k) => k >= 20).length === 0 && radarPlayer.slice(20).every((x) => !x) && out.slice(20).every((f) => !f.radar));
+  pr.stop();
+}
+
 /* -------------------------------------------------------------------------- */
 console.log('\n7) the finish');
 if (fs.existsSync(fx('finish'))) {
   let chequered = false;
-  let finished = 0;
+  let finalLap = false;
   let playerFinished = false;
-  replay(fx('finish'), (f) => {
+  let finishPos = -1;
+  let posAfter = new Set();
+  let retired = 0;
+  const keys = new Set();
+  let clockAfterFlag = new Set();
+  replay(fx('finish'), (f, b) => {
     if (!f.connected) return;
+    keys.add(f.session.sessionId);
+    if (f.session.phase === 'checkered') clockAfterFlag.add(f.session.timeRemainingSec);
     if (f.session.flag === 'checkered' || f.player.flags.checkered) chequered = true;
-    finished = Math.max(finished, f.standings.filter((s) => s.finished).length);
-    if (f.standings.some((s) => s.isPlayer && s.finished)) playerFinished = true;
+    if (f.session.finalLap) finalLap = true;
+    retired = Math.max(retired, f.standings.filter((x) => x.retired).length);
+    if (f.player.finished) {
+      playerFinished = true;
+      finishPos = f.player.finishPosition;
+      posAfter.add(f.player.finishPosition);
+      if (r3eNum(b, 'finish_status') !== 1) posAfter.add('status-not-1');
+    }
   });
+  check('final lap called before the flag (clock run out)', finalLap);
   check('chequered flag shown', chequered);
-  check('finishers latched from finish_status', finished > 0, finished);
-  check('the player is marked finished', playerFinished);
+  check('same session across the flag (RaceRoom re-arms the clock 0 → 359.9 s at phase 6)', keys.size === 1, [...keys].join(' / '));
+  check('race clock reads 0 after the flag, not the post-race timer', clockAfterFlag.size === 1 && clockAfterFlag.has(0), [...clockAfterFlag].join(','));
+  check('the player is marked finished (finish_status 1)', playerFinished);
+  check('finish position latched once and held', finishPos > 0 && posAfter.size === 1, [...posAfter].join(','));
+  check('retired / disqualified cars flagged', retired > 0, retired);
 } else {
   check('finish fixture present', false, 'scripts/fixtures/r3e-finish.bin.gz missing');
 }
@@ -318,6 +422,9 @@ console.log('\n8) RaceRoom-dressed demo');
   check('reputation 50–99 on every row', f.standings.every((s) => s.r3eReputation >= 50 && s.r3eReputation <= 99));
   check('no Virtual Energy / LMU badges', f.standings.every((s) => s.virtualEnergy === undefined && s.driverBadge === undefined));
   check('frame.r3e block present', !!f.r3e && typeof f.r3e.ranked === 'boolean');
+  // Demo laps must never reach the lap log (they would upload to the live boards).
+  const demoSrc = fs.readFileSync(path.join(__dirname, '..', 'dist', 'telemetry', 'r3e', 'r3eDemo.js'), 'utf8');
+  check('the demo never touches the lap log / R3eLaps', !/r3eLaps|lapLog|appendLap/.test(demoSrc));
   p.stop();
 }
 
