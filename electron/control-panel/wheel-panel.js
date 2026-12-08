@@ -123,7 +123,8 @@
 
   function panelSim() {
     const root = document.documentElement;
-    return root && root.dataset && root.dataset.sim === 'iracing' ? 'iracing' : 'lmu';
+    const s = root && root.dataset ? root.dataset.sim : undefined;
+    return s === 'iracing' || s === 'r3e' ? s : 'lmu';
   }
 
   function note(slug) {
@@ -340,6 +341,14 @@
       el.body.hidden = true;
       el.unavail.hidden = false;
       setText(el.unavailText, 'Wheel force feedback is a beta feature. Choose Beta under Settings → Updates to use it.');
+      return;
+    }
+    // A sim MyFFB has no reader for (RaceRoom): say so instead of a body
+    // whose every control would talk about LMU.
+    if (typeof L.ffbSim === 'function' && !L.ffbSim(panelSim())) {
+      el.body.hidden = true;
+      el.unavail.hidden = false;
+      setText(el.unavailText, L.ffbUnavailableText(panelSim()));
       return;
     }
     el.unavail.hidden = true;

@@ -5,6 +5,63 @@
      app until it is renamed.
 -->
 
+## 1.3.21-beta.4 — 2026-12-08
+
+Two RaceRoom fixes from today's ranked race.
+
+### Fixed
+
+- **RaceRoom: the time to give back is shown.** A slow-down for cutting now
+  reads **GIVE BACK 0.6s** on the Track Limits widget and counts down as you
+  lift, so you know when it is done. With a drive-through owed as well it
+  reads **GIVE BACK 0.6s + DT** — before, it said "2× DRIVE THROUGH", as if
+  you owed two drive-throughs.
+- **RaceRoom: the engineer no longer goes quiet near the incident limit.**
+  Incident points that came within a few seconds of the last call were
+  dropped, so the radio could go from "21 of 30" straight to the
+  disqualification. Now they wait for the radio and are said together:
+  "Plus eight on the incidents — 29 of 30 points. You're right on the limit."
+
+## 1.3.21-beta.3 — 2026-12-08
+
+RaceRoom Racing Experience joins Le Mans Ultimate and iRacing. Pick it on
+the sim chooser and the overlays, leaderboards, race log, pit wall, race
+engineer and coaching all work in RaceRoom, with the same look.
+
+### Added
+
+- **RaceRoom support.** Choose **RaceRoom** on the sim chooser (or from the
+  sim chip at the top of the app). No plugin or setup is needed: the app
+  reads RaceRoom directly while it runs.
+- **The overlays in RaceRoom.** Standings, relative, delta, track map,
+  radar, tyres (with live temperatures), fuel, damage, inputs, speedo and
+  the rest, in the same Apex style. The track map and radar are real in
+  RaceRoom: every car's position is shown, not estimated.
+- **Your ranked rating and reputation, live.** In ranked races the standings
+  and relative show every driver's rating and reputation, and a projection of
+  how your rating and reputation will change if the race finished now. The
+  rating projection is usually within a few per cent of RaceRoom's own
+  figure; the reputation projection is exact.
+- **A live leaderboard in ranked qualifying.** In the Leaderboard Challenge
+  the standings become the global leaderboard for the track and class: where
+  your best lap ranks right now, and where you would rank if you beat it.
+- **RaceRoom leaderboards** on their own tab, one board per track layout and
+  class. Records and personal bests can post to your league's Discord.
+- **RaceRoom races in Review.** Each race shows the classification, your
+  laps, positions and incidents. A ranked race is completed from RaceRoom's
+  published result, including your rating and reputation change.
+- **A RaceRoom Pit panel.** It shows the pit window, what the pit menu will
+  do at your stop, and the stop's progress. The Fuel widget says when fuel
+  use is switched off for the session.
+- **The race engineer in RaceRoom.** Calls for incident points ("plus four,
+  contact — 8 of 30"), cut warnings as you near the limit, penalties with
+  their reason, flags, the start and the last lap, and your projected rating
+  at the flag. Ask it about incidents, penalties, damage, fuel or your
+  rating.
+- **Coaching in RaceRoom** (beta). The Practice tab, live practice coach,
+  AI coach, Ghost HUD and training overlays all work in RaceRoom practice,
+  test days and the Leaderboard Challenge.
+
 ## 1.3.21-beta.2 — 2026-12-07
 
 iRacing catches up with Le Mans Ultimate in a few places — every sector in

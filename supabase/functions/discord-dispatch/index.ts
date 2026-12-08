@@ -209,6 +209,9 @@ function embedFor(p: Record<string, unknown>) {
   // it opted in (discord_targets.sims). Said in the title, because "New record —
   // Spa" means a different board in each sim.
   const iracing = String(p.sim ?? '') === 'iracing';
+  // RaceRoom's boards are their own too (0051), opted into the same way.
+  const r3e = String(p.sim ?? '') === 'r3e';
+  const simName = iracing ? 'iRacing' : r3e ? 'RaceRoom' : '';
 
   const fields: { name: string; value: string; inline: boolean }[] = [
     { name: 'Lap', value: `**${lap}**`, inline: true },
@@ -277,7 +280,7 @@ function embedFor(p: Record<string, unknown>) {
 
   return {
     color: style.colour,
-    title: `${style.title} — ${track}${iracing ? ' · iRacing' : ''}`,
+    title: `${style.title} — ${track}${simName ? ' · ' + simName : ''}`,
     description:
       kind === 'record_taken'
         ? `**${driver}** takes the ${carClass || 'class'} record from **${holder || 'the board'}**.`
@@ -291,8 +294,8 @@ function embedFor(p: Record<string, unknown>) {
     footer: {
       text: pace
         ? "Apex AIO System · reference pace: Ohne Speed's LMU laptimes sheet"
-        : iracing
-          ? 'Apex AIO System · iRacing'
+        : simName
+          ? `Apex AIO System · ${simName}`
           : 'Apex AIO System',
     },
     timestamp: isoOrNow(p.set_at),

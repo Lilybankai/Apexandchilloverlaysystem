@@ -155,6 +155,24 @@
    * open; otherwise the panel's sim, so an iRacing driver sees the iRacing
    * view before the game is even running.
    */
+  /** The sims MyFFB can drive a wheel in. RaceRoom has no MyFFB reader yet. */
+  const FFB_SIMS = ['lmu', 'iracing'];
+
+  /**
+   * Whether the Wheel tab can do anything in this panel's sim. Absent reads
+   * as LMU (every harness and install from before iRacing support).
+   */
+  function ffbSim(panelSim) {
+    return !panelSim || FFB_SIMS.includes(panelSim);
+  }
+
+  /** The line the Wheel tab shows instead of its body in a sim MyFFB lacks. */
+  function ffbUnavailableText(panelSim) {
+    const name = panelSim === 'r3e' ? 'RaceRoom' : 'this sim';
+    return `Wheel force feedback is not available for ${name} yet — MyFFB drives LMU and iRacing only. ` +
+      `Keep using the game's own force feedback; switch sims from the chip at the top to use it there.`;
+  }
+
   function effectiveGame(status, panelSim) {
     const g = status && status.game;
     if (g === 'lmu' || g === 'iracing') return g;
@@ -554,6 +572,9 @@
     slidersIn,
     snap,
     format,
+    FFB_SIMS,
+    ffbSim,
+    ffbUnavailableText,
     effectiveGame,
     blockedOn,
     statusView,

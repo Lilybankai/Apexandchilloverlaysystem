@@ -27,6 +27,7 @@
 'use strict';
 
 const path = require('node:path');
+const { ENGINEER_SIMS } = require('./sim-gates');
 
 /** Requires a compiled module from dist/, or null when unavailable. */
 function tryRequire(rel) {
@@ -97,10 +98,20 @@ function createActions(deps = {}) {
    * having to say so. The race engineer runs in LMU and iRacing mode
    * (2026-11-10); a callout with no iRacing answer says so itself (`sims`).
    * main.js filters the Bindings list and the registered hotkeys on it.
+   * The 'Engineer' group defaults to the sims the engineer runs on
+   * (sim-gates.js ENGINEER_SIMS — RaceRoom too since 2026-12-08), so no engineer button
+   * is offered where the engineer can never answer it.
    */
   const LMU_GROUPS = ['Pit strategy'];
+  const ENGINEER_GROUPS = ['Engineer'];
   function define(action) {
-    const sims = action.sims || (LMU_GROUPS.includes(action.group) ? ['lmu'] : undefined);
+    const sims =
+      action.sims ||
+      (LMU_GROUPS.includes(action.group)
+        ? ['lmu']
+        : ENGINEER_GROUPS.includes(action.group)
+          ? [...ENGINEER_SIMS]
+          : undefined);
     registry.set(action.id, sims ? { ...action, sims } : action);
   }
 
@@ -270,6 +281,18 @@ function createActions(deps = {}) {
       sims: ['iracing'],
       run: async () => {
         deps.cycleWidgetMode('irpit');
+        return { ok: true };
+      },
+    });
+    // The same for RaceRoom's read-only pit panel.
+    define({
+      id: 'r3epit.toggle',
+      label: 'Show / hide RaceRoom Pit panel',
+      group: 'RaceRoom pit',
+      kind: 'pulse',
+      sims: ['r3e'],
+      run: async () => {
+        deps.cycleWidgetMode('r3epit');
         return { ok: true };
       },
     });

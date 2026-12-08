@@ -418,7 +418,12 @@
     // `~` while the burn is a prior (iRacing's own history) rather than a lap
     // measured this session — the same hedge the session strip uses.
     var est = f.perLapEstimated === true;
-    setCube("fuelLaps", fuelLaps != null ? (est ? "~" : "") + fuelLaps.toFixed(1) : "—");
+    // RaceRoom sessions that burn no fuel (fuel_use_active 0): the level is
+    // real and never moves, so the range is not a number, and every planning
+    // figure below is deliberately unknown rather than a plan for a tank that
+    // never drains.
+    var useOff = f.fuelUseOff === true;
+    setCube("fuelLaps", useOff ? "OFF" : fuelLaps != null ? (est ? "~" : "") + fuelLaps.toFixed(1) : "—");
     setCube(
       "energyQty",
       hasEnergy ? f.virtualEnergyPct.toFixed(1) + "<small> %</small>" : "—"
@@ -435,7 +440,10 @@
       if (cache.tank !== hdr) { cache.tank = hdr; header.textContent = hdr; }
     }
 
-    setStat("perLap", fmt.liters(f.perLapAvgLiters), est && fmt.has(f.perLapAvgLiters) ? "L · est" : "L");
+    // RaceRoom's 2×–4× fuel use: the burn already includes it; say so beside it.
+    var rate = typeof f.fuelUseRate === "number" && f.fuelUseRate > 1 ? " · " + f.fuelUseRate + "×" : "";
+    if (useOff) setStat("perLap", "OFF");
+    else setStat("perLap", fmt.liters(f.perLapAvgLiters), (est && fmt.has(f.perLapAvgLiters) ? "L · est" : "L") + rate);
     setStat("toFinish", fmt.liters(f.fuelToFinishLiters), "L");
     setMargin("margin", f.fuelDeltaLiters, f.perLapAvgLiters, fmt, "L");
 
@@ -467,8 +475,9 @@
     // publishes a placeholder 0, and "Add 0.0 L" would be noise.
     var add = f.refuelToFinishLiters;
     var isRace = !!(frame.session && frame.session.type === "race");
-    var refuel =
-      isRace && typeof add === "number" && fmt.has(add) && add > 0
+    var refuel = useOff
+      ? "Fuel use off this session"
+      : isRace && typeof add === "number" && fmt.has(add) && add > 0
         ? "Add " + add.toFixed(1) + " L to finish"
         : "";
     if (cache.refuel !== refuel) { cache.refuel = refuel; refuelEl.textContent = refuel; }

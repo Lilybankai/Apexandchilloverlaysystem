@@ -79,10 +79,20 @@ function wireFacts(facts) {
     });
 }
 
-function wireContext(c) {
+/** The sims a coach request may name (`context.sim`); anything else is no sim. */
+const COACH_SIMS = new Set(['lmu', 'iracing', 'r3e']);
+
+/**
+ * The context as it goes to the cloud. `sim` is the sim the laps came from —
+ * the caller's `context.sim`, else `fallbackSim` (main's active sim) — and
+ * rides the wire ONLY when it is not LMU: the function words its prompt for
+ * that sim (coach/validate.ts `coachSystemFor`), and an LMU request stays
+ * byte-for-byte what it always was, so its cache keys do not move.
+ */
+function wireContext(c, fallbackSim) {
   const x = c && typeof c === 'object' ? c : {};
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  return {
+  const out = {
     track: str(x.track),
     car: str(x.car),
     carClass: str(x.carClass),
@@ -90,14 +100,21 @@ function wireContext(c) {
     lapSec: num(x.lapSec),
     refSec: num(x.refSec),
   };
+  const sim = COACH_SIMS.has(x.sim) ? x.sim : COACH_SIMS.has(fallbackSim) ? fallbackSim : '';
+  if (sim && sim !== 'lmu') out.sim = sim;
+  return out;
 }
 
 /** The cache key: everything the model sees, and the template version that made it. */
 function inputHash(kind, context, facts, version) {
+  const ctx = [context.track, context.car, context.carClass, context.targetLabel, context.lapSec, context.refSec];
+  // The sim only when the context names one (never LMU — see wireContext), so
+  // every LMU key is the one it always was.
+  if (context.sim) ctx.push(context.sim);
   const canon = JSON.stringify([
     version,
     kind,
-    [context.track, context.car, context.carClass, context.targetLabel, context.lapSec, context.refSec],
+    ctx,
     facts.map((f) => [f.id, f.value, f.unit, f.text]),
   ]);
   return crypto.createHash('sha256').update(canon).digest('hex');
@@ -125,18 +142,18 @@ function factsByWeight(report) {
     .map((x) => x.f);
 }
 
-function requestFromReport(report, context, version) {
+function requestFromReport(report, context, version, sim) {
   const kind = report && report.scope === 'lap' ? 'lap' : 'session';
-  const ctx = wireContext(context);
+  const ctx = wireContext(context, sim);
   const facts = wireFacts(report ? factsByWeight(report) : []);
   return { kind, inputHash: inputHash(kind, ctx, facts, version), context: ctx, facts };
 }
 
 /** A caller's own CoachAiRequest, cleaned; the hash is recomputed so a cache entry can't be aimed. */
-function requestFromRaw(req, version) {
+function requestFromRaw(req, version, sim) {
   const kind = ['session', 'lap', 'habits'].includes(req && req.kind) ? req.kind : null;
   if (!kind) return null;
-  const ctx = wireContext(req.context);
+  const ctx = wireContext(req.context, sim);
   const facts = wireFacts(req.facts);
   if (!facts.length) return null;
   return { kind, inputHash: inputHash(kind, ctx, facts, version), context: ctx, facts };
@@ -230,6 +247,14 @@ function register(ipcMain, deps) {
   const reviewDir = () => (typeof deps.reviewDir === 'function' ? deps.reviewDir() : deps.reviewDir);
   const allowed = () => (typeof deps.practiceAllowed === 'function' ? !!deps.practiceAllowed() : true);
   const ai = createAi({ authService, userDataDir: deps.userDataDir });
+  /** The sim a request is about when it does not say: main's active sim (the panel reloads on a switch). */
+  const simNow = () => {
+    try {
+      return typeof deps.sim === 'function' ? str(deps.sim()) : '';
+    } catch {
+      return '';
+    }
+  };
   const gated = { ok: false, report: null, error: 'Practice is a beta feature.' };
 
   /** The leaderboard target behind `targetLapId`, fetched as review:practice fetches it. */
@@ -278,7 +303,7 @@ function register(ipcMain, deps) {
       if (!out.report.facts.length || !out.report.takeaways.length) {
         return { ok: false, report: null, code: 'nothing', error: 'Nothing for the coach to say yet.' };
       }
-      const request = requestFromReport(out.report, contextOfReview(out.review), R.COACH_REPORT_VERSION);
+      const request = requestFromReport(out.report, contextOfReview(out.review), R.COACH_REPORT_VERSION, simNow());
       const res = await ai.ask(request);
       if (!res.ok) return { ok: false, report: null, code: res.code, error: res.error };
       const merged = R.applyAi(out.report, res.ai);
@@ -342,8 +367,8 @@ function register(ipcMain, deps) {
     try {
       const R = coachReport();
       const request = req && req.report && Array.isArray(req.report.facts)
-        ? requestFromReport(req.report, req.context, R.COACH_REPORT_VERSION)
-        : requestFromRaw(req, R.COACH_REPORT_VERSION);
+        ? requestFromReport(req.report, req.context, R.COACH_REPORT_VERSION, simNow())
+        : requestFromRaw(req, R.COACH_REPORT_VERSION, simNow());
       if (!request || !request.facts.length) return { ok: false, ai: null, error: 'no facts' };
       const res = await ai.ask(request);
       return res.ok ? { ok: true, ai: res.ai, cached: !!res.cached } : { ok: false, ai: null, code: res.code, error: res.error };

@@ -2047,7 +2047,8 @@
       try {
         // The active sim's sessions only (missing data-sim is LMU).
         const root = document.documentElement;
-        const sim = root && root.dataset && root.dataset.sim === 'iracing' ? 'iracing' : 'lmu';
+        const ds = root && root.dataset ? root.dataset.sim : undefined;
+        const sim = ds === 'iracing' || ds === 'r3e' ? ds : 'lmu';
         const res = await window.apex.reviewSessions(sim);
         const all = (res && Array.isArray(res.sessions)) ? res.sessions : [];
         summaries = all.filter((row) => isPracticeType(row.sessionType));

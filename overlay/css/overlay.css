@@ -2879,6 +2879,16 @@
 .irpit__note { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
 .irpit__note[data-error="true"] { color: var(--pos-loss); }
 
+/* --- RaceRoom Pit (widgets/r3epit.js): the same look, read-only ------------ */
+#widget-r3epit .mfd__row[hidden] { display: none; }
+#widget-r3epit .mfd__row[data-on="false"] .mfd__value { color: var(--text-muted); }
+#widget-r3epit .mfd__row[data-svc="done"] .mfd__value { color: var(--pos-gain); }
+/* The line the in-car menu's cursor is on, while the menu is up. */
+#widget-r3epit .mfd__row[data-cursor="true"] { box-shadow: inset 2px 0 0 var(--ac-cyan); }
+#widget-r3epit .mfd__wrap[data-stop="active"] .irpit__status { color: var(--warn); }
+#widget-r3epit .mfd__wrap[data-stop="done"] .irpit__status { color: var(--pos-gain); }
+#widget-r3epit .damage__svc-chip[data-current="true"] { border-color: var(--warn); color: var(--warn); }
+
 
 .damage__ir[hidden],
 .damage__svc[hidden],
@@ -4845,8 +4855,136 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
    Faded rather than display:none so the in-game layer keeps its box and the
    stored layout never collapses; no pointer events, so interact mode cannot
    click a panel nobody can see. Edit mode is excluded in the widget itself. */
-#widget-irpit { transition: opacity 0.25s ease; }
-#widget-irpit[data-autohide="true"] {
+#widget-irpit,
+#widget-r3epit { transition: opacity 0.25s ease; }
+#widget-irpit[data-autohide="true"],
+#widget-r3epit[data-autohide="true"] {
   opacity: 0;
   pointer-events: none;
 }
+
+/* ==========================================================================
+   RaceRoom (R3E) ranked — standings + relative. Owned by widgets/standings.js
+   (REP column, R± chip states, the ranked-qualifying board) and
+   widgets/relative.js (the reputation chip). Nothing here applies to any
+   other sim: every hook below is a class or attribute only an r3e frame sets.
+   ========================================================================== */
+
+/* REP: the IR column's quiet mono, coloured by band — ≥85 good, 70–85
+   neutral, below 70 a warning. Collapsed like the other data-driven columns
+   (see the [data-avg="off"] note above for why never `display: none`). */
+.standings__rep {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-label);
+  color: var(--text-secondary);
+}
+.standings__rep[data-rep="good"] .standings__rep-text { color: var(--pos-gain); }
+.standings__rep[data-rep="ok"] .standings__rep-text { color: var(--text-secondary); }
+.standings__rep[data-rep="warn"] .standings__rep-text { color: var(--warn); }
+[data-rep="off"] .standings__rep {
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* Our row's projected reputation change, beside the figure — the IR± chip's
+   type and states. */
+.standings__repchip {
+  display: inline-block;
+  min-width: 3.1em;
+  margin-left: 3px;
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-shadow: none;
+}
+.standings__repchip[data-state="gain"] { color: var(--pos-gain); }
+.standings__repchip[data-state="loss"] { color: var(--pos-loss); }
+.standings__repchip[hidden] { display: none; }
+
+/* Relative: the reputation rides the licence chip's slot, toned by band. */
+.relative__lic[data-rep="good"] { --lic-tone: var(--pos-gain); }
+.relative__lic[data-rep="ok"] { --lic-tone: var(--text-secondary); }
+.relative__lic[data-rep="warn"] { --lic-tone: var(--warn); }
+
+/* Ranked qualifying (Leaderboard Challenge): the global board drawn in place
+   of the tower. Same table, row and cell classes; only these few are new. */
+.standings__board-note {
+  padding: 3px 10px 3px calc(10px + var(--accent-bar-w));
+  border-bottom: 1px solid var(--border-soft);
+  font-family: var(--font-display);
+  font-size: var(--fs-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.standings__board-head { --class-color: var(--ac-cyan); }
+.standings__board-head .standings__group-dot { background: var(--ac-cyan); }
+/* The jump between the top ten and the block around the player. */
+.standings__board-gap .standings__board-gapcell {
+  padding: 0 5px;
+  text-align: center;
+  line-height: 1.1;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.3em;
+  color: var(--text-muted);
+}
+.standings__board .standings__best { color: var(--text-primary); }
+/* "This session": where the player's best lap of this session would rank —
+   the player's cyan, dashed, because it is a projection, not a board entry. */
+.standings__row--session {
+  background: color-mix(in srgb, var(--ac-cyan) 8%, transparent);
+  box-shadow: inset 4px 0 0 color-mix(in srgb, var(--ac-cyan) 55%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--ac-cyan) 55%, transparent);
+  outline-offset: -1px;
+}
+.standings__row--session .standings__cell { color: var(--text-primary); }
+.standings__row--session .standings__pos { color: var(--ac-cyan); }
+.standings__row--session .standings__driver { font-style: italic; font-weight: 700; }
+/* Division chip (time-attack rank A–D): the licence chip's shape, one letter,
+   on the brand blue→purple ladder. */
+.standings__div {
+  --div-tone: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--fs-label) * 1.6);
+  height: calc(var(--fs-body) * 1.15);
+  vertical-align: middle;
+  border-radius: 3px;
+  background: var(--bg-control);
+  color: var(--div-tone);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--div-tone) 45%, transparent);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-label);
+  line-height: 1;
+  text-shadow: none;
+}
+.standings__div[data-div="a"] { --div-tone: var(--purple-fastest); }
+.standings__div[data-div="b"] { --div-tone: #8b5cf0; }
+.standings__div[data-div="c"] { --div-tone: var(--rank-blue); }
+.standings__div[data-div="d"] { --div-tone: #7f9cc8; }
+/* Rows in the player's own ranked split (servers list): a marker in the pit
+   column's slot, the pit flag's shape in the accent. Off = keeps its box. */
+.standings__splitflag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--fs-body) * 1.15);
+  height: calc(var(--fs-body) * 1.15);
+  vertical-align: middle;
+  border-radius: 3px;
+  background: rgba(8, 10, 17, 0.82);
+  color: var(--ac-cyan);
+  box-shadow: inset 0 0 0 1px var(--ac-cyan);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-label);
+  line-height: 1;
+  text-shadow: none;
+}
+.standings__splitflag.is-off { visibility: hidden; }

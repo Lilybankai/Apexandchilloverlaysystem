@@ -89,10 +89,11 @@
    */
   /**
    * The rows that only mean anything in Le Mans Ultimate — its plugin, its
-   * controls file, and the tabs iRacing mode hides (Engineer, Setups,
-   * Schedule). `s.sim` is `<html data-sim>`; absent reads as LMU.
+   * controls file, and the tabs the other sims hide (Engineer, Setups,
+   * Schedule). `s.sim` is `<html data-sim>`; absent reads as LMU. RaceRoom
+   * needs no plugin (its shared memory is always on), so none of these.
    */
-  const lmuOnly = (s) => s.sim !== 'iracing';
+  const lmuOnly = (s) => !s.sim || s.sim === 'lmu';
 
   const STEPS = [
     {
@@ -436,10 +437,10 @@
     }
     const state = {
       // The active sim (sim-boot.js). Gates the LMU-only rows; see lmuOnly.
-      sim:
-        typeof document !== 'undefined' && document.documentElement.dataset.sim === 'iracing'
-          ? 'iracing'
-          : 'lmu',
+      sim: (function () {
+        const s = typeof document !== 'undefined' ? document.documentElement.dataset.sim : undefined;
+        return s === 'iracing' || s === 'r3e' ? s : 'lmu';
+      })(),
       plugin: 'unknown',
       lmuKeysKnown: false,
       lmuKeysToBind: 0,

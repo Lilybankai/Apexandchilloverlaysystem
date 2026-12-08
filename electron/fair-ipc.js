@@ -206,8 +206,9 @@ class FairService {
    */
   async board(trackKey, carClass, condition, sim) {
     // The session's own sim: a trackKey only means something in that sim's
-    // alias table. Absent (every lap before iRacing support) is LMU.
-    const boardSim = sim === 'iracing' ? 'iracing' : 'lmu';
+    // alias table. Absent (every lap before iRacing support) is LMU; so is
+    // anything without a board (migrations 0047, 0051).
+    const boardSim = sim === 'iracing' || sim === 'r3e' ? sim : 'lmu';
     const key = `${boardSim}|${trackKey}|${String(carClass).toUpperCase()}|${condition}`;
     const now = this.now();
     const hit = this.boards.get(key);

@@ -13,16 +13,40 @@
  *     (telemetry/iracing/teamIdentity.ts). The publish end and the read end
  *     use the same list, so they can never disagree again (finding 3: iRacing
  *     cars published while the overlay end was LMU-gated).
+ *   • RaceRoom ('r3e', 2026-12-08) is a known sim without the relay (it has
+ *     no team events). It has the race engineer since 2026-12-08
+ *     (r3eEngineerCalls.ts / r3eEngineerAnswers.ts). Every rule here lists the
+ *     sims that HAVE the feature, so a sim added later starts with it off
+ *     instead of reading as LMU.
  */
 
 'use strict';
 
+const { isKnownSim } = require('./control-panel/sims.js');
+
 /** Sims whose frames carry `isOwn` / `teammateDriving` the relay can trust. */
 const RELAY_SIMS = Object.freeze(['lmu', 'iracing']);
+
+/** Sims the race engineer has calls for (irEngineerCalls.ts for iRacing, r3eEngineerCalls.ts for RaceRoom). */
+const ENGINEER_SIMS = Object.freeze(['lmu', 'iracing', 'r3e']);
 
 /** Whether frames from this `source` take part in the team relay at all. */
 function relaySim(source) {
   return RELAY_SIMS.includes(source);
+}
+
+/**
+ * A known sim that is NOT a relay sim (RaceRoom in v1): its frames never
+ * publish, whatever tyre data they carry. Sources that are not sims at all
+ * (the 'simulator' demo feed, 'rf2') keep their old, ungated behaviour.
+ */
+function relayOffSim(source) {
+  return isKnownSim(source) && !relaySim(source);
+}
+
+/** Whether the race engineer may run with this sim active. */
+function engineerSim(sim) {
+  return ENGINEER_SIMS.includes(sim);
 }
 
 /**
@@ -65,4 +89,13 @@ function drivingHere(frame) {
   return !!focus && focus.isOwn === true && focus.teammateDriving !== true;
 }
 
-module.exports = { RELAY_SIMS, relaySim, scoresReferencePace, watchingAnotherCar, drivingHere };
+module.exports = {
+  RELAY_SIMS,
+  ENGINEER_SIMS,
+  relaySim,
+  relayOffSim,
+  engineerSim,
+  scoresReferencePace,
+  watchingAnotherCar,
+  drivingHere,
+};

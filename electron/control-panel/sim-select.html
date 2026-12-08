@@ -22,7 +22,7 @@
   unless "Remember my choice" was ticked (main.js needsSimChoice). Nothing
   sim-specific has started yet — the telemetry server waits for this answer,
   so an iRacing driver's PC is never scanned for an LMU install on the way in.
-  Both sims are named in plain text: no third-party logos.
+  Every sim is named in plain text: no third-party logos.
 -->
 <main class="pick">
   <img class="pick__logo" src="assets/apex-aio-lockup.svg" alt="Apex AIO" />
@@ -56,6 +56,20 @@
         <span class="card__desc">Every overlay, with iRating and projected gains in the standings, plus its own leaderboards — with more on the way.</span>
         <span class="card__feats">
           <span>Overlays</span><span>iRating</span><span>Leaderboard</span>
+        </span>
+      </label>
+
+      <label class="card" data-sim="r3e">
+        <input class="card__radio" type="radio" name="sim" value="r3e" />
+        <span class="card__top">
+          <b class="card__tag">R3E</b>
+          <span class="card__badge">New</span>
+          <span class="card__tick"><svg class="icon"><use href="#i-check" /></svg></span>
+        </span>
+        <span class="card__name">RaceRoom</span>
+        <span class="card__desc">Every overlay with live tyre temps, your ranked rating and reputation in the standings, plus its own leaderboards.</span>
+        <span class="card__feats">
+          <span>Overlays</span><span>Rating</span><span>Leaderboard</span>
         </span>
       </label>
     </div>

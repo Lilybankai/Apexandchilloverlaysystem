@@ -7,6 +7,7 @@
   <title>Apex AIO System</title>
   <!-- First of all: <html data-sim> from ?sim=, so the per-sim rule in hub.css
        hides LMU-only things before first paint. -->
+  <script src="sims.js"></script>
   <script src="sim-boot.js"></script>
   <link rel="stylesheet" href="control-panel.css" />
   <!-- Second, so the Hub shell's frame rules win over the original
@@ -70,8 +71,8 @@
          telemetry server and reloads the panel (main.js chooseSim). -->
     <button class="sim-chip" id="sim-chip" type="button" aria-haspopup="menu"
             aria-expanded="false" aria-controls="sim-menu" title="Switch sim">
-      <b class="sim-chip__tag" data-sims="lmu">LMU</b><b class="sim-chip__tag" data-sims="iracing">iR</b>
-      <span class="sim-chip__name" data-sims="lmu">Le Mans Ultimate</span><span class="sim-chip__name" data-sims="iracing">iRacing</span>
+      <b class="sim-chip__tag" data-sims="lmu">LMU</b><b class="sim-chip__tag" data-sims="iracing">iR</b><b class="sim-chip__tag" data-sims="r3e">R3E</b>
+      <span class="sim-chip__name" data-sims="lmu">Le Mans Ultimate</span><span class="sim-chip__name" data-sims="iracing">iRacing</span><span class="sim-chip__name" data-sims="r3e">RaceRoom</span>
       <svg class="icon sim-chip__caret"><use href="#i-chevron-down" /></svg>
     </button>
 
@@ -84,7 +85,7 @@
          so a stable install never shows a greyed-out mode it cannot use. The
          lap database and audio markers this toggle was originally drawn for
          are still unbuilt. -->
-    <div class="seg" id="mode-seg" data-sims="lmu" hidden
+    <div class="seg" id="mode-seg" data-sims="lmu r3e" hidden
          title="Race = lightweight. Training = Ghost HUD and the tools for chasing a reference lap.">
       <button type="button" data-mode="race" data-active="true">
         <svg class="icon"><use href="#i-zap" /></svg><span class="seg__label">Race</span>
@@ -127,6 +128,11 @@
     <button class="sim-menu__opt" type="button" role="menuitemradio" data-sim-pick="iracing">
       <b class="sim-menu__tag">iR</b>
       <span class="sim-menu__text"><strong>iRacing</strong><small>Overlays, Team and Review</small></span>
+      <svg class="icon sim-menu__check"><use href="#i-check" /></svg>
+    </button>
+    <button class="sim-menu__opt" type="button" role="menuitemradio" data-sim-pick="r3e">
+      <b class="sim-menu__tag">R3E</b>
+      <span class="sim-menu__text"><strong>RaceRoom</strong><small>Overlays, ratings and Review</small></span>
       <svg class="icon sim-menu__check"><use href="#i-check" /></svg>
     </button>
     <label class="sim-menu__remember">
@@ -189,7 +195,7 @@
       </button>
 
       <p class="rail__group">Driving</p>
-      <button class="tab" type="button" data-tab="engineer" data-sims="lmu iracing">
+      <button class="tab" type="button" data-tab="engineer" data-sims="lmu iracing r3e">
         <svg class="icon"><use href="#i-mic" /></svg><span class="tab__label">Engineer</span>
       </button>
       <button class="tab" type="button" data-tab="setups" data-sims="lmu">
@@ -211,7 +217,7 @@
            one answers to two gates rather than Fuel's one — see
            applyTrainingVisibility. Hidden in the markup for the same reason as
            Fuel: a stable install must never flash a tab it cannot keep. -->
-      <button class="tab" type="button" data-tab="training" data-sims="lmu" hidden>
+      <button class="tab" type="button" data-tab="training" data-sims="lmu r3e" hidden>
         <svg class="icon"><use href="#i-graduation-cap" /></svg><span class="tab__label">Training</span>
       </button>
       <!-- The pit-wall view (docs/TEAM-ENGINEER-PAGE.md). Beta-gated from
@@ -237,7 +243,7 @@
            tab, not a view inside Review (Carl, 2026-10-08). Beta-only,
            hidden until the channel is known (applyPracticeTabVisibility): Carl
            held it out of the 1.3.8 stable release. -->
-      <button class="tab" type="button" data-tab="practice" data-sims="lmu" hidden>
+      <button class="tab" type="button" data-tab="practice" data-sims="lmu r3e" hidden>
         <svg class="icon"><use href="#i-target" /></svg><span class="tab__label">Practice</span>
       </button>
 
@@ -267,6 +273,11 @@
            tracks rows in the league database, so the two never share a row.
            Only one of the pair is on the rail at a time (data-sims). -->
       <button class="tab" type="button" data-tab="iracingboard" data-sims="iracing">
+        <svg class="icon"><use href="#i-trophy" /></svg><span class="tab__label">Leaderboard</span>
+      </button>
+      <!-- RaceRoom's own boards (migration 0051): the same board again, on
+           RaceRoom's tracks rows (one per layout, `r3e-<layoutId>`). -->
+      <button class="tab" type="button" data-tab="r3eboard" data-sims="r3e">
         <svg class="icon"><use href="#i-trophy" /></svg><span class="tab__label">Leaderboard</span>
       </button>
       <button class="tab" type="button" data-tab="schedule" data-sims="lmu">
@@ -510,7 +521,7 @@
           <div class="weekchart" id="week-chart"></div>
 
           <p class="weekempty" id="week-empty" hidden>
-            No laps yet this week. Drive a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span> and they'll show up here.
+            No laps yet this week. Drive a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span><span data-sims="r3e">RaceRoom</span> and they'll show up here.
           </p>
 
           <!-- Whether these laps have actually reached the league. Laps are kept
@@ -724,7 +735,8 @@
             <span data-sims="lmu">start LMU with the <strong>SteamVR</strong>
             launch option.</span><span data-sims="iracing">start iRacing in VR
             with <strong>SteamVR</strong> as the runtime (OpenVR, or OpenXR on
-            SteamVR).</span> Positions are measured from your head at the last
+            SteamVR).</span><span data-sims="r3e">start RaceRoom in its
+            <strong>SteamVR</strong> mode (Steam's VR launch option).</span> Positions are measured from your head at the last
             recentre, and recentring in the sim brings the panels with you. Panels always draw over the game, hands included,
             so keep them clear of the wheel or turn their opacity down.
           </p>
@@ -1744,6 +1756,89 @@
       </div>
     </section>
 
+    <!-- ==================== RACEROOM LEADERBOARD ======================= -->
+    <!-- The iRacing board's twin for RaceRoom (migration 0051), painted by
+         the same createLeaderboard. One board per track LAYOUT and class; no
+         reference pace (Ohne Speed's sheet is LMU's). RaceRoom publishes no
+         track wetness, so its laps are dry boards only. -->
+    <section class="view" data-view="r3eboard" data-sims="r3e">
+      <div class="wrap">
+        <div class="view__head">
+          <div>
+            <h1 class="view__title">Leaderboard <span class="chip view__simchip" data-tone="cyan">RaceRoom</span></h1>
+            <p class="view__sub">
+              The league's best RaceRoom laps, ranked — its own boards, kept
+              apart from LMU's and iRacing's.
+            </p>
+          </div>
+        </div>
+
+        <div class="lbgrid">
+          <aside class="card lbside">
+            <label class="field">
+              <span class="field__label">Track</span>
+              <select class="field__input" id="r3eboard-track"></select>
+            </label>
+
+            <div class="field">
+              <span class="field__label">Car class</span>
+              <div class="clschips" id="r3eboard-classes"></div>
+            </div>
+
+            <div class="field" id="r3eboard-cond-field" hidden>
+              <span class="field__label">Conditions</span>
+              <div class="clschips" id="r3eboard-conditions"></div>
+              <span class="field__hint">
+                Each surface is its own board — a wet lap is never ranked
+                against a dry one.
+              </span>
+            </div>
+
+            <label class="field">
+              <span class="field__label">Car</span>
+              <select class="field__input" id="r3eboard-car"></select>
+              <span class="field__hint">
+                Narrows the board. Rankings are per class, so leaving this on
+                <em>All cars</em> is the real board.
+              </span>
+            </label>
+
+            <div class="dbnote">
+              <svg class="icon"><use href="#i-database" /></svg>
+              <span>Best clean RaceRoom laps, uploaded from every member's app.</span>
+            </div>
+          </aside>
+
+          <section class="card lbmain lbmain--nopace">
+            <div class="card__head">
+              <h2 class="card__title" id="r3eboard-title">Leaderboard</h2>
+              <span class="card__meta" id="r3eboard-count"></span>
+            </div>
+
+            <div class="lbhead lbhead--board" id="r3eboard-head">
+              <span>Pos</span><span>Driver</span><span>Car</span><span>Lap</span><span>Gap</span><span>Pace</span><span></span>
+            </div>
+
+            <ul class="lblist" id="r3eboard-list"></ul>
+
+            <p class="lbnote" id="r3eboard-cmpnote" hidden></p>
+
+            <p class="weekempty" id="r3eboard-empty">Loading the league boards…</p>
+
+            <div class="lbwelcome" id="r3eboard-welcome" hidden>
+              <span class="lbwelcome__icon"><svg class="icon"><use href="#i-trophy" /></svg></span>
+              <p class="lbwelcome__title">No RaceRoom laps on the boards yet</p>
+              <p class="lbwelcome__text">
+                Drive a clean lap in RaceRoom with Apex running and it is uploaded
+                here on its own. Each track layout and class gets its own board,
+                exactly as on LMU's.
+              </p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <!-- ======================== SCHEDULE ============================== -->
     <!-- Two calendars behind one switch: the league's own Thursday + Saturday
          championships from SimGrid, and the GAME's official daily/weekly/
@@ -2206,7 +2301,7 @@
          the answer, the voice — so the tab is mostly a voice picker plus the
          push-to-talk binding. Rendered by engineer-panel.js from main's
          engineer:status; no polling, pushes only. -->
-    <section class="view" data-view="engineer" data-sims="lmu iracing">
+    <section class="view" data-view="engineer" data-sims="lmu iracing r3e">
       <div class="wrap">
         <div class="view__head">
           <div>
@@ -2348,7 +2443,7 @@
                 <!-- The live practice coach (2026-11-03, electron/live-coach.js).
                      Beta only, like the Practice tab: control-panel.js shows
                      the field with the tab (applyPracticeTabVisibility). -->
-                <label class="field field--toggle" id="eng-live-coach-field" data-sims="lmu" hidden>
+                <label class="field field--toggle" id="eng-live-coach-field" data-sims="lmu r3e" hidden>
                   <span class="field__label">Live practice coach</span>
                   <span class="switch">
                     <input type="checkbox" id="eng-live-coach" />
@@ -2365,7 +2460,7 @@
 
                 <!-- Coach v2 (2026-11-04): beta only, shown with the switch above
                      (control-panel.js applyPracticeTabVisibility). -->
-                <label class="field field--toggle" id="eng-live-coach-approach-field" data-sims="lmu" hidden>
+                <label class="field field--toggle" id="eng-live-coach-approach-field" data-sims="lmu r3e" hidden>
                   <span class="field__label">Coach cues before corners</span>
                   <span class="switch">
                     <input type="checkbox" id="eng-live-coach-approach" />
@@ -2378,7 +2473,7 @@
                   </span>
                 </label>
 
-                <label class="field" id="eng-live-coach-corners-field" data-sims="lmu" hidden>
+                <label class="field" id="eng-live-coach-corners-field" data-sims="lmu r3e" hidden>
                   <span class="field__label">Corners to work on</span>
                   <select class="field__input" id="eng-live-coach-corners">
                     <option value="1">One · the costliest corner</option>
@@ -2599,7 +2694,7 @@
 
         <div class="team-empty" id="team-empty">
           <svg class="icon"><use href="#i-users" /></svg>
-          <p>Nothing to show yet. Press <strong>Start</strong> (top right), then join a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span> — the pit wall fills in as soon as you're on track. When a teammate is driving with Apex AIO running, switch to <strong>Team</strong> to watch their car.</p>
+          <p>Nothing to show yet. Press <strong>Start</strong> (top right), then join a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span><span data-sims="r3e">RaceRoom</span> — the pit wall fills in as soon as you're on track. When a teammate is driving with Apex AIO running, switch to <strong>Team</strong> to watch their car.</p>
         </div>
 
         <!-- ── The board ─────────────────────────────────────────────────
@@ -2913,13 +3008,16 @@
          pickers, the target, the session's facts), then the overview or one
          lap studied against the session's target in #pr-detail, then "Your
          driving" (practice-habits.js mounts into #pr-habits when present). -->
-    <section class="view" data-view="practice" data-sims="lmu">
+    <section class="view" data-view="practice" data-sims="lmu r3e">
       <div class="wrap wrap--wide prx">
         <header class="prx-head">
           <h1 class="prx-title"><svg class="icon"><use href="#i-activity" /></svg>Practice review</h1>
           <div class="prx-pickers">
-            <span class="prx-pick prx-pick--static" title="Practice reviews are built from Le Mans Ultimate sessions">
+            <span class="prx-pick prx-pick--static" data-sims="lmu" title="Practice reviews are built from Le Mans Ultimate sessions">
               <b class="prx-sim">LMU</b><span>Le Mans Ultimate</span>
+            </span>
+            <span class="prx-pick prx-pick--static" data-sims="r3e" title="Practice reviews are built from RaceRoom practice sessions and test days">
+              <b class="prx-sim">R3E</b><span>RaceRoom</span>
             </span>
             <label class="prx-selectwrap prx-selectwrap--session" title="Every practice session at this track in this class">
               <select class="prx-select" id="pr-session" aria-label="Session"></select>
@@ -2958,7 +3056,7 @@
       </div>
     </section>
 
-    <section class="view" data-view="training" data-sims="lmu">
+    <section class="view" data-view="training" data-sims="lmu r3e">
       <div class="wrap">
         <div class="view__head">
           <div>
@@ -4433,7 +4531,7 @@
             <ul class="binding-list" id="binding-list"><!-- rows injected by JS --></ul>
             <p class="field__hint binding-note">
               A bound key is <strong>consumed</strong> — it will not also reach the sim.
-              Pick keys <span data-sims="lmu">LMU doesn't</span><span data-sims="iracing">iRacing doesn't</span> use.
+              Pick keys <span data-sims="lmu">LMU doesn't</span><span data-sims="iracing">iRacing doesn't</span><span data-sims="r3e">RaceRoom doesn't</span> use.
             </p>
             <p class="field__hint binding-note">
               <button type="button" class="btn btn--ghost btn--sm" id="bindings-guide-open"
@@ -4814,7 +4912,7 @@
         <svg class="icon"><use href="#i-circle-dot" /></svg><span id="foot-feed-text">STOPPED</span>
       </span>
       <span class="foot__item foot__hide-sm" id="foot-source">—</span>
-      <span class="foot__item foot__mode foot__hide-sm" data-sims="lmu" hidden>RACE MODE · lightweight</span>
+      <span class="foot__item foot__mode foot__hide-sm" data-sims="lmu r3e" hidden>RACE MODE · lightweight</span>
     </span>
     <span class="foot__group">
       <span class="foot__item foot__hide-sm" id="foot-url">—</span>

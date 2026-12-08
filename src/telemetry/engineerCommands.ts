@@ -55,6 +55,7 @@ import {
 import type { ReferencePaceTargetId } from './paceTargets';
 import { FuelTargetTracker, parseFuelTargetAsk } from './fuelTarget';
 import { iracingAnswer } from './irEngineerAnswers';
+import { r3eAnswer } from './r3eEngineerAnswers';
 
 /* -------------------------------------------------------------------------- */
 /*  What the driver can ask                                                   */
@@ -123,7 +124,9 @@ export type CommandIntent =
   | 'flags'
   | 'weather'
   | 'brakeBias'
-  | 'tractionControl';
+  | 'tractionControl'
+  /** The driver's rating and its projected change (iRacing iRating, RaceRoom ranked). */
+  | 'rating';
 
 /** Every intent, for iteration in tests and the recognizer grammar. */
 export const COMMAND_INTENTS: readonly CommandIntent[] = [
@@ -169,6 +172,7 @@ export const COMMAND_INTENTS: readonly CommandIntent[] = [
   'weather',
   'brakeBias',
   'tractionControl',
+  'rating',
 ];
 
 /**
@@ -727,6 +731,9 @@ export class EngineerCommands {
     // iRacing says incidents, flags, damage and qualifying laps its own way.
     const ir = iracingAnswer(intent, frame);
     if (ir) return ir;
+    // RaceRoom: incident points, penalties by kind, its own flags and damage, the rating.
+    const r3 = r3eAnswer(intent, frame);
+    if (r3) return r3;
 
     switch (intent) {
       case 'gapAhead': {
@@ -1530,6 +1537,18 @@ export class EngineerCommands {
         const tc = aids.find((a) => /traction|(^|_)TC($|_)/i.test(a.key) || /traction|^TC\b/i.test(a.label));
         if (!tc) return no('No traction control on this car.');
         return yes(`${tc.label} ${tc.text.trim() || tc.value}.`);
+      }
+
+      case 'rating': {
+        // RaceRoom answers in r3eEngineerAnswers.ts; this is iRacing's iRating.
+        if (frame.source !== 'iracing') return no("No driver rating in Le Mans Ultimate.");
+        const me = frame.standings.find((e) => e.isPlayer);
+        if (!me || typeof me.iRating !== 'number' || !(me.iRating > 0)) return no('No iRating read for us.');
+        const d = me.iRatingDelta;
+        const proj = typeof d === 'number' && Number.isFinite(d)
+          ? ` If it finished now, ${d === 0 ? 'level' : d > 0 ? `plus ${d}` : `minus ${-d}`}.`
+          : '';
+        return yes(`iRating ${me.iRating}.${proj}`);
       }
     }
   }

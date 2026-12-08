@@ -28,6 +28,8 @@ import type { TelemetryProvider } from '../telemetry/provider';
 import { SimulatorProvider } from '../telemetry/simulatorProvider';
 import { RF2Provider } from '../telemetry/rf2Provider';
 import { IRacingProvider, IracingDemoProvider } from '../telemetry/iracing/iracingProvider';
+import { R3eProvider } from '../telemetry/r3e/r3eProvider';
+import { R3eDemoProvider } from '../telemetry/r3e/r3eDemo';
 import { LmuRestProvider, type LapAtLine } from '../telemetry/lmuRestProvider';
 import { MfdController } from '../telemetry/mfdControl';
 import { clearRejectedTrackMaps, getPublishedTrackMap } from '../telemetry/trackMap';
@@ -83,6 +85,8 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
  *   locally-driven car), also falling back to the simulator.
  * - `iracing` — {@link IRacingProvider}, reading iRacing's SDK shared memory,
  *   also falling back to the simulator.
+ * - `r3e` — {@link R3eProvider}, reading RaceRoom's `$R3E` shared memory,
+ *   falling back to the RaceRoom-dressed demo (r3eDemo.ts).
  * - `simulator` — always synthetic demo data.
  *
  * Every provider degrades to the simulator internally, so the server always has
@@ -93,11 +97,25 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
  */
 export function selectProvider(config: ServerConfig): TelemetryProvider {
   if (config.forceSimulator || config.provider === 'simulator') {
-    return config.demoSim === 'iracing' ? new IracingDemoProvider() : new SimulatorProvider();
+    if (config.demoSim === 'iracing') return new IracingDemoProvider();
+    if (config.demoSim === 'r3e') return new R3eDemoProvider();
+    return new SimulatorProvider();
   }
   if (config.provider === 'rf2') return new RF2Provider(config);
   if (config.provider === 'iracing') return new IRacingProvider(config);
+  if (config.provider === 'r3e') return new R3eProvider(config);
   return new LmuRestProvider(config);
+}
+
+/**
+ * Whether this provider runs Le Mans Ultimate (or rF2) — the only sims the
+ * LMU side jobs are for: the Steam-registry/keybind priming and the
+ * shared-memory plugin install. iRacing and RaceRoom publish their own shared
+ * memory and have no LMU install to touch. `simulator` keeps the legacy
+ * behaviour (a stored simulator provider has always meant LMU's demo).
+ */
+export function usesLmuSideJobs(provider: ServerConfig['provider']): boolean {
+  return provider === 'lmu' || provider === 'rf2' || provider === 'simulator';
 }
 
 /* -------------------------------------------------------------------------- */
@@ -684,7 +702,17 @@ export function getTeammateRelayStatus(): RelayStatus {
  * Safe before {@link start}.
  */
 let ghostWanted = false;
-let ghostProvider: LmuRestProvider | null = null;
+/**
+ * A provider that runs Ghost HUD and hands each lap over at the line — the
+ * coaching hooks. LMU's and RaceRoom's (both have the driven line and a lap
+ * clock to put a ghost on); iRacing's has none of them.
+ */
+interface CoachingProvider {
+  setGhostWanted(on: boolean): void;
+  setGhostReference(ref: GhostReference | null): void;
+  setLapCompleteListener(fn: ((lap: LapAtLine) => void) | null): void;
+}
+let ghostProvider: CoachingProvider | null = null;
 export function setGhostWanted(on: boolean): void {
   ghostWanted = on === true;
   ghostProvider?.setGhostWanted(ghostWanted);
@@ -1085,8 +1113,8 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
   // Those rows read LMU's keyboard.json, which is found via Steam's registry
   // entry. Ask for it now, off the thread, so the first rebuild never spawns
   // reg.exe on the main thread itself — see steamRootsFromRegistry.
-  // LMU-only, so not under iRacing: there are no LMU keybinds to find.
-  if (config.provider !== 'iracing') void primeSteamRoots();
+  // LMU-only, so not under iRacing or RaceRoom: there are no LMU keybinds to find.
+  if (usesLmuSideJobs(config.provider)) void primeSteamRoots();
 
   const httpServer = createServer((req, res) => {
     // MFD control requests are handled first; everything else is static assets.
@@ -1228,9 +1256,10 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
   // "no delta / no radar" tester reports. Runs after the bind so a failed port
   // never leaks the retry timer; keeps retrying while the game is up, because
   // LMU only reads its plugin list at launch and rewrites config on exit.
-  // The plugin is an LMU/rF2 concern; iRacing publishes its own shared memory.
-  const cancelPluginInstall =
-    config.provider === 'iracing' ? (): void => undefined : ensureSharedMemoryPluginOnStartup();
+  // The plugin is an LMU/rF2 concern; iRacing and RaceRoom publish their own.
+  const cancelPluginInstall = usesLmuSideJobs(config.provider)
+    ? ensureSharedMemoryPluginOnStartup()
+    : (): void => undefined;
 
   // The race log's live recorder (docs/RACE-LOG-PLAN.md phase 2). Here, beside
   // the provider, so a race is written down whether or not the engineer or any
@@ -1238,11 +1267,13 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
   // during one. Other providers get flags alone: no team identity, no list.
   const lmu = provider instanceof LmuRestProvider ? provider : null;
   // The desktop app may have said whether Ghost HUD is showing before this
-  // provider existed; hand that on, and route later changes to it.
-  ghostProvider = lmu;
-  lmu?.setGhostWanted(ghostWanted);
-  lmu?.setGhostReference(ghostReference);
-  lmu?.setLapCompleteListener(lapCompleteListener);
+  // provider existed; hand that on, and route later changes to it. RaceRoom
+  // runs the same coaching hooks (r3e/r3eLaps.ts).
+  const coaching: CoachingProvider | null = lmu ?? (provider instanceof R3eProvider ? provider : null);
+  ghostProvider = coaching;
+  coaching?.setGhostWanted(ghostWanted);
+  coaching?.setGhostReference(ghostReference);
+  coaching?.setLapCompleteListener(lapCompleteListener);
   const raceLog = new LiveRaceLog(
     lmu ? { identity: () => lmu.raceIdentity(), fetchIncidents: () => lmu.fetchIncidents() } : {},
   );
@@ -1335,7 +1366,7 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
     if (stopped) return;
     stopped = true;
     clearInterval(loop);
-    if (ghostProvider === lmu) ghostProvider = null;
+    if (ghostProvider === coaching) ghostProvider = null;
     cancelPluginInstall();
     await raceLog.stop();
     await provider.stop();

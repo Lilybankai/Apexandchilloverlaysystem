@@ -159,6 +159,90 @@ function incidentFacts(f: Readonly<Record<string, string | number | boolean>>): 
   };
 }
 
+/**
+ * RaceRoom's penalty and disqualification reasons (r3e/r3eRaceControl.ts
+ * keys), as the radio says them after "for". A key with no words here is
+ * left out rather than guessed at.
+ */
+const R3E_REASON_WORDS: Readonly<Record<string, string>> = {
+  cutTrack: 'cutting',
+  pitSpeeding: 'pit-lane speeding',
+  falseStart: 'a jumped start',
+  ignoredBlue: 'ignoring blue flags',
+  drivingTooSlow: 'driving too slowly',
+  passedBeforeGreen: 'passing before the green',
+  passedBeforePitEntrance: 'passing at pit entry',
+  ignoredSlowDown: 'ignoring the slow-down',
+  yellowOvertake: 'passing under yellow',
+  ignoredPitWindow: 'missing the pit window',
+  lateMandatoryStop: 'a late mandatory stop',
+  shortPitStop: 'too short a stop',
+  wrongWay: 'driving the wrong way',
+  pitUnderRed: 'using the pits under red',
+  threeDriveThroughs: 'three drive-throughs in a lap',
+  ignoredDriveThrough: 'an unserved drive-through',
+  ignoredStopAndGo: 'an unserved stop-and-go',
+  ignoredPitStop: 'an unserved pit penalty',
+  ignoredTimePenalty: 'an unserved time penalty',
+  excessiveCutting: 'too much cutting',
+};
+
+/** "for cutting", or '' when the reason has no words. */
+function r3eFor(reason: unknown): string {
+  const w = R3E_REASON_WORDS[String(reason ?? '')];
+  return w ? ` for ${w}` : '';
+}
+
+/** Seconds as said for a RaceRoom penalty: "a second", "2.5 seconds". */
+function r3eSeconds(sec: number): string {
+  const r = Math.round(sec * 10) / 10;
+  return r === 1 ? 'a second' : `${r} seconds`;
+}
+
+/** A projected change as said: "plus 12", "minus 0.8", "level". */
+function signedWords(n: number): string {
+  if (n === 0) return 'level';
+  return n > 0 ? `plus ${n}` : `minus ${-n}`;
+}
+
+/** RaceRoom's spoken penalty names, by kind. */
+const R3E_PENALTY_NAMES: Readonly<Record<string, string>> = {
+  driveThrough: 'drive-through',
+  stopAndGo: 'stop-and-go',
+  pitStop: 'pit-stop penalty',
+  timeDeduction: 'time penalty',
+  slowDown: 'slow-down',
+};
+
+/**
+ * The RaceRoom incident call's facts, read once for every tone: "Cut warning"
+ * or "Plus four, contact", the tally "21 of 30 points", and how close the
+ * server's limit is.
+ */
+function r3eIncidentFacts(f: Readonly<Record<string, string | number | boolean>>): {
+  head: string;
+  tally: string;
+  warn: '' | 'near' | 'last';
+  left: number | undefined;
+} | null {
+  const added = num(f.added);
+  if (added === undefined) return null;
+  const points = num(f.points);
+  const limit = num(f.pointsLimit);
+  const cuts = num(f.cuts);
+  const head = f.cut === true ? 'Cut warning' : `Plus ${countWord(added)}${f.type === 'contact' ? ', contact' : ' on the incidents'}`;
+  let tally: string;
+  if (points !== undefined) tally = limit !== undefined ? `${points} of ${limit} points` : `${points} incident points`;
+  else if (cuts !== undefined) tally = `that's ${cuts} ${cuts === 1 ? 'cut' : 'cuts'}`;
+  else return null;
+  return {
+    head,
+    tally,
+    warn: f.warn === 'last' ? 'last' : f.warn === 'near' ? 'near' : '',
+    left: num(f.left),
+  };
+}
+
 /** A tow's length as said: "about two minutes", "40 seconds". */
 function speakableTow(sec: number): string {
   if (sec < 50) return `${Math.round(sec / 5) * 5} seconds`;
@@ -190,7 +274,7 @@ function leadSentence(
     case 'raceStart': {
       // iRacing: the grid slot the trigger latched, not the order a second
       // after the green (which flickers while the field gets away).
-      const grid = f.sim === 'iracing' ? num(f.startClassPosition) ?? num(f.startPosition) : undefined;
+      const grid = f.sim === 'iracing' || f.sim === 'r3e' ? num(f.startClassPosition) ?? num(f.startPosition) : undefined;
       const pos = grid !== undefined ? `P${grid}` : spokenPosition(cue);
       const cars = num(cue.context.numCars);
       const where = pos ? ` ${pos}${cars ? `, ${cars} cars` : ''}.` : '';
@@ -262,6 +346,12 @@ function leadSentence(
           `Caution — ${who} stopped${at}. ${sec ? `Yellow, ${sec}.` : 'Keep it tidy.'}`,
         ]);
       }
+      if (f.sim === 'r3e' && where) {
+        // RaceRoom publishes the distance to the nearest incident
+        // (flags.closest_yellow_distance_into_track), even with no stopped car.
+        const zone = secs.length === 1 ? `Yellow in sector ${secs[0]}` : 'Yellow flags out';
+        return pick(v, [`${zone} — incident ${where}. No passing.`, `${zone}, ${where}. Careful through there.`]);
+      }
       if (f.all === true || secs.length === 0) {
         return pick(v, [
           'Yellow flags out — expect a slow car, no overtaking under the yellow.',
@@ -305,6 +395,16 @@ function leadSentence(
             : ['White flag — last lap. Bring it home.', 'White flag. One to go — keep it clean.'],
         );
       }
+      if (f.sim === 'r3e') {
+        // RaceRoom's flags.white pulses with yellows (2026-12-08 race), so the
+        // call comes from the clock — and says the lap, not a flag.
+        return pick(
+          v,
+          pos
+            ? [`Last lap. ${pos} — bring it home.`, `This is the last lap. ${pos}, keep it clean.`, `Final lap, ${pos}. Nothing silly now.`]
+            : ['Last lap — bring it home.', 'This is the last lap. Keep it clean.', 'Final lap. Nothing silly now.'],
+        );
+      }
       // No "white flag": Le Mans Ultimate never shows one — the chequered flag
       // comes out and the cars still running complete the lap they are on
       // (probed through a full race finish, 2026-08-22). Saying a flag the
@@ -338,10 +438,19 @@ function leadSentence(
           ? ` Best lap ${speakableLapTime(me.bestLapSec)}.`
           : '';
       const where = pos ? ` ${pos}.` : '';
-      // iRacing: the result against where we started — "P5, up three places".
+      // RaceRoom ranked: the projected rating (and reputation) change, one line.
+      const rd = signedNum(f.ratingDelta);
+      if (f.sim === 'r3e' && pos && rd !== undefined) {
+        const rep = signedNum(f.reputationDelta);
+        return pick(v, [
+          `Chequered flag — ${pos}. Projected rating ${signedWords(rd)}${rep !== undefined ? `, rep ${signedWords(rep)}` : ''}.`,
+          `That's the flag, ${pos}. Rating about ${signedWords(rd)}${rep !== undefined ? `, reputation ${signedWords(rep)}` : ''}.`,
+        ]);
+      }
+      // iRacing (and RaceRoom): the result against where we started — "P5, up three places".
       const start = cls !== undefined ? num(f.startClassPosition) : num(f.startPosition);
       const fin = cls ?? overall;
-      if (f.sim === 'iracing' && pos && start !== undefined && fin !== undefined) {
+      if ((f.sim === 'iracing' || f.sim === 'r3e') && pos && start !== undefined && fin !== undefined) {
         const made = placesMade(start, fin);
         return pick(v, [
           `Chequered flag — ${pos}, ${made}. Good drive.`,
@@ -383,6 +492,10 @@ function leadSentence(
     }
 
     case 'penalty': {
+      if (f.sim === 'r3e') {
+        const r3eLine = r3ePenaltySentence(f, v);
+        if (r3eLine) return r3eLine;
+      }
       // iRacing: the flag says what it is; the reason is never published.
       if (f.flag === 'black') {
         return pick(v, ['Black flag — serve your penalty in the pit lane.', "We've got the black flag. Pit lane, serve it.", 'Black flag for us — come in and serve it.']);
@@ -424,6 +537,15 @@ function leadSentence(
     }
 
     case 'penaltyServed':
+      if (f.sim === 'r3e' && typeof f.penalty === 'string') {
+        const still = R3E_PENALTY_NAMES[String(f.stillToServe ?? '')];
+        const rest = still ? ` ${still.charAt(0).toUpperCase()}${still.slice(1)} still to serve.` : '';
+        if (f.penalty === 'slowDown') {
+          return pick(v, [`Time's given back — slow-down cleared.${rest}`, `Slow-down done, you're clear.${rest}`]);
+        }
+        const name = R3E_PENALTY_NAMES[f.penalty] ?? 'penalty';
+        return pick(v, [`${name.charAt(0).toUpperCase()}${name.slice(1)} served — you're clear.${rest}`, `That's the ${name} done. Back to racing.${rest}`]);
+      }
       if (f.flag === 'black') {
         return pick(v, ["Black flag's cleared — you're good.", "That's the black flag gone. Back to it."]);
       }
@@ -440,6 +562,20 @@ function leadSentence(
       if (t.warn === 'near' && t.left !== undefined) {
         const to = `${countWord(t.left)} to the DQ`;
         return pick(v, [`${t.head} — ${t.tally}. ${to}, careful.`, `${t.head}. ${t.tally} now — ${to}.`]);
+      }
+      return pick(v, [`${t.head} — ${t.tally}.`, `${t.head}. That's ${t.tally}.`, `${t.head} — ${t.tally} now. Keep it tidy.`]);
+    }
+
+    case 'r3eIncident': {
+      const t = r3eIncidentFacts(f);
+      if (!t) return null;
+      if (t.warn === 'last') return pick(v, [`${t.head} — ${t.tally}. You're right on the limit.`, `${t.head}. ${t.tally} — that's the limit nearly gone.`]);
+      if (t.warn === 'near' && t.left !== undefined) {
+        const to = `${countWord(t.left)} to the limit`;
+        return pick(v, [`${t.head} — ${t.tally}. ${to.charAt(0).toUpperCase()}${to.slice(1)}, careful.`, `${t.head}. ${t.tally} now — ${to}.`]);
+      }
+      if (f.cut === true) {
+        return pick(v, [`${t.head} — ${t.tally}.`, `That's a cut warning — ${t.tally} now.`, `${t.head}. ${t.tally} — keep it on the track.`]);
       }
       return pick(v, [`${t.head} — ${t.tally}.`, `${t.head}. That's ${t.tally}.`, `${t.head} — ${t.tally} now. Keep it tidy.`]);
     }
@@ -645,6 +781,52 @@ function leadSentence(
 }
 
 /**
+ * RaceRoom's penalty line: the kind and why (a drive-through "for a jumped
+ * start"), the seconds a slow-down wants back, the black-and-white warnings
+ * and a pass under yellow. Null for facts it does not cover (the black flag),
+ * which take the shared wording.
+ */
+function r3ePenaltySentence(f: Readonly<Record<string, string | number | boolean>>, v: number): string | null {
+  if (f.flag === 'dq') {
+    const why = r3eFor(f.reason);
+    const pts = num(f.points);
+    const limit = num(f.pointsLimit);
+    if (why) return pick(v, [`That's a DQ${why}. Bring it in.`, `We've been disqualified${why}. Bring it back to the pits.`]);
+    if (pts !== undefined && limit !== undefined && pts >= limit) return pick(v, [`That's a DQ — ${pts} incident points. Bring it in.`]);
+    return pick(v, ["That's a DQ. Bring it in.", "We've been disqualified. Bring it back to the pits."]);
+  }
+  if (f.flag === 'furled') {
+    if (f.warning === 'blueFlag') return pick(v, ['Black-and-white for blue flags — let the faster car through.', 'Warning for ignoring blues. Let them by now.']);
+    if (f.warning === 'blueFlagFinal') return pick(v, ["Final warning on blue flags — let them through or it's a penalty."]);
+    if (f.warning === 'wrongWay') return pick(v, ["Wrong way — turn it round when it's safe.", "You're going the wrong way. Turn it round, carefully."]);
+    return null;
+  }
+  if (f.flag === 'yellowGain') {
+    const n = num(f.places) ?? 1;
+    const what = n === 1 ? 'the place' : `${countWord(n)} places`;
+    return pick(v, [`You passed under yellow — give ${what} back now.`, `Gained ${n === 1 ? 'a place' : `${countWord(n)} places`} under yellow. Give ${n === 1 ? 'it' : 'them'} back.`]);
+  }
+  const why = r3eFor(f.reason);
+  const sec = num(f.seconds);
+  switch (f.penalty) {
+    case 'driveThrough':
+      return pick(v, [`Drive-through${why}. Serve it in the pit lane.`, `We've got a drive-through${why}. Box to serve it.`]);
+    case 'stopAndGo':
+      return pick(v, [`Stop-and-go${why}${sec !== undefined ? `, ${r3eSeconds(sec)}` : ''}. Box to serve it.`, `We've got a stop-and-go${why}. Box to serve it.`]);
+    case 'pitStop':
+      return pick(v, [`Pit-stop penalty${why}. Box to serve it.`]);
+    case 'timeDeduction':
+      return pick(v, [`Time penalty${sec !== undefined ? `, ${r3eSeconds(sec)}` : ''}${why}.`]);
+    case 'slowDown': {
+      const back = sec !== undefined ? `give back ${r3eSeconds(sec)}` : 'give the time back';
+      return pick(v, [`Slow-down${why} — ${back}. Lift on a straight.`, `Cut penalty — ${back}. Lift off on the next straight.`]);
+    }
+    default:
+      return null;
+  }
+}
+
+/**
  * A projection said as one: whole seconds, "about", never a false tenth — the
  * rival keeps lapping while it is in the lane. Measured gaps keep their tenth
  * via {@link speakableGap}; this is only for projections.
@@ -818,6 +1000,9 @@ function matureSentence(lead: EngineerTrigger, tone: RadioTone, v: number, alone
     }
 
     case 'penalty': {
+      // RaceRoom: a warning, a pass under yellow and a slow-down each carry
+      // an instruction (let them by, give it back, lift) the roast would drop.
+      if (f.sim === 'r3e' && (f.flag === 'furled' || f.flag === 'yellowGain' || f.penalty === 'slowDown')) return null;
       if (f.flag === 'furled') {
         return pick(v, savage ? ['Black-and-white — a warning. Sort your fucking driving out.'] : ["Black-and-white — that's a warning. Behave, mate."]);
       }
@@ -890,6 +1075,20 @@ function matureSentence(lead: EngineerTrigger, tone: RadioTone, v: number, alone
         v,
         savage
           ? [`${t.head} — ${t.tally}. Stop fucking crashing.`, `${t.head}. ${t.tally}, you absolute menace.`]
+          : [`${t.head} — ${t.tally}. Bloody hell.`, `${t.head}. ${t.tally} — stay on the road, mate.`],
+      );
+    }
+
+    case 'r3eIncident': {
+      const t = r3eIncidentFacts(f);
+      if (!t) return null;
+      if (t.warn === 'last') {
+        return pick(v, savage ? [`${t.head} — ${t.tally}. Right on the fucking limit.`] : [`${t.head} — ${t.tally}. Right on the limit, mate.`]);
+      }
+      return pick(
+        v,
+        savage
+          ? [`${t.head} — ${t.tally}. Stay on the fucking track.`, `${t.head}. ${t.tally}, you absolute menace.`]
           : [`${t.head} — ${t.tally}. Bloody hell.`, `${t.head}. ${t.tally} — stay on the road, mate.`],
       );
     }

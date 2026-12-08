@@ -43,7 +43,7 @@ export const UNKNOWN_VALUE = -1 as const;
 /* -------------------------------------------------------------------------- */
 
 /** Which producer generated a frame. */
-export type TelemetrySource = 'simulator' | 'rf2' | 'lmu' | 'iracing';
+export type TelemetrySource = 'simulator' | 'rf2' | 'lmu' | 'iracing' | 'r3e';
 
 /** High-level session category. */
 export type SessionType =
@@ -962,6 +962,51 @@ export interface PitState {
    * prompts must stay silent rather than guess.
    */
   limiterOn?: boolean;
+  /**
+   * The session's pit-lane speed limit, km/h, where the sim publishes it
+   * (RaceRoom `session_pit_speed_limit`, 22.2 m/s = 80 km/h measured at Imola).
+   */
+  speedLimitKph?: number;
+  /**
+   * The session's minimum stop length, seconds, and how much of it is still
+   * to run (RaceRoom `pit_min_duration_total` / `_left`). Omitted when the
+   * session sets none (-1 in every frame of the 2026-12-08 ranked capture).
+   */
+  minStopSec?: number;
+  minStopLeftSec?: number;
+}
+
+/**
+ * The session's pit window, where the sim publishes one (RaceRoom
+ * `pit_window_status` / `_start` / `_end`). Measured 2026-12-08: `disabled` in
+ * the Leaderboard Challenge, `open` with no start/end through a ranked
+ * practice and race (stops allowed, none mandatory). `closed` / `stopped` /
+ * `completed` and the start/end figures are from the header (r3e.h v3.6),
+ * not yet seen live.
+ */
+export interface PitWindowState {
+  /**
+   * `disabled` = no stops in this session; `closed` = stops not allowed yet;
+   * `open` = allowed now; `stopped` = the mandatory stop is being made;
+   * `completed` = the mandatory stop is done.
+   */
+  status: 'disabled' | 'closed' | 'open' | 'stopped' | 'completed';
+  /** Whether {@link opensAt}/{@link closesAt} count race minutes or laps. */
+  unit: 'minute' | 'lap';
+  /** The minute/lap from which the mandatory stop may be made; omitted when none. */
+  opensAt?: number;
+  /** The minute/lap by which it must have been made; omitted when none. */
+  closesAt?: number;
+  /** Minutes/laps until {@link opensAt} — only while the window is still ahead. */
+  opensIn?: number;
+  /** Minutes/laps until {@link closesAt} — only while it is still ahead. */
+  closesIn?: number;
+  /**
+   * The mandatory stop's tyre rule for this car (RaceRoom per-driver
+   * `pitstop_status`): owed with two or four tyres, or served. Omitted when the
+   * session has no mandatory stop.
+   */
+  mandatory?: 'twoTyres' | 'fourTyres' | 'served';
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1007,14 +1052,50 @@ export interface RepairState {
 
 /** One line of the pit service list. */
 export interface PitServiceItem {
-  id: 'lf' | 'rf' | 'lr' | 'rr' | 'fuel' | 'tearoff' | 'fastRepair';
+  /**
+   * iRacing: the four corners, fuel, tear-off, fast repair. RaceRoom adds its
+   * own menu lines (penalty, driver change, body, wings, suspension) and books
+   * tyres per AXLE, published as both corners of that axle.
+   */
+  id:
+    | 'lf'
+    | 'rf'
+    | 'lr'
+    | 'rr'
+    | 'fuel'
+    | 'tearoff'
+    | 'fastRepair'
+    | 'penalty'
+    | 'driverChange'
+    | 'body'
+    | 'frontWing'
+    | 'rearWing'
+    | 'suspension';
   label: string;
   /**
    * `requested` = ticked and not yet done; `done` = the crew finished it during
    * the current (or just-finished) stop; `off` = not ticked.
    */
   state: 'requested' | 'done' | 'off';
+  /** The crew is on this item right now (RaceRoom `pit_action`). */
+  current?: boolean;
 }
+
+/** The line the in-car pit menu's cursor is on (RaceRoom `pit_menu_selection`). */
+export type PitMenuCursor =
+  | 'preset'
+  | 'penalty'
+  | 'driverChange'
+  | 'fuel'
+  | 'frontTyres'
+  | 'rearTyres'
+  | 'body'
+  | 'frontWing'
+  | 'rearWing'
+  | 'suspension'
+  | 'buttonTop'
+  | 'buttonBottom'
+  | 'none';
 
 /**
  * The pit service booked in the sim's own pit menu, read back, and its live
@@ -1054,6 +1135,33 @@ export interface PitServiceState {
    * (beta)" setting). Stamped by the server, not the provider.
    */
   commandsEnabled?: boolean;
+  /*
+   * RaceRoom only (`telemetry/r3e/r3ePit.ts`) — read-only: RaceRoom has no
+   * way to set its pit menu from outside.
+   */
+  /**
+   * RaceRoom publishes the menu's ticks only while the in-car pit menu is up,
+   * so the booking is the last one seen there. `false` until it has been seen
+   * this session (or since the car last left the pit lane) — the items are then
+   * empty, not "off".
+   */
+  planKnown?: boolean;
+  /** The in-car pit menu is open right now. */
+  menuOpen?: boolean;
+  /** The line its cursor is on, while it is open. */
+  cursor?: PitMenuCursor;
+  /** A penalty a pit-lane visit serves is pending, in the sim's words ("DRIVE THROUGH"). */
+  penalty?: string;
+  /** The last penalty served in the pit lane, and how long ago (ms). */
+  penaltyServed?: string;
+  msSinceServed?: number;
+  /**
+   * What the current pit-lane visit is: a stop in the box, or a drive-through
+   * (RaceRoom drives the car down the lane itself, `pit_state` 2 → 4 with no 3).
+   */
+  visit?: 'stop' | 'driveThrough';
+  /** Pit-lane visits this session, drive-throughs included (`num_pitstops`). */
+  stops?: number;
 }
 
 /** The flags shown to one car, bit by bit. */
@@ -1187,6 +1295,12 @@ export interface PlayerState {
    * provider without it. See {@link PitServiceState}.
    */
   pitService?: PitServiceState;
+  /**
+   * The session's pit window and mandatory-stop state, where the sim publishes
+   * one (RaceRoom). Omitted when spectating or on a provider without it. See
+   * {@link PitWindowState}.
+   */
+  pitWindow?: PitWindowState;
   /**
    * The individual flags the sim is showing this car, where the sim publishes
    * them as separate bits (iRacing `SessionFlags` / `CarIdxSessionFlags`).
@@ -1334,6 +1448,12 @@ export interface TrackLimitsState {
    * from the trace. Omitted alongside {@link penaltyType}.
    */
   penaltyDetail?: string;
+  /**
+   * {@link penaltyType} already names EVERY outstanding penalty (RaceRoom:
+   * "GIVE BACK 0.6s + DT"), so the widget shows it as it is, with no "2×"
+   * count in front — which would read as two of the first kind.
+   */
+  penaltyTypeComplete?: boolean;
   /**
    * The stewards have excluded this car (`finishStatus` = DSQ). Carried
    * separately from the count because LMU leaves {@link penalties} standing
@@ -1668,6 +1788,27 @@ export interface StandingEntry {
    */
   license?: { text: string; color?: string };
   /**
+   * **RaceRoom only.** Ranked multiplayer rating (Elo, starts 1500) from
+   * `game.raceroom.com/multiplayer-rating/user/<id>.json`, keyed by the shared
+   * memory `driver_info.user_id`. Omitted for AI/ghosts (user_id <= 0) and
+   * until the fetch lands. See `telemetry/r3e/ranked.ts`.
+   */
+  r3eRating?: number;
+  /**
+   * **RaceRoom only.** Projected rating change if the race finished in the
+   * current OVERALL order (fitted Elo, see docs/r3e-plan.md), one decimal.
+   * Ranked races only (game_mode 6).
+   */
+  r3eRatingDelta?: number;
+  /** **RaceRoom only.** Ranked reputation 1..100 (starts 70). */
+  r3eReputation?: number;
+  /**
+   * **RaceRoom only.** Projected reputation change — only ever on OUR row
+   * (incident points are published for the player alone), and only when the
+   * layout's corner count is known.
+   */
+  r3eReputationDelta?: number;
+  /**
    * **iRacing only.** The class colour as `#rrggbb`, from
    * `DriverInfo.Drivers[].CarClassColor`. Omitted when it is `0xffffff`, which
    * iRacing uses in single-class sessions, and for LMU/rF2.
@@ -1780,6 +1921,27 @@ export interface RelativeEntry {
    * (`"A 3.45"`), and its colour as `#rrggbb` (`LicColor`). Omitted elsewhere.
    */
   license?: { text: string; color?: string };
+  /**
+   * **RaceRoom only.** Ranked multiplayer rating (Elo, starts 1500) from
+   * `game.raceroom.com/multiplayer-rating/user/<id>.json`, keyed by the shared
+   * memory `driver_info.user_id`. Omitted for AI/ghosts (user_id <= 0) and
+   * until the fetch lands. See `telemetry/r3e/ranked.ts`.
+   */
+  r3eRating?: number;
+  /**
+   * **RaceRoom only.** Projected rating change if the race finished in the
+   * current OVERALL order (fitted Elo, see docs/r3e-plan.md), one decimal.
+   * Ranked races only (game_mode 6).
+   */
+  r3eRatingDelta?: number;
+  /** **RaceRoom only.** Ranked reputation 1..100 (starts 70). */
+  r3eReputation?: number;
+  /**
+   * **RaceRoom only.** Projected reputation change — only ever on OUR row
+   * (incident points are published for the player alone), and only when the
+   * layout's corner count is known.
+   */
+  r3eReputationDelta?: number;
   /**
    * **iRacing only.** The class colour as `#rrggbb`, from
    * `DriverInfo.Drivers[].CarClassColor`. Omitted when it is `0xffffff`, which
@@ -2039,6 +2201,15 @@ export interface FuelState {
   historyPerLapLiters?: number;
   /** How many recorded laps {@link historyPerLapLiters} averages. */
   historyLaps?: number;
+  /**
+   * The session does not burn fuel (RaceRoom `fuel_use_active` 0 — the
+   * Leaderboard Challenge, some offline races): the level is real and stays
+   * put, and every strategy figure is {@link UNKNOWN_VALUE} on purpose rather
+   * than a plan for a tank that never drains. Omitted otherwise.
+   */
+  fuelUseOff?: boolean;
+  /** The session's fuel-use multiplier when it is above 1× (RaceRoom 2×–4×). */
+  fuelUseRate?: number;
   /**
    * Rolling-average consumption per lap, litres; {@link UNKNOWN_VALUE} until
    * enough laps — or, before the first measured lap, a seeded prior (see
@@ -2351,6 +2522,155 @@ export interface TelemetryFrame {
    * car and no replay is playing. See {@link IracingRaceControl}.
    */
   iracing?: IracingRaceControl;
+  /**
+   * RaceRoom-only session facts no generic block carries. Omitted on every
+   * other sim. Built by `telemetry/r3e/r3eProvider.ts`.
+   */
+  r3e?: R3eSessionInfo;
+}
+
+/** RaceRoom game modes (`r3e_gamemode`). */
+export type R3eGameMode =
+  | 'trackTest' | 'leaderboardChallenge' | 'competition' | 'singleRace'
+  | 'championship' | 'multiplayer' | 'multiplayerRanked' | 'tryBeforeYouBuy' | 'unknown';
+
+/**
+ * RaceRoom session facts. Ranked "qualifying" is NOT a multiplayer session: it
+ * is the offline Leaderboard Challenge (game_mode 1, the player + their own
+ * ghost) and the ranked grid is the GLOBAL leaderboard order for the layout +
+ * class. So in that mode the standings widget shows {@link qualiBoard}.
+ */
+export interface R3eSessionInfo {
+  gameMode: R3eGameMode;
+  /** `game_mode === MULTIPLAYERRANKED`. */
+  ranked: boolean;
+  trackId: number;
+  layoutId: number;
+  /** Player's class id (`vehicle_info.class_id`). */
+  classId: number;
+  /** Player's RaceRoom user id; -1 when unknown. */
+  userId: number;
+  /** Player's incident points this session (-1 when the sim does not track them). */
+  incidentPoints: number;
+  /** Max incident points before a DQ, -1 when unlimited. */
+  maxIncidentPoints: number;
+  /** Cut-track warnings this session. */
+  cutTrackWarnings: number;
+  /** Corners on this layout for the reputation formula, when known. */
+  corners?: number;
+  /** The live global leaderboard for this layout + class (Leaderboard Challenge only). */
+  qualiBoard?: R3eQualiBoard;
+  /**
+   * The race engineer's facts (flags, penalties, incidents, the last lap) —
+   * `r3e/r3eRaceControl.ts`. Only while the car driven on this PC is the
+   * focused one; omitted while spectating.
+   */
+  raceControl?: R3eRaceControl;
+}
+
+/** A RaceRoom penalty type (`penalties.*` / `penaltyType`). */
+export type R3ePenaltyKind = 'driveThrough' | 'stopAndGo' | 'pitStop' | 'timeDeduction' | 'slowDown';
+
+/** One penalty the player has pending. */
+export interface R3ePendingPenalty {
+  kind: R3ePenaltyKind;
+  /**
+   * The struct's value: 0 for a drive-through, seconds to stand for a
+   * stop-and-go, seconds left to give back for a slow-down (counts down to 0
+   * as the driver lifts — 1.0 → 0 over ~46 s in the 2026-12-08 race).
+   */
+  value: number;
+  /** Why, as a key (`falseStart`, `cutTrack`, …), when it was read as it was issued. */
+  reason?: string;
+}
+
+/**
+ * RaceRoom race control for the race engineer, read from `$R3E` each poll
+ * (verified against the 2026-12-08 ranked race capture — see r3eRaceControl.ts).
+ */
+export interface R3eRaceControl {
+  /** `flags.yellow`: the player is in, or ~350 m from, a yellow zone. */
+  yellow: boolean;
+  /** `flags.yellowCausedIt`. */
+  yellowCausedIt: boolean;
+  /** `flags.yellowPositionsGained`: places taken under yellow, to give back. */
+  yellowPositionsGained: number;
+  /** Signed metres to the nearest yellow incident (+ = ahead); {@link UNKNOWN_VALUE} when none. */
+  closestYellowM: number;
+  blue: boolean;
+  black: boolean;
+  /** The chequered flag is out FOR US (from ~16 s after the leader finished until we cross). */
+  checkered: boolean;
+  /** `flags.black_and_white`: a warning and why. */
+  warning: 'none' | 'blueFlag' | 'blueFlagFinal' | 'wrongWay' | 'cut';
+  /** Penalties pending, one entry per type. */
+  pending: R3ePendingPenalty[];
+  /** `num_penalties`. */
+  numPenalties: number;
+  /** -1 when the session does not count them. */
+  incidentPoints: number;
+  /** -1 when unlimited. */
+  maxIncidentPoints: number;
+  cutWarnings: number;
+  /** `finish_status` of our car. */
+  finishStatus: 'none' | 'finished' | 'dnf' | 'dnq' | 'dns' | 'dq' | 'unknown';
+  /** Why we were disqualified, as a key, when read. */
+  dqReason?: string;
+  /**
+   * Our current lap is the last one: the leader takes the flag before we
+   * next reach the line (timed races from the clock and the leader's pace;
+   * lap races from the count — never `flags.white`, which pulses with yellows).
+   */
+  finalLap: boolean;
+  /** Our lap fraction when {@link finalLap} was established ({@link UNKNOWN_VALUE} before). */
+  finalLapAtFraction: number;
+  /** 0 off, 1-5 reds, 6 green (lights out); -1 n/a. */
+  startLights: number;
+  inPitlane: boolean;
+  /** `control_type` 1: the game is driving our car (pit-lane penalty run, the in-lap). */
+  gameDriving: boolean;
+  /** `fuel_use_active`: -1 n/a, 0 off, else the multiplier. */
+  fuelUse: number;
+  /** `tire_wear_active`: -1 n/a, 0 off, else the multiplier. */
+  tyreWear: number;
+  /** Component HEALTH 0..1 (1 = intact); absent when damage is off. */
+  damage?: { engine: number; transmission: number; aero: number; suspension: number };
+  /** Aid states: -1 n/a, 0 off, 1 on (5 = acting, reported as 1). */
+  tc: number;
+  abs: number;
+}
+
+/** The global Time Attack board for the current layout + class. */
+export interface R3eQualiBoard {
+  /** Epoch ms the board was fetched. */
+  fetchedAt: number;
+  /** Total entries on the board. */
+  total: number;
+  /** Rows around the top and around the player (not necessarily contiguous; use `rank`). */
+  rows: R3eQualiRow[];
+  /** Player's best lap this session in ms (valid laps only), if any. */
+  sessionBestMs?: number;
+  /** Where {@link sessionBestMs} would rank on the fetched board (1-based). */
+  projectedRank?: number;
+}
+
+export interface R3eQualiRow {
+  /** 1-based global rank on the class board. */
+  rank: number;
+  name: string;
+  /** Parsed from the avatar URL; -1 when not parseable. */
+  userId: number;
+  lapMs: number;
+  car: string;
+  country?: string;
+  /** Time-attack division letter (A–D) from the board, if present. */
+  division?: string;
+  /** `true` on the player's own row. */
+  isOwn?: boolean;
+  /** Epoch ms the lap was set. */
+  setAt?: number;
+  /** In our ranked split, from the public servers list. */
+  inSplit?: boolean;
 }
 
 /**

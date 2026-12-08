@@ -51,10 +51,11 @@
 
   const $ = (sel) => document.querySelector(sel);
   const dash = '—';
-  /** The sim the panel is in (`<html data-sim>`); absent means LMU. */
+  /** The sim the panel is in (`<html data-sim>`); absent or unknown means LMU. */
   const activeSim = () => {
     const root = document.documentElement;
-    return root && root.dataset && root.dataset.sim === 'iracing' ? 'iracing' : 'lmu';
+    const s = root && root.dataset ? root.dataset.sim : undefined;
+    return s === 'iracing' || s === 'r3e' ? s : 'lmu';
   };
 
   /** What the painters print with, so the chart and the sheet cannot disagree. */
@@ -688,8 +689,11 @@
    * still opens it.
    */
 
-  /** The active sim, from sim-boot.js (absent = LMU). */
-  const IS_LMU = document.documentElement.dataset.sim !== 'iracing';
+  /**
+   * Whether the active sim (sim-boot.js; absent = LMU) gets the Coach sub-tab:
+   * LMU and RaceRoom, whose laps carry a driven line — not iRacing.
+   */
+  const COACH_SIM = activeSim() === 'lmu' || activeSim() === 'r3e';
 
   const TABS = [
     { id: 'overview', label: 'Overview' },
@@ -714,11 +718,12 @@
    * Coach only when following beta (review-coach.js `filterTabs`).
    */
   const tabsFor = (s) => {
-    // Coach (LMU's practice sessions) is Le Mans Ultimate only; the panel
-    // reloads on a sim switch, so reading `<html data-sim>` here is enough.
-    // Race log is on both: iRacing's comes from its own results copy
+    // Coach is for the coaching sims — Le Mans Ultimate and RaceRoom, whose
+    // laps carry a driven line (main.js COACHING_SIMS); the panel reloads on a
+    // sim switch, so reading `<html data-sim>` here is enough.
+    // Race log is on every sim: iRacing's comes from its own results copy
     // (telemetry/iracing/irRaceLog.ts), shown only when a race paired.
-    if (!IS_LMU) return TABS.filter((t) => !t.coach && (!t.race || (s && raceOf.has(s.id))));
+    if (!COACH_SIM) return TABS.filter((t) => !t.coach && (!t.race || (s && raceOf.has(s.id))));
     const list = TABS.filter((t) => !t.race || (s && raceOf.has(s.id)));
     return COACH ? COACH.filterTabs(list, coachCtx(s)) : list.filter((t) => !t.coach);
   };
@@ -820,9 +825,12 @@
         ${r.multiclass && cls ? place(`Class (${cls})`, r.gridClassPosition, r.finishClassPosition) : ''}
         <div class="rvx-place"><span>Result</span><b class="rvx-place__status" data-tone="${finished ? 'ok' : 'bad'}">${
           esc(finished ? 'Finished' : (r.finishStatus || dash))}</b></div>
+        ${r.sim === 'r3e' && known(r.ratingChange) ? `
+        <div class="rvx-place"><span>Rating</span><b><small data-dir="${r.ratingChange >= 0 ? 'gain' : 'loss'}">${
+          r.ratingChange >= 0 ? '+' : '−'}${Math.abs(r.ratingChange).toFixed(1)}</small></b></div>` : ''}
         <div class="rvx-race__counts">
           ${count(r.contacts || 0, r.contacts === 1 ? 'contact' : 'contacts', 'bad', 'contacts')}
-          ${count(r.limits || 0, 'track limits', 'warn', 'penalties')}
+          ${count(r.limits || 0, r.sim === 'r3e' ? (r.limits === 1 ? 'invalid lap' : 'invalid laps') : 'track limits', 'warn', 'penalties')}
           ${count(r.penalties || 0, r.penalties === 1 ? 'penalty' : 'penalties', 'text', 'penalties')}
         </div>
         <button type="button" class="btn btn--ghost btn--sm" data-rvtab="racelog">
@@ -1769,7 +1777,7 @@
    */
   async function ensureBoard(session) {
     if (!session || !session.trackKey || !session.carClass) return;
-    const sim = session.sim === 'iracing' ? 'iracing' : 'lmu';
+    const sim = session.sim === 'iracing' || session.sim === 'r3e' ? session.sim : 'lmu';
     const key = `${sim}|${session.trackKey}|${session.carClass}`;
     if (board.key === key && board.state !== 'idle' && board.state !== 'error') return;
     board = { key, state: 'loading', rows: [], error: '' };
