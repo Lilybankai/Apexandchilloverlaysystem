@@ -290,10 +290,25 @@ export class R3eRanked implements R3eRankedModule {
     own: R3eRankedInput['drivers'][number] | undefined,
   ): R3eRankedOutput {
     const out: R3eRankedOutput = { ratings: new Map(), ratingDelta: new Map() };
+    // The game's own figures (driver_info.rating/reputation, filled for every
+    // driver in a ranked race and constant all race — the pre-race values the
+    // Elo needs) win over the web profile, which may lag a race or not have
+    // loaded yet. The web still supplies RacesCompleted (the K doubling for a
+    // driver's first 21 races); without it a game-rated driver counts as
+    // established, the commoner case on a ranked grid.
+    const known = new Map<number, { rating: number; reputation: number; races: number }>();
     for (const d of drivers) {
       if (d.userId <= 0) continue;
-      const info = this.ratings.get(d.userId)?.info;
-      if (info) out.ratings.set(d.userId, { rating: info.rating, reputation: info.reputation, races: info.races });
+      const web = this.ratings.get(d.userId)?.info;
+      const info =
+        d.rating !== undefined && d.rating > 0 && d.reputation !== undefined && d.reputation >= 0
+          ? { rating: d.rating, reputation: d.reputation, races: web ? web.races : 21 }
+          : web
+            ? { rating: web.rating, reputation: web.reputation, races: web.races }
+            : undefined;
+      if (!info) continue;
+      known.set(d.userId, info);
+      out.ratings.set(d.userId, info);
     }
 
     const corners = layoutId > 0 ? this.cornersFor(layoutId) : undefined;
@@ -310,20 +325,20 @@ export class R3eRanked implements R3eRankedModule {
           perClass.set(c, (perClass.get(c) ?? 0) + 1);
         }
         const entrants = order.map((o) => {
-          const info = this.ratings.get(o.car.userId)?.info;
+          const info = known.get(o.car.userId);
           // Unknown yet: scored against as a 1500 newcomer, but no delta is
           // shown for it until its own rating lands.
           return { userId: o.car.userId, rating: info ? info.rating : 1500, races: info ? info.races : 0, order: o.order };
         });
         const deltas = projectRatingDeltas(entrants);
         entrants.forEach((e, i) => {
-          if (!this.ratings.get(e.userId)?.info) return;
+          if (!known.has(e.userId)) return;
           // RaceRoom: no rating change without another driver in your class.
           const alone = (perClass.get(classOf.get(e.userId) ?? 0) ?? 0) < 2;
           out.ratingDelta.set(e.userId, alone ? 0 : round1(deltas[i]!));
         });
       }
-      const mine = userId > 0 ? this.ratings.get(userId)?.info : undefined;
+      const mine = userId > 0 ? known.get(userId) : undefined;
       if (mine && own && input.incidentPoints >= 0) {
         const rep = projectReputationDelta(mine.reputation, mine.races, input.incidentPoints, own.completedLaps, corners);
         if (rep !== undefined) out.reputationDelta = Math.round(rep * 100) / 100;

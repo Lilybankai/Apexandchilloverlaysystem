@@ -602,6 +602,21 @@ function hostRoutes(extra) {
       drivers: [drv({ userId: PLAYER, isPlayer: true })], userId: PLAYER, classId: 1710, incidentPoints: 0, nowMs: 1,
     });
     check('no fetchJson: no ratings, corners still known', o.ratings.size === 0 && o.corners === 17);
+
+    // The game's own ratings (driver_info, ranked races) need no network at all.
+    const mem = new R3eRanked();
+    const field = [
+      drv({ userId: PLAYER, isPlayer: true, place: 2, rating: 2052, reputation: 98, completedLaps: 4 }),
+      drv({ userId: 501, place: 1, rating: 1902, reputation: 71 }),
+      drv({ userId: 502, place: 3, rating: 2094, reputation: 63 }),
+    ];
+    const om = mem.update({
+      session: session({ gameMode: 'multiplayerRanked', sessionType: 'race', layoutId: 1850 }),
+      drivers: field, userId: PLAYER, classId: 1710, incidentPoints: 0, nowMs: 1,
+    });
+    check('shared-memory ratings are used with no web profile', om.ratings.get(PLAYER)?.rating === 2052 && om.ratings.get(501)?.reputation === 71);
+    check('...and drive the projection (winner up, 3rd down)', om.ratingDelta.get(501) > 0 && om.ratingDelta.get(502) < 0, JSON.stringify([...om.ratingDelta]));
+    check('...and the reputation projection', typeof om.reputationDelta === 'number', String(om.reputationDelta));
   }
 
   console.log('\nModule — corners learned from published results, persisted');
