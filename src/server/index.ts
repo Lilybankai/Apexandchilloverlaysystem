@@ -702,7 +702,17 @@ export function getTeammateRelayStatus(): RelayStatus {
  * Safe before {@link start}.
  */
 let ghostWanted = false;
-let ghostProvider: LmuRestProvider | null = null;
+/**
+ * A provider that runs Ghost HUD and hands each lap over at the line — the
+ * coaching hooks. LMU's and RaceRoom's (both have the driven line and a lap
+ * clock to put a ghost on); iRacing's has none of them.
+ */
+interface CoachingProvider {
+  setGhostWanted(on: boolean): void;
+  setGhostReference(ref: GhostReference | null): void;
+  setLapCompleteListener(fn: ((lap: LapAtLine) => void) | null): void;
+}
+let ghostProvider: CoachingProvider | null = null;
 export function setGhostWanted(on: boolean): void {
   ghostWanted = on === true;
   ghostProvider?.setGhostWanted(ghostWanted);
@@ -1257,11 +1267,13 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
   // during one. Other providers get flags alone: no team identity, no list.
   const lmu = provider instanceof LmuRestProvider ? provider : null;
   // The desktop app may have said whether Ghost HUD is showing before this
-  // provider existed; hand that on, and route later changes to it.
-  ghostProvider = lmu;
-  lmu?.setGhostWanted(ghostWanted);
-  lmu?.setGhostReference(ghostReference);
-  lmu?.setLapCompleteListener(lapCompleteListener);
+  // provider existed; hand that on, and route later changes to it. RaceRoom
+  // runs the same coaching hooks (r3e/r3eLaps.ts).
+  const coaching: CoachingProvider | null = lmu ?? (provider instanceof R3eProvider ? provider : null);
+  ghostProvider = coaching;
+  coaching?.setGhostWanted(ghostWanted);
+  coaching?.setGhostReference(ghostReference);
+  coaching?.setLapCompleteListener(lapCompleteListener);
   const raceLog = new LiveRaceLog(
     lmu ? { identity: () => lmu.raceIdentity(), fetchIncidents: () => lmu.fetchIncidents() } : {},
   );
@@ -1354,7 +1366,7 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
     if (stopped) return;
     stopped = true;
     clearInterval(loop);
-    if (ghostProvider === lmu) ghostProvider = null;
+    if (ghostProvider === coaching) ghostProvider = null;
     cancelPluginInstall();
     await raceLog.stop();
     await provider.stop();

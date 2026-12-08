@@ -52,6 +52,21 @@ function sessionTypeOf(frame) {
   return s && typeof s.type === 'string' && s.type ? s.type : 'unknown';
 }
 
+/**
+ * The circuit as the lap log names it, so main can find the logged session by
+ * name. LMU's frame track IS that name. RaceRoom's frame names the venue and
+ * the layout apart (`track` / `trackConfig`) while its laps are filed under
+ * `Venue - Layout` (r3e/r3eLaps.ts `r3eTrackName`) — joined the same way here.
+ */
+function trackNameOf(frame) {
+  const s = (frame && frame.session) || {};
+  const venue = typeof s.track === 'string' ? s.track.trim() : '';
+  if (frame.source !== 'r3e') return typeof s.track === 'string' ? s.track : '';
+  const layout = typeof s.trackConfig === 'string' ? s.trackConfig.trim() : '';
+  if (!layout || layout === venue) return venue;
+  return venue ? `${venue} - ${layout}` : layout;
+}
+
 /** The player's standings row, for the car and class, when the frame has one. */
 function playerRow(frame) {
   const rows = Array.isArray(frame.standings) ? frame.standings : [];
@@ -127,7 +142,7 @@ function createPracticeWatch(o = {}) {
         cur.lastSeenAt = now;
         lastSeenAt = now;
         const s = frame.session || {};
-        if (typeof s.track === 'string' && s.track) cur.track = s.track;
+        if (typeof s.track === 'string' && s.track) cur.track = trackNameOf(frame);
         const row = playerRow(frame);
         if (row) {
           if (typeof row.carClass === 'string' && row.carClass) cur.carClass = row.carClass;
@@ -194,4 +209,4 @@ function createPracticeWatch(o = {}) {
   };
 }
 
-module.exports = { createPracticeWatch, sessionTypeOf, END_HOLD_MS, PRACTICE_SESSIONS };
+module.exports = { createPracticeWatch, sessionTypeOf, trackNameOf, END_HOLD_MS, PRACTICE_SESSIONS };

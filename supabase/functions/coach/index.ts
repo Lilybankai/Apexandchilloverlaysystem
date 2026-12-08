@@ -22,9 +22,15 @@
 //
 // Needs migration 0045_coach_calls.sql. Without it the function still answers
 // (nothing cached, nothing logged) and says so in the function log.
+//
+// Sims (2026-12-08, RaceRoom coaching): `context.sim` names the sim when it is
+// not LMU ('r3e'); the system prompt is worded for it (validate.ts
+// `coachSystemFor`) and it is logged with the context in coach_calls.request.
+// A request without it — every LMU request, every older client — gets the
+// prompt it always did, so PROMPT_V and the LMU cache rows are unchanged.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { COACH_JSON_SCHEMA, COACH_SYSTEM, correction, parseReply, userContent, validateCoachReply } from './validate.ts';
+import { COACH_JSON_SCHEMA, coachSystemFor, correction, parseReply, userContent, validateCoachReply } from './validate.ts';
 import type { CoachAiResultLite, CoachFactLite } from './validate.ts';
 
 /** Bump when COACH_SYSTEM or the checks change: older cached replies are not reused. */
@@ -136,7 +142,8 @@ Deno.serve(async (req) => {
   }
 
   const messages: { role: string; content: string }[] = [
-    { role: 'system', content: COACH_SYSTEM },
+    // Worded for the sim the laps came from (context.sim; absent = LMU, exactly as before).
+    { role: 'system', content: coachSystemFor(context.sim) },
     { role: 'user', content: userContent({ kind, context, facts }) },
   ];
 

@@ -44,14 +44,35 @@
  *
  * `persist: false` (tests, capture replays) writes nothing: no lap file, no
  * trace file, no all-time-best reference.
+ *
+ * ## Coaching (Ghost HUD, training widgets, the live practice coach)
+ * The same three hooks the LMU provider has, on the same engines:
+ *   - a {@link GhostSelector} chases the fastest clean local lap (or a board
+ *     lap set with {@link R3eLaps.setGhostReference}) for `r3e | r3e-<layoutId>
+ *     | class | dry`, keyed exactly as every lap record here is written, and
+ *     numbered by the layout's corner catalogue (`r3e-<layoutId>-<len>`, the
+ *     map key) when one ships — the reference's own corners otherwise. Nothing
+ *     is chosen and no lap is read while nothing shows the ghost;
+ *   - the ghost rides the delta engine's own clock (`lapClock`), so a mid-lap
+ *     join places no ghost, and a {@link CornerTracker} scores the live lap
+ *     corner by corner against it;
+ *   - each lap is handed AT THE LINE, with its trace, to the live coach's
+ *     listener ({@link R3eLaps.setLapCompleteListener}) — the recorder holds
+ *     the record ~40 s like every sim's.
  */
 
 import { normalizeClassFor } from '../carClass';
+import { CornerTracker } from '../cornerTracker';
+import { ghostGap, setPublishedGhost } from '../ghostLap';
+import type { GhostReference } from '../ghostReference';
+import { GhostSelector } from '../ghostSelector';
 import { LapRecorder, appendLap, type LapRecord } from '../lapLog';
 import { LapTraceRecorder, writeTrace, type CompletedTrace, type TraceFile } from '../lapTrace';
+import type { LapAtLine } from '../lmuRestProvider';
 import { LocalPaceDeltaTracker, refKeyOf } from '../paceDelta';
-import { UNKNOWN_VALUE, type PaceDeltas, type SessionType } from '../types';
+import { UNKNOWN_VALUE, type GhostState, type PaceDeltas, type SessionType } from '../types';
 import type { R3eLapsInput, R3eLapsModule, R3eLapsOutput, R3ePlayerView, R3eSessionView } from './contract';
+import { r3eMapKey } from './r3eMapRadar';
 
 export interface R3eLapsOptions {
   /** Write laps/traces to disk (false when replaying a capture in tests). */
@@ -63,6 +84,12 @@ export interface R3eLapsOptions {
   lapSink?: ((rec: LapRecord) => void) | null;
   /** Where each lap's trace goes. Defaults to {@link writeTrace} when persisting. */
   traceSink?: ((file: TraceFile) => void) | null;
+  /**
+   * The Ghost HUD selector. Defaults to one publishing to `/ghost.json`
+   * (`setPublishedGhost`) over the real lap store; a test hands in one over a
+   * temp directory.
+   */
+  ghost?: GhostSelector;
 }
 
 /** How far apart (sim seconds) the counter step and the line crossing may land and still be one lap. */
@@ -83,6 +110,8 @@ const PENDING_MAX_AGE_MS = 120_000;
 const FLUSH_TRACK = '\u0000r3e-flush';
 
 const fin = (v: number): boolean => typeof v === 'number' && Number.isFinite(v);
+/** An optional channel as a trace sample: the number, or 0. */
+const num0 = (v: number | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /** RaceRoom's session names → the app's {@link SessionType}. */
 export function r3eSessionType(t: string): SessionType {
@@ -179,10 +208,34 @@ export class R3eLaps implements R3eLapsModule {
   private endedInvalid = false;
   private wasValid = true;
 
+  /** The lap Ghost HUD chases (see the module note). */
+  private readonly ghost: GhostSelector;
+  /** The live lap scored corner by corner against {@link ghost}. */
+  private readonly ghostCorners = new CornerTracker();
+  /** Who hears each lap at the line, and the last lap they heard. */
+  private lapListener: ((lap: LapAtLine) => void) | null = null;
+  private lapAnnounced = '';
+
   public constructor(opts: R3eLapsOptions = {}) {
     this.persist = opts.persist !== false;
     this.lapSink = opts.lapSink !== undefined ? opts.lapSink : this.persist ? appendLap : null;
     this.traceSink = opts.traceSink !== undefined ? opts.traceSink : this.persist ? writeTrace : null;
+    this.ghost = opts.ghost ?? new GhostSelector({ publish: setPublishedGhost });
+  }
+
+  /** Whether anything is showing Ghost HUD; see `GhostSelector.setWanted`. */
+  public setGhostWanted(on: boolean): void {
+    this.ghost.setWanted(on);
+  }
+
+  /** A board lap to chase instead of the local best (`null`: the local best). */
+  public setGhostReference(ref: GhostReference | null): void {
+    this.ghost.setReference(ref);
+  }
+
+  /** Hear each lap of the driven car at the line, with its trace; `null` stops it. */
+  public setLapCompleteListener(fn: ((lap: LapAtLine) => void) | null): void {
+    this.lapListener = typeof fn === 'function' ? fn : null;
   }
 
   public update(input: R3eLapsInput): R3eLapsOutput {
@@ -204,6 +257,7 @@ export class R3eLaps implements R3eLapsModule {
 
   private resetSession(): void {
     this.trace.reset();
+    this.ghostCorners.reset();
     this.pace = new LocalPaceDeltaTracker();
     this.prevFrac = NaN;
     this.prevSimT = NaN;
@@ -224,6 +278,7 @@ export class R3eLaps implements R3eLapsModule {
   private abandon(): void {
     this.trace.reset();
     this.pace.abandonLap();
+    this.ghostCorners.reset();
     this.lapStartT = NaN;
     this.measuredLapSec = NaN;
     this.lastWrapSimT = NaN;
@@ -407,16 +462,22 @@ export class R3eLaps implements R3eLapsModule {
       steer: p.steer,
       gear: p.gear,
       speedKph: fin(p.speedMs) ? Math.abs(p.speedMs) * 3.6 : 0,
-      latG: 0,
-      lonG: 0,
-      tc: 0,
-      abs: 0,
+      // The coaching channels (driving habits' turn-in and aid use, the
+      // corner phases' fallback curvature); 0 when the provider has none.
+      latG: num0(p.latG),
+      lonG: num0(p.lonG),
+      tc: num0(p.tc),
+      abs: num0(p.abs),
+      ...(fin(p.steerRangeDeg as number) && (p.steerRangeDeg as number) > 0 ? { steerRangeDeg: p.steerRangeDeg as number } : {}),
       ...(fin(p.x) && fin(p.z) && !(p.x === 0 && p.z === 0) ? { x: p.x, z: p.z } : {}),
     });
     if (done) {
       this.pending.push({ trace: done, wallMs: nowMs });
       this.pending = this.pending.filter((q) => nowMs - q.wallMs < PENDING_MAX_AGE_MS).slice(-4);
     }
+    // The lap the recorder has just started holding, with its trace, to the
+    // live coach — ~40 s before the lap log writes it.
+    this.emitLapAtLine(nowMs);
 
     const refKey =
       this.persist && (input.carName || input.className)
@@ -428,10 +489,88 @@ export class R3eLaps implements R3eLapsModule {
       inPit: p.inPitlane === true,
     });
 
+    /* --- Ghost HUD --------------------------------------------------------- */
+    // On the delta engine's own clock and road position, gated on a seen line
+    // crossing (`lapClock` is null before one), as LMU's.
+    const ghost = this.ghostAt(session, input.className, p, nowMs);
+
     this.prevFrac = frac;
     this.prevSimT = simT;
     const lapDelta = liveDelta(p, paceDeltas);
-    return { paceDeltas, ...(lapDelta !== undefined ? { lapDelta } : {}) };
+    return { paceDeltas, ...(lapDelta !== undefined ? { lapDelta } : {}), ...(ghost ? { ghost } : {}) };
+  }
+
+  /**
+   * Keep the ghost on the combo being driven and place it on the live lap.
+   * No I/O here: a changed combo starts an async load inside the selector,
+   * and with the ghost not wanted `sync` returns at once.
+   */
+  private ghostAt(session: R3eSessionView, className: string, p: R3ePlayerView, nowMs: number): GhostState | undefined {
+    const L = session.layoutLength;
+    const carClass = normalizeClassFor('r3e', className);
+    this.ghost.sync(
+      carClass && L > 0
+        ? {
+            sim: 'r3e',
+            trackKey: r3eTrackKey(session.layoutId),
+            carClass,
+            // RaceRoom publishes no weather: every lap is filed dry.
+            condition: 'dry',
+            trackLengthM: L,
+            mapKey: r3eMapKey(session.layoutId, L),
+          }
+        : null,
+      nowMs,
+    );
+    const at = this.pace.lapClock();
+    const lap = this.ghost.lap;
+    const ghost = at ? ghostGap(lap, at.t, at.d) : undefined;
+    if (ghost && at && lap) {
+      const corner = this.ghostCorners.update(
+        lap,
+        at.d,
+        ghost.active ? ghost.gapSec : NaN,
+        p.brake,
+        fin(p.speedMs) ? Math.abs(p.speedMs) * 3.6 : 0,
+      );
+      if (corner) ghost.corner = corner;
+    }
+    if (!ghost) this.ghostCorners.reset();
+    return ghost;
+  }
+
+  /**
+   * Hand the listener the lap the recorder has just started holding, once its
+   * trace is here too — paired as {@link attach} will pair them (the crossing's
+   * wall clock, the lap times agreeing). Once per lap; a lap whose trace does
+   * not turn up within a few seconds is never announced (the listener falls
+   * back to the lap log). A listener that throws is the listener's problem.
+   */
+  private emitLapAtLine(nowMs: number): void {
+    if (!this.lapListener) return;
+    const rec = this.recorder.pending();
+    if (!rec || !rec.id || rec.id === this.lapAnnounced) return;
+    const atMs = Date.parse(rec.at);
+    if (!fin(atMs)) return;
+    let best: PendingTrace | null = null;
+    let bestGap = PAIR_WINDOW_MS;
+    for (const q of this.pending) {
+      const gap = Math.abs(atMs - q.wallMs);
+      if (gap < bestGap && !(rec.lapMs > 0 && Math.abs(q.trace.lapSec * 1000 - rec.lapMs) > PAIR_LAP_TOLERANCE_MS)) {
+        bestGap = gap;
+        best = q;
+      }
+    }
+    if (!best) {
+      if (nowMs - atMs > PAIR_WINDOW_MS) this.lapAnnounced = rec.id; // no trace is coming
+      return;
+    }
+    this.lapAnnounced = rec.id;
+    try {
+      this.lapListener({ record: { ...rec, wet: false, condition: 'dry' }, trace: best.trace, wallMs: best.wallMs });
+    } catch {
+      /* a listener must never take a frame down */
+    }
   }
 
   /** Stamp, pair with its trace, and hand a finished record to the sinks. */
@@ -446,6 +585,8 @@ export class R3eLaps implements R3eLapsModule {
     } catch {
       /* a lap that cannot be written must not take the frame down */
     }
+    // After the trace is on disk, so a re-check this triggers can read it.
+    this.ghost.noteLap(rec);
   }
 
   /**
