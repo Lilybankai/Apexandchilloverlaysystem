@@ -351,13 +351,40 @@
   var IR_CLASS_ABBREV = { GTP: "GTP", TCR: "TCR" };
 
   /**
+   * RaceRoom's class names (r3e-data.json, sent trimmed as the game writes
+   * them: "Super Touring", "GTR 3", "DTM 2016"). RaceRoom publishes no class
+   * colours, so — like iRacing — only the names both worlds share are pinned:
+   * "GTR 3" is GT3 and wears GT3's green and tag, "GTR 4" GT4's. Everything
+   * else keeps its own name and gets the hashed colour from CLASS_COLORS
+   * (stable by name, across sessions and widgets) and a derived tag, with the
+   * few families whose derivation reads badly fixed in R3E_CLASS_ABBREV.
+   * LMU's CLASS_ALIASES are never applied: "P1" or "GTE" there are LMU words.
+   */
+  var R3E_CLASS_ALIASES = {
+    GTR3: "GT3", GT3: "GT3",
+    GTR4: "GT4", GT4: "GT4",
+  };
+  /** Tags for RaceRoom names the generic derivation gets wrong (by stripped key prefix). */
+  var R3E_CLASS_ABBREV = [
+    ["SUPERTOURING", "ST"],
+    ["GTR1", "GT1"],
+    ["GTR2", "GT2"],
+    ["WTCR", "TCR"],
+    ["WTCC", "WTC"],
+    ["TCR", "TCR"],
+    ["DTM", "DTM"],
+    ["GROUP5", "GR5"],
+    ["GROUPC", "GRC"],
+  ];
+
+  /**
    * Which sim's class vocabulary is in force — the last frame's `source`. Set
    * by dispatch before any widget draws, and the memo caches are dropped when it
    * changes, because the same string ("GTP") means a different class in each.
    */
   var classSource = "";
   function setClassSource(src) {
-    var next = src === "iracing" ? "iracing" : "";
+    var next = src === "iracing" || src === "r3e" ? src : "";
     if (next === classSource) return;
     classSource = next;
     colorCache = Object.create(null);
@@ -373,9 +400,14 @@
     return String(cls).toUpperCase().replace(/[^A-Z0-9]/g, "");
   }
 
+  /** The alias table for the sim in force. */
+  function aliasTable() {
+    return classSource === "iracing" ? IR_CLASS_ALIASES : classSource === "r3e" ? R3E_CLASS_ALIASES : CLASS_ALIASES;
+  }
+
   function canonClass(cls) {
     var k = classKey(cls);
-    var table = classSource === "iracing" ? IR_CLASS_ALIASES : CLASS_ALIASES;
+    var table = aliasTable();
     return typeof table[k] === "string" ? table[k] : k;
   }
 
@@ -417,6 +449,14 @@
     var known = classSource === "iracing" && typeof IR_CLASS_ABBREV[canonAb] === "string"
       ? IR_CLASS_ABBREV[canonAb]
       : KNOWN_CLASS_ABBREV[canonAb];
+    if (classSource === "r3e" && typeof known !== "string") {
+      for (var p = 0; p < R3E_CLASS_ABBREV.length; p++) {
+        if (canonAb.indexOf(R3E_CLASS_ABBREV[p][0]) === 0) {
+          known = R3E_CLASS_ABBREV[p][1];
+          break;
+        }
+      }
+    }
     if (typeof known === "string") return (abbrevCache[cls] = known);
     var words = String(cls).toUpperCase().split(/[^A-Z0-9]+/);
     var kept = [];
@@ -438,6 +478,8 @@
    */
   function classLabel(cls) {
     if (!cls) return "OTHER";
+    // RaceRoom's names are the game's own ("GTR 3" stays GTR 3 on a header).
+    if (classSource === "r3e") return String(cls).toUpperCase();
     var alias = (classSource === "iracing" ? IR_CLASS_ALIASES : CLASS_ALIASES)[classKey(cls)];
     if (typeof alias !== "string") return String(cls).toUpperCase();
     return typeof KNOWN_CLASS_LABELS[alias] === "string" ? KNOWN_CLASS_LABELS[alias] : alias;

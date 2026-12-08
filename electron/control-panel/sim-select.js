@@ -1,7 +1,7 @@
 /**
  * sim-select.js — the sim chooser page (sim-select.html).
  * -----------------------------------------------------------------------------
- * Two cards, a "Remember my choice" box and Continue. The answer goes to main
+ * One card per sim, a "Remember my choice" box and Continue. The answer goes to main
  * (`window.apex.chooseSim`, main.js chooseSim), which saves it, starts the
  * telemetry server on that sim's provider and loads the panel with `?sim=`.
  *
@@ -79,7 +79,9 @@
       .getSim()
       .then((s) => {
         if (!s) return;
-        if (s.sim === 'lmu' || s.sim === 'iracing') select(s.sim);
+        // Any sim with a card here (LMU, iRacing, RaceRoom); anything else
+        // keeps LMU preselected.
+        if (radios.some((r) => r.value === s.sim)) select(s.sim);
         remember.checked = !!s.remember;
       })
       .catch(() => {});

@@ -38,7 +38,7 @@
 'use strict';
 
 const stall = require('./stall-watch');
-const { relaySim, drivingHere } = require('./sim-gates');
+const { relaySim, relayOffSim, drivingHere } = require('./sim-gates');
 
 /** Publish cadence — Carl moved it to 1 s (2026-08-26; was 3 s at launch). */
 const PUBLISH_MS = 1000;
@@ -113,6 +113,9 @@ function eligibleToPublish(frame, snapshot) {
   // iRacing crew member who is not driving publishes nothing, and iRacing's
   // pit-stall-only tyre wear never stands in for "I am the driving PC".
   if (relaySim(frame.source) && !drivingHere(frame)) return false;
+  // A sim without the relay (RaceRoom in v1) never publishes: its live tyre
+  // data would otherwise pass the tyre test below with no identity check.
+  if (relayOffSim(frame.source)) return false;
   if (!snapshot || !snapshot.car) return false;
   const t = snapshot.car.tyres;
   if (!t || !t.frontLeft || typeof t.frontLeft.wear !== 'number') return false;

@@ -14,18 +14,18 @@ contextBridge.exposeInMainWorld('apex', {
   /** Full initial state: settings, overlay catalog (with URLs), status. */
   getState: () => ipcRenderer.invoke('app:getState'),
 
-  /* ---- Which sim: LMU or iRacing ---- */
+  /* ---- Which sim: LMU, iRacing or RaceRoom ---- */
 
   /*
    * The panel also knows the sim synchronously, before first paint, from
-   * `document.documentElement.dataset.sim` ('lmu' | 'iracing') — read that in
+   * `document.documentElement.dataset.sim` ('lmu' | 'iracing' | 'r3e') — read that in
    * renderer code. These are for the chooser page and the sim chip.
    */
 
   /** `{ sim, remember, chosen }` — the active sim and "Remember my choice". */
   getSim: () => ipcRenderer.invoke('sim:get'),
   /**
-   * Pick a sim (`'lmu' | 'iracing'`), optionally setting "Remember my choice".
+   * Pick a sim (`'lmu' | 'iracing' | 'r3e'`), optionally setting "Remember my choice".
    * Restarts the telemetry server on the new sim and reloads the panel.
    */
   chooseSim: (sim, opts) =>

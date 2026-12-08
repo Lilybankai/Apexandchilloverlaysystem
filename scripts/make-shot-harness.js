@@ -45,6 +45,7 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
     // ?sim=iracing shoots the panel in iRacing mode (sim-boot.js reads the same
     // ?sim= from the URL); its remembered tab has a key of its own.
     localStorage.setItem('apex.panel.tab.iracing', tab);
+    localStorage.setItem('apex.panel.tab.r3e', tab);
     localStorage.setItem('apex.panel.settingsPane', pane);
     // Which Admin section to land on: ?tab=admin&adminpane=usage. The Admin tab
     // is revealed asynchronously by admin:whoami, but showView() does not care
@@ -288,7 +289,8 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
   // below is a stand-in for the sim switch's own stylesheet rule, so a shot
   // shows only the active sim's tabs and views, as the app does.
   {
-    const sim = new URLSearchParams(location.search).get('sim') === 'iracing' ? 'iracing' : 'lmu';
+    const q = new URLSearchParams(location.search).get('sim');
+    const sim = q === 'iracing' || q === 'r3e' ? q : 'lmu';
     document.documentElement.dataset.sim = sim;
     const rule = document.createElement('style');
     rule.textContent = '[data-sims]:not([data-sims~="' + sim + '"]) { display: none !important; }';

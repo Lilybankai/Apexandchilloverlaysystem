@@ -222,7 +222,8 @@
       if (!lapDownSince) lapDownSince = Date.now();
       // iRacing has no stewards to talk round: an incident makes the lap not
       // clean the moment it lands, so there is no EVALUATING stage.
-      stage = isIr || Date.now() - lapDownSince >= LAP_EVAL_MS ? "invalid" : "evaluating";
+      // RaceRoom invalidates a cut lap at once, too.
+      stage = isIr || isR3e || Date.now() - lapDownSince >= LAP_EVAL_MS ? "invalid" : "evaluating";
     }
     var key = stage + (isIr ? "|ir" : "");
     if (lapCache === key) return;
@@ -265,6 +266,10 @@
    * used / limit the way every iRacing driver says it ("7x / 17x").
    */
   var isIr = false;
+  /** RaceRoom: the frame's source, whether it counts incident points, and their max (-1 = none). */
+  var isR3e = false;
+  var r3eInc = false;
+  var r3eMax = -1;
   var titleEl = null;
   var titleCache = null;
   /** What iRacing charges each amount for (0x light contact never registers). */
@@ -284,10 +289,20 @@
   function update(frame, ctx) {
     var fmt = ctx.fmt;
     isIr = frame.source === "iracing";
+    // RaceRoom (2026-12-08): the provider's `frame.r3e` says which count the
+    // session keeps. Incident points (multiplayer with an incident limit) read
+    // like iRacing's, "x / max" when the server sets a max; otherwise the panel
+    // counts cut-track warnings. Both count UP, and RaceRoom invalidates a cut
+    // lap at once, so there is no EVALUATING stage either.
+    var r3 = frame.source === "r3e" && frame.r3e ? frame.r3e : null;
+    isR3e = frame.source === "r3e";
+    r3eInc = !!r3 && typeof r3.incidentPoints === "number" && r3.incidentPoints >= 0;
+    r3eMax = r3eInc && typeof r3.maxIncidentPoints === "number" && r3.maxIncidentPoints >= 0 ? r3.maxIncidentPoints : -1;
     // The panel is the same one; on iRacing it is the incident counter.
-    if (titleEl && titleCache !== isIr) {
-      titleCache = isIr;
-      titleEl.textContent = isIr ? "Incidents" : "Track Limits";
+    var title = isIr || r3eInc ? "Incidents" : isR3e ? "Cuts" : "Track Limits";
+    if (titleEl && titleCache !== title) {
+      titleCache = title;
+      titleEl.textContent = title;
     }
     var tl = frame.player ? frame.player.trackLimits : null;
 
@@ -345,7 +360,7 @@
     }
 
     var points = tl.points;
-    var limit = tl.pointsLimit || 10;
+    var limit = isR3e ? (r3eMax > 0 ? r3eMax : tl.pointsLimit || 0) : tl.pointsLimit || 10;
     // The countdown only means something where the sim will actually act on it.
     // Practice and qualifying invalidate the lap instead and let the total run
     // past the allowance — the game's own HUD shows the limit as infinity there —
@@ -362,6 +377,10 @@
     //     has: the sim will act on the car's total, not on ours.
     var stintOnly = tl.pointsStintOnly === true;
     var enforced = tl.pointsLimitEnforced !== false && !stintOnly;
+    // RaceRoom: an allowance exists only where the server set a max.
+    if (isR3e) enforced = enforced && limit > 0;
+    // iRacing and RaceRoom count UP to the limit; LMU counts what is left.
+    var countUp = isIr || isR3e;
     var remaining = Math.max(0, Math.round((limit - points) * 100) / 100);
     var fresh = fmt.has(tl.msSinceCharge) && tl.msSinceCharge < ALARM_MS;
     var freshPenalty = ctx.consequenceFresh(tl);
@@ -369,10 +388,10 @@
 
     // iRacing drivers count UP to the limit ("7x"), and the bar below still
     // drains toward the DQ; LMU's headline is what is left of the allowance.
-    ctx.crit(countEl, enforced && !isIr ? pts(remaining) : pts(points));
+    ctx.crit(countEl, enforced && !countUp ? pts(remaining) : pts(points));
     // "MY PTS" rather than "PTS" when the car has been shared — the possessive
     // is the entire message, and it sits where the driver is already looking.
-    var countLabel = isIr ? "INC" : enforced ? "LEFT" : stintOnly ? "MY PTS" : "PTS";
+    var countLabel = isIr || r3eInc ? "INC" : isR3e ? "CUTS" : enforced ? "LEFT" : stintOnly ? "MY PTS" : "PTS";
     if (labelEl.textContent !== countLabel) labelEl.textContent = countLabel;
     showPenalty(ctx, tl, penalties);
 
@@ -400,7 +419,7 @@
       // The label rides inside the strip rather than sitting in its own element:
       // it only exists when there is something to label, and a "CUTS" heading
       // over an empty row is a heading about nothing.
-      chargesEl.textContent = strip ? (isIr ? "RECENT  " : "CUTS  ") + strip : "";
+      chargesEl.textContent = strip ? (countUp ? "RECENT  " : "CUTS  ") + strip : "";
       chargesEl.hidden = !strip;
     }
 
@@ -472,10 +491,10 @@
     // the header on one line — see the note above about long words in this strip.
     setMeta(
       enforced
-        ? isIr
+        ? countUp
           ? pts(points) + " / " + pts(limit)
           : pts(remaining) + " / " + pts(limit)
-        : isIr
+        : countUp
           ? pts(points)
           : stintOnly
           ? "MY STINT"

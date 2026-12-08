@@ -73,7 +73,9 @@ const { migrateTrainingSettings } = require('./trainingSettings');
 // until the driver switches VR on (see electron/vr/index.js).
 const { VrOverlay } = require('./vr');
 const { normalizeVr, mergeVr, vrForSim } = require('./vr/placement');
-const { watchingAnotherCar, scoresReferencePace } = require('./sim-gates');
+const { watchingAnotherCar, scoresReferencePace, engineerSim } = require('./sim-gates');
+// The sims list and display names, shared with the panel (window.APEX_SIMS).
+const SIM_FACTS = require('./control-panel/sims.js');
 // The Wheel tab's force feedback: MyFFB.exe as a child process (beta).
 const wheelFfb = require('./wheel');
 /**
@@ -176,8 +178,9 @@ const OVERLAY_CATALOG = [
     // while the car sits in its pit stall, so on track this widget held one
     // frozen reading for a whole stint. That reading now lives in the iRacing
     // Pit panel's "Last pit reading" block (widgets/irpit.js), which comes up
-    // by itself on pit road — exactly when the numbers are fresh.
-    sims: ['lmu'],
+    // by itself on pit road — exactly when the numbers are fresh. RaceRoom
+    // publishes live temps every frame (docs/r3e-plan.md §1a), so it has it.
+    sims: ['lmu', 'r3e'],
   },
   {
     id: 'speedo',
@@ -437,16 +440,17 @@ const MIN_HZ = 1;
 const MAX_HZ = 120;
 
 /* -------------------------------------------------------------------------- */
-/*  Active sim — LMU or iRacing                                               */
+/*  Active sim — LMU, iRacing or RaceRoom                                     */
 /* -------------------------------------------------------------------------- */
 
 /**
- * The sims the app can be set up for. The panel reads the active one from
+ * The sims the app can be set up for (control-panel/sims.js, shared with the
+ * panel). The panel reads the active one from
  * `document.documentElement.dataset.sim` (set from `?sim=` before first
- * paint), and anything tagged `data-sims="lmu"` is hidden in iRacing mode by
- * one CSS rule in hub.css. Main reads it from here.
+ * paint), and anything tagged `data-sims="lmu"` is hidden in every other sim
+ * by one CSS rule in hub.css. Main reads it from here.
  */
-const SIMS = ['lmu', 'iracing'];
+const SIMS = SIM_FACTS.SIMS;
 
 /** The sim a settings object is set up for, 'lmu' for anything unrecognised. */
 function simOf(settings) {
@@ -512,7 +516,7 @@ function defaultSettings() {
     forceSimulator: false,
     provider: 'lmu', // 'lmu' | 'rf2' | 'simulator'
     /*
-     * Which sim this install is set up for: 'lmu' | 'iracing'. Chosen on the
+     * Which sim this install is set up for: 'lmu' | 'iracing' | 'r3e'. Chosen on the
      * sim chooser (control-panel/sim-select.html) that opens before the panel,
      * or from the sim chip in the panel's top strip. 'lmu' by default, so an
      * install from before iRacing support carries on exactly as it was.
@@ -1346,16 +1350,17 @@ function buildServerConfig(settings) {
     overlayDir: overlayDir(), // absolute — resolve(cwd, abs) === abs
     forceSimulator: settings.forceSimulator,
     // The demo feed dresses itself as the chosen sim: iRacing mode demos the
-    // iRacing overlays (iRating, licences, incidents), not LMU's (irDemo.ts).
-    demoSim: simOf(settings) === 'iracing' ? 'iracing' : 'lmu',
+    // iRacing overlays (iRating, licences, incidents), not LMU's (irDemo.ts);
+    // RaceRoom mode demos RaceRoom's (r3eDemo.ts).
+    demoSim: simOf(settings),
     // Le Mans Ultimate REST API is the default live source (robust, whole-field).
-    // In iRacing mode the sim decides the provider, except that a stored
-    // 'simulator' (and forceSimulator, the Demo switch, above) still wins.
+    // In iRacing and RaceRoom mode the sim decides the provider, except that a
+    // stored 'simulator' (and forceSimulator, the Demo switch, above) still wins.
     provider:
       settings.provider === 'simulator'
         ? 'simulator'
-        : simOf(settings) === 'iracing'
-          ? 'iracing'
+        : simOf(settings) !== 'lmu'
+          ? simOf(settings)
           : settings.provider === 'rf2'
             ? 'rf2'
             : 'lmu',
@@ -2462,8 +2467,9 @@ async function syncEngineer(settings) {
   const installed = eng.engineInstalled() && eng.voiceInstalled(s.engineerVoice);
   // LMU and iRacing (2026-11-10): the calls read generic frame fields, and the
   // iRacing ones (incidents, flags, cautions, lap-limited qualifying) come from
-  // the provider's `iracing` block — telemetry/irEngineerCalls.ts.
-  const wanted = !!s.engineerEnabled && (simOf(s) === 'lmu' || simOf(s) === 'iracing') && status.running && installed;
+  // the provider's `iracing` block — telemetry/irEngineerCalls.ts. Not
+  // RaceRoom in v1 (sim-gates.js ENGINEER_SIMS).
+  const wanted = !!s.engineerEnabled && engineerSim(simOf(s)) && status.running && installed;
   if (eng.running) eng.stop();
   if (wanted) {
     try {
@@ -2714,8 +2720,8 @@ function applyBindings(settings) {
 
   for (const [actionId, accel] of Object.entries(s.actionBindings || {})) {
     if (!accel) continue;
-    // LMU's pit actions are not registered in iRacing mode, so their keys
-    // stay free for the game. The binding itself is kept for switching back.
+    // LMU's pit actions are not registered in another sim's mode, so their
+    // keys stay free for the game. The binding itself is kept for switching back.
     if (simOf(s) !== 'lmu' && !actionOnThisSim(getActions().get(actionId), simOf(s))) continue;
     if (seen.has(accel)) {
       result.failed.push({
@@ -4885,7 +4891,7 @@ function registerIpc() {
     try {
       const lapLog = require(path.join(__dirname, '..', 'dist', 'telemetry', 'lapLog.js'));
       // The active sim's week only: LMU laps in LMU mode, iRacing's in iRacing.
-      return lapLog.summarize(Date.now(), 7, undefined, boardSim(sim));
+      return lapLog.summarize(Date.now(), 7, undefined, SIM_FACTS.simOr(sim));
     } catch (err) {
       console.error('[app] lap summary unavailable:', err.message);
       return { days: [], laps: 0, cleanLaps: 0, distanceM: 0, drivingMs: 0, tracks: 0, bests: [] };
@@ -4910,7 +4916,7 @@ function registerIpc() {
     // Ohne Speed's sheet is LMU lap times at LMU layouts. An iRacing Monza of a
     // similar length would score against LMU's Monza and look authoritative,
     // so outside LMU there is no pace card at all rather than a wrong one.
-    if (boardSim(sim) !== 'lmu') return { rows: [], best: null, credit: null, sheetUpdated: '' };
+    if (SIM_FACTS.simOr(sim) !== 'lmu') return { rows: [], best: null, credit: null, sheetUpdated: '' };
     try {
       const lapLog = require(path.join(__dirname, '..', 'dist', 'telemetry', 'lapLog.js'));
       const ref = require(path.join(__dirname, '..', 'dist', 'telemetry', 'referencePace.js'));
@@ -4974,7 +4980,7 @@ function registerIpc() {
       return laps.slice(0, 250).map((lap) =>
         // LMU laps only: the reference times are LMU's (see `laps:pace`). A lap
         // that says it came from another sim is refused, not guessed at.
-        lap && lap.sim && boardSim(lap.sim) !== 'lmu'
+        lap && lap.sim && SIM_FACTS.simOr(lap.sim) !== 'lmu'
           ? { ok: false, reason: 'other-sim', detail: 'Reference pace covers LMU laps only.' }
           : paceRowFor(ref, {
               track: String((lap && lap.track) || ''),
@@ -5661,7 +5667,7 @@ function registerIpc() {
       // same records the sessions are grouped from, so asking separately would
       // read every lap file twice to answer one screen. The active sim's laps
       // only — iRacing sessions never list in LMU mode, nor the reverse.
-      const { sessions, ...rest } = review.listSessionsWithCareer(undefined, undefined, boardSim(sim));
+      const { sessions, ...rest } = review.listSessionsWithCareer(undefined, undefined, SIM_FACTS.simOr(sim));
       // Each session's circuit outline, as the Race log's cards have them.
       return { ok: true, ...rest, ...racelogOutlines.decorateSessions(sessions) };
     } catch (err) {

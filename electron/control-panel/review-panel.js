@@ -51,10 +51,11 @@
 
   const $ = (sel) => document.querySelector(sel);
   const dash = '—';
-  /** The sim the panel is in (`<html data-sim>`); absent means LMU. */
+  /** The sim the panel is in (`<html data-sim>`); absent or unknown means LMU. */
   const activeSim = () => {
     const root = document.documentElement;
-    return root && root.dataset && root.dataset.sim === 'iracing' ? 'iracing' : 'lmu';
+    const s = root && root.dataset ? root.dataset.sim : undefined;
+    return s === 'iracing' || s === 'r3e' ? s : 'lmu';
   };
 
   /** What the painters print with, so the chart and the sheet cannot disagree. */
@@ -689,7 +690,7 @@
    */
 
   /** The active sim, from sim-boot.js (absent = LMU). */
-  const IS_LMU = document.documentElement.dataset.sim !== 'iracing';
+  const IS_LMU = activeSim() === 'lmu';
 
   const TABS = [
     { id: 'overview', label: 'Overview' },
@@ -1769,7 +1770,7 @@
    */
   async function ensureBoard(session) {
     if (!session || !session.trackKey || !session.carClass) return;
-    const sim = session.sim === 'iracing' ? 'iracing' : 'lmu';
+    const sim = session.sim === 'iracing' || session.sim === 'r3e' ? session.sim : 'lmu';
     const key = `${sim}|${session.trackKey}|${session.carClass}`;
     if (board.key === key && board.state !== 'idle' && board.state !== 'error') return;
     board = { key, state: 'loading', rows: [], error: '' };

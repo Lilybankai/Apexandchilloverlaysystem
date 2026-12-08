@@ -333,7 +333,12 @@
       state = "finallap";
       msg = "FINAL LAP";
       // iRacing shows a real white flag for the last lap (finalLap rises on it).
-      sub = frame.source === "iracing" && s.flag !== "checkered" ? "WHITE FLAG" : "CHEQUERED FLAG IS OUT";
+      // RaceRoom has one too (`flags.white`); say so only when it is the flag
+      // the provider published, never by assumption (LMU has none).
+      sub =
+        (frame.source === "iracing" && s.flag !== "checkered") || (frame.source === "r3e" && s.flag === "white")
+          ? "WHITE FLAG"
+          : "CHEQUERED FLAG IS OUT";
     } else if (fl ? fl.caution : s.flag === "yellow" && phase !== "formation") {
       // With bits, only a real caution is full-course: iRacing's yellow bit is
       // a LOCAL yellow and gets its own, quieter banner below.
