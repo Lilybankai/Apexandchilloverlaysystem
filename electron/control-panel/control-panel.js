@@ -1699,7 +1699,7 @@
    */
   // GT3 is the canonical key (src/telemetry/carClass.ts) but the game calls the
   // class LMGT3, and so does Review — one name on every tab.
-  const CLASS_LABELS = { LMP2_ELMS: 'LMP2 ELMS', GT3: 'LMGT3', GARAGE56: 'Garage 56' };
+  const CLASS_LABELS = { LMP2_ELMS: 'LMP2 ELMS', GT3: 'LMGT3', INNOVATIVE: 'Garage 56' };
   function classLabel(cls) {
     return CLASS_LABELS[cls] || cls || '';
   }

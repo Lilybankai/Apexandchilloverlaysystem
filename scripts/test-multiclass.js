@@ -50,11 +50,15 @@ check('undefined ranks last', classRank(undefined) >= classRank('GT4'));
 // LMU 1.5's Garage 56 Camaro: its spellings collapse, and it sits between the
 // prototypes and the GT classes (Le Mans 2023 pace).
 check('Garage 56 spellings collapse',
-  ['Garage 56', 'GARAGE56', 'G56', 'NASCAR', 'Innovative Car'].every((s) => normalizeClass(s) === 'GARAGE56'),
-  ['Garage 56', 'GARAGE56', 'G56', 'NASCAR', 'Innovative Car'].map(normalizeClass).join(','));
-check('Hypercar faster than Garage 56', isFasterClass('HYPERCAR', 'GARAGE56'));
-check('Garage 56 faster than GT3 and GTE', isFasterClass('GARAGE56', 'GT3') && isFasterClass('GARAGE56', 'GTE'));
-check('Garage 56 not faster than LMP2', !isFasterClass('GARAGE56', 'LMP2'));
+  ['Garage 56', 'GARAGE56', 'Innovative', 'G56', 'NASCAR', 'Innovative Car'].every((s) => normalizeClass(s) === 'INNOVATIVE'),
+  ['Garage 56', 'GARAGE56', 'Innovative', 'G56', 'NASCAR', 'Innovative Car'].map(normalizeClass).join(','));
+check('Hypercar faster than Garage 56', isFasterClass('HYPERCAR', 'INNOVATIVE'));
+check('Garage 56 faster than GT3 and GTE', isFasterClass('INNOVATIVE', 'GT3') && isFasterClass('INNOVATIVE', 'GTE'));
+check('Garage 56 not faster than LMP2', !isFasterClass('INNOVATIVE', 'LMP2'));
+// The board key must stay what older builds already upload (LMU's raw string,
+// upper-cased); renaming it splits the Camaro's lap board between versions.
+check("Garage 56 keeps LMU's own key so old and new builds share one board",
+  normalizeClass('Innovative') === 'INNOVATIVE');
 
 /* -------------------------------------------------------------------------- */
 console.log('\n3) Position in class and gap to class leader');
