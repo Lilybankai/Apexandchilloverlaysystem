@@ -5,6 +5,40 @@
      app until it is renamed.
 -->
 
+## 1.3.22-beta.1 — 2026-12-08
+
+The beta catches up with stable 1.3.21, ready for Le Mans Ultimate 1.5. It has
+everything below plus the RaceRoom and iRacing work from the 1.3.21 betas.
+
+### Added
+
+- **The Fuel tab knows Watkins Glen and Indianapolis.** Watkins Glen
+  International, Watkins Glen Short and the Indianapolis Road Course are in
+  the track list with their real lengths, with starting lap times for each
+  class until your own laps replace them.
+
+## 1.3.21 — 2026-12-08
+
+Ready for Le Mans Ultimate 1.5: the Garage 56 Camaro gets a class of its own,
+and the new US tracks are ready for reference pace.
+
+### Added
+
+- **Garage 56 is its own class.** The NASCAR Camaro shows as **Garage 56**,
+  with a **G56** tag and a colour of its own in the standings, relative, radar
+  and track map. It is ranked between LMP2 and LMP3, so in the Hypercar +
+  Garage 56 races the faster-car warnings and the radio know who is quicker,
+  and the radio calls it "Garage 56". Garage 56 races are marked in the
+  Schedule tab.
+
+### Fixed
+
+- **Reference pace for Watkins Glen and Indianapolis.** When Ohne Speed adds
+  Watkins Glen International, Watkins Glen Short and the Indianapolis Road
+  Course to their lap-time sheet, the app takes the new sheet straight away.
+  Before this update it would have refused the whole sheet, every track
+  included, until the next app update.
+
 ## 1.3.21-beta.4 — 2026-12-08
 
 Two RaceRoom fixes from today's ranked race.
