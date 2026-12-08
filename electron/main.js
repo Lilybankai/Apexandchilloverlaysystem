@@ -5698,6 +5698,33 @@ function registerIpc() {
    * file mtime in `~/.apex-overlay/racelog/index.json`, so only new races are
    * parsed. Same lazy, never-throw shape as `review:sessions`.
    */
+  /**
+   * RaceRoom's race log (telemetry/r3e/r3eRaceLog.ts), loaded on first use and
+   * handed the Chromium-first fetch (netFetch.js) for RaceRoom's public ranked
+   * results: a driver behind a proxy reaches them like the rest of the app.
+   */
+  let r3eRaceLogMod = null;
+  function r3eRaceLogModule() {
+    if (!r3eRaceLogMod) {
+      r3eRaceLogMod = require(path.join(__dirname, '..', 'dist', 'telemetry', 'r3e', 'r3eRaceLog.js'));
+      const { fetchWithFallback } = require('./netFetch');
+      r3eRaceLogMod.configureR3eRaceLog({
+        fetchJson: async (url) => {
+          const ac = new AbortController();
+          const timer = setTimeout(() => ac.abort(), 10_000);
+          try {
+            const res = await fetchWithFallback(url, { headers: { Accept: 'application/json' }, signal: ac.signal });
+            if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+            return await res.json();
+          } finally {
+            clearTimeout(timer);
+          }
+        },
+      });
+    }
+    return r3eRaceLogMod;
+  }
+
   ipcMain.handle('review:racelogs', async () => {
     // iRacing: its own results copies + the live recorder, local only.
     if (getActiveSim() === 'iracing') {
@@ -5706,6 +5733,16 @@ function registerIpc() {
         return { ok: true, races: ir.listIrRaceLogs(), outlines: {} };
       } catch (err) {
         console.error('[app] iRacing race log list unavailable:', err.message);
+        return { ok: false, races: [], error: err.message };
+      }
+    }
+    // RaceRoom: the game's own results files + its public ranked results
+    // (cached, fetched in the background) + the live recorder.
+    if (getActiveSim() === 'r3e') {
+      try {
+        return { ok: true, races: await r3eRaceLogModule().listR3eRaceLogs(), outlines: {} };
+      } catch (err) {
+        console.error('[app] RaceRoom race log list unavailable:', err.message);
         return { ok: false, races: [], error: err.message };
       }
     }
@@ -5731,6 +5768,14 @@ function registerIpc() {
         return { ok: true, log: ir.loadIrRaceLog(id) };
       } catch (err) {
         console.error('[app] iRacing race log unavailable:', err.message);
+        return { ok: false, log: null, error: err.message };
+      }
+    }
+    if (getActiveSim() === 'r3e') {
+      try {
+        return { ok: true, log: await r3eRaceLogModule().loadR3eRaceLog(id) };
+      } catch (err) {
+        console.error('[app] RaceRoom race log unavailable:', err.message);
         return { ok: false, log: null, error: err.message };
       }
     }

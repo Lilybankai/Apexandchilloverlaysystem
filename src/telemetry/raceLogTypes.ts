@@ -138,14 +138,17 @@ export interface RaceLog {
    * How our car was picked out of the file. `'live'`: there is no file; the
    * live recorder followed our car itself (a `provisional` log).
    */
-  matchedBy: 'laplog' | 'name' | 'picked' | 'live' | 'iracing' | null;
+  matchedBy: 'laplog' | 'name' | 'picked' | 'live' | 'iracing' | 'r3e' | null;
   /** Built from the live log alone: the game never wrote results. */
   provisional: boolean;
   events: RaceLogEvent[];
   /** Every car in the file, for the car picker. */
   cars?: RaceLogCar[];
-  /** The sim the race was in; absent = LMU. An iRacing log has no replay jump and no car picker. */
-  sim?: 'lmu' | 'iracing';
+  /**
+   * The sim the race was in; absent = LMU. An iRacing or RaceRoom log has no
+   * replay jump and no car picker.
+   */
+  sim?: 'lmu' | 'iracing' | 'r3e';
   /**
    * **iRacing only.** The whole field's classification, from the session-info
    * YAML's `ResultsPositions` (iRacing writes no results file). See
@@ -161,6 +164,27 @@ export interface RaceLog {
   incidents?: { points: number | null; limit: number; fieldPublished: boolean };
   /** **iRacing only.** Our best lap from the results, ms (the live log may have missed laps). */
   bestLapMs?: number | null;
+  /**
+   * **RaceRoom ranked races only.** Our rating and reputation movement and the
+   * incidents behind it, from RaceRoom's public multiplayer result (see
+   * telemetry/r3e/r3eRaceLog.ts). Absent offline, unranked, or not yet fetched.
+   */
+  ranked?: R3eRankedResult;
+}
+
+/** A RaceRoom ranked race's outcome for one driver, from `multiplayer/results/<hash>`. */
+export interface R3eRankedResult {
+  raceHash: string;
+  ratingBefore: number;
+  ratingChange: number;
+  ratingAfter: number;
+  reputationBefore: number;
+  reputationChange: number;
+  reputationAfter: number;
+  /** RaceRoom's incident types (`Vehicle`, `InvalidLap`, `LosingControl`, `Track`, …). */
+  incidents: { type: string; count: number; points: number }[];
+  incidentPoints: number;
+  playersCount: number;
 }
 
 /** One car's line in an iRacing classification. */
@@ -181,6 +205,20 @@ export interface RaceLogResultRow {
   incidents: number | null;
   status: string;
   ours: boolean;
+  // RaceRoom only (r3e/r3eRaceLog.ts); absent elsewhere.
+  /** Race time, ms, for a car that took the flag. */
+  totalMs?: number | null;
+  /** Behind the winner, ms, on the same lap; null when lapped or unclassified. */
+  gapMs?: number | null;
+  /** Laps behind the winner. */
+  lapsDown?: number;
+  /** Ranked: rating / reputation change and where it ended. */
+  ratingChange?: number | null;
+  ratingAfter?: number | null;
+  reputationChange?: number | null;
+  reputationAfter?: number | null;
+  /** Ballast or a time penalty, as words (`+30 kg`). */
+  penalty?: string;
 }
 
 /** One car in a results file, as the car picker lists it. */
@@ -226,6 +264,12 @@ export interface RaceLogSummary {
    * after the race did, and only an overlap finds it.
    */
   endedAt: number;
+  /** The sim; absent = LMU (or iRacing in iRacing mode, as before). */
+  sim?: 'lmu' | 'iracing' | 'r3e';
+  /** RaceRoom ranked: our rating / reputation change and incident points, once known. */
+  ratingChange?: number | null;
+  reputationChange?: number | null;
+  incidentPoints?: number | null;
 }
 
 /** What the replay jump is doing, for the button and its status line. */
