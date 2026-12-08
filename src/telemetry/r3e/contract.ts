@@ -68,6 +68,14 @@ export interface R3eDriverView {
   timeDeltaFront: number;
   timeDeltaBehind: number;
   numPitstops: number;
+  /**
+   * `driver_info.rating` / `reputation` as the GAME publishes them — filled
+   * per driver in ranked multiplayer (game_mode 6), absent when the struct
+   * says -1 (Leaderboard Challenge, unrated drivers). Authoritative over the
+   * web profile when present.
+   */
+  rating?: number;
+  reputation?: number;
   /** Car width/length, metres (radar footprints). */
   carWidth: number;
   carLength: number;

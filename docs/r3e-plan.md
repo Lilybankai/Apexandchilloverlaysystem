@@ -56,6 +56,65 @@ Volvo S40 Super Touring, then a ranked race). Mirrors how iRacing was added in N
   `penaltyType/Reason`, `driver_info.rating/reputation` (−1 in Leaderboard Challenge;
   ranked-race values: see §5).
 
+#### Ranked race findings (cap1, 2026-12-08: 22-car ranked multiplayer, Imola GP, 15 min)
+Measured on the live capture by the provider branch (`claude/r3e-provider`); the
+committed, anonymised windows are `scripts/fixtures/r3e-*.bin.gz` (`npm run test:r3e`).
+- **Session sequence.** Joining the server: `game_mode` 6, `session_type` 0 (practice,
+  `session_time_remaining` 300 counting down, phase 5), `finish_status` 1 at its end, then
+  phase −1. Race: `session_type` 2, phase **1 (garage)** with `session_time_remaining`
+  counting a ~60 s pre-race clock and **`num_cars` 0** (no grid yet) → phase **4
+  (countdown)**, `num_cars` 22, `session_time_remaining` held at **900.0** (the race
+  length) → phase **5 (green)**, the clock runs from 900. No phase 2/3 seen.
+  `session_length_format` 0 (time), `number_of_laps` −1.
+- **Start lights.** In phase 4: `start_lights` 0 for ~6 s, then 1 → 5 one per second, all
+  five held ~2.3 s, **6** at green (lights out; the provider passes `{frame, total: 5}`,
+  rF2-style). `flags.green` is 1 only for ~3 s after the start (and after a yellow
+  clears), 0 otherwise — read the phase, not `flags.green`.
+- **Ratings ARE in shared memory.** `driver_info.rating` / `reputation` are filled for
+  every driver in the ranked race (e.g. 1672.4 / 74.4) — −1 in Leaderboard Challenge, and
+  −1 / −1 for one unrated driver. They hold the pre-race values all race (no live change).
+  The provider uses them as authoritative (`R3eDriverView.rating/reputation`, optional);
+  the web profile only fills gaps.
+- **Incidents.** `max_incident_points` 30 in the ranked race; `incident_points` tracked
+  for the player in the race (4 within 4 s of the start, 25 at the flag), −1 in practice.
+  `cut_track_warnings` counts cuts (13 at the flag). `flags.black_and_white` = **4** for
+  ~0.5 s per cut. One driver went `finish_status` **5 (DQ)** mid-race.
+- **Penalties / pits.** A drive-through (`penalties.drive_through` ≥ 0, `num_penalties` 1)
+  given at the start was served on lap 3: `pit_state` 2 → **4** (no 3 — no stop) and
+  `control_type` **1 (AI)** for the whole pit-lane run: the game drives our car through
+  the lane. `num_pitstops` counted it (1). The lap completed inside the pit lane (Imola's
+  lane crosses the line).
+- **`time_delta_front` / `_behind`** = seconds to the car directly ahead / behind **in
+  place order** (not on the road); leader's front −1, last car's behind −1. Chaining the
+  front deltas down the order gives the gap to the leader — monotone on every race frame.
+  Plain time gaps (not capped at a lap; nobody was lapped in this race, so a lapped car's
+  value is unverified). **Retired cars** (`finish_status` 2 DNF, 5 DQ) stay in the array,
+  parked in the pit lane with a frozen `lap_distance_fraction`, placed last, and their
+  deltas are garbage (195 → 463 s growing, −2.68 s) → the chain stops at them. After the
+  flag, FINISHED cars' deltas are garbage too (−3.5 s, 143.5 s) as they park.
+- **Lap count lags the fraction.** `lap_distance_fraction` wraps to 0 a tick or more
+  BEFORE `completed_laps` increments — for that frame every car crossing the line looks a
+  lap down. The provider credits the wrap until the count catches up.
+- **Lap times.** `lap_time_previous_self` is published on completion of EVERY race lap,
+  invalid ones included (the player's cut laps: 129.5, 117.6, 131.7 s), unlike LBC;
+  `lap_time_best_self` / `sector_time_best_self` only move on a VALID lap (−1 for most of
+  the race for the player and several others).
+- **`flags.white` is NOT "last lap".** It flickered to 1 for 1–2 s at a time mid-race
+  (9 and 5 min to go), each time together with `flags.yellow` 1 — a slow car/incident
+  ahead. The provider takes the final lap from the clock (time format: the lap the leader
+  is on when `session_time_remaining` reaches 0; it sat at exactly 0.00).
+- **The finish.** Clock 0.00 at 10:32:32 → leader crossed 8 s later: phase **6**,
+  `session_time_remaining` jumps **0 → 359.9** (a post-race timer — not a restart; the
+  provider keeps the session and reports 0). Each car's `finish_status` goes 0 → **1** as
+  it crosses. The player's `flags.checkered` was **1 from ~16 s after the leader finished
+  until the player crossed** (= "the flag is out for you"); on crossing, `finish_status` 1,
+  every `flags.*` → −1 and `control_type` → **1** (the game drives the in-lap).
+- `car_damage.*` read 1.0 on a clean car and 0.999 after contact → **health** (1 =
+  intact), as assumed; severity = 1 − value.
+- Player identity: `vehicle_info.slot_id` / `user_id` follow the FOCUSED car (spectating
+  switches them, `control_type` 2) → the provider pins "our car" by the user id learned
+  while `control_type` is 0/1; `control_type` 1 (pit lane, after the flag) is still us.
+
 ### 1b. Local files
 - User data `Documents\My Games\SimBin\RaceRoom Racing Experience\` (MyDocuments).
   - `UserData\Log\Results\YYYY_MM_DD_HH_MM_SS_{Practice|Qualify|Race1}.txt` — JSON, every

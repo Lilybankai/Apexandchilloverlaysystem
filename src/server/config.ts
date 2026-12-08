@@ -43,16 +43,19 @@ export interface ServerConfig {
    * Which live telemetry source to use:
    * - `lmu` — Le Mans Ultimate REST API (default; robust, whole-field data).
    * - `rf2` — rF2/LMU shared-memory reader (physics for the local car).
+   * - `iracing` — iRacing SDK shared memory (telemetry/iracing/).
+   * - `r3e` — RaceRoom `$R3E` shared memory (telemetry/r3e/).
    * - `simulator` — always synthetic demo data.
    * {@link forceSimulator} overrides this to `simulator`.
    */
-  provider: 'lmu' | 'rf2' | 'iracing' | 'simulator';
+  provider: 'lmu' | 'rf2' | 'iracing' | 'r3e' | 'simulator';
   /**
    * Which sim the DEMO feed should look like when the simulator is running
    * (Demo mode, or no sim connected): `'iracing'` dresses it as an iRacing
-   * session (telemetry/iracing/irDemo.ts). Absent = LMU, as it always was.
+   * session (telemetry/iracing/irDemo.ts), `'r3e'` as a RaceRoom one
+   * (telemetry/r3e/r3eDemo.ts). Absent = LMU, as it always was.
    */
-  demoSim?: 'lmu' | 'iracing';
+  demoSim?: 'lmu' | 'iracing' | 'r3e';
   /** Localhost port of the LMU REST API (used when `provider` is `lmu`). */
   lmuApiPort: number;
   /**
@@ -210,7 +213,7 @@ function envStr(name: string, fallback: string): string {
 /** Parses the provider selector env var, falling back on any unknown value. */
 function envProvider(name: string, fallback: ServerConfig['provider']): ServerConfig['provider'] {
   const raw = (process.env[name] ?? '').trim().toLowerCase();
-  if (raw === 'lmu' || raw === 'rf2' || raw === 'iracing' || raw === 'simulator') return raw;
+  if (raw === 'lmu' || raw === 'rf2' || raw === 'iracing' || raw === 'r3e' || raw === 'simulator') return raw;
   return fallback;
 }
 
@@ -230,7 +233,7 @@ function clamp(value: number, min: number, max: number): number {
  * - `APEX_UPDATE_HZ` — broadcast rate, clamped to 1..120 (default `30`)
  * - `APEX_OVERLAY_DIR` — static overlay directory (default `overlay`)
  * - `APEX_FORCE_SIM` — force simulator provider (default `false`)
- * - `APEX_PROVIDER` — `lmu` | `rf2` | `simulator` (default `lmu`)
+ * - `APEX_PROVIDER` — `lmu` | `rf2` | `iracing` | `r3e` | `simulator` (default `lmu`)
  * - `APEX_LMU_PORT` — LMU REST API port, clamped to 1..65535 (default `6397`)
  * - `APEX_SPONSOR_DIR` — sponsor logo directory served at `/sponsors/` (default none)
  * - `APEX_SPONSOR_SEC` — seconds per sponsor logo, clamped to 3..120 (default `12`)
