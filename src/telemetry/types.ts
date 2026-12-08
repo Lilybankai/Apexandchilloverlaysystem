@@ -1449,6 +1449,12 @@ export interface TrackLimitsState {
    */
   penaltyDetail?: string;
   /**
+   * {@link penaltyType} already names EVERY outstanding penalty (RaceRoom:
+   * "GIVE BACK 0.6s + DT"), so the widget shows it as it is, with no "2×"
+   * count in front — which would read as two of the first kind.
+   */
+  penaltyTypeComplete?: boolean;
+  /**
    * The stewards have excluded this car (`finishStatus` = DSQ). Carried
    * separately from the count because LMU leaves {@link penalties} standing
    * after the verdict, and the widget must show the verdict even at a count

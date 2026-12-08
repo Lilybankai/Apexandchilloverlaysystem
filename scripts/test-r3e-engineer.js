@@ -129,6 +129,18 @@ console.log('\n2) slow-downs, cut warnings and serving (r3e-slowdown, r3e-mid, r
   check('a slow-down is issued while the drive-through is still owed', !!f && f.penalty === 'slowDown' && f.reason === 'cutTrack' && f.outstanding === 2, JSON.stringify(f));
   check('…named a slow-down (not the drive-through), with the second to give back', p && /Slow-down for cutting — give back a second/.test(p.text) && !/drive-through/i.test(p.text), p && p.text);
 
+  // The Track Limits widget's penalty line: the seconds still to give back, both
+  // penalties named, no "2×" count (it read "2× DRIVE THROUGH" before).
+  const tls = [];
+  replay(fx('slowdown'), (fr) => { const tl = fr.player && fr.player.trackLimits; if (tl && tl.penalties === 2) tls.push(tl); });
+  const both = tls.filter((tl) => /^GIVE BACK \d\.\ds \+ DT$/.test(tl.penaltyType || ''));
+  check('Track Limits: "GIVE BACK n.ns + DT" while both are owed', both.length > 0 && both.every((tl) => tl.penaltyTypeComplete === true), tls.slice(0, 3).map((tl) => tl.penaltyType).join(' | '));
+  const client = fs.readFileSync(path.join(__dirname, '..', 'overlay', 'js', 'client.js'), 'utf8');
+  const fn = client.slice(client.indexOf('function penaltyLabel'), client.indexOf('/* penalty-badge:begin'));
+  const penaltyLabel = new Function('penaltyText', fn + '; return penaltyLabel;')((n) => n + ' PENS');
+  check('…shown as it is, with no "2×" in front', both.length > 0 && penaltyLabel(both[0], 2) === both[0].penaltyType, both.length ? penaltyLabel(both[0], 2) : 'none');
+  check('…while two of one kind keep their count', penaltyLabel({ penaltyType: 'DRIVE THROUGH' }, 2) === '2× DRIVE THROUGH');
+
   const mid = replay(fx('mid')).calls;
   const served = has(mid, 'penaltyServed')[0];
   const sf = served && served.byKind.penaltyServed;

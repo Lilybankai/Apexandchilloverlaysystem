@@ -1336,7 +1336,7 @@ export class R3eProvider implements TelemetryProvider {
       if (this.penCount >= 0 && pens < this.penCount) this.penServedAt = nowMs;
       this.penCount = pens;
     }
-    const named = penaltyName(buf);
+    const named = pens > 0 ? penaltySummary(buf, pens) : undefined;
     const limit = useIncidents && fin(maxIncidents) && maxIncidents > 0 ? maxIncidents : 0;
     const validState = r3eNum(buf, 'current_lap_valid');
     return {
@@ -1350,7 +1350,7 @@ export class R3eProvider implements TelemetryProvider {
       penalties: pens,
       msSincePenalty: this.penAt > 0 ? nowMs - this.penAt : UNKNOWN_VALUE,
       msSinceServed: this.penServedAt > 0 ? nowMs - this.penServedAt : UNKNOWN_VALUE,
-      ...(named && pens > 0 ? { penaltyType: named } : {}),
+      ...(named ? { penaltyType: named.type, ...(named.complete ? { penaltyTypeComplete: true } : {}) } : {}),
       ...(r3eNum(buf, 'finish_status') === FINISH.dq ? { disqualified: true } : {}),
       ...(validState === 0 || validState === 1 ? { lapValid: validState === 1 } : {}),
     };
@@ -1404,17 +1404,56 @@ function penaltyCount(r: CarRow): { count: number; kind?: 'drive-through' | 'sto
   return { count };
 }
 
-/** The player's outstanding penalty in RaceRoom's words, or undefined. */
-function penaltyName(buf: Buffer): string | undefined {
-  const on = (k: 'penalties.drive_through' | 'penalties.stop_and_go' | 'penalties.pit_stop' | 'penalties.time_deduction' | 'penalties.slow_down'): boolean => {
+/**
+ * Every outstanding penalty, named, in the order a driver must act on them.
+ * `penalties.*` is -1 when none is pending, else the penalty's own time: a
+ * drive-through 0, a stop-and-go the seconds to stand, a slow-down the seconds
+ * STILL TO GIVE BACK (1.0 → 0 while slower than RaceRoom's reference — it took
+ * 45 s to clear in the 2026-12-08 ranked race with nothing on screen saying
+ * so), a time deduction its seconds.
+ *
+ * `complete` when the labels name every penalty `num_penalties` counts, so the
+ * widget must not prefix a count: a drive-through plus a slow-down used to
+ * read "2× DRIVE THROUGH". Two of a KIND (the count above the named kinds)
+ * stays incomplete and keeps the "2×" prefix; two kinds we cannot pair with
+ * the count name nothing (the type is never guessed).
+ */
+export function penaltySummary(buf: Buffer, count: number): { type: string; complete: boolean } | undefined {
+  const val = (k: 'penalties.drive_through' | 'penalties.stop_and_go' | 'penalties.pit_stop' | 'penalties.time_deduction' | 'penalties.slow_down'): number => {
     const v = r3eNum(buf, k);
-    return fin(v) && v >= 0;
+    return fin(v) && v >= 0 ? v : -1;
   };
-  if (on('penalties.drive_through')) return 'DRIVE THROUGH';
-  if (on('penalties.stop_and_go')) return 'STOP/GO';
-  if (on('penalties.pit_stop')) return 'PIT STOP';
-  if (on('penalties.slow_down')) return 'SLOW DOWN';
-  if (on('penalties.time_deduction')) return 'TIME PENALTY';
+  const sd = val('penalties.slow_down');
+  const dt = val('penalties.drive_through');
+  const sg = val('penalties.stop_and_go');
+  const ps = val('penalties.pit_stop');
+  const td = val('penalties.time_deduction');
+  const long: string[] = [];
+  const short: string[] = [];
+  if (sd >= 0) {
+    const s = `GIVE BACK ${(Math.ceil(sd * 10) / 10).toFixed(1)}s`;
+    long.push(s);
+    short.push(s);
+  }
+  if (dt >= 0) {
+    long.push('DRIVE THROUGH');
+    short.push('DT');
+  }
+  if (sg >= 0) {
+    long.push(sg > 0 ? `STOP/GO ${Math.round(sg)}s` : 'STOP/GO');
+    short.push(sg > 0 ? `SG ${Math.round(sg)}s` : 'SG');
+  }
+  if (ps >= 0) {
+    long.push('PIT STOP');
+    short.push('PIT STOP');
+  }
+  if (td >= 0) {
+    long.push(td > 0 ? `+${Math.round(td)}s TIME` : 'TIME PENALTY');
+    short.push(td > 0 ? `+${Math.round(td)}s` : 'TIME');
+  }
+  if (!long.length) return undefined;
+  if (long.length === 1) return { type: long[0]!, complete: !(count > 1) };
+  if (long.length === count) return { type: short.join(' + '), complete: true };
   return undefined;
 }
 

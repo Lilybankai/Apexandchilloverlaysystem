@@ -868,6 +868,8 @@
   function penaltyLabel(trackLimits, n) {
     var kind = trackLimits && trackLimits.penaltyType;
     if (!kind) return penaltyText(n);
+    // RaceRoom names each outstanding penalty itself ("GIVE BACK 0.6s + DT").
+    if (trackLimits.penaltyTypeComplete === true) return kind;
     return n > 1 ? n + "× " + kind : kind;
   }
 
