@@ -1,0 +1,61 @@
+{
+ "template": "user",
+ "context": {
+  "c": {
+   "user_id": 100001,
+   "raceList": {
+    "GetUserMpRatingProgressResult": {
+     "TotalEntries": 2,
+     "Entries": [
+      {
+       "RaceHash": "race06",
+       "RaceFinishTime": 1795384194,
+       "TrackLayoutId": {
+        "Id": 6010,
+        "Name": "Long Circuit"
+       },
+       "CarClasses": [
+        {
+         "Id": 13397,
+         "Name": "Alpine A110 Cup"
+        }
+       ],
+       "StartPosition": 3,
+       "FinishPosition": 2,
+       "RatingBefore": 1500,
+       "RatingChange": 30.287,
+       "ReputationBefore": 70,
+       "ReputationChange": 4.194,
+       "IncidentPoints": 13,
+       "Starter": true,
+       "PlayersCount": 11
+      },
+      {
+       "RaceHash": "race01",
+       "RaceFinishTime": 1796222041,
+       "TrackLayoutId": {
+        "Id": 12389,
+        "Name": "National"
+       },
+       "CarClasses": [
+        {
+         "Id": 1710,
+         "Name": "Super Touring"
+        }
+       ],
+       "StartPosition": 21,
+       "FinishPosition": 18,
+       "RatingBefore": 1530.287,
+       "RatingChange": 9.216,
+       "ReputationBefore": 74.194,
+       "ReputationChange": 4.447,
+       "IncidentPoints": 4,
+       "Starter": true,
+       "PlayersCount": 26
+      }
+     ]
+    }
+   }
+  }
+ }
+}

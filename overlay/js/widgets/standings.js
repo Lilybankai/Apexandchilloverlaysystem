@@ -35,6 +35,12 @@
  *     does — draws exactly the columns it always has. On an iRacing frame the
  *     VE column (an LMU-only budget) gives its width to them instead. `ir=off`,
  *     `irdelta=off`, `lic=off` on `?standings=` drop any of the three.
+ *   - RaceRoom: the same three toggles drive RTG (ranked rating, the IR
+ *     cells), R± (projected rating change, one decimal, the IR± chip) and REP
+ *     (reputation, its own column, banded; our row adds its projected change).
+ *     VE is LMU-only. In ranked qualifying (the Leaderboard Challenge) the
+ *     panel draws the GLOBAL board for the layout + class instead of the
+ *     tower — see renderBoard.
  * GAP counts either the cumulative gap to the class leader (the default) or the
  * interval to the car directly in front — an operator setting, because a
  * broadcast tower wants the first and a driver usually wants the second.
@@ -143,10 +149,30 @@
   var veCol = null;
   var irCol = null;
   var irdCol = null;
-  /** Widths, in px at the 12px base, of the three data-driven columns. */
+  /** RaceRoom's REP `<col>` — collapsed on every other sim. */
+  var repCol = null;
+  /** Widths, in px at the 12px base, of the data-driven columns. */
   var VE_PX = 42;
   var IR_PX = 40;
   var IRD_PX = 42;
+  /** REP alone, and REP with our row's projected change beside it. */
+  var REP_PX = 30;
+  var REPD_PX = 68;
+  /**
+   * The IR / IR± headings: relabelled RTG / R± on a RaceRoom frame, where the
+   * same two columns carry RaceRoom's ranked rating and its projection.
+   */
+  var headIr = null;
+  var headIrd = null;
+  /**
+   * RaceRoom ranked qualifying (the Leaderboard Challenge): the global board
+   * drawn in place of the tower — see renderBoard.
+   */
+  var mainTable = null;
+  var boardTable = null;
+  var boardBody = null;
+  var boardNote = null;
+  var boardSig = "";
 
   /**
    * Column widths are given in em, NOT px, because they are only correct
@@ -289,6 +315,20 @@
     irdChip.className = "standings__irchip";
     irdTd.appendChild(irdChip);
 
+    // RaceRoom reputation (REP), and on OUR row its projected change — the
+    // one number in the tower only the player's own car can carry (RaceRoom
+    // publishes incident points for the player alone). Collapsed on every
+    // other sim (`data-rep`).
+    var repTd = document.createElement("td");
+    repTd.className = "standings__cell standings__rep";
+    var repText = document.createElement("span");
+    repText.className = "standings__rep-text";
+    var repDelta = document.createElement("span");
+    repDelta.className = "standings__repchip";
+    repDelta.hidden = true;
+    repTd.appendChild(repText);
+    repTd.appendChild(repDelta);
+
     var gapTd = document.createElement("td");
     gapTd.className = "standings__cell standings__gap";
 
@@ -348,6 +388,7 @@
     tr.appendChild(veTd);
     tr.appendChild(irTd);
     tr.appendChild(irdTd);
+    tr.appendChild(repTd);
     tr.appendChild(pitTd);
 
     return {
@@ -365,6 +406,9 @@
       irTd: irTd,
       irdTd: irdTd,
       irdChip: irdChip,
+      repTd: repTd,
+      repText: repText,
+      repDelta: repDelta,
       veTd: veTd,
       veBar: veBar,
       veText: veText,
@@ -385,7 +429,7 @@
     td.className = "standings__group";
     // Every column including the AVG one; a span past the drawn columns is
     // harmless when AVG is off, a one-short span would leave a notch when on.
-    td.colSpan = 11;
+    td.colSpan = 12;
     var dot = document.createElement("span");
     dot.className = "standings__group-dot";
     var label = document.createElement("span");
@@ -752,6 +796,7 @@
     rootEl.setAttribute("data-vecol", "on");
     rootEl.setAttribute("data-ir", "off");
     rootEl.setAttribute("data-irdelta", "off");
+    rootEl.setAttribute("data-rep", "off");
     mount = root.querySelector('[data-role="mount"]');
     mount.innerHTML = "";
 
@@ -803,8 +848,9 @@
     // Given in em, not px — see BASE_PX at the top of the file for why.
     // Index 5 is the AVG column, 0 until the setting turns it on (update()).
     // Indices 8 and 9 are IR and IR±, 0 until a frame carries iRatings; 7 (VE)
-    // goes to 0 on an iRacing frame. See update().
-    var widths = [32, 28, 0, GAP_PX[3], 70, 0, 70, VE_PX, 0, 0, 23];
+    // goes to 0 on an iRacing or RaceRoom frame; 10 is RaceRoom's REP, 0
+    // everywhere else. See update().
+    var widths = [32, 28, 0, GAP_PX[3], 70, 0, 70, VE_PX, 0, 0, 0, 23];
     for (var c = 0; c < widths.length; c++) {
       var col = document.createElement("col");
       if (widths[c] > 0) col.style.width = (widths[c] / BASE_PX).toFixed(3) + "em";
@@ -820,12 +866,15 @@
     veCol = colgroup.children[7];
     irCol = colgroup.children[8];
     irdCol = colgroup.children[9];
+    repCol = colgroup.children[10];
     table.appendChild(colgroup);
     table.appendChild(createHead());
     tbody = document.createElement("tbody");
     table.appendChild(tbody);
     mount.appendChild(table);
+    mainTable = table;
 
+    initBoard(mount);
     initSponsors(mount);
   }
 
@@ -850,8 +899,8 @@
     var thead = document.createElement("thead");
     var tr = document.createElement("tr");
     tr.className = "standings__headrow";
-    var labels = ["POS", "±", "DRIVER", "GAP", "LAST", "AVG", "BEST", "VE", "IR", "IR±", ""];
-    var classes = ["pos", "delta", "driver", "gap", "last", "avg", "best", "ve", "ir", "irdelta", "pit"];
+    var labels = ["POS", "±", "DRIVER", "GAP", "LAST", "AVG", "BEST", "VE", "IR", "IR±", "REP", ""];
+    var classes = ["pos", "delta", "driver", "gap", "last", "avg", "best", "ve", "ir", "irdelta", "rep", "pit"];
     for (var i = 0; i < labels.length; i++) {
       var th = document.createElement("th");
       th.className = "standings__head standings__" + classes[i];
@@ -862,9 +911,12 @@
       if (classes[i] === "irdelta") {
         th.title = "Projected iRating change if the race finished in this order";
       }
+      if (classes[i] === "rep") th.title = "RaceRoom reputation";
       tr.appendChild(th);
     }
     headGap = tr.children[3];
+    headIr = tr.children[8];
+    headIrd = tr.children[9];
     thead.appendChild(tr);
     return thead;
   }
@@ -971,6 +1023,22 @@
   function update(frame, ctx) {
     var fmt = ctx.fmt;
     var now = Date.now();
+
+    // RaceRoom ranked qualifying: the Leaderboard Challenge is the player and
+    // their own ghost, and the race grid is the GLOBAL board — so that is what
+    // the panel shows. Until the board has been fetched, the ordinary tower
+    // (player + ghost) with a note under the session strip.
+    var r3e = frame && frame.source === "r3e" ? frame.r3e || null : null;
+    var inLc = !!(r3e && r3e.gameMode === "leaderboardChallenge");
+    var board = inLc && r3e.qualiBoard && Array.isArray(r3e.qualiBoard.rows) ? r3e.qualiBoard : null;
+    showBoardMode(!!board, inLc && !board);
+    if (board) {
+      setSession(frame.session, window.ApexOverlay.playerLapsCompleted(frame));
+      if (!sessFastest.hidden) sessFastest.hidden = true;
+      renderBoard(board, fmt);
+      return;
+    }
+
     // `full` is the field; `list` is what this tower draws. The two differ only
     // when the operator has capped the view — and everything that is a fact
     // about the RACE rather than about the panel (the purple lap, each class's
@@ -1030,6 +1098,8 @@
     setColumn("data-vecol", veCol, cols.ve, VE_PX);
     setColumn("data-ir", irCol, cols.ir, IR_PX);
     setColumn("data-irdelta", irdCol, cols.irdelta, IRD_PX);
+    setColumn("data-rep", repCol, cols.rep, cols.repd ? REPD_PX : REP_PX);
+    labelRatingHeads(cols.r3e);
 
     setSession(frame.session, window.ApexOverlay.playerLapsCompleted(frame));
 
@@ -1247,21 +1317,52 @@
    *            the driver cell, so it needs no width of its own.
    */
   function dataColumns(frame, full) {
+    var r3e = !!frame && frame.source === "r3e";
     var anyIr = false;
     var anyIrd = false;
     var anyLic = false;
+    var anyRep = false;
+    var anyRepd = false;
     for (var i = 0; i < full.length; i++) {
       var e = full[i];
+      if (r3e) {
+        // RaceRoom reuses the same three toggles: `ir` its ranked rating,
+        // `irdelta` the projected change, `lic` the reputation (a column
+        // here, not a chip — it is a number, not a grade).
+        if (typeof e.r3eRating === "number" && e.r3eRating > 0) anyIr = true;
+        if (typeof e.r3eRatingDelta === "number" && isFinite(e.r3eRatingDelta)) anyIrd = true;
+        if (typeof e.r3eReputation === "number" && isFinite(e.r3eReputation)) anyRep = true;
+        if (typeof e.r3eReputationDelta === "number" && isFinite(e.r3eReputationDelta)) anyRepd = true;
+        continue;
+      }
       if (typeof e.iRating === "number" && e.iRating > 0) anyIr = true;
       if (typeof e.iRatingDelta === "number" && isFinite(e.iRatingDelta)) anyIrd = true;
       if (e.license && e.license.text) anyLic = true;
     }
+    var repOn = anyRep && !(view && view.lic === "off");
     return {
-      ve: !frame || frame.source !== "iracing",
+      r3e: r3e,
+      // Virtual energy is LMU's alone: no iRacing or RaceRoom car has a budget.
+      ve: !frame || (frame.source !== "iracing" && frame.source !== "r3e"),
       ir: anyIr && !(view && view.ir === "off"),
       irdelta: anyIrd && !(view && view.irdelta === "off"),
       lic: anyLic && !(view && view.lic === "off"),
+      rep: repOn,
+      repd: repOn && anyRepd,
     };
+  }
+
+  /** IR / IR± on iRacing (and as the default), RTG / R± on RaceRoom. */
+  function labelRatingHeads(r3e) {
+    if (!headIr || !headIrd) return;
+    var ir = r3e ? "RTG" : "IR";
+    if (headIr.textContent === ir) return;
+    headIr.textContent = ir;
+    headIr.title = r3e ? "RaceRoom ranked rating" : "iRating";
+    headIrd.textContent = r3e ? "R±" : "IR±";
+    headIrd.title = r3e
+      ? "Projected rating change if the race finished in this order"
+      : "Projected iRating change if the race finished in this order";
   }
 
   /** Open or collapse one data-driven column: the root attribute and its width. */
@@ -1290,21 +1391,26 @@
    * cell, so an LMU frame costs a few boolean tests per row and nothing else.
    */
   function renderIRacing(row, e, cols) {
+    // The same cells carry RaceRoom's ranked rating and its projection.
+    var r3e = !!cols.r3e;
     if (cols.ir) {
-      var ir = typeof e.iRating === "number" && e.iRating > 0 ? String(Math.round(e.iRating)) : "—";
+      var rv = r3e ? e.r3eRating : e.iRating;
+      var ir = typeof rv === "number" && rv > 0 ? String(Math.round(rv)) : "—";
       set(row, "ir", row.irTd, "textContent", ir);
     }
     if (cols.irdelta) {
-      var has = typeof e.iRatingDelta === "number" && isFinite(e.iRatingDelta);
-      var d = has ? irDeltaText(e.iRatingDelta) : { text: "", state: "none" };
+      var dv = r3e ? e.r3eRatingDelta : e.iRatingDelta;
+      var has = typeof dv === "number" && isFinite(dv);
+      var d = has ? (r3e ? r3eDeltaText(dv) : irDeltaText(dv)) : { text: "", state: "none" };
       set(row, "ird", row.irdChip, "textContent", d.text);
       if (row.cache.irdState !== d.state) {
         row.cache.irdState = d.state;
         row.irdChip.setAttribute("data-state", d.state);
       }
       set(row, "irdTitle", row.irdTd, "title",
-        has ? "iRating " + d.text + " if the race finished now" : "");
+        has ? (r3e ? "Rating " : "iRating ") + d.text + " if the race finished now" : "");
     }
+    if (cols.rep) renderRep(row, e, cols);
     var lic = cols.lic && e.license && e.license.text ? e.license : null;
     var licText = lic ? String(lic.text) : "";
     if (row.cache.lic !== licText) {
@@ -1328,6 +1434,255 @@
   function licClassOf(text) {
     var c = String(text).trim().charAt(0).toLowerCase();
     return "rdcbap".indexOf(c) >= 0 && c ? c : "";
+  }
+
+  /* ------------------------------ RaceRoom ------------------------------- */
+
+  /**
+   * A projected RaceRoom rating change: one decimal ("+2.3", "−11.0" with a
+   * real minus, "0.0"), and the state its colour follows — the IR± chip's
+   * states, so the tower reads the same on both sims.
+   */
+  function r3eDeltaText(d) {
+    var n = Math.round(d * 10) / 10;
+    if (n > 0) return { text: "+" + n.toFixed(1), state: "gain" };
+    if (n < 0) return { text: "−" + (-n).toFixed(1), state: "loss" };
+    return { text: "0.0", state: "flat" };
+  }
+
+  /** Reputation band: ≥85 good, 70–85 neutral, below 70 a warning. */
+  function repBand(rep) {
+    return rep >= 85 ? "good" : rep >= 70 ? "ok" : "warn";
+  }
+
+  /**
+   * A projected reputation change. Reputation moves in fractions of a point,
+   * so under one point it keeps two decimals ("+0.42") — at one decimal most
+   * clean races would read "+0.0".
+   */
+  function repDeltaText(d) {
+    var a = Math.abs(d);
+    var t = a < 1 ? a.toFixed(2) : a.toFixed(1);
+    if (Number(t) === 0) return { text: "0.00", state: "flat" };
+    return d > 0 ? { text: "+" + t, state: "gain" } : { text: "−" + t, state: "loss" };
+  }
+
+  /** REP and, on our row, its projected change. */
+  function renderRep(row, e, cols) {
+    var has = typeof e.r3eReputation === "number" && isFinite(e.r3eReputation);
+    set(row, "rep", row.repText, "textContent", has ? String(Math.round(e.r3eReputation)) : "—");
+    var band = has ? repBand(e.r3eReputation) : "none";
+    if (row.cache.repBand !== band) {
+      row.cache.repBand = band;
+      row.repTd.setAttribute("data-rep", band);
+    }
+    var hasD = cols.repd && typeof e.r3eReputationDelta === "number" && isFinite(e.r3eReputationDelta);
+    var d = hasD ? repDeltaText(e.r3eReputationDelta) : { text: "", state: "none" };
+    if (row.cache.repd !== d.text) {
+      row.cache.repd = d.text;
+      row.repDelta.textContent = d.text;
+      row.repDelta.hidden = !d.text;
+      row.repDelta.setAttribute("data-state", d.state);
+    }
+    set(row, "repTitle", row.repTd, "title",
+      has
+        ? "Reputation " + e.r3eReputation.toFixed(1) + (hasD ? " (" + d.text + " if the race finished now)" : "")
+        : "");
+  }
+
+  /* -------------------- RaceRoom ranked qualifying board ------------------ */
+
+  /**
+   * The board lives in a table of its own (same classes, same type, same row
+   * height as the tower) so the tower's keyed rows, class groups and colgroup
+   * are untouched while it shows. Columns: POS · DIV · DRIVER · LAP · GAP ·
+   * a split marker in the pit column's slot.
+   */
+  function initBoard(root) {
+    boardNote = document.createElement("div");
+    boardNote.className = "standings__board-note";
+    boardNote.textContent = "Loading ranked board…";
+    boardNote.hidden = true;
+    // Under the session strip, above the tower.
+    root.insertBefore(boardNote, mainTable);
+
+    boardTable = document.createElement("table");
+    boardTable.className = "standings__table standings__board";
+    boardTable.hidden = true;
+    var colgroup = document.createElement("colgroup");
+    var widths = [32, 28, 0, 70, GAP_PX[3], 23];
+    for (var c = 0; c < widths.length; c++) {
+      var col = document.createElement("col");
+      if (widths[c] > 0) col.style.width = (widths[c] / BASE_PX).toFixed(3) + "em";
+      colgroup.appendChild(col);
+    }
+    boardTable.appendChild(colgroup);
+    var thead = document.createElement("thead");
+    var hr = document.createElement("tr");
+    hr.className = "standings__headrow";
+    var labels = ["POS", "DIV", "DRIVER", "LAP", "GAP", ""];
+    var classes = ["pos", "delta", "driver", "best", "gap", "pit"];
+    for (var i = 0; i < labels.length; i++) {
+      var th = document.createElement("th");
+      th.className = "standings__head standings__" + classes[i];
+      th.scope = "col";
+      th.textContent = labels[i];
+      if (classes[i] === "delta") th.title = "Time-attack division";
+      if (classes[i] === "gap") th.title = "Gap to P1 on the board";
+      hr.appendChild(th);
+    }
+    thead.appendChild(hr);
+    boardTable.appendChild(thead);
+    boardBody = document.createElement("tbody");
+    boardTable.appendChild(boardBody);
+    root.insertBefore(boardTable, mainTable.nextSibling || null);
+  }
+
+  /** Swap the tower for the board (and show the loading note) as needed. */
+  function showBoardMode(on, loading) {
+    if (boardTable && boardTable.hidden === on) boardTable.hidden = !on;
+    if (mainTable && mainTable.hidden !== on) mainTable.hidden = on;
+    if (boardNote && boardNote.hidden === loading) boardNote.hidden = !loading;
+    if (!on) boardSig = "";
+  }
+
+  /**
+   * The board's rows in draw order: the fetched rows (top ten + the player's
+   * neighbourhood) plus a "this session" row at the rank the player's best lap
+   * of THIS session would take — shown only when it beats their board time
+   * (a board entry appears ~15 min after the lap, so until then this row is
+   * the only place the improvement shows). `gap: true` items mark a jump in
+   * rank between two blocks.
+   */
+  function boardItems(board) {
+    var rows = board.rows.slice().sort(function (a, b) { return a.rank - b.rank; });
+    var own = null;
+    for (var i = 0; i < rows.length; i++) if (rows[i].isOwn) own = rows[i];
+    var items = [];
+    var sb = board.sessionBestMs;
+    var pr = board.projectedRank;
+    var pseudo = typeof sb === "number" && sb > 0 && typeof pr === "number" && pr > 0 &&
+      (!own || sb < own.lapMs)
+      ? { session: true, rank: pr, lapMs: sb, name: "This session" }
+      : null;
+    var placed = false;
+    for (var r = 0; r < rows.length; r++) {
+      if (pseudo && !placed && rows[r].rank >= pseudo.rank) {
+        items.push(pseudo);
+        placed = true;
+      }
+      items.push(rows[r]);
+    }
+    if (pseudo && !placed) items.push(pseudo);
+    // Gap markers wherever the ranks jump. The session row takes the rank of
+    // the row it would displace, so it and that row are contiguous.
+    var out = [];
+    var prevEff = 0;
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      if (k > 0 && it.rank > prevEff + 1) out.push({ gap: true });
+      out.push(it);
+      prevEff = it.session ? it.rank - 1 : it.rank;
+    }
+    return out;
+  }
+
+  function cell(cls, text) {
+    var td = document.createElement("td");
+    td.className = "standings__cell standings__" + cls;
+    if (text !== undefined) td.textContent = text;
+    return td;
+  }
+
+  /**
+   * Draw the board. Rebuilt only when what it shows changed (the board is
+   * fetched once a minute, the session best changes a few times a session),
+   * so the 120 ms widget tick costs one string compare.
+   */
+  function renderBoard(board, fmt) {
+    var items = boardItems(board);
+    var dp = clampDecimals(view && view.decimals);
+    var names = view && view.names;
+    var sig = [board.total, dp, names].concat(items.map(function (it) {
+      return it.gap ? "~" : (it.session ? "s" : "") + it.rank + ":" + it.lapMs + ":" + (it.isOwn ? 1 : 0) +
+        (it.inSplit ? 1 : 0) + ":" + (it.division || "") + ":" + it.name;
+    })).join("|");
+    if (sig === boardSig) return;
+    boardSig = sig;
+
+    var p1 = null;
+    for (var i = 0; i < board.rows.length; i++) if (board.rows[i].rank === 1) p1 = board.rows[i];
+
+    while (boardBody.children.length) boardBody.removeChild(boardBody.children[0]);
+
+    // Header: the class-group subheader's look — "RANKED QUALI · 847 DRIVERS".
+    var grp = createGroup();
+    grp.td = grp.tr.children[0];
+    grp.td.colSpan = 6;
+    grp.tr.className = "standings__grouprow standings__board-head";
+    grp.label.textContent = "RANKED QUALI";
+    var total = typeof board.total === "number" && board.total > 0 ? board.total : 0;
+    grp.count.textContent = total ? total + (total === 1 ? " DRIVER" : " DRIVERS") : "";
+    boardBody.appendChild(grp.tr);
+
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      var tr = document.createElement("tr");
+      if (it.gap) {
+        tr.className = "standings__row standings__board-gap";
+        var gtd = cell("board-gapcell", "⋯");
+        gtd.colSpan = 6;
+        tr.appendChild(gtd);
+        boardBody.appendChild(tr);
+        continue;
+      }
+      var cls = "standings__row";
+      if (it.isOwn) cls += " standings__row--player";
+      if (it.session) cls += " standings__row--session";
+      if (it.inSplit) cls += " standings__row--split";
+      tr.className = cls;
+      tr.appendChild(cell("pos", String(it.rank)));
+
+      var divTd = cell("delta");
+      if (it.division) {
+        var chip = document.createElement("span");
+        chip.className = "standings__div";
+        chip.setAttribute("data-div", String(it.division).toLowerCase());
+        chip.textContent = it.division;
+        chip.title = "Division " + it.division;
+        divTd.appendChild(chip);
+      }
+      tr.appendChild(divTd);
+
+      var drv = cell("driver");
+      var nm = document.createElement("span");
+      nm.textContent = it.session ? it.name : displayName(it.name, names);
+      drv.appendChild(nm);
+      drv.title = it.session
+        ? "Your best lap this session — where it would rank"
+        : displayName(it.name) + (it.car ? " · " + it.car : "") + (it.country ? " · " + it.country : "");
+      tr.appendChild(drv);
+
+      tr.appendChild(cell("best", fmt.lapTime(it.lapMs / 1000)));
+
+      var gapText = "—";
+      if (p1 && !(it.rank === 1 && !it.session)) {
+        var diff = (it.lapMs - p1.lapMs) / 1000;
+        // Only the session row can be faster than P1: it would take the top spot.
+        gapText = diff < 0 ? "−" + (-diff).toFixed(dp) : gapSec(diff, dp, fmt);
+      }
+      tr.appendChild(cell("gap", gapText));
+
+      var pit = cell("pit");
+      var flag = document.createElement("span");
+      flag.className = "standings__splitflag" + (it.inSplit ? "" : " is-off");
+      flag.textContent = "S";
+      flag.title = "In your ranked split";
+      pit.appendChild(flag);
+      tr.appendChild(pit);
+
+      boardBody.appendChild(tr);
+    }
   }
 
   /**
