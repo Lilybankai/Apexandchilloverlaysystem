@@ -5,6 +5,23 @@
      app until it is renamed.
 -->
 
+## 1.3.21-beta.4 — 2026-12-08
+
+Two RaceRoom fixes from today's ranked race.
+
+### Fixed
+
+- **RaceRoom: the time to give back is shown.** A slow-down for cutting now
+  reads **GIVE BACK 0.6s** on the Track Limits widget and counts down as you
+  lift, so you know when it is done. With a drive-through owed as well it
+  reads **GIVE BACK 0.6s + DT** — before, it said "2× DRIVE THROUGH", as if
+  you owed two drive-throughs.
+- **RaceRoom: the engineer no longer goes quiet near the incident limit.**
+  Incident points that came within a few seconds of the last call were
+  dropped, so the radio could go from "21 of 30" straight to the
+  disqualification. Now they wait for the radio and are said together:
+  "Plus eight on the incidents — 29 of 30 points. You're right on the limit."
+
 ## 1.3.21-beta.3 — 2026-12-08
 
 RaceRoom Racing Experience joins Le Mans Ultimate and iRacing. Pick it on
