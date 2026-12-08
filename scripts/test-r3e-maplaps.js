@@ -324,10 +324,13 @@ console.log('\n3) Synthetic laps (circle, 1000 m)');
 
 const R = 1000 / (2 * Math.PI);
 /**
- * Drive the circle. `script(progress)` may return overrides per tick:
- * { teleportTo, lapsBump, skipStep, stepLagTicks, invalidFrom, noTime, inPit }.
+ * Drive the circle (anticlockwise, `v` m/s, `hz` ticks/s). `events[lapIndex]`
+ * scripts what happens during that lap: { teleportAt, teleportTo,
+ * phantomStepAt, invalidAt, noTime, stepLagTicks, timeLagTicks, inPit }.
+ * `gridStart`: the car sits "invalid" before the first crossing, which (like a
+ * RaceRoom race start) does not step the counter.
  */
-function drive({ nLaps = 4, v = 40, hz = 30, startPct = 0.5, events = {}, sessionKey = 'k1', lr: given, nowStart = Date.parse('2026-12-08T12:00:00Z') } = {}) {
+function drive({ nLaps = 4, v = 40, hz = 30, startPct = 0.5, events = {}, sessionKey = 'k1', lr: given, gridStart = false, nowStart = Date.parse('2026-12-08T12:00:00Z') } = {}) {
   const recs = [];
   const tf = [];
   const mod = given || new R3eLaps({ persist: false, lapSink: (r) => recs.push(r), traceSink: (f) => tf.push(f) });
@@ -341,7 +344,10 @@ function drive({ nLaps = 4, v = 40, hz = 30, startPct = 0.5, events = {}, sessio
   let lastLap = -1;
   let best = -1;
   let lapStart = NaN;
-  let valid = true;
+  let valid = !gridStart;
+  let firstCross = true;
+  let shownLast = -1;
+  let timeLag = -1;
   let pendingStepTicks = -1;
   const sess = sessionView({ sessionKey, layoutLength: L });
   const outs = [];
@@ -371,25 +377,40 @@ function drive({ nLaps = 4, v = 40, hz = 30, startPct = 0.5, events = {}, sessio
       const timeGiven = valid && !evPrev.noTime && lapTime > 0;
       lastLap = timeGiven ? Math.round(lapTime * 1000) / 1000 : -1;
       if (timeGiven && (best < 0 || lastLap < best)) best = lastLap;
+      if (evPrev.timeLagTicks) {
+        shownLast = -1;
+        timeLag = evPrev.timeLagTicks;
+      } else {
+        shownLast = lastLap;
+      }
       lapStart = crossT;
       valid = true;
       const lag = evPrev.stepLagTicks || 0;
-      if (lag === 0) laps += 1;
+      if (gridStart && firstCross) {
+        // a race start: the line is crossed, the counter stays at 0
+      } else if (lag === 0) laps += 1;
       else pendingStepTicks = lag;
-    } else if (pendingStepTicks > 0) {
-      pendingStepTicks--;
-      if (pendingStepTicks === 0) laps += 1;
+      firstCross = false;
+    } else {
+      if (pendingStepTicks > 0) {
+        pendingStepTicks--;
+        if (pendingStepTicks === 0) laps += 1;
+      }
+      if (timeLag > 0) {
+        timeLag--;
+        if (timeLag === 0) shownLast = lastLap;
+      }
     }
     const pct = progress % 1;
     const th = pct * 2 * Math.PI;
     const x = R * Math.cos(th), z = R * Math.sin(th);
     // Moving anticlockwise in (x, z): velocity (-sin, cos); yaw such that (-sin yaw, -cos yaw) = that.
     const yaw = Math.atan2(Math.sin(th), -Math.cos(th));
-    const s1 = lastLap > 0 ? Math.round(lastLap * 0.3 * 1000) / 1000 : -1;
-    const s2 = lastLap > 0 ? Math.round(lastLap * 0.65 * 1000) / 1000 : -1;
+    const s1 = shownLast > 0 ? Math.round(shownLast * 0.3 * 1000) / 1000 : -1;
+    const s2 = shownLast > 0 ? Math.round(shownLast * 0.65 * 1000) / 1000 : -1;
     const pv = playerView({
       simTime: simT, lapDistance: pct * L, lapFraction: pct, completedLaps: laps, currentLapValid: valid,
-      sectorPreviousCum: lastLap > 0 ? [s1, s2, lastLap] : [-1, -1, -1], lapTimePrevious: lastLap, lapTimeBest: best,
+      sectorPreviousCum: shownLast > 0 ? [s1, s2, shownLast] : [-1, -1, -1], lapTimePrevious: shownLast, lapTimeBest: best,
       x, z, yaw, speedMs: v, throttle: 1, gear: 4, inPitlane: !!ev.inPit,
     });
     outs.push(mod.update({ session: sess, player: pv, carName: 'Car A', className: 'Super Touring', nowMs: now }));
@@ -425,6 +446,28 @@ function drive({ nLaps = 4, v = 40, hz = 30, startPct = 0.5, events = {}, sessio
   const d = drive({ nLaps: 4, events: { 1: { stepLagTicks: 3 }, 2: { stepLagTicks: 1 } } });
   d.mod.reset();
   check('counter landing a few frames after the crossing still logs every lap correctly', d.recs.length === 3 && d.recs.every((r) => Math.abs(r.lapMs - 25000) <= 2 && r.clean),
+    d.recs.map((r) => `${r.lapMs}${r.clean ? '' : r.dirty}`).join(' '));
+}
+{
+  const d = drive({ nLaps: 4, events: { 1: { timeLagTicks: 4 } } });
+  d.mod.reset();
+  check('a lap time landing a few frames after the step is waited for (lap stays clean, sectors kept)',
+    d.recs.length === 3 && d.recs.every((r) => r.clean && Math.abs(r.lapMs - 25000) <= 2 && r.s1Ms > 0),
+    d.recs.map((r) => `${r.lapMs}${r.clean ? '' : r.dirty}`).join(' '));
+}
+{
+  // Race start: on the grid "invalid", the start crossing does not step the
+  // counter; lap 1's time arrives two frames late. The grid's invalid state
+  // must not be handed to lap 1.
+  const d = drive({ nLaps: 3.4, startPct: 0.97, gridStart: true, events: { 0: { timeLagTicks: 2 } } });
+  d.mod.reset();
+  const lap1 = d.recs[0];
+  check('race start: lap 1 is timed by the sim and not charged with the grid\'s invalid state',
+    // (sectors present = the sim's late time was waited for, not replaced by
+    // the measured one as for a lap already judged invalid)
+    lap1 && Math.abs(lap1.lapMs - 25000) <= 2 && !lap1.dirty.includes('limits') && lap1.s1Ms > 0,
+    d.recs.map((r) => `${r.lapMs}${r.clean ? '' : r.dirty}`).join(' '));
+  check('race start: the laps after lap 1 are clean', d.recs.length === 3 && d.recs[1].clean && d.recs[2].clean,
     d.recs.map((r) => `${r.lapMs}${r.clean ? '' : r.dirty}`).join(' '));
 }
 {

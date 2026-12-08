@@ -175,6 +175,8 @@ export class R3eLaps implements R3eLapsModule {
   private invalidations = 0;
   /** The lap in progress has been seen invalid. */
   private lapSeenInvalid = false;
+  /** …and the lap that ended at the last line crossing had been. */
+  private endedInvalid = false;
   private wasValid = true;
 
   public constructor(opts: R3eLapsOptions = {}) {
@@ -214,6 +216,7 @@ export class R3eLaps implements R3eLapsModule {
     this.measuredLapSec = NaN;
     this.invalidations = 0;
     this.lapSeenInvalid = false;
+    this.endedInvalid = false;
     this.wasValid = true;
   }
 
@@ -225,6 +228,7 @@ export class R3eLaps implements R3eLapsModule {
     this.measuredLapSec = NaN;
     this.lastWrapSimT = NaN;
     this.step = null;
+    this.endedInvalid = false;
   }
 
   /**
@@ -276,6 +280,8 @@ export class R3eLaps implements R3eLapsModule {
       return {};
     }
 
+    const valid = p.currentLapValid !== false;
+
     /* --- line crossings, teleports, rewinds -------------------------------- */
     if (fin(this.prevSimT)) {
       const dt = simT - this.prevSimT;
@@ -305,12 +311,18 @@ export class R3eLaps implements R3eLapsModule {
           this.measuredLapSec = fin(this.lapStartT) ? crossT - this.lapStartT : NaN;
           this.lapStartT = crossT;
           this.lastWrapSimT = simT;
+          // The verdict on the lap that just ended travels with it to the
+          // counter step (which may land a frame or two either side of this);
+          // the lap starting now is judged afresh — so a race start, which
+          // crosses the line with no step after a grid spent "invalid", does
+          // not hand that to lap 1.
+          this.endedInvalid = this.lapSeenInvalid;
+          this.lapSeenInvalid = !valid;
         }
       }
     }
 
     /* --- validity: the sim's own verdict, counted ------------------------- */
-    const valid = p.currentLapValid !== false;
     if (!valid && this.wasValid) {
       this.invalidations++;
       this.lapSeenInvalid = true;
@@ -337,26 +349,25 @@ export class R3eLaps implements R3eLapsModule {
       const s = this.step;
       const crossed = fin(this.lastWrapSimT) && Math.abs(this.lastWrapSimT - s.simT) <= STEP_WRAP_WINDOW_S;
       const simLap = fin(p.lapTimePrevious) && p.lapTimePrevious > 0 ? p.lapTimePrevious : NaN;
-      if (crossed && (fin(simLap) || this.lapSeenInvalid || nowMs - s.wallMs > LAP_TIME_SETTLE_MS)) {
+      if (crossed && (fin(simLap) || this.endedInvalid || nowMs - s.wallMs > LAP_TIME_SETTLE_MS)) {
         // A real lap. Timed by the sim when valid; otherwise the measured
         // crossing-to-crossing time, and charged as a cut.
         if (fin(simLap)) {
           lastLapSec = simLap;
           sectors = r3eSectorBoundaries(p.sectorPreviousCum, simLap);
         } else {
-          if (!this.lapSeenInvalid) this.invalidations++;
+          if (!this.endedInvalid) this.invalidations++;
           lastLapSec = fin(this.measuredLapSec) && this.measuredLapSec > 0 ? this.measuredLapSec : UNKNOWN_VALUE;
         }
         fed = s.laps + this.offset;
         this.step = null;
-        this.lapSeenInvalid = !valid;
+        this.endedInvalid = false;
         this.lastWrapSimT = NaN;
       } else if (!crossed && simT - s.simT > STEP_WRAP_WINDOW_S) {
         // The counter moved with no crossing: not a lap.
         this.offset += 1;
         fed = s.laps + this.offset;
         this.step = null;
-        this.lapSeenInvalid = !valid;
       }
     } else if (laps >= 0) {
       fed = laps + this.offset;
