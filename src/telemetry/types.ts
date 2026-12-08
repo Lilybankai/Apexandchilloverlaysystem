@@ -962,6 +962,51 @@ export interface PitState {
    * prompts must stay silent rather than guess.
    */
   limiterOn?: boolean;
+  /**
+   * The session's pit-lane speed limit, km/h, where the sim publishes it
+   * (RaceRoom `session_pit_speed_limit`, 22.2 m/s = 80 km/h measured at Imola).
+   */
+  speedLimitKph?: number;
+  /**
+   * The session's minimum stop length, seconds, and how much of it is still
+   * to run (RaceRoom `pit_min_duration_total` / `_left`). Omitted when the
+   * session sets none (-1 in every frame of the 2026-12-08 ranked capture).
+   */
+  minStopSec?: number;
+  minStopLeftSec?: number;
+}
+
+/**
+ * The session's pit window, where the sim publishes one (RaceRoom
+ * `pit_window_status` / `_start` / `_end`). Measured 2026-12-08: `disabled` in
+ * the Leaderboard Challenge, `open` with no start/end through a ranked
+ * practice and race (stops allowed, none mandatory). `closed` / `stopped` /
+ * `completed` and the start/end figures are from the header (r3e.h v3.6),
+ * not yet seen live.
+ */
+export interface PitWindowState {
+  /**
+   * `disabled` = no stops in this session; `closed` = stops not allowed yet;
+   * `open` = allowed now; `stopped` = the mandatory stop is being made;
+   * `completed` = the mandatory stop is done.
+   */
+  status: 'disabled' | 'closed' | 'open' | 'stopped' | 'completed';
+  /** Whether {@link opensAt}/{@link closesAt} count race minutes or laps. */
+  unit: 'minute' | 'lap';
+  /** The minute/lap from which the mandatory stop may be made; omitted when none. */
+  opensAt?: number;
+  /** The minute/lap by which it must have been made; omitted when none. */
+  closesAt?: number;
+  /** Minutes/laps until {@link opensAt} — only while the window is still ahead. */
+  opensIn?: number;
+  /** Minutes/laps until {@link closesAt} — only while it is still ahead. */
+  closesIn?: number;
+  /**
+   * The mandatory stop's tyre rule for this car (RaceRoom per-driver
+   * `pitstop_status`): owed with two or four tyres, or served. Omitted when the
+   * session has no mandatory stop.
+   */
+  mandatory?: 'twoTyres' | 'fourTyres' | 'served';
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1007,14 +1052,50 @@ export interface RepairState {
 
 /** One line of the pit service list. */
 export interface PitServiceItem {
-  id: 'lf' | 'rf' | 'lr' | 'rr' | 'fuel' | 'tearoff' | 'fastRepair';
+  /**
+   * iRacing: the four corners, fuel, tear-off, fast repair. RaceRoom adds its
+   * own menu lines (penalty, driver change, body, wings, suspension) and books
+   * tyres per AXLE, published as both corners of that axle.
+   */
+  id:
+    | 'lf'
+    | 'rf'
+    | 'lr'
+    | 'rr'
+    | 'fuel'
+    | 'tearoff'
+    | 'fastRepair'
+    | 'penalty'
+    | 'driverChange'
+    | 'body'
+    | 'frontWing'
+    | 'rearWing'
+    | 'suspension';
   label: string;
   /**
    * `requested` = ticked and not yet done; `done` = the crew finished it during
    * the current (or just-finished) stop; `off` = not ticked.
    */
   state: 'requested' | 'done' | 'off';
+  /** The crew is on this item right now (RaceRoom `pit_action`). */
+  current?: boolean;
 }
+
+/** The line the in-car pit menu's cursor is on (RaceRoom `pit_menu_selection`). */
+export type PitMenuCursor =
+  | 'preset'
+  | 'penalty'
+  | 'driverChange'
+  | 'fuel'
+  | 'frontTyres'
+  | 'rearTyres'
+  | 'body'
+  | 'frontWing'
+  | 'rearWing'
+  | 'suspension'
+  | 'buttonTop'
+  | 'buttonBottom'
+  | 'none';
 
 /**
  * The pit service booked in the sim's own pit menu, read back, and its live
@@ -1054,6 +1135,33 @@ export interface PitServiceState {
    * (beta)" setting). Stamped by the server, not the provider.
    */
   commandsEnabled?: boolean;
+  /*
+   * RaceRoom only (`telemetry/r3e/r3ePit.ts`) — read-only: RaceRoom has no
+   * way to set its pit menu from outside.
+   */
+  /**
+   * RaceRoom publishes the menu's ticks only while the in-car pit menu is up,
+   * so the booking is the last one seen there. `false` until it has been seen
+   * this session (or since the car last left the pit lane) — the items are then
+   * empty, not "off".
+   */
+  planKnown?: boolean;
+  /** The in-car pit menu is open right now. */
+  menuOpen?: boolean;
+  /** The line its cursor is on, while it is open. */
+  cursor?: PitMenuCursor;
+  /** A penalty a pit-lane visit serves is pending, in the sim's words ("DRIVE THROUGH"). */
+  penalty?: string;
+  /** The last penalty served in the pit lane, and how long ago (ms). */
+  penaltyServed?: string;
+  msSinceServed?: number;
+  /**
+   * What the current pit-lane visit is: a stop in the box, or a drive-through
+   * (RaceRoom drives the car down the lane itself, `pit_state` 2 → 4 with no 3).
+   */
+  visit?: 'stop' | 'driveThrough';
+  /** Pit-lane visits this session, drive-throughs included (`num_pitstops`). */
+  stops?: number;
 }
 
 /** The flags shown to one car, bit by bit. */
@@ -1187,6 +1295,12 @@ export interface PlayerState {
    * provider without it. See {@link PitServiceState}.
    */
   pitService?: PitServiceState;
+  /**
+   * The session's pit window and mandatory-stop state, where the sim publishes
+   * one (RaceRoom). Omitted when spectating or on a provider without it. See
+   * {@link PitWindowState}.
+   */
+  pitWindow?: PitWindowState;
   /**
    * The individual flags the sim is showing this car, where the sim publishes
    * them as separate bits (iRacing `SessionFlags` / `CarIdxSessionFlags`).
@@ -2081,6 +2195,15 @@ export interface FuelState {
   historyPerLapLiters?: number;
   /** How many recorded laps {@link historyPerLapLiters} averages. */
   historyLaps?: number;
+  /**
+   * The session does not burn fuel (RaceRoom `fuel_use_active` 0 — the
+   * Leaderboard Challenge, some offline races): the level is real and stays
+   * put, and every strategy figure is {@link UNKNOWN_VALUE} on purpose rather
+   * than a plan for a tank that never drains. Omitted otherwise.
+   */
+  fuelUseOff?: boolean;
+  /** The session's fuel-use multiplier when it is above 1× (RaceRoom 2×–4×). */
+  fuelUseRate?: number;
   /**
    * Rolling-average consumption per lap, litres; {@link UNKNOWN_VALUE} until
    * enough laps — or, before the first measured lap, a seeded prior (see

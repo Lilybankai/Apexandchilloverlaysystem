@@ -160,6 +160,13 @@
       '<div class="panel__body" data-role="mount">' +
       '<div class="placeholder">Awaiting telemetry…</div></div></section>',
 
+    r3epit:
+      '<section class="widget panel" id="widget-r3epit" data-widget="r3epit" aria-label="RaceRoom pit menu, pit window and stop progress">' +
+      '<header class="panel__header"><span class="panel__title">RaceRoom Pit</span>' +
+      '<span class="panel__meta" data-role="meta">—</span></header>' +
+      '<div class="panel__body" data-role="mount">' +
+      '<div class="placeholder">Awaiting telemetry…</div></div></section>',
+
     mfd:
       '<section class="widget panel" id="widget-mfd" data-widget="mfd" aria-label="MFD control — pit menu and driving aids">' +
       '<header class="panel__header"><span class="panel__title">MFD</span>' +

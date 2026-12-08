@@ -284,6 +284,18 @@ function createActions(deps = {}) {
         return { ok: true };
       },
     });
+    // The same for RaceRoom's read-only pit panel.
+    define({
+      id: 'r3epit.toggle',
+      label: 'Show / hide RaceRoom Pit panel',
+      group: 'RaceRoom pit',
+      kind: 'pulse',
+      sims: ['r3e'],
+      run: async () => {
+        deps.cycleWidgetMode('r3epit');
+        return { ok: true };
+      },
+    });
     define({
       id: 'widget.tyres.mode',
       label: 'Tyre readout (temp / surface / tread / map)',

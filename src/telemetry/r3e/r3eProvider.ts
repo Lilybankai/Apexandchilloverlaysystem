@@ -86,6 +86,7 @@ import { R3eMapRadar } from './r3eMapRadar';
 import { R3eLaps } from './r3eLaps';
 import { R3eRanked, type R3eFetchJson } from './ranked';
 import { toR3eDemo } from './r3eDemo';
+import { R3ePitWall, r3eFuelUseOff, r3eFuelUseOffState, withR3eFuelUse } from './r3ePit';
 
 /* -------------------------------------------------------------------------- */
 /*  Constants and enums                                                       */
@@ -375,6 +376,8 @@ export class R3eProvider implements TelemetryProvider {
   private readonly ranked: R3eRankedModule;
   private readonly fallback = new SimulatorProvider();
   private readonly fuel = new FuelCalculator();
+  /** Pit menu, stop progress, pit window (r3ePit.ts). */
+  private readonly pitWall = new R3ePitWall();
   private readonly paceAvg = new PaceAverageTracker();
   private readonly profile = new LapProfile();
   /** Our RaceRoom user id, learned while we (or the pit-lane AI) drive; -1 until then. */
@@ -968,6 +971,7 @@ export class R3eProvider implements TelemetryProvider {
     const motion = driving ? readMotion(buf) : undefined;
     const damage = ownIsFocus ? readDamage(buf) : undefined;
     const pit = ownIsFocus ? readPit(buf) : undefined;
+    const pitWall = ownIsFocus ? this.pitWall.update(buf, key, nowMs, pit, damage) : undefined;
     const trackLimits = ownIsFocus ? this.buildTrackLimits(buf, incidentPoints, maxIncidents, cutWarnings, playerLapsRaw, nowMs) : undefined;
     const finishStatus = r3eNum(buf, 'finish_status');
     const driverFlags: DriverFlagState = {
@@ -1064,6 +1068,7 @@ export class R3eProvider implements TelemetryProvider {
         ...(motion ? { motion } : {}),
         ...(damage ? { damage } : {}),
         ...(pit ? { pit } : {}),
+        ...(pitWall ?? {}),
         flags: driverFlags,
         ...(trackLimits ? { trackLimits } : {}),
       },
@@ -1226,11 +1231,12 @@ export class R3eProvider implements TelemetryProvider {
       this.fuel.reset();
     }
     if (!own || !fin(level) || level < 0) return unknownFuel(capacity);
+    if (r3eFuelUseOff(buf)) return r3eFuelUseOffState(level, capacity);
     // RaceRoom's own estimate ("estimation when not enough data, then max
     // recorded per lap") is the prior until a lap is measured here.
     const simPerLap = r3eNum(buf, 'fuel_per_lap');
     this.fuel.seedPerLap(fin(simPerLap) && simPerLap > 0 ? simPerLap : 0);
-    return this.fuel.update({
+    return withR3eFuelUse(buf, this.fuel.update({
       currentFuelLiters: level,
       capacityLiters: capacity,
       lapsCompleted: u.lapsCompleted,
@@ -1241,7 +1247,7 @@ export class R3eProvider implements TelemetryProvider {
       isRace: u.isRace,
       inPit: u.inPit,
       ...(u.lapFraction >= 0 && u.lapFraction <= 1 ? { lapFraction: u.lapFraction } : {}),
-    });
+    }));
   }
 
   /**

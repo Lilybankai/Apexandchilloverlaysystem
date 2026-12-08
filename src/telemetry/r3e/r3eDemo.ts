@@ -33,6 +33,7 @@ import {
 } from '../types';
 import { SimulatorProvider } from '../simulatorProvider';
 import type { TelemetryProvider } from '../provider';
+import { dressR3eDemoPit } from './r3ePit';
 
 /** LMU class labels → a RaceRoom multiclass grid. */
 const CLASS_MAP: Record<string, string> = {
@@ -235,6 +236,7 @@ export function toR3eDemo(frame: TelemetryFrame, clockSec?: number): TelemetryFr
     disqualified: false,
   };
   p.flags = flags;
+  dressR3eDemoPit(frame);
 
   const r3e: R3eSessionInfo = {
     gameMode: isRace ? 'multiplayerRanked' : 'leaderboardChallenge',

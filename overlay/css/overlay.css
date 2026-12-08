@@ -2879,6 +2879,16 @@
 .irpit__note { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
 .irpit__note[data-error="true"] { color: var(--pos-loss); }
 
+/* --- RaceRoom Pit (widgets/r3epit.js): the same look, read-only ------------ */
+#widget-r3epit .mfd__row[hidden] { display: none; }
+#widget-r3epit .mfd__row[data-on="false"] .mfd__value { color: var(--text-muted); }
+#widget-r3epit .mfd__row[data-svc="done"] .mfd__value { color: var(--pos-gain); }
+/* The line the in-car menu's cursor is on, while the menu is up. */
+#widget-r3epit .mfd__row[data-cursor="true"] { box-shadow: inset 2px 0 0 var(--ac-cyan); }
+#widget-r3epit .mfd__wrap[data-stop="active"] .irpit__status { color: var(--warn); }
+#widget-r3epit .mfd__wrap[data-stop="done"] .irpit__status { color: var(--pos-gain); }
+#widget-r3epit .damage__svc-chip[data-current="true"] { border-color: var(--warn); color: var(--warn); }
+
 
 .damage__ir[hidden],
 .damage__svc[hidden],
@@ -4845,8 +4855,10 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
    Faded rather than display:none so the in-game layer keeps its box and the
    stored layout never collapses; no pointer events, so interact mode cannot
    click a panel nobody can see. Edit mode is excluded in the widget itself. */
-#widget-irpit { transition: opacity 0.25s ease; }
-#widget-irpit[data-autohide="true"] {
+#widget-irpit,
+#widget-r3epit { transition: opacity 0.25s ease; }
+#widget-irpit[data-autohide="true"],
+#widget-r3epit[data-autohide="true"] {
   opacity: 0;
   pointer-events: none;
 }
