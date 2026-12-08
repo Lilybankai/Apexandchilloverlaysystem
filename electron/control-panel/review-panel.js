@@ -821,9 +821,12 @@
         ${r.multiclass && cls ? place(`Class (${cls})`, r.gridClassPosition, r.finishClassPosition) : ''}
         <div class="rvx-place"><span>Result</span><b class="rvx-place__status" data-tone="${finished ? 'ok' : 'bad'}">${
           esc(finished ? 'Finished' : (r.finishStatus || dash))}</b></div>
+        ${r.sim === 'r3e' && known(r.ratingChange) ? `
+        <div class="rvx-place"><span>Rating</span><b><small data-dir="${r.ratingChange >= 0 ? 'gain' : 'loss'}">${
+          r.ratingChange >= 0 ? '+' : '−'}${Math.abs(r.ratingChange).toFixed(1)}</small></b></div>` : ''}
         <div class="rvx-race__counts">
           ${count(r.contacts || 0, r.contacts === 1 ? 'contact' : 'contacts', 'bad', 'contacts')}
-          ${count(r.limits || 0, 'track limits', 'warn', 'penalties')}
+          ${count(r.limits || 0, r.sim === 'r3e' ? (r.limits === 1 ? 'invalid lap' : 'invalid laps') : 'track limits', 'warn', 'penalties')}
           ${count(r.penalties || 0, r.penalties === 1 ? 'penalty' : 'penalties', 'text', 'penalties')}
         </div>
         <button type="button" class="btn btn--ghost btn--sm" data-rvtab="racelog">

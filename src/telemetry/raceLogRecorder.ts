@@ -364,7 +364,7 @@ export class RaceLogRecorder {
           emit('flag', 'Yellow flags cleared');
           break;
         case 'finalLap':
-          emit('flag', frame.source === 'iracing' ? 'White flag: final lap' : 'Chequered flag out: final lap');
+          emit('flag', finalLapWords(frame.source));
           break;
         case 'checkered':
           break; // the engineer's is the CAMERA car's; ours is the next line crossing (detectRow)
@@ -1085,11 +1085,33 @@ export async function loadLiveLog(opts: { dir?: string; sinceMs?: number } = {})
 }
 
 /**
+ * Sims whose `session.finalLap` is NOT "the chequered flag is out": iRacing
+ * raises it at the white flag, a lap early; RaceRoom has a white flag too and
+ * its provider's meaning is not LMU's to assume. Anything else is the LMU
+ * family (lmu / rf2 / simulator), where finalLap means the chequer is out.
+ */
+function finalLapIsNotChequer(source: TelemetrySource): boolean {
+  return source === 'iracing' || source === 'r3e';
+}
+
+/** The recorder's line for `finalLap` going up, per sim. */
+export function finalLapWords(source: TelemetrySource): string {
+  switch (source) {
+    case 'iracing':
+      return 'White flag: final lap';
+    case 'r3e':
+      return 'Final lap';
+    default:
+      return 'Chequered flag out: final lap';
+  }
+}
+
+/**
  * The chequered flag is out, so the next line crossing is the finish. LMU says
- * it through `session.finalLap`; iRacing raises `finalLap` at the WHITE flag a
- * lap earlier, so there only the chequered flag itself counts.
+ * it through `session.finalLap`; iRacing (and RaceRoom, see
+ * {@link finalLapIsNotChequer}) only by the chequered flag itself.
  */
 function chequerShowing(frame: TelemetryFrame): boolean {
   if (frame.session.finalLap !== true) return false;
-  return frame.source !== 'iracing' || frame.session.flag === 'checkered';
+  return !finalLapIsNotChequer(frame.source) || frame.session.flag === 'checkered';
 }

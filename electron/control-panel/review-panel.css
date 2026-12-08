@@ -2982,3 +2982,6 @@
 
 /* iRacing's classification card (review-racelog.js resultsHtml). */
 .rl-results .rv-card__note { margin-top: 10px; }
+/* RaceRoom's rating / reputation change columns (review-racelog.js r3eResultsHtml). */
+.rl-res td[data-dir='gain'] { color: var(--ok); }
+.rl-res td[data-dir='loss'] { color: var(--bad); }

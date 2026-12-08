@@ -1642,6 +1642,15 @@ export function liveRacesOf(files: readonly (readonly LiveLine[])[]): LiveRace[]
  * or size moved, and the races are rebuilt only when a file did, so an open
  * with nothing new recorded costs a directory read and a stat per day.
  */
+/**
+ * A live recording of an LMU race (source lmu / rf2 / simulator, or absent in
+ * old files). iRacing and RaceRoom recordings belong to their own race logs.
+ */
+export function isLmuLive(r: LiveRace): boolean {
+  const s = r.header.source;
+  return s !== 'iracing' && s !== 'r3e';
+}
+
 function* liveRacesStep(dir: string, now: number): Steps<LiveRace[]> {
   const all = yield* readdirStep(dir);
   if (!all) return [];
@@ -1757,7 +1766,7 @@ function liveSummary(race: LiveRace): RaceLogSummary {
 function* withLiveStep(log: RaceLog, r: ResultsSession, dir: string, now: number): Steps<RaceLog> {
   if (log.slot === null) return log;
   const stub = pairingStub(log.id, { track: log.track, startedAt: log.startedAt, greenEt: log.greenEt, lastEt: r.lastEt });
-  const live = matchLiveRace(stub, yield* liveRacesStep(dir, now));
+  const live = matchLiveRace(stub, (yield* liveRacesStep(dir, now)).filter(isLmuLive));
   if (!live || (live.header.slot !== null && live.header.slot !== log.slot)) return log;
   return mergeLive(log, live);
 }
@@ -1860,9 +1869,10 @@ function* listSteps(resultsDir: string | null, opts: RaceLogOptions): Steps<Race
 
   // Races the recorder saw that have no results file: the game crashed (or
   // the file is still ~80 s from being written). Listed as provisional.
-  // LMU's list only: the recorder also writes iRacing races (source
-  // 'iracing'), which are iRacing's race log (iracing/irRaceLog.ts).
-  const live = (yield* liveRacesStep(stateDir, opts.now ?? Date.now())).filter((r) => r.header.source !== 'iracing');
+  // LMU's list only: the recorder also writes iRacing and RaceRoom races
+  // (source 'iracing' / 'r3e'), which are those sims' own race logs
+  // (iracing/irRaceLog.ts, r3e/r3eRaceLog.ts).
+  const live = (yield* liveRacesStep(stateDir, opts.now ?? Date.now())).filter(isLmuLive);
   for (const race of liveOnlyRaces(live, digests)) out.push(liveSummary(race));
 
   // Forget files the game has deleted, then save what changed. Not when the

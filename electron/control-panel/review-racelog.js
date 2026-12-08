@@ -186,6 +186,17 @@
     return `${ms < 0 ? '−' : '+'}${(Math.abs(ms) / 1000).toFixed(3)}`;
   }
 
+  /** A signed change, `+9.2` / `−18.3`: RaceRoom's rating and reputation. */
+  function fmtDelta(v, dp) {
+    if (!known(v)) return '';
+    const r = Number(v).toFixed(dp);
+    if (Number(r) === 0) return (0).toFixed(dp);
+    return `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(dp)}`;
+  }
+
+  /** `data-dir` for a signed change: gain / loss / nothing. */
+  const deltaDir = (v, dp) => (known(v) && Number(Number(v).toFixed(dp)) !== 0 ? (v > 0 ? 'gain' : 'loss') : '');
+
   const TIME_FMT = { hour: '2-digit', minute: '2-digit' };
 
   const clockLabel = (unixS) => {
@@ -199,7 +210,7 @@
   // render time, after its declaration below; the panel reloads on a sim switch).
   const className = (c) => {
     const t = String(c || '').replace(/_/g, ' ').trim();
-    return !IR_MODE && /^GT3$/i.test(t) ? 'LMGT3' : t;
+    return !IR_MODE && !R3E_MODE && /^GT3$/i.test(t) ? 'LMGT3' : t;
   };
 
   const pos = (p) => (known(p) ? `P${p}` : dash);
@@ -227,8 +238,15 @@
    * session-info YAML, no game replay to jump into, no car picker (our car is
    * the sim's own DriverCarIdx). The list in iRacing mode is all iRacing.
    */
-  const isIr = (l) => !!l && l.sim === 'iracing';
+  //
+  // A RaceRoom log (telemetry/r3e/r3eRaceLog.ts) is the same kind of thing:
+  // the game's results file (+ RaceRoom's published ranked result), no replay
+  // jump, no car picker. So `isIr` is "a log from a sim other than LMU", and
+  // `isR3e` picks out RaceRoom's own cards (rating, reputation, incidents).
+  const isIr = (l) => !!l && (l.sim === 'iracing' || l.sim === 'r3e');
+  const isR3e = (l) => !!l && l.sim === 'r3e';
   const IR_MODE = typeof document !== 'undefined' && document.documentElement.dataset.sim === 'iracing';
+  const R3E_MODE = typeof document !== 'undefined' && document.documentElement.dataset.sim === 'r3e';
 
   /** A circuit's outline as inline SVG, or '' — the Schedule tab's drawing. */
   function mapSvg(outline, cls) {
@@ -396,7 +414,15 @@
       ? `Started P${row.gridPosition}${multi && known(row.gridClassPosition) ? ` · P${row.gridClassPosition} ${cls}` : ''}` : '';
     // Laps on a line of their own, then what the race cost, wrapping as it must.
     const cost = mine
-      ? (IR_MODE
+      ? (R3E_MODE
+        ? [
+          // RaceRoom: invalid laps from the file; incident points and the
+          // rating swing once RaceRoom's ranked result is in.
+          row.limits ? plural(row.limits, 'invalid lap', 'invalid laps') : '',
+          known(row.incidentPoints) && row.incidentPoints ? plural(row.incidentPoints, 'incident pt', 'incident pts') : '',
+          known(row.ratingChange) ? `Rating ${fmtDelta(row.ratingChange, 1)}` : '',
+        ]
+        : IR_MODE
         ? [
           row.contacts + row.limits ? plural(row.contacts + row.limits, 'incident', 'incidents') : '',
           row.penalties ? plural(row.penalties, 'black flag', 'black flags') : '',
@@ -482,9 +508,48 @@
         </div>`;
   }
 
+  /** RaceRoom's incident tile: points (ranked) and what the file shows — invalid laps. */
+  function r3eIncidentTile(l) {
+    const rk = l.ranked || null;
+    const c = facts.count;
+    const by = (t) => (rk && Array.isArray(rk.incidents) ? rk.incidents.filter((i) => i.type === t).reduce((s, i) => s + i.count, 0) : 0);
+    const contacts = rk ? by('Vehicle') : c.contact;
+    return `
+        <div class="rl-tile rl-tile--counts">
+          <span class="rl-tile__label">${rk ? `Incident points · ${esc(String(rk.incidentPoints))}` : 'Incidents'}</span>
+          <span class="rl-counts">
+            ${countHtml(contacts, contacts === 1 ? 'contact' : 'contacts', 'bad', 'contacts')}
+            ${countHtml(c.limits, c.limits === 1 ? 'invalid lap' : 'invalid laps', 'warn', 'penalties')}
+            ${rk
+              ? countHtml(by('LosingControl') + by('Track'), 'offs / spins', 'warn', 'penalties')
+              : countHtml(c.penalty, c.penalty === 1 ? 'penalty' : 'penalties', 'text', 'penalties')}
+          </span>
+        </div>`;
+  }
+
+  /** A change with its arrow, coloured like the place tiles. */
+  function deltaHtml(change, dp) {
+    if (!known(change)) return '';
+    const dir = deltaDir(change, dp);
+    // Arrow and size, like the place tiles' "▲ 3"; a nil change reads 0.0.
+    const text = dir ? `${dir === 'gain' ? '▲' : '▼'} ${Math.abs(change).toFixed(dp)}` : fmtDelta(change, dp);
+    return `<span class="rl-tile__delta"${dir ? ` data-dir="${dir}"` : ''}>${esc(text)}</span>`;
+  }
+
+  /** RaceRoom ranked: the rating it ended on and its swing, reputation beneath. One tile, so the row stays four. */
+  function r3eRankTile(rk) {
+    return `
+        <div class="rl-tile">
+          <span class="rl-tile__label">Rating</span>
+          <span class="rl-tile__big">${known(rk.ratingAfter) ? esc(Number(rk.ratingAfter).toFixed(1)) : dash}${deltaHtml(rk.ratingChange, 1)}</span>
+          <span class="rl-tile__sub">Reputation ${known(rk.reputationAfter) ? esc(Number(rk.reputationAfter).toFixed(1)) : dash} ${deltaHtml(rk.reputationChange, 1)}</span>
+        </div>`;
+  }
+
   function tilesHtml(l) {
     const cls = className(l.carClass);
     const c = facts.count;
+    const rk = isR3e(l) && l.ranked ? l.ranked : null;
     // iRacing: the results' own best, which counts laps the live log missed.
     const best = isIr(l) && known(l.bestLapMs) && l.bestLapMs > 0 ? l.bestLapMs : facts.bestMs;
     return `
@@ -496,7 +561,8 @@
           <span class="rl-tile__big">${known(l.laps) ? l.laps : dash}</span>
           <span class="rl-tile__sub">${best ? `Best <b class="rl-tile__best">${fmtLap(best)}</b>` : '&nbsp;'}</span>
         </div>
-        ${isIr(l) ? irIncidentTile(l) : `
+        ${rk ? r3eRankTile(rk) : ''}
+        ${isR3e(l) ? r3eIncidentTile(l) : isIr(l) ? irIncidentTile(l) : `
         <div class="rl-tile rl-tile--counts">
           <span class="rl-tile__label">Incidents</span>
           <span class="rl-counts">
@@ -514,6 +580,7 @@
    * publishes them only once the results are official.
    */
   function resultsHtml(l) {
+    if (isR3e(l)) return r3eResultsHtml(l);
     const rows = Array.isArray(l.classification) ? l.classification : [];
     if (!rows.length) return '';
     const inc = l.incidents || {};
@@ -546,6 +613,58 @@
         <p class="rv-card__note">${inc.fieldPublished
           ? 'Official result, from iRacing’s session info.'
           : 'From iRacing’s session info. iRacing publishes other drivers’ incidents only once the result is official, so only yours are shown.'}</p>
+      </section>`;
+  }
+
+  /** A finisher's gap (or the winner's race time), or laps down. */
+  function r3eGap(r) {
+    if (known(r.lapsDown) && r.lapsDown > 0) return `+${plural(r.lapsDown, 'lap', 'laps')}`;
+    if (known(r.gapMs)) return fmtGap(r.gapMs);
+    if (known(r.totalMs) && r.totalMs > 0) return fmtLap(r.totalMs);
+    return '';
+  }
+
+  /**
+   * RaceRoom's classification: the game's results file, and on a ranked race
+   * RaceRoom's published result — the grid, everyone's incident points, and
+   * how their rating and reputation moved.
+   */
+  function r3eResultsHtml(l) {
+    const rows = Array.isArray(l.classification) ? l.classification : [];
+    if (!rows.length) return '';
+    const multi = !!l.multiclass;
+    const ranked = rows.some((r) => known(r.ratingChange));
+    const grid = rows.some((r) => known(r.gridPosition));
+    const delta = (v) => {
+      const dir = deltaDir(v, 1);
+      return known(v) ? `<td class="num"${dir ? ` data-dir="${dir}"` : ''}>${esc(fmtDelta(v, 1))}</td>` : `<td class="num">${dash}</td>`;
+    };
+    const body = rows.map((r) => `
+      <tr${r.ours ? ' data-current="true"' : ''}>
+        <td class="num">${pos(r.position)}</td>
+        ${multi ? `<td class="num">${pos(r.classPosition)}</td>` : ''}
+        <td class="drv">${esc((r.drivers || []).join(', '))}</td>
+        <td class="car">${esc(multi && r.carClass ? `${r.car || ''} · ${className(r.carClass)}` : r.car || '')}</td>
+        ${grid ? `<td class="num">${known(r.gridPosition) ? `P${r.gridPosition}` : dash}</td>` : ''}
+        <td class="num">${known(r.laps) ? r.laps : dash}</td>
+        <td class="num">${r.bestLapMs ? fmtLap(r.bestLapMs) : dash}</td>
+        <td class="num">${esc(r3eGap(r))}</td>
+        ${ranked ? `<td class="num">${known(r.incidents) ? r.incidents : dash}</td>${delta(r.ratingChange)}${delta(r.reputationChange)}` : ''}
+        <td class="st">${esc([r.status === 'Finished' ? '' : r.status, r.penalty || ''].filter(Boolean).join(' · '))}</td>
+      </tr>`).join('');
+    return `
+      <section class="rv-card rl-results">
+        <div class="rl-card__head"><h3>Results</h3></div>
+        <div class="rv-sheet__scroll rv-log__scroll">
+          <table class="rv-sheet rv-log__pick rl-res">
+            <thead><tr><th>Pos</th>${multi ? '<th>Class</th>' : ''}<th>Driver</th><th>Car</th>${grid ? '<th>Grid</th>' : ''}<th>Laps</th><th>Best</th><th>Gap</th>${ranked
+              ? '<th title="Incident points">Inc</th><th title="Rating change">Rating ±</th><th title="Reputation change">Rep ±</th>' : ''}<th></th></tr></thead>
+            <tbody>${body}</tbody>
+          </table>
+        </div>
+        <p class="rv-card__note">${ranked
+          ? 'Ranked race: from RaceRoom’s results file and the result RaceRoom published.'
+          : 'From RaceRoom’s results file. Rating and reputation appear here for a ranked race once RaceRoom has published it and Apex is online.'}</p>
       </section>`;
   }
 
@@ -964,6 +1083,7 @@
     name: 'Matched by your driver name.',
     picked: 'You picked this car.',
     iracing: 'From iRacing’s session info and what Apex recorded live.',
+    r3e: 'From RaceRoom’s results file, RaceRoom’s published result for a ranked race, and what Apex recorded live.',
   };
 
   function sessionHtml(l) {
@@ -1040,7 +1160,9 @@
     }
     if (isIr(log) && log.slot === null) {
       el.innerHTML = emptyState('alert', 'Your car is not in this race’s results',
-        'iRacing’s session info did not list a car for you (a spectated session?).');
+        isR3e(log)
+          ? 'RaceRoom’s results file does not list you in this race (a spectated session, or Apex has not learnt your RaceRoom id yet).'
+          : 'iRacing’s session info did not list a car for you (a spectated session?).');
       return;
     }
     if (log.slot === null || repick) {
