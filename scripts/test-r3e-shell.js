@@ -111,7 +111,7 @@ const r3e = offered('r3e');
 check('RaceRoom offers Tyre Temps (live temps)', r3e.includes('tyres'));
 check('LMU still offers Tyre Temps', lmu.includes('tyres'));
 check('iRacing still does not', !ir.includes('tyres'));
-for (const id of ['refpace', 'mfd', 'irpit', 'ghosthud', 'trainingfocus', 'trainingrefpace']) {
+for (const id of ['refpace', 'mfd', 'irpit', 'trainingrefpace']) {
   check(`RaceRoom does not offer ${id}`, !r3e.includes(id));
 }
 for (const id of ['standings', 'relative', 'delta', 'pacedelta', 'fuel', 'speedo', 'pedals', 'motion', 'damage', 'radar', 'trackmap', 'limits', 'racecontrol', 'weather']) {
@@ -231,8 +231,12 @@ const engSims = [...GATES.ENGINEER_SIMS].sort().join(' ');
 check('Engineer tab tags = sim-gates ENGINEER_SIMS', engTab && engTab.split(' ').sort().join(' ') === engSims, engTab);
 check('Engineer view tags = sim-gates ENGINEER_SIMS', engView && engView.split(' ').sort().join(' ') === engSims, engView);
 check('Engineer is hidden on RaceRoom in v1', hides('r3e', engTab));
-for (const tab of ['setups', 'fuel', 'training', 'practice', 'schedule']) {
+for (const tab of ['setups', 'fuel', 'schedule']) {
   check(`${tab} stays LMU-only`, tagOf(new RegExp(`data-tab="${tab}" data-sims="([^"]*)"`)) === 'lmu');
+}
+// Coaching (claude/r3e-coach): Practice and Training run on RaceRoom too — scripts/test-r3e-coach.js.
+for (const tab of ['training', 'practice']) {
+  check(`${tab} is LMU + RaceRoom`, tagOf(new RegExp(`data-tab="${tab}" data-sims="([^"]*)"`)) === 'lmu r3e');
 }
 check('main gates the engineer on ENGINEER_SIMS', /engineerSim\(simOf\(s\)\)/.test(MAIN));
 

@@ -57,7 +57,8 @@ const MAX_CHOICES = 200;
  * `helpers` so this file does not load the telemetry build itself.
  */
 function comboFromFrame(frame, helpers) {
-  if (!frame || frame.connected === false || frame.source !== 'lmu') return null;
+  if (!frame || frame.connected === false) return null;
+  if (frame.source !== 'lmu' && frame.source !== 'r3e') return null;
   const s = frame.session;
   const len = Number(s && s.trackLengthM);
   if (!s || !Number.isFinite(len) || len <= 1) return null;
@@ -65,9 +66,10 @@ function comboFromFrame(frame, helpers) {
   const own = Array.isArray(frame.standings)
     ? frame.standings.find((r) => r && r.isOwn === true)
     : null;
+  const track = typeof s.track === 'string' ? s.track : '';
+  if (frame.source === 'r3e') return r3eComboFromFrame(frame, own, track, len);
   const carClass = helpers.normalizeClass(own && own.carClass);
   if (!carClass) return null;
-  const track = typeof s.track === 'string' ? s.track : '';
   return {
     sim: 'lmu',
     track,
@@ -75,6 +77,29 @@ function comboFromFrame(frame, helpers) {
     trackKey: helpers.trackKeyOf(track, len),
     carClass,
     condition: helpers.conditionOf(frame.weather && frame.weather.trackWetness),
+  };
+}
+
+/**
+ * RaceRoom's combo, keyed as its provider keys the ghost and every lap record
+ * (r3e/r3eLaps.ts): the LAYOUT (`r3e-<layoutId>` — boards and maps are per
+ * layout, never per venue name), the class name trimmed (`normalizeClassFor`,
+ * not LMU's class table) and always dry (RaceRoom publishes no weather).
+ */
+function r3eComboFromFrame(frame, own, venue, len) {
+  const layoutId = frame.r3e && Number(frame.r3e.layoutId);
+  if (!Number.isInteger(layoutId) || layoutId < 0) return null;
+  const carClass = own && typeof own.carClass === 'string' ? own.carClass.trim() : '';
+  if (!carClass) return null;
+  const layout = typeof frame.session.trackConfig === 'string' ? frame.session.trackConfig.trim() : '';
+  return {
+    sim: 'r3e',
+    // The name the lap log files it under (r3eLaps.ts r3eTrackName).
+    track: layout && layout !== venue ? (venue ? `${venue} - ${layout}` : layout) : venue,
+    trackLengthM: len,
+    trackKey: `r3e-${layoutId}`,
+    carClass,
+    condition: 'dry',
   };
 }
 

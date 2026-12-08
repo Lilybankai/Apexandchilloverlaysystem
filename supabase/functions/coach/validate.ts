@@ -373,6 +373,22 @@ Rules — a reply that breaks any of them is thrown away:
 5. Coach the driving only. Never mention car setup, driver aids, the rules, penalties or track limits.
 6. Rank by what is worth most per lap and say what to DO. Plain British English, second person, encouraging and direct. No preamble.`;
 
+/** The sims the app coaches, by the id `context.sim` carries (absent = LMU, the old clients). */
+const SIM_NAMES: Readonly<Record<string, string>> = { lmu: 'Le Mans Ultimate', iracing: 'iRacing', r3e: 'RaceRoom' };
+
+/**
+ * The system prompt for the sim the laps came from. LMU (and a request that
+ * names no sim — every client before RaceRoom coaching) gets {@link COACH_SYSTEM}
+ * exactly, so an LMU prompt and its cache rows do not change; another known
+ * sim gets the same rules with its own name.
+ */
+export function coachSystemFor(sim: unknown): string {
+  const id = typeof sim === 'string' ? sim : '';
+  const name = SIM_NAMES[id];
+  if (!name || id === 'lmu') return COACH_SYSTEM;
+  return COACH_SYSTEM.replace('driving coach for Le Mans Ultimate.', `driving coach for ${name}.`);
+}
+
 /** The user turn: the context and the facts, as compact as the model needs them. */
 export function userContent(req: {
   kind: string;

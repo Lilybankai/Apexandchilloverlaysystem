@@ -332,7 +332,7 @@ const TRAINING_CATALOG = [
     id: 'ghosthud',
     label: 'Ghost HUD',
     gated: 'beta',
-    sims: ['lmu'],
+    sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'A fast lap’s racing line on the road ahead, with the live delta',
     ingameDefault: false,
@@ -342,7 +342,7 @@ const TRAINING_CATALOG = [
     id: 'traininginputs',
     label: 'Telemetry',
     gated: 'beta',
-    sims: ['lmu'],
+    sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'Throttle, brake, speed and the gap against the reference lap by distance — with its next braking zone coming',
     ingameDefault: false,
@@ -352,7 +352,7 @@ const TRAINING_CATALOG = [
     id: 'trainingcorner',
     label: 'Corner Analysis',
     gated: 'beta',
-    sims: ['lmu'],
+    sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'How the corner you just left went against the reference: time, speed through it, and what to change',
     ingameDefault: false,
@@ -362,7 +362,7 @@ const TRAINING_CATALOG = [
     id: 'trainingsectors',
     label: 'Lap Strip',
     gated: 'beta',
-    sims: ['lmu'],
+    sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'Sectors against the reference, and every corner of the lap coloured by time won or lost',
     ingameDefault: false,
@@ -372,7 +372,7 @@ const TRAINING_CATALOG = [
     id: 'trainingcoach',
     label: 'Coach',
     gated: 'beta',
-    sims: ['lmu'],
+    sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'Your pedals, speed and gear against the reference right now, with the last few seconds of inputs',
     ingameDefault: false,
@@ -382,7 +382,7 @@ const TRAINING_CATALOG = [
     id: 'trainingbrake',
     label: 'Brake Cue',
     gated: 'beta',
-    sims: ['lmu'],
+    sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'A red light that comes on at the reference lap’s braking point',
     ingameDefault: false,
@@ -399,7 +399,7 @@ const TRAINING_CATALOG = [
     id: 'trainingfocus',
     label: 'Focus',
     gated: 'beta',
-    sims: ['lmu'],
+    sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'The live coach’s one corner to work on, what to change there, and a light as you come to it',
     ingameDefault: true,
@@ -3856,14 +3856,24 @@ function finishPracticeSession(ended) {
 }
 
 /**
+ * The sims the coaching features run in — the Practice tab, the live coach,
+ * the training layer and Review's Coach sub-tab. Each needs a driven line on
+ * every lap and a lap clock the ghost can ride: LMU (REST + shared memory)
+ * and RaceRoom (`$R3E` world positions, r3e/r3eLaps.ts). iRacing publishes no
+ * car position, so it has neither.
+ */
+const COACHING_SIMS = Object.freeze(['lmu', 'r3e']);
+
+/**
  * The Practice tab is beta-only (Carl, 2026-10-13: it stayed out of the 1.3.8
  * stable release). Off the beta channel a finished practice session writes no
  * review and posts no notice, so nothing points a stable driver at a tab the
  * panel hides.
  */
 function practiceOnThisChannel(settings) {
-  // LMU only as well: the Practice tab and the live coach read LMU sessions.
-  return overlayOnThisChannel(settings, { gated: 'beta', sims: ['lmu'] });
+  // The coaching sims as well: the Practice tab and the live coach read the
+  // lap traces and the lap at the line, which LMU and RaceRoom both give.
+  return overlayOnThisChannel(settings, { gated: 'beta', sims: COACHING_SIMS });
 }
 
 const practiceWatch = createPracticeWatch({
@@ -3940,8 +3950,8 @@ const trainingLayer = createTrainingLayer({
 
 /** Training is beta-only, by the rule every `gated: 'beta'` entry follows. */
 function trainingOnThisChannel(settings) {
-  // LMU only as well, like every widget in TRAINING_CATALOG.
-  return overlayOnThisChannel(settings, { gated: 'beta', sims: ['lmu'] });
+  // The coaching sims as well, like the widgets in TRAINING_CATALOG.
+  return overlayOnThisChannel(settings, { gated: 'beta', sims: COACHING_SIMS });
 }
 
 /** Whether the training overlays are running right now. */
@@ -5659,7 +5669,7 @@ function registerIpc() {
   });
 
   // The AI driving coach: practice:coach / coachAi / coachLap, review:coach, coach:ai.
-  coachIpcApi = require('./coach-ipc').register(ipcMain, { authService, reviewDir: practiceReviewsDir, targetOpts: practiceTargetOpts, userDataDir: () => app.getPath('userData'), practiceAllowed: () => practiceOnThisChannel(loadSettings()) });
+  coachIpcApi = require('./coach-ipc').register(ipcMain, { authService, reviewDir: practiceReviewsDir, targetOpts: practiceTargetOpts, userDataDir: () => app.getPath('userData'), practiceAllowed: () => practiceOnThisChannel(loadSettings()), sim: () => getActiveSim() });
 
   ipcMain.handle('review:sessions', (_evt, sim) => {
     try {

@@ -191,8 +191,18 @@ standings/relative, **live quali board** in Leaderboard Challenge, VR (catalog-g
 ### Later phases (not now)
 Race engineer on R3E (needs `frame.r3e` calls + phrases), race log from Results JSON +
 `multiplayer/results`, pit menu widget (`pit_menu_state`), team relay, Discord opt-in,
-practice/coach/training, wheel (MyFFB R3E reader), keybind import from `.rcs`.
+wheel (MyFFB R3E reader), keybind import from `.rcs`.
 Out: Setups (server-side), Reference pace (LMU sheet), Fuel tab (LMU strategy).
+
+### Coaching (claude/r3e-coach, 2026-12-08) — beta-gated, as on LMU
+Practice tab + review, AI coach (sim-aware prompt), live practice coach, Ghost HUD + the
+training widgets (not Reference Pace), Review's Coach sub-tab. `r3eLaps.ts` owns the
+ghost (GhostSelector over the combo `r3e|r3e-<layout>|class|dry`), the lap at the line and
+the trace's latG/lonG/tc/abs/steer range; heading is Ghost HUD's convention
+(`r3eHeadingDeg`). Practice + live coach only in RaceRoom Practice / Track Test (Leaderboard
+Challenge reads as qualifying: Review's Coach covers it). No shipped RaceRoom corner
+catalogue yet: corners are cut from the reference lap until one is built
+(`build-corner-catalog.js` works on R3E traces). Tests: `npm run test:r3e-coach`.
 
 ## 4. Builders (worktrees off `claude/r3e-integ`, contract commit = this doc + types)
 

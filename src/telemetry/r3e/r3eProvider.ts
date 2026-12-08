@@ -71,6 +71,8 @@ import {
   type WeatherState,
 } from '../types';
 import type { ServerConfig } from '../../server/config';
+import type { GhostReference } from '../ghostReference';
+import type { LapAtLine } from '../lmuRestProvider';
 import type {
   R3eDriverView,
   R3eLapsModule,
@@ -450,6 +452,28 @@ export class R3eProvider implements TelemetryProvider {
     return this.live;
   }
 
+  /*
+   * Coaching hooks — the three the server hands LMU's provider (Ghost HUD's
+   * switch and board reference, the live coach's lap at the line). The work
+   * lives in the laps module (r3eLaps.ts), which owns the trace and the
+   * delta clock the ghost rides.
+   */
+
+  /** Whether anything is showing Ghost HUD; while not, no ghost is chosen and no lap read. */
+  public setGhostWanted(on: boolean): void {
+    this.laps.setGhostWanted?.(on);
+  }
+
+  /** A board lap for Ghost HUD to chase instead of the own best, or `null`. */
+  public setGhostReference(ref: GhostReference | null): void {
+    this.laps.setGhostReference?.(ref);
+  }
+
+  /** Hear each lap of the driven car at the line, with its trace; `null` stops it. */
+  public setLapCompleteListener(fn: ((lap: LapAtLine) => void) | null): void {
+    this.laps.setLapCompleteListener?.(fn);
+  }
+
   private demo(nowMs: number, dtMs: number): TelemetryFrame {
     if (this.demoStartedAt < 0) this.demoStartedAt = nowMs;
     return toR3eDemo(this.fallback.poll(nowMs, dtMs), (nowMs - this.demoStartedAt) / 1000);
@@ -737,6 +761,9 @@ export class R3eProvider implements TelemetryProvider {
     const playerClassId = r3eNum(buf, 'vehicle_info.class_id');
     const playerModelId = r3eNum(buf, 'vehicle_info.model_id');
     const pedals = driving ? this.readPedals(buf, nowMs) : { throttle: 0, brake: 0, clutch: 0, steer: 0 };
+    // Read once, here, so the lap trace carries the same g the frame does.
+    const motion = driving ? readMotion(buf) : undefined;
+    const steerRangeDeg = r3eNum(buf, 'steer_wheel_range_degrees');
 
     const playerView: R3ePlayerView = {
       slotId: playerSlot,
@@ -767,6 +794,11 @@ export class R3eProvider implements TelemetryProvider {
       inPitlane,
       fuelLeft: or(fuelLeft, -1),
       incidentPoints: or(incidentPoints, -1),
+      // The coaching channels of the lap trace (r3eLaps.ts).
+      ...(motion ? { latG: motion.latG, lonG: motion.lonG } : {}),
+      ...(pedals.abs !== undefined ? { abs: pedals.abs } : {}),
+      ...(pedals.tc !== undefined ? { tc: pedals.tc } : {}),
+      ...(fin(steerRangeDeg) && steerRangeDeg > 0 ? { steerRangeDeg: Math.round(steerRangeDeg) } : {}),
     };
 
     /* --- modules ------------------------------------------------------------ */
@@ -965,7 +997,6 @@ export class R3eProvider implements TelemetryProvider {
       avgLap: paceOf(playerStanding) > 0 ? paceOf(playerStanding) : refLap,
     });
     const tyres = ownIsFocus ? readTyres(buf) : unknownTyres();
-    const motion = driving ? readMotion(buf) : undefined;
     const damage = ownIsFocus ? readDamage(buf) : undefined;
     const pit = ownIsFocus ? readPit(buf) : undefined;
     const trackLimits = ownIsFocus ? this.buildTrackLimits(buf, incidentPoints, maxIncidents, cutWarnings, playerLapsRaw, nowMs) : undefined;
@@ -1008,8 +1039,7 @@ export class R3eProvider implements TelemetryProvider {
     };
 
     const maxRpm = fin(maxRps) && maxRps > 0 ? Math.round(maxRps * RPS_TO_RPM) : 8000;
-    const steerRange = r3eNum(buf, 'steer_wheel_range_degrees');
-    if (driving && fin(steerRange) && steerRange > 0) pedals.steerRangeDeg = Math.round(steerRange);
+    if (driving && fin(steerRangeDeg) && steerRangeDeg > 0) pedals.steerRangeDeg = Math.round(steerRangeDeg);
 
     return {
       schemaVersion: TELEMETRY_SCHEMA_VERSION,
@@ -1058,6 +1088,7 @@ export class R3eProvider implements TelemetryProvider {
         },
         tyres,
         ...(lapOut.paceDeltas ? { paceDeltas: lapOut.paceDeltas } : {}),
+        ...(lapOut.ghost ? { ghost: lapOut.ghost } : {}),
         finished: finish !== undefined || finishStatus === FINISH.finished,
         ...(finish ? { finishPosition: finish.pos } : {}),
         ...(finish && finish.cls !== undefined ? { finishClassPosition: finish.cls } : {}),
@@ -1431,6 +1462,16 @@ function neutralWeather(): WeatherState {
   };
 }
 
+/**
+ * A RaceRoom yaw (radians) as the contract's heading in degrees: 0 = nose
+ * along world +Z, +90 = along +X, in (−180, 180]. Exported for the tests.
+ */
+export function r3eHeadingDeg(yawRad: number): number {
+  let h = yawRad * DEG + 180;
+  h = ((h % 360) + 360) % 360;
+  return h > 180 ? h - 360 : h;
+}
+
 /** The motion block; axis conventions in the module note. */
 function readMotion(buf: Buffer): MotionState | undefined {
   const ax = r3eNum(buf, 'player.local_acceleration.x');
@@ -1449,7 +1490,11 @@ function readMotion(buf: Buffer): MotionState | undefined {
     rollRate: round3(-or(r3eNum(buf, 'player.local_angular_velocity.z'), 0)),
     pitch: round2(or(r3eNum(buf, 'player.orientation.x'), 0) * DEG),
     roll: round2(-or(r3eNum(buf, 'player.orientation.z'), 0) * DEG),
-    heading: round1(or(r3eNum(buf, 'player.orientation.y'), 0) * DEG),
+    // The contract's heading: 0 = nose along world +Z, +90 = along +X (what
+    // Ghost HUD's camera turns by, ghost-geom.js). RaceRoom's yaw points the
+    // nose along (−sin yaw, −cos yaw) (r3eMapRadar.ts `r3eForward`), half a
+    // turn from that — so add 180°, wrapped to (−180, 180].
+    heading: round1(r3eHeadingDeg(or(r3eNum(buf, 'player.orientation.y'), 0))),
     // + = travelling to the RIGHT of the nose; +X is left, −Z forward.
     slipAngle: speedMs > 2 ? round2(Math.atan2(-vx, -vz) * DEG) : 0,
     speedMs: round2(speedMs),

@@ -17,7 +17,10 @@
  * a later `update`.
  */
 
+import type { GhostReference } from '../ghostReference';
+import type { LapAtLine } from '../lmuRestProvider';
 import type {
+  GhostState,
   PaceDeltas,
   R3eGameMode,
   R3eQualiBoard,
@@ -140,6 +143,18 @@ export interface R3ePlayerView {
   inPitlane: boolean;
   fuelLeft: number;
   incidentPoints: number;
+  /**
+   * Coaching channels for the lap trace (Practice, driving habits, the coach):
+   * lateral / longitudinal acceleration in g as `MotionState` signs them
+   * (+lat = toward the car's right), and ABS / TC "intervening now" (0/1, the
+   * pedals block's reading). Optional: absent reads as 0, as before.
+   */
+  latG?: number;
+  lonG?: number;
+  abs?: number;
+  tc?: number;
+  /** Steering wheel lock-to-lock range, degrees, when the sim publishes it. */
+  steerRangeDeg?: number;
   /** Track wetness is not published by RaceRoom; always 'dry' for boards. */
 }
 
@@ -174,10 +189,18 @@ export interface R3eLapsOutput {
   paceDeltas?: PaceDeltas;
   /** Live delta to the reference (seconds, +slower), when known. */
   lapDelta?: number;
+  /** Ghost HUD / training: the chased lap against the live one (`player.ghost`). */
+  ghost?: GhostState;
 }
 export interface R3eLapsModule {
   update(input: R3eLapsInput): R3eLapsOutput;
   reset(): void;
+  /** Whether anything shows Ghost HUD (no ghost is chosen, no lap read, while not). */
+  setGhostWanted?(on: boolean): void;
+  /** A board lap to chase instead of the own best, or `null`. */
+  setGhostReference?(ref: GhostReference | null): void;
+  /** Hear each lap of the driven car at the line, with its trace (the live coach). */
+  setLapCompleteListener?(fn: ((lap: LapAtLine) => void) | null): void;
 }
 
 export interface R3eRankedInput {
