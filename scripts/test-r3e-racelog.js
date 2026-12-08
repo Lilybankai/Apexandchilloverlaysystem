@@ -22,6 +22,11 @@
  *      offline backoff, load, the start-of-race file, an offline AI race with
  *      its session report, a live recording folded in, LMU's list never
  *      showing a RaceRoom recording.
+ *   6b. A start-of-race file the game never rewrote (Carl's ranked Imola race,
+ *      2026-12-08, fixture FxHshC): matched FORWARD to the race finishing
+ *      after it (not when another of our files starts in between — a looping
+ *      server's next race), a mid-race career list not counted as covering,
+ *      and the whole race built from RaceRoom's result (P15 from P5).
  *   7. The wiring: main routes r3e, the renderer draws RaceRoom's cards.
  *
  * Run: npm run test:r3e-racelog   (needs `npm run build` first)
@@ -272,15 +277,21 @@ async function io() {
   const s = await R.loadR3eRaceLog(SIL, { ...opts, stateDir: path.join(tmp, 'state3'), web: slow, webWaitMs: 150 });
   check('a hung site: load answers after webWaitMs', s && !s.ranked && Date.now() - t0 < 2000);
 
-  // The file as written at the start: Running, nobody looked up.
+  // The file as written at the start, and a career list with nothing on its
+  // layout (the list from before that race): Running, 0 laps, said honestly.
   const startRoot = path.join(tmp, 'start');
-  fs.mkdirSync(path.join(startRoot, 'UserData', 'Log', 'Results'), { recursive: true });
-  fs.copyFileSync(path.join(FIX, 'inprogress', 'Results', `${START}.txt`), path.join(startRoot, 'UserData', 'Log', 'Results', `${START}.txt`));
+  const startRes = path.join(startRoot, 'UserData', 'Log', 'Results');
+  fs.mkdirSync(startRes, { recursive: true });
+  fs.copyFileSync(path.join(FIX, 'inprogress', 'Results', `${START}.txt`), path.join(startRes, `${START}.txt`));
+  const startWritten = manifest.inprogress[`${START}.txt`].mtimeMs;
+  fs.utimesSync(path.join(startRes, `${START}.txt`), startWritten / 1000, startWritten / 1000);
   const before = calls.length;
   const st = await R.loadR3eRaceLog(START, { ...opts, userRoot: startRoot, ownUserId: OWN });
-  check('start-of-race file: Running, 0 laps', st && st.finishStatus === 'Running' && st.laps === 0, st && st.finishStatus);
-  check('start-of-race file: says so', st && /No laps yet/.test(st.events[st.events.length - 1].text));
-  check('start-of-race file: no web lookup', calls.length === before);
+  check('start file, no result: Running, 0 laps', st && st.finishStatus === 'Running' && st.laps === 0 && !st.ranked, st && st.finishStatus);
+  check('start file, no result: says so', st && /never updated it/.test(st.events[st.events.length - 1].text));
+  check('start file, no result: no race fetched', !calls.slice(before).some((u) => /multiplayer\/results/.test(u)));
+
+  await startFileFromWeb(tmp, startWritten);
 
   // An offline AI race with its session report.
   const aiRoot = path.join(tmp, 'ai');
@@ -358,6 +369,118 @@ async function io() {
 }
 
 /* ---------------------------------------------------------------------- */
+/**
+ * 2026-12-08, Carl's ranked Imola race: the game wrote the file at the start
+ * (10:17) and never rewrote it; RaceRoom closed the race at 10:34 (1096 s
+ * later, far outside the ±600 s finish match). Finished P15 from P5.
+ */
+async function startFileFromWeb(tmp, startWritten) {
+  console.log('6b. a start-of-race file filled in from RaceRoom\'s result');
+  const file = R.parseResultsText(readFix('inprogress', 'Results', `${START}.txt`));
+  const careerNow = W.parseCareer(JSON.parse(readFix('web', 'career-now.json')));
+  const webC = W.parseWebRace(JSON.parse(readFix('web', 'FxHshC.json')));
+  const startS = Math.round(R.parseLocalTime(file.time) / 1000);
+  const C = careerNow.find((e) => e.raceHash === 'FxHshC');
+  check('fixture: a start file (nobody on a lap)', R.isStartFile(file) && !R.isStartFile(sil));
+  check('the finish is far outside the ±600 s match', C && C.finishedAt - Math.round(startWritten / 1000) > 600 &&
+    W.matchCareerEntry({ layoutId: 1850, writtenAtS: Math.round(startWritten / 1000) }, careerNow) === null);
+  check('start match: the race finishing after the file → FxHshC',
+    W.matchStartFile({ layoutId: 1850, startS }, careerNow, [startS - 300])?.raceHash === 'FxHshC');
+  // A later race on the same looping server, and a file of ours in between.
+  const D = { raceHash: 'FxHshD', finishedAt: C.finishedAt + 1500, layoutId: 1850, startPosition: 3, finishPosition: 4, playersCount: 20 };
+  const onlyD = [...careerNow.filter((e) => e !== C), D];
+  const between = C.finishedAt + 300; // we joined the next race after leaving this one
+  check('the next race on the server is NOT this file\'s when another file starts in between',
+    W.matchStartFile({ layoutId: 1850, startS }, onlyD, [startS, between]) === null);
+  check('…and without a file in between it would be (the rule is what rejects it)',
+    W.matchStartFile({ layoutId: 1850, startS }, onlyD, [startS])?.raceHash === 'FxHshD');
+  check('nearest finish after the file wins', W.matchStartFile({ layoutId: 1850, startS }, [D, C], [startS, between])?.raceHash === 'FxHshC');
+  check('a finish before the file: no', W.matchStartFile({ layoutId: 1850, startS: C.finishedAt + 120 }, [C], []) === null);
+  check('past the 3 h horizon: no', W.matchStartFile({ layoutId: 1850, startS: C.finishedAt - W.START_FILE_HORIZON_S - 10 }, [C], []) === null);
+  check('another layout: no', W.matchStartFile({ layoutId: 12389, startS }, [C], []) === null);
+
+  // The build: the race is the web's.
+  const log = R.buildR3eRaceLog({ id: START, file, writtenAtMs: startWritten, ownUserId: OWN, names, web: webC });
+  check('finished P15 from P5', log.finishPosition === 15 && log.gridPosition === 5 && log.finishStatus === 'Finished', `${log.finishPosition} ${log.gridPosition} ${log.finishStatus}`);
+  check('8 laps, best lap from the valid ones', log.laps === 8 && log.bestLapMs > 100000);
+  check('car and class from the local file', log.vehicle === 'Volvo S40 Super Touring' && log.carClass === 'Super Touring');
+  check('ranked: rating −36.785, rep +0.595, 25 points', log.ranked && log.ranked.ratingChange === -36.785 &&
+    log.ranked.reputationChange === 0.595 && log.ranked.incidentPoints === 25);
+  const rows = log.classification;
+  const byPos = (p) => rows.find((r) => r.position === p);
+  check('22 rows, ours P15', rows.length === 22 && byPos(15).ours);
+  check('winner: total time; ours: a gap', byPos(1).totalMs > 900000 && byPos(1).gapMs === null && byPos(15).gapMs > 0);
+  check('our total = the sum of our published laps', byPos(15).totalMs === webC.drivers.find((d) => d.userId === OWN).laps.reduce((s, l) => s + l.time, 0));
+  check('P18–P21 disconnected, P22 (unserved penalty, behind 1-lap cars) DQ',
+    [18, 19, 20, 21].every((p) => byPos(p).status === 'Disconnected') && byPos(22).status === 'DQ');
+  check('the field\'s rating changes', rows.every((r) => typeof r.ratingChange === 'number'));
+  const ev = log.events;
+  check('a lap line per published lap', ev.filter((e) => e.kind === 'lap').length === 8);
+  check('places lap by lap from RaceRoom (the chart has real data)', ev.filter((e) => e.kind === 'position').length >= 1 && ev[0].detail.position === 5);
+  check('finish line, not "no laps"', /^Chequered flag\. Finished P15, 8 laps$/.test(ev[ev.length - 1].text) && !ev.some((e) => /never updated/.test(e.text)));
+  check('endedAt runs to the race\'s end, not the file\'s write', R.endedAtMs(log, startWritten) > startWritten + 10 * 60_000);
+
+  // IO, against a fake site that serves the career as it was mid-race, then after.
+  const root = path.join(tmp, 'start2');
+  const res = path.join(root, 'UserData', 'Log', 'Results');
+  fs.mkdirSync(res, { recursive: true });
+  fs.copyFileSync(path.join(FIX, 'inprogress', 'Results', `${START}.txt`), path.join(res, `${START}.txt`));
+  fs.utimesSync(path.join(res, `${START}.txt`), startWritten / 1000, startWritten / 1000);
+  let clock = startWritten + 5 * 60_000; // mid-race, whenever the test runs
+  let career = 'career.json'; // mid-race: the race is not listed yet
+  const calls = [];
+  const serve = async (url) => {
+    calls.push(url);
+    if (/career\?json$/.test(url)) return JSON.parse(readFix('web', career));
+    const m = /\/multiplayer\/results\/(\w+)$/.exec(url);
+    if (m && fs.existsSync(path.join(FIX, 'web', `${m[1]}.json`))) return JSON.parse(readFix('web', `${m[1]}.json`));
+    throw Object.assign(new Error('HTTP 404'), { status: 404 });
+  };
+  const stateDir = path.join(tmp, 'state-start');
+  const web = new W.R3eRaceWeb({ dir: path.join(stateDir, 'r3e'), fetchJson: serve, spacingMs: 0, now: () => clock });
+  const o = { userRoot: root, stateDir, names: tables, web, ownUserId: OWN };
+  const mid = await R.loadR3eRaceLog(START, o);
+  check('mid-race career: not matched yet', mid && !mid.ranked && mid.finishStatus === 'Running');
+  career = 'career-now.json';
+  clock += 60_000;
+  await R.loadR3eRaceLog(START, o);
+  check('a minute later: the list is not re-asked', calls.filter((u) => /career/.test(u)).length === 1);
+  clock += 3 * 60_000;
+  const after = await R.loadR3eRaceLog(START, o);
+  check('a mid-race list does not count as covering: re-asked, matched', after && after.ranked && after.ranked.raceHash === 'FxHshC' &&
+    calls.filter((u) => /career/.test(u)).length === 2, calls.join(' '));
+  const links = JSON.parse(fs.readFileSync(path.join(stateDir, 'r3e', 'links.json'), 'utf8'));
+  check('the link is remembered', links[START] === 'FxHshC');
+  const listed = await R.listR3eRaceLogs(o);
+  check('the list shows it finished P15 with its swing', listed[0].id === START && listed[0].finishPosition === 15 && listed[0].ratingChange === -36.785);
+
+  // Looping server: we left at the start and joined the next race, whose file
+  // starts before the next race's finish. Its finish is not this file's.
+  const root2 = path.join(tmp, 'start3');
+  const res2 = path.join(root2, 'UserData', 'Log', 'Results');
+  fs.mkdirSync(res2, { recursive: true });
+  fs.copyFileSync(path.join(FIX, 'inprogress', 'Results', `${START}.txt`), path.join(res2, `${START}.txt`));
+  fs.utimesSync(path.join(res2, `${START}.txt`), startWritten / 1000, startWritten / 1000);
+  const next = new Date((C.finishedAt + 300) * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const nextName = `${next.getFullYear()}_${pad(next.getMonth() + 1)}_${pad(next.getDate())}_${pad(next.getHours())}_${pad(next.getMinutes())}_${pad(next.getSeconds())}_Practice.txt`;
+  fs.writeFileSync(path.join(res2, nextName), JSON.stringify({ header: { time: '' }, event: { layoutId: 1850 }, drivers: [] }));
+  const loopCareer = { context: { c: { raceList: { GetUserMpRatingProgressResult: { Entries: [
+    { RaceHash: 'FxHshD', RaceFinishTime: D.finishedAt, TrackLayoutId: { Id: 1850 }, StartPosition: 3, FinishPosition: 4, PlayersCount: 20 },
+  ] } } } } };
+  const web2 = new W.R3eRaceWeb({
+    dir: path.join(tmp, 'state-loop', 'r3e'),
+    spacingMs: 0,
+    fetchJson: async (url) => {
+      if (/career/.test(url)) return loopCareer;
+      throw Object.assign(new Error('HTTP 404'), { status: 404 });
+    },
+  });
+  const loop = await R.loadR3eRaceLog(START, { userRoot: root2, stateDir: path.join(tmp, 'state-loop'), names: tables, web: web2, ownUserId: OWN });
+  check('looping server: the next race is not claimed', loop && !loop.ranked && loop.finishStatus === 'Running');
+}
+
+/* ---------------------------------------------------------------------- */
 function wiring() {
   console.log('7. wiring');
   check('final-lap words per sim', finalLapWords('r3e') === 'Final lap' && finalLapWords('iracing') === 'White flag: final lap' && /^Chequered/.test(finalLapWords('lmu')));
@@ -379,7 +502,8 @@ function wiring() {
   // The fixtures stay anonymous.
   const all = [sil, man, R.parseResultsText(readFix('inprogress', 'Results', `${START}.txt`))];
   check('fixture names are anonymised', all.every((f) => f.drivers.every((d) => d.userId === 0 || /^Driver \d+$/.test(d.name))));
-  check('web fixture names are anonymised', [webSil, webMan].every((w) => w.drivers.every((d) => /^Driver \d+$/.test(d.fullName))));
+  const webC = W.parseWebRace(JSON.parse(readFix('web', 'FxHshC.json')));
+  check('web fixture names are anonymised', [webSil, webMan, webC].every((w) => w.drivers.every((d) => /^Driver \d+$/.test(d.fullName))));
 }
 
 (async () => {

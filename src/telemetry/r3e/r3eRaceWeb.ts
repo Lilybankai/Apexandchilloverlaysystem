@@ -193,6 +193,39 @@ export function matchCareerEntry(
   return best;
 }
 
+/** How long after a start-of-race file its race may finish, s (a ranked race is ~15–30 min). */
+export const START_FILE_HORIZON_S = 3 * 3600;
+
+/**
+ * The career entry for a results file the game wrote as the race STARTED and
+ * never rewrote (2026-12-08: a ranked Imola race, file at 10:17, RaceRoom's
+ * finish at 10:34 — 1096 s, far outside {@link MATCH_WINDOW_S}). The race
+ * finishes AFTER the file: the same layout, finishing in
+ * [startS − 60, startS + {@link START_FILE_HORIZON_S}], nearest after wins —
+ * unless another of our results files starts between the file and that
+ * finish (we left and joined the next race on a looping server, whose finish
+ * is then that file's, not this one's). `otherStartsS`: every results file's
+ * start, unix s (this file's own may be among them; only later ones count).
+ */
+export function matchStartFile(
+  file: { layoutId: number; startS: number },
+  entries: readonly R3eCareerEntry[],
+  otherStartsS: readonly number[],
+): R3eCareerEntry | null {
+  let best: R3eCareerEntry | null = null;
+  for (const e of entries) {
+    if (e.layoutId && file.layoutId && e.layoutId !== file.layoutId) continue;
+    if (e.finishedAt < file.startS - 60 || e.finishedAt > file.startS + START_FILE_HORIZON_S) continue;
+    if (!best || e.finishedAt < best.finishedAt) best = e;
+  }
+  if (!best) return null;
+  const finish = best.finishedAt;
+  // A file starting strictly after ours (a minute of slack for our own
+  // session's siblings) and before that finish: we were elsewhere by then.
+  if (otherStartsS.some((s) => s > file.startS + 60 && s < finish)) return null;
+  return best;
+}
+
 /* -------------------------------------------------------------------------- */
 /*  The fetcher with its caches                                               */
 /* -------------------------------------------------------------------------- */
