@@ -119,12 +119,19 @@ const normalizeCache = new Map<string, string>();
  * Note that {@link isFasterClass}/{@link classRank} know only the LMU order, so
  * an iRacing class is "unknown" to them and never raises a faster-class flag;
  * the iRacing provider ranks classes by the sim's own `CarClassRelSpeed`.
+ *
+ * RaceRoom (`'r3e'`) takes the iRacing path for the same reason: its classes
+ * are the `r3e-data.json` names (`"Super Touring"`, `"GTR 3"`, `"DTM 2026"`…)
+ * and the boards key on them as RaceRoom spells them. Checked against all 104
+ * classes in the 2026-12 `r3e-data.json`: exactly one (`"GTE"`) spells an LMU
+ * category, so {@link isFasterClass} — which needs BOTH classes known — can
+ * never compare two RaceRoom classes and stays `false` for every R3E pair.
  */
 export function normalizeClassFor(
   sim: string,
   raw: string | undefined | null,
 ): string | undefined {
-  if (sim === 'iracing') {
+  if (sim === 'iracing' || sim === 'r3e') {
     const t = (raw ?? '').trim();
     return t ? t : undefined;
   }

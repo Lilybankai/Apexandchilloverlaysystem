@@ -159,9 +159,16 @@ export interface LapDetailResult {
  * `referencePace.ts` documents, and not one this function can fix.
  */
 export function mapKeyForLap(
-  lap: Pick<LapRecord, 'track' | 'trackConfig' | 'trackLengthM'> & { sim?: string },
+  lap: Pick<LapRecord, 'track' | 'trackConfig' | 'trackLengthM'> & { sim?: string; trackKey?: string },
 ): string {
   const len = Number(lap.trackLengthM) || 0;
+  if (lap.sim === 'r3e') {
+    // RaceRoom laps carry the layout in their board key (`r3e-<layoutId>`), and
+    // the map is learned under that same name (`r3e/r3eMapRadar.ts`) — the
+    // layout, never the venue's display name, which several layouts share.
+    const m = /^r3e-(\d+)$/.exec(lap.trackKey || '');
+    if (m) return trackKey(`r3e-${m[1]}`, undefined, len);
+  }
   if (lap.sim === 'iracing') {
     // The iRacing provider learns its map under `iracing-<display name>` plus
     // the layout (so it can never collide with an LMU circuit of the same
