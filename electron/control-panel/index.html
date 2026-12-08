@@ -275,6 +275,11 @@
       <button class="tab" type="button" data-tab="iracingboard" data-sims="iracing">
         <svg class="icon"><use href="#i-trophy" /></svg><span class="tab__label">Leaderboard</span>
       </button>
+      <!-- RaceRoom's own boards (migration 0051): the same board again, on
+           RaceRoom's tracks rows (one per layout, `r3e-<layoutId>`). -->
+      <button class="tab" type="button" data-tab="r3eboard" data-sims="r3e">
+        <svg class="icon"><use href="#i-trophy" /></svg><span class="tab__label">Leaderboard</span>
+      </button>
       <button class="tab" type="button" data-tab="schedule" data-sims="lmu">
         <svg class="icon"><use href="#i-calendar" /></svg><span class="tab__label">Schedule</span>
       </button>
@@ -1744,6 +1749,89 @@
                 Drive a clean lap in iRacing with Apex running and it is uploaded
                 here on its own. Each circuit and class gets its own board, with
                 dry, damp and wet kept apart, exactly as on LMU's.
+              </p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== RACEROOM LEADERBOARD ======================= -->
+    <!-- The iRacing board's twin for RaceRoom (migration 0051), painted by
+         the same createLeaderboard. One board per track LAYOUT and class; no
+         reference pace (Ohne Speed's sheet is LMU's). RaceRoom publishes no
+         track wetness, so its laps are dry boards only. -->
+    <section class="view" data-view="r3eboard" data-sims="r3e">
+      <div class="wrap">
+        <div class="view__head">
+          <div>
+            <h1 class="view__title">Leaderboard <span class="chip view__simchip" data-tone="cyan">RaceRoom</span></h1>
+            <p class="view__sub">
+              The league's best RaceRoom laps, ranked — its own boards, kept
+              apart from LMU's and iRacing's.
+            </p>
+          </div>
+        </div>
+
+        <div class="lbgrid">
+          <aside class="card lbside">
+            <label class="field">
+              <span class="field__label">Track</span>
+              <select class="field__input" id="r3eboard-track"></select>
+            </label>
+
+            <div class="field">
+              <span class="field__label">Car class</span>
+              <div class="clschips" id="r3eboard-classes"></div>
+            </div>
+
+            <div class="field" id="r3eboard-cond-field" hidden>
+              <span class="field__label">Conditions</span>
+              <div class="clschips" id="r3eboard-conditions"></div>
+              <span class="field__hint">
+                Each surface is its own board — a wet lap is never ranked
+                against a dry one.
+              </span>
+            </div>
+
+            <label class="field">
+              <span class="field__label">Car</span>
+              <select class="field__input" id="r3eboard-car"></select>
+              <span class="field__hint">
+                Narrows the board. Rankings are per class, so leaving this on
+                <em>All cars</em> is the real board.
+              </span>
+            </label>
+
+            <div class="dbnote">
+              <svg class="icon"><use href="#i-database" /></svg>
+              <span>Best clean RaceRoom laps, uploaded from every member's app.</span>
+            </div>
+          </aside>
+
+          <section class="card lbmain lbmain--nopace">
+            <div class="card__head">
+              <h2 class="card__title" id="r3eboard-title">Leaderboard</h2>
+              <span class="card__meta" id="r3eboard-count"></span>
+            </div>
+
+            <div class="lbhead lbhead--board" id="r3eboard-head">
+              <span>Pos</span><span>Driver</span><span>Car</span><span>Lap</span><span>Gap</span><span>Pace</span><span></span>
+            </div>
+
+            <ul class="lblist" id="r3eboard-list"></ul>
+
+            <p class="lbnote" id="r3eboard-cmpnote" hidden></p>
+
+            <p class="weekempty" id="r3eboard-empty">Loading the league boards…</p>
+
+            <div class="lbwelcome" id="r3eboard-welcome" hidden>
+              <span class="lbwelcome__icon"><svg class="icon"><use href="#i-trophy" /></svg></span>
+              <p class="lbwelcome__title">No RaceRoom laps on the boards yet</p>
+              <p class="lbwelcome__text">
+                Drive a clean lap in RaceRoom with Apex running and it is uploaded
+                here on its own. Each track layout and class gets its own board,
+                exactly as on LMU's.
               </p>
             </div>
           </section>

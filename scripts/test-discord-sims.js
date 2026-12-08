@@ -67,7 +67,7 @@ async function flows() {
   await dc.refresh();
   check('refresh: the cloud has 0048', last && last.simsAvailable === true);
   check('refresh: personal channel carries its sims', last.personal[0].sims.join() === 'lmu');
-  check('state lists both sims', last.sims.join() === 'lmu,iracing');
+  check('state lists every sim (LMU, iRacing, RaceRoom — 0051)', last.sims.join() === 'lmu,iracing,r3e');
 
   calls.length = 0;
   const res = await dc.saveChannel({ id: 'ch1', label: 'Mine', sims: ['lmu', 'iracing'] });

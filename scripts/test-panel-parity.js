@@ -246,6 +246,20 @@ const PANEL_CONTRACT = {
   'irboard-cmpnote': 'p',
   'irboard-welcome': 'div',
 
+  // RaceRoom's boards (0051) — the iRacing board's markup again, its own ids.
+  'r3eboard-track': 'select',
+  'r3eboard-classes': 'div',
+  'r3eboard-cond-field': 'div',
+  'r3eboard-conditions': 'div',
+  'r3eboard-car': 'select',
+  'r3eboard-title': 'h2',
+  'r3eboard-count': 'span',
+  'r3eboard-head': 'div',
+  'r3eboard-list': 'ul',
+  'r3eboard-empty': 'p',
+  'r3eboard-cmpnote': 'p',
+  'r3eboard-welcome': 'div',
+
   // The kit's RankBar, twice — Dashboard (`rank-*`) and Leaderboard (`lb-*`).
   // Contracted separately because they are the same component at two ids, and
   // losing one silently would leave the other looking perfectly fine.

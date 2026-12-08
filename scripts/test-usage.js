@@ -411,7 +411,8 @@ console.log('\nFeature catalog — the slugs are a contract');
     path.join(__dirname, '..', 'electron', 'control-panel', 'index.html'),
     'utf8',
   );
-  const inMarkup = [...html.matchAll(/<button class="tab"[^>]*data-tab="([a-z]+)"/g)].map(
+  // Digits allowed: RaceRoom's board tab is `r3eboard`.
+  const inMarkup = [...html.matchAll(/<button class="tab"[^>]*data-tab="([a-z0-9]+)"/g)].map(
     (m) => m[1],
   );
   const missing = inMarkup.filter((id) => !catalog.TABS.some((t) => t.id === id));

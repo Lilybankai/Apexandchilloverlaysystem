@@ -4172,13 +4172,14 @@ function trainingStatusForUi() {
 /**
  * The sim a board or lap-list request is about, from the renderer.
  *
- * A whitelist rather than a pass-through: the league's boards exist for LMU and
- * iRacing only (migration 0047), and anything else — absent, misspelt, a value
- * from a newer renderer — is LMU, which is what every call meant before iRacing
- * support and what an installed client still sends.
+ * A whitelist rather than a pass-through: the league's boards exist for LMU,
+ * iRacing (migration 0047) and RaceRoom (0051) only, and anything else —
+ * absent, misspelt, a value from a newer renderer — is LMU, which is what every
+ * call meant before iRacing support and what an installed client still sends.
  */
+const BOARD_SIMS = ['lmu', 'iracing', 'r3e'];
 function boardSim(value) {
-  return value === 'iracing' ? 'iracing' : 'lmu';
+  return BOARD_SIMS.includes(value) ? value : 'lmu';
 }
 
 /**
