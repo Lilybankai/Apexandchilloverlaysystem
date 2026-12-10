@@ -107,10 +107,18 @@ const {
  * The order here is the order shown in the control panel. `id` matches the
  * ?w=<id> value understood by overlay/widget.html and the widget's
  * data-widget attribute.
+ *
+ * `category` and `tagline` are the Overlays gallery's (control-panel/
+ * overlay-gallery.js): the filter chip a widget sits under (race, car,
+ * timing, pit or flags) and the one plain line under its picture.
+ * `description` stays the longer wording for the detail page and the
+ * Streamers / Training cards.
  */
 const OVERLAY_CATALOG = [
   {
     id: 'standings',
+    category: 'race',
+    tagline: 'The whole field in order, with gaps and who is in the pits',
     label: 'Standings',
     description: 'Full field, gaps, pit status',
     // The tower fills whatever width the Browser Source is given (single.css),
@@ -132,9 +140,17 @@ const OVERLAY_CATALOG = [
         '(800 × 600) is wide enough but not tall enough for a full grid.',
     },
   },
-  { id: 'relative', label: 'Relative / Timing', description: 'Nearest cars, live delta' },
+  {
+    id: 'relative',
+    category: 'race',
+    tagline: 'The cars around you on track and the gap to each one',
+    label: 'Relative / Timing',
+    description: 'Nearest cars, live delta',
+  },
   {
     id: 'delta',
+    category: 'timing',
+    tagline: 'Up or down on your best lap, right now',
     label: 'Delta',
     description: 'Live gap to your best lap — or, in iRacing, to the session best, your optimal or your last lap',
     // Which lap the bar measures against (2026-12-07). iRacing publishes a live
@@ -153,9 +169,17 @@ const OVERLAY_CATALOG = [
       { id: 'last', label: 'My last lap' },
     ],
   },
-  { id: 'pacedelta', label: 'Pace Delta', description: 'Time and speed gained or lost against your best laps' },
+  {
+    id: 'pacedelta',
+    category: 'timing',
+    tagline: 'Where you gain and lose time against your best laps',
+    label: 'Pace Delta',
+    description: 'Time and speed gained or lost against your best laps',
+  },
   {
     id: 'refpace',
+    category: 'timing',
+    tagline: 'How your lap compares with the class benchmark',
     label: 'Reference Pace',
     description: "Your lap vs the class benchmark — Alien to Offline (times by Ohne Speed)",
     // `sims` (generic, like `gated`): the sims this widget is offered for.
@@ -163,8 +187,20 @@ const OVERLAY_CATALOG = [
     // tracks and classes. See overlayOnThisChannel.
     sims: ['lmu'],
   },
-  { id: 'weather', label: 'Weather', description: 'Current conditions and forecast' },
-  { id: 'fuel', label: 'Fuel Calculator', description: 'Per-lap use, laps left, pit window' },
+  {
+    id: 'weather',
+    category: 'flags',
+    tagline: 'Conditions now and what is on the way',
+    label: 'Weather',
+    description: 'Current conditions and forecast',
+  },
+  {
+    id: 'fuel',
+    category: 'pit',
+    tagline: 'Fuel per lap, laps left and when to stop',
+    label: 'Fuel Calculator',
+    description: 'Per-lap use, laps left, pit window',
+  },
   // The Fuel Planner (`fuelplan`) is deliberately not listed: it is hidden
   // from every channel. Its page (widget.html?w=fuelplan) still loads, so an
   // OBS source someone already made keeps working; nothing in the panel or the
@@ -172,6 +208,8 @@ const OVERLAY_CATALOG = [
   // (generic: the card renderer draws it for any entry) to flag a rebuilt widget.
   {
     id: 'tyres',
+    category: 'car',
+    tagline: 'Temperature of all four tyres',
     label: 'Tyre Temps',
     description: 'Four-corner temperatures',
     // LMU only (2026-12-01, Carl). iRacing refreshes tyre temps and wear only
@@ -184,6 +222,8 @@ const OVERLAY_CATALOG = [
   },
   {
     id: 'speedo',
+    category: 'car',
+    tagline: 'Speed, revs and gear, drawn like a real dash',
     label: 'Speedo Cluster',
     description:
       'Speed, revs and gear, plus fuel, energy and hybrid battery — the panel lights up with the revs',
@@ -231,15 +271,49 @@ const OVERLAY_CATALOG = [
       { id: 'amg', label: 'GT3 — Mercedes-AMG' },
     ],
   },
-  { id: 'pedals', label: 'Pedal Inputs', description: 'Throttle, brake and clutch trace' },
-  { id: 'pedalsv', label: 'Pedal Inputs (Vertical)', description: 'Pedal levels as rising bars, plus the steering angle', ingameDefault: false },
-  { id: 'motion', label: 'Motion (G / Rotation / Attitude)', description: 'G-forces, how the car is turning and sliding, pitch and roll', ingameDefault: false },
+  {
+    id: 'pedals',
+    category: 'car',
+    tagline: 'Your throttle, brake and clutch as a live trace',
+    label: 'Pedal Inputs',
+    description: 'Throttle, brake and clutch trace',
+  },
+  {
+    id: 'pedalsv',
+    category: 'car',
+    tagline: 'Pedals as rising bars, plus your steering angle',
+    label: 'Pedal Inputs (Vertical)',
+    description: 'Pedal levels as rising bars, plus the steering angle',
+    ingameDefault: false,
+  },
+  {
+    id: 'motion',
+    category: 'car',
+    tagline: 'G-forces and how the car is turning and sliding',
+    label: 'Motion (G / Rotation / Attitude)',
+    description: 'G-forces, how the car is turning and sliding, pitch and roll',
+    ingameDefault: false,
+  },
   // iRacing publishes no per-component damage: there the panel carries its repair
   // flags, meatball, fast repairs, tow clock and the live pit service instead.
-  { id: 'damage', label: 'Damage & Repair', description: "What's broken and the sim's own repair time in LMU; repairs needed, fast repairs, tow and pit service in iRacing" },
-  { id: 'radar', label: 'Proximity Radar', description: 'Spotter view — cars alongside, ahead and behind' },
+  {
+    id: 'damage',
+    category: 'car',
+    tagline: 'What is broken and how long the fix takes',
+    label: 'Damage & Repair',
+    description: "What's broken and the sim's own repair time in LMU; repairs needed, fast repairs, tow and pit service in iRacing",
+  },
+  {
+    id: 'radar',
+    category: 'race',
+    tagline: 'Cars alongside you, so you know when it is clear',
+    label: 'Proximity Radar',
+    description: 'Spotter view — cars alongside, ahead and behind',
+  },
   {
     id: 'trackmap',
+    category: 'race',
+    tagline: 'The circuit with every car on it',
     label: 'Track Map',
     description: 'The circuit with every car on it — learned from your first lap',
     // 'ribbon' is the original raised 2.5-D road; 'flat' is the plain top-down
@@ -252,6 +326,8 @@ const OVERLAY_CATALOG = [
   },
   {
     id: 'limits',
+    category: 'flags',
+    tagline: 'Track-limit or incident points, and how close the penalty is',
     label: 'Track Limits',
     description: 'Track-limit points (LMU) or incident points (iRacing) this session, how close you are to the penalty, and what each one cost',
     // LMU's trace-limits feed and its penalty points; on iRacing the same panel
@@ -259,6 +335,8 @@ const OVERLAY_CATALOG = [
   },
   {
     id: 'racecontrol',
+    category: 'flags',
+    tagline: 'Start lights, flags and pit-limiter prompts',
     label: 'Race Control',
     description: 'Start lights, green flag, yellows, blue, black and meatball flags, and the pit-limiter prompts',
   },
@@ -267,6 +345,8 @@ const OVERLAY_CATALOG = [
   // layer — so it defaults out of the in-game set.
   {
     id: 'mfd',
+    category: 'pit',
+    tagline: 'Set up your next pit stop with a click',
     label: 'MFD Control',
     description: 'Set pit strategy from the overlay — open in a browser to click',
     ingameDefault: false,
@@ -287,6 +367,8 @@ const OVERLAY_CATALOG = [
   // default, like the MFD.
   {
     id: 'irpit',
+    category: 'pit',
+    tagline: 'Your next iRacing pit stop, and the stop as it happens',
     label: 'iRacing Pit',
     description: 'Fuel, tyres, pressures, fast repair and tear-off for the next stop, the stop as it happens, and the last pit tyre reading (iRacing)',
     ingameDefault: false,
@@ -306,6 +388,8 @@ const OVERLAY_CATALOG = [
   // track and comes up in the pit lane by itself.
   {
     id: 'r3epit',
+    category: 'pit',
+    tagline: 'Your next RaceRoom stop and the pit window',
     label: 'RaceRoom Pit',
     description: 'Pit window, the stop booked in the pit menu with the damage it fixes, and the stop or drive-through as it happens (RaceRoom)',
     sims: ['r3e'],
@@ -323,6 +407,8 @@ const OVERLAY_CATALOG = [
   // Streamers tab rather than the main Overlays grid.
   {
     id: 'chat',
+    category: 'race',
+    tagline: 'Your Twitch and YouTube chat on screen',
     label: 'Stream Chat',
     description: 'YouTube and Twitch chat on screen — link your accounts on the Streamers tab',
     ingameDefault: false,
@@ -1294,6 +1380,9 @@ function normalizeBindings(stored, defaults) {
   return out;
 }
 
+/** The Overlays gallery's picture service (overlay-gallery.js), once registered. */
+let overlayGallery = null;
+
 /** Persist settings to userData, tolerant of transient write failures. */
 function saveSettings(settings) {
   try {
@@ -1316,6 +1405,9 @@ function saveSettings(settings) {
   } catch {
     /* not up yet */
   }
+  // A changed style, BG or text size re-shoots that widget's gallery picture.
+  // Debounced inside, and idle until the Overlays tab has been opened.
+  if (overlayGallery) overlayGallery.settingsChanged();
 }
 
 /**
@@ -5653,6 +5745,29 @@ function registerIpc() {
   // Fair comparison laps (coach): `practice:targets`, `review:fairChips`, and
   // the board-lap target behind `opts.targetLapId` below. See fair-ipc.js.
   const fairIpc = require('./fair-ipc').register(ipcMain, { auth: authService, userData: () => app.getPath('userData') });
+
+  // The Overlays gallery's pictures: real captures of each widget's OBS page
+  // and track backdrops read out of the driver's own LMU install. Idle until
+  // the panel first opens the Overlays tab. See overlay-gallery.js.
+  overlayGallery = require('./overlay-gallery').register(ipcMain, {
+    BrowserWindow,
+    userData: () => app.getPath('userData'),
+    appVersion: () => app.getVersion(),
+    baseUrl,
+    serverRunning: () => !!status.running,
+    overlays: overlaysForUi,
+    loadSettings,
+    lmuPaths: () => {
+      try {
+        return require(path.join(__dirname, '..', 'dist', 'server', 'lmuKeybinds.js'));
+      } catch {
+        return null;
+      }
+    },
+    send: (channel, payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+    },
+  });
 
   /**
    * One practice session's debrief: laps against the lap that was chased —
