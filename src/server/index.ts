@@ -288,6 +288,35 @@ export interface StandingsView {
   irdelta: 'on' | 'off';
   /** iRacing only: the licence chip after the class dot. */
   lic: 'on' | 'off';
+  /*
+   * Per-element switches (2026-12): every part of a row can be turned off, so
+   * an operator who only wants "name and VE" gets a tower that is exactly that
+   * — and the width the columns gave up goes to the names. All on by default
+   * (the tower as it always was). Distinct names from `pos` / `gap` above,
+   * which already mean something else (the header's count, the gap's mode).
+   */
+  /** The POS column (position in class). */
+  place: 'on' | 'off';
+  /** The ± column (places gained / lost in class since the start). */
+  gained: 'on' | 'off';
+  /** The car number before the driver's name ("#7"). */
+  num: 'on' | 'off';
+  /** The class-colour square at the head of the driver cell. */
+  classdot: 'on' | 'off';
+  /** The manufacturer badge. */
+  brand: 'on' | 'off';
+  /** LMU only: the Driver Rating plaque and the driver's safety badge. */
+  ratings: 'on' | 'off';
+  /** The GAP / INT column (what it counts is {@link gap}). */
+  gapcol: 'on' | 'off';
+  /** The LAST lap column. */
+  last: 'on' | 'off';
+  /** The BEST lap column. */
+  best: 'on' | 'off';
+  /** LMU only: the VE (virtual energy) column. */
+  ve: 'on' | 'off';
+  /** The pit-lane flag column at the right edge. */
+  pit: 'on' | 'off';
 }
 
 /** @see Appearance.relative */
@@ -298,6 +327,44 @@ export interface RelativeView {
   ir: 'on' | 'off';
   /** iRacing only: the licence chip, as StandingsView.lic. */
   lic: 'on' | 'off';
+  /** LMU only: the VE (virtual energy) cell — % and a thin bar, as the tower's. */
+  ve: 'on' | 'off';
+  /** The signed gap column. */
+  gap: 'on' | 'off';
+  /** The pit-lane flag column. */
+  pit: 'on' | 'off';
+  /** The car number before the driver's name. */
+  num: 'on' | 'off';
+}
+
+/**
+ * The on/off keys of each view, all of which default to `'on'` except the
+ * tower's `avg`. One list, so {@link setAppearance} can carry every one of them
+ * through — a key missing from its rebuild is a key every OBS source silently
+ * ignores (the trap documented there, hit three times before this list).
+ */
+const STANDINGS_SWITCHES = [
+  'avg', 'pen', 'ir', 'irdelta', 'lic',
+  'place', 'gained', 'num', 'classdot', 'brand', 'ratings',
+  'gapcol', 'last', 'best', 've', 'pit',
+] as const;
+const RELATIVE_SWITCHES = ['pen', 'ir', 'lic', 've', 'gap', 'pit', 'num'] as const;
+
+/**
+ * The `keys` of `from` that are a legal `'on'` / `'off'`, each falling back to
+ * `current`'s value — so a caller sending one switch changes that switch alone.
+ */
+function onOffFrom<K extends string>(
+  from: Partial<Record<K, unknown>>,
+  current: Record<K, 'on' | 'off'>,
+  keys: readonly K[],
+): Record<K, 'on' | 'off'> {
+  const out = {} as Record<K, 'on' | 'off'>;
+  for (const k of keys) {
+    const val: unknown = from[k];
+    out[k] = val === 'on' ? 'on' : val === 'off' ? 'off' : current[k];
+  }
+  return out;
 }
 
 /** URL the overlays read their appearance from. */
@@ -338,8 +405,19 @@ const appearance: Appearance = {
     ir: 'on',
     irdelta: 'on',
     lic: 'on',
+    place: 'on',
+    gained: 'on',
+    num: 'on',
+    classdot: 'on',
+    brand: 'on',
+    ratings: 'on',
+    gapcol: 'on',
+    last: 'on',
+    best: 'on',
+    ve: 'on',
+    pit: 'on',
   },
-  relative: { pen: 'on', ir: 'on', lic: 'on' },
+  relative: { pen: 'on', ir: 'on', lic: 'on', ve: 'on', gap: 'on', pit: 'on', num: 'on' },
   speedUnit: 'kph',
   tempUnit: 'c',
 };
@@ -473,21 +551,14 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
           ? v.names
           : appearance.standings.names,
       // The same trap again, for the AVG column (sent by the app since it was
-      // added, dropped here until now) and the penalty badge.
-      avg: v.avg === 'on' || v.avg === 'off' ? v.avg : appearance.standings.avg,
-      pen: v.pen === 'on' || v.pen === 'off' ? v.pen : appearance.standings.pen,
-      ir: v.ir === 'on' || v.ir === 'off' ? v.ir : appearance.standings.ir,
-      irdelta: v.irdelta === 'on' || v.irdelta === 'off' ? v.irdelta : appearance.standings.irdelta,
-      lic: v.lic === 'on' || v.lic === 'off' ? v.lic : appearance.standings.lic,
+      // added, dropped here until now) and the penalty badge — and so every
+      // on/off switch now goes through ONE list (STANDINGS_SWITCHES) below.
+      ...onOffFrom(v, appearance.standings, STANDINGS_SWITCHES),
     };
   }
   if (next?.relative && typeof next.relative === 'object') {
     const r = next.relative as Partial<RelativeView>;
-    appearance.relative = {
-      pen: r.pen === 'on' || r.pen === 'off' ? r.pen : appearance.relative.pen,
-      ir: r.ir === 'on' || r.ir === 'off' ? r.ir : appearance.relative.ir,
-      lic: r.lic === 'on' || r.lic === 'off' ? r.lic : appearance.relative.lic,
-    };
+    appearance.relative = onOffFrom(r, appearance.relative, RELATIVE_SWITCHES);
   }
   return getAppearance();
 }

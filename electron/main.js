@@ -820,18 +820,40 @@ function defaultSettings() {
       ir: 'on', // 'on' | 'off'
       irdelta: 'on', // 'on' | 'off'
       lic: 'on', // 'on' | 'off'
+      // Per-element switches (2026-12, a streamer's ask: "name and VE and
+      // that's about it"). Every part of a row can go, and whatever a column
+      // gave up goes to the driver names — at a big text size the names are
+      // what was being cropped. All on: the tower as it has always looked.
+      // Named apart from `pos` and `gap` above, which already mean the header's
+      // count and the gap's mode.
+      place: 'on', // POS column
+      gained: 'on', // ± column (places gained/lost in class)
+      num: 'on', // "#7" before the name
+      classdot: 'on', // class-colour square in the driver cell
+      brand: 'on', // manufacturer badge
+      ratings: 'on', // DR plaque + safety badge (LMU)
+      gapcol: 'on', // GAP / INT column
+      last: 'on', // LAST column
+      best: 'on', // BEST column
+      ve: 'on', // VE column (LMU)
+      pit: 'on', // pit-lane flag column
     },
     /*
-     * The relative panel's one view setting: the outstanding-penalty badge,
-     * the same badge and the same rules as the standings tower's `pen`. Its
-     * own object rather than a key on `standings`, because the two panels are
-     * set separately on their own cards (and an OBS source pins it with
-     * `?relative=pen=off`).
+     * The relative panel's view settings: the outstanding-penalty badge (the
+     * same badge and the same rules as the standings tower's `pen`), the
+     * iRacing/RaceRoom rating chips, and on/off for the VE cell (LMU), the gap,
+     * the pit flag and the car number. Its own object rather than keys on
+     * `standings`, because the two panels are set separately on their own
+     * cards (and an OBS source pins it with `?relative=pen=off,ve=off`).
      */
     relative: {
       pen: 'on', // 'on' | 'off'
       ir: 'on', // 'on' | 'off' (iRacing only, as standings.ir)
       lic: 'on', // 'on' | 'off' (iRacing only, as standings.lic)
+      ve: 'on', // 'on' | 'off' (LMU only)
+      gap: 'on', // 'on' | 'off'
+      pit: 'on', // 'on' | 'off'
+      num: 'on', // 'on' | 'off'
     },
     // Wheel/controller bindings:
     //   { [actionId]: { inc?: {device, button}, dec?: {device, button} } }
@@ -1203,6 +1225,19 @@ function normalizeStandings(stored) {
     ir: from.ir === 'off' ? 'off' : d.ir,
     irdelta: from.irdelta === 'off' ? 'off' : d.irdelta,
     lic: from.lic === 'off' ? 'off' : d.lic,
+    // The per-element switches: on unless stored off, so a config from before
+    // they existed is the tower it always was.
+    place: from.place === 'off' ? 'off' : d.place,
+    gained: from.gained === 'off' ? 'off' : d.gained,
+    num: from.num === 'off' ? 'off' : d.num,
+    classdot: from.classdot === 'off' ? 'off' : d.classdot,
+    brand: from.brand === 'off' ? 'off' : d.brand,
+    ratings: from.ratings === 'off' ? 'off' : d.ratings,
+    gapcol: from.gapcol === 'off' ? 'off' : d.gapcol,
+    last: from.last === 'off' ? 'off' : d.last,
+    best: from.best === 'off' ? 'off' : d.best,
+    ve: from.ve === 'off' ? 'off' : d.ve,
+    pit: from.pit === 'off' ? 'off' : d.pit,
   };
 }
 
@@ -1214,6 +1249,10 @@ function normalizeRelative(stored) {
     pen: from.pen === 'off' ? 'off' : d.pen,
     ir: from.ir === 'off' ? 'off' : d.ir,
     lic: from.lic === 'off' ? 'off' : d.lic,
+    ve: from.ve === 'off' ? 'off' : d.ve,
+    gap: from.gap === 'off' ? 'off' : d.gap,
+    pit: from.pit === 'off' ? 'off' : d.pit,
+    num: from.num === 'off' ? 'off' : d.num,
   };
 }
 
