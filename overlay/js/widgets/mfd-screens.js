@@ -27,7 +27,7 @@
   /** What the page strip calls each page. Short: five of them share 360 px. */
   var LABELS = {
     relative: "Relative",
-    pit: "Pit stop",
+    pit: "Pit",
     tyres: "Tyres",
     energy: "Energy",
     aids: "Aids",
@@ -185,8 +185,13 @@
     for (var i = 0; i < REL_EACH_SIDE * 2 + 1; i++) {
       var r = el("div", "mfds-rel__row");
       var pos = el("span", "mfds-rel__pos");
+      // Name and PIT chip share one cell, so a car in the pits never pushes
+      // the VE and gap columns out of line with the rows around it.
+      var who = el("span", "mfds-rel__who");
       var name = el("span", "mfds-rel__name");
       var pit = el("span", "mfds-rel__pit", "PIT");
+      who.appendChild(name);
+      who.appendChild(pit);
       var ve = el("span", "mfds-rel__ve");
       var veBar = el("span", "mfds-rel__vebar");
       var veFill = el("span", "mfds-rel__vefill");
@@ -196,8 +201,7 @@
       ve.appendChild(veNum);
       var gap = el("span", "mfds-rel__gap");
       r.appendChild(pos);
-      r.appendChild(name);
-      r.appendChild(pit);
+      r.appendChild(who);
       r.appendChild(ve);
       r.appendChild(gap);
       if (i === REL_EACH_SIDE) r.setAttribute("data-player", "true");
