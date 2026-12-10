@@ -5065,3 +5065,11 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
 :is(#widget-refpace, #widget-trainingrefpace):is([data-band="tail"], [data-band="offline"]) .refpace__percent {
   text-shadow: var(--glow-loss-text);
 }
+
+/* The waiting line, set like the training card's (training.css .tw__wait):
+   a quiet sentence, not a terminal readout. */
+.placeholder {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}

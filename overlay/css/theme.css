@@ -418,7 +418,11 @@ html[data-panel-bg="translucent"] .panel[data-panel-bg="solid"] .weather__icon {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 11px var(--panel-pad) 3px calc(var(--panel-pad) + var(--accent-bar-w));
+  /* 9 + 3: the label row sits a little lower than the old strip's text, for
+     the card's air, at only 2px more height than the strip took — the
+     in-game default positions (js/ingame.js defaultsFor) stack widgets on
+     measured heights, so a bigger header would walk them into each other. */
+  padding: 9px var(--panel-pad) 3px calc(var(--panel-pad) + var(--accent-bar-w));
 }
 
 .panel__title {
@@ -442,7 +446,9 @@ html[data-panel-bg="translucent"] .panel[data-panel-bg="solid"] .weather__icon {
 }
 
 .panel__body {
-  padding: var(--panel-pad);
+  /* 12px at the sides for the card's air; the old 10 top and bottom, so a
+     widget is no taller than it was (see the header's note on why). */
+  padding: calc(var(--panel-pad) - 2px) var(--panel-pad);
   padding-left: calc(var(--panel-pad) + var(--accent-bar-w));
 }
 
