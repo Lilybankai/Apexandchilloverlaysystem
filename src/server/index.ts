@@ -36,6 +36,7 @@ import { clearRejectedTrackMaps, getPublishedTrackMap } from '../telemetry/track
 import { getPublishedGhost, ghostJson, type GhostLap } from '../telemetry/ghostLap';
 import { makeGhostReference, type GhostReference } from '../telemetry/ghostReference';
 import { handleMfdCommand } from './mfdRoutes';
+import { configureMfdScreens, normalizeMfdScreens, type MfdScreensConfig } from './mfdScreens';
 import { handleIrPitCommand, stampIrPit } from './irPitControl';
 // The iRacing pit-commands switch (default OFF), set by the desktop app.
 export { setIracingPitCommands } from './irPitControl';
@@ -142,6 +143,16 @@ export interface Appearance {
    * tab, browser, in-game layer — must agree on, exactly like `changeGlow`.
    */
   mfdAutoFade: boolean;
+  /**
+   * The MFD's Screens style: which pages, in what order, which is home and how
+   * long before it returns there (see server/mfdScreens). Only the SERVER needs
+   * it — the page itself rides the cursor poll every surface already makes,
+   * so OBS and the in-game layer cannot disagree — but it arrives on this
+   * channel because that is the one the app already pushes live. Optional so an
+   * older app's payload leaves it alone. Whether the Screens style is ON is
+   * `widgetModes.mfd === 'screens'`, like every other widget design.
+   */
+  mfdScreens?: MfdScreensConfig;
   /**
    * Whether OBS Browser Sources hide themselves while the driver is not at the
    * wheel — the OBS side of the in-game layer's auto show/hide. Only the polled
@@ -315,6 +326,7 @@ const appearance: Appearance = {
   textScale: 100,
   changeGlow: true,
   mfdAutoFade: false,
+  mfdScreens: normalizeMfdScreens(undefined),
   obsAutoHide: false,
   radarIconScale: 50,
   audioCues: true,
@@ -353,6 +365,9 @@ export function getAppearance(): Appearance {
     widgetTextScale: { ...appearance.widgetTextScale },
     standings: { ...appearance.standings },
     relative: { ...appearance.relative },
+    ...(appearance.mfdScreens
+      ? { mfdScreens: { ...appearance.mfdScreens, screens: [...appearance.mfdScreens.screens] } }
+      : {}),
   };
 }
 
@@ -373,6 +388,12 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
   }
   if (typeof next?.mfdAutoFade === 'boolean') {
     appearance.mfdAutoFade = next.mfdAutoFade;
+  }
+  // Named here because this function drops every key it does not name — an
+  // unlisted mfdScreens would reach the in-game layer (pushed directly) and
+  // never the server, whose state machine is the only reader that matters.
+  if (next?.mfdScreens && typeof next.mfdScreens === 'object') {
+    appearance.mfdScreens = configureMfdScreens(next.mfdScreens);
   }
   if (typeof next?.obsAutoHide === 'boolean') {
     appearance.obsAutoHide = next.obsAutoHide;
