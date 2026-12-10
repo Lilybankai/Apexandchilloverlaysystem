@@ -219,6 +219,7 @@ const OVERLAY_CATALOG = [
       { id: 'apex', label: 'Apex — twin rev bars' },
       { id: 'lmp2', label: 'LMP2 — Cosworth CDU' },
       { id: 'real', label: 'Apex Real — machined cluster' },
+      { id: 'classic', label: 'Classic — analogue rev counter' },
       { id: 'p911', label: 'GT3 — Porsche 911 GT3 R' },
       { id: 'aston', label: 'GT3 — Aston Martin Vantage' },
       { id: 'm4', label: 'GT3 — BMW M4' },
@@ -903,9 +904,10 @@ const WIDGET_MODES = {
   // The cluster's selectable designs. 'apex' is the house twin-rev-bar cluster;
   // 'lmp2' is the Cosworth-CDU-style LMP2 dash. Kept in step with the `designs`
   // list on the speedo catalog entry, which is what the card's dropdown renders.
-  // 'real' is the machined repaint of the Apex cluster; the ten after it are
-  // the per-car LMGT3 plates (speedo-gt3.js). Order here is dropdown order.
-  speedo: ['apex', 'lmp2', 'real', 'p911', 'aston', 'm4', 'z06', 'f296', 'mstg', 'lambo', 'rcf', 'm720', 'amg'],
+  // 'real' is the machined repaint of the Apex cluster, 'classic' the analogue
+  // rev counter (speedo-classic.js); the ten after those are the per-car LMGT3
+  // plates (speedo-gt3.js). Order here is dropdown order.
+  speedo: ['apex', 'lmp2', 'real', 'classic', 'p911', 'aston', 'm4', 'z06', 'f296', 'mstg', 'lambo', 'rcf', 'm720', 'amg'],
   // The MFD's layout. 'stack' is the original column; 'row' puts the sections
   // side by side. In step with the mfd catalog entry's `designs` list.
   mfd: ['stack', 'row'],

@@ -69,7 +69,7 @@ function ctx2d() {
     textBaseline: 'alphabetic', globalAlpha: 1, globalCompositeOperation: 'source-over',
     shadowColor: '', shadowBlur: 0, shadowOffsetY: 0, lineCap: 'butt',
     beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, arcTo: noop,
-    arc: noop, rect: noop, quadraticCurveTo: noop, fill: noop, stroke: noop,
+    arc: noop, rect: noop, quadraticCurveTo: noop, bezierCurveTo: noop, fill: noop, stroke: noop,
     clip: noop, save: noop, restore: noop, translate: noop, scale: noop,
     rotate: noop, setTransform: noop, clearRect: noop, fillRect: noop,
     strokeRect: noop, drawImage: noop,
@@ -181,11 +181,14 @@ vm.createContext(sandbox);
 vm.runInContext(read('overlay', 'js', 'raster.js'), sandbox, { filename: 'raster.js' });
 vm.runInContext(read('overlay', 'js', 'widgets', 'speedo-gt3.js'), sandbox, { filename: 'speedo-gt3.js' });
 vm.runInContext(read('overlay', 'js', 'widgets', 'speedo-real.js'), sandbox, { filename: 'speedo-real.js' });
+// The classic dial has its own suite (test-speedo-classic.js); it rides here too
+// so the shared sweeps — dash-free, dashes-when-empty, stop() — cover it.
+vm.runInContext(read('overlay', 'js', 'widgets', 'speedo-classic.js'), sandbox, { filename: 'speedo-classic.js' });
 
 const designs = sandbox.window.ApexSpeedoDesigns || {};
 const kit = sandbox.window.ApexDashKit;
 
-const IDS = ['real', 'p911', 'aston', 'm4', 'z06', 'f296', 'mstg', 'lambo', 'rcf', 'm720', 'amg'];
+const IDS = ['real', 'classic', 'p911', 'aston', 'm4', 'z06', 'f296', 'mstg', 'lambo', 'rcf', 'm720', 'amg'];
 
 console.log('\nregistration');
 check('the kit is exported', !!kit);

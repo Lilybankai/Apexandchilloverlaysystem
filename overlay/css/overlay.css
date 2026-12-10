@@ -4593,6 +4593,7 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
   aspect-ratio: 800 / 450;
 }
 .speedo[data-design="real"] .speedo__bg,
+.speedo[data-design="classic"] .speedo__bg,
 .speedo[data-design="p911"] .speedo__bg,
 .speedo[data-design="aston"] .speedo__bg,
 .speedo[data-design="m4"] .speedo__bg,
@@ -4604,6 +4605,15 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
 .speedo[data-design="m720"] .speedo__bg,
 .speedo[data-design="amg"] .speedo__bg {
   display: none;
+}
+
+/* The Classic dial (speedo-classic.js) is round, so its box is square. Its
+   stated width is 600, not the cluster's 900: on the standalone OBS page that
+   width is what the source shrink-wraps to, and a 900px square would only be
+   cut down to the source height with dead space either side of the dial. */
+.speedo[data-design="classic"] {
+  width: 600px;
+  aspect-ratio: 1 / 1;
 }
 
 /* The kit's canvas centres in whatever letterbox the stage leaves. */
