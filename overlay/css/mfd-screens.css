@@ -1,0 +1,443 @@
+/* =========================================================================
+ * mfd-screens.css — the MFD's Screens style (widgets/mfd.js + mfd-screens.js).
+ * -------------------------------------------------------------------------
+ * Its own file, and every rule scoped to #widget-mfd[data-style="screens"],
+ * so the Classic MFD (and every other race widget) is untouched by it: with
+ * the Screens style off, nothing here matches anything.
+ *
+ * The look is the training widgets' (css/training.css, approved 2026-10-08):
+ * a dark gradient card, 16px radius, a 1px white/7% border, a deep shadow and
+ * a brand hairline on the top edge — the ONLY gradient. No title bar: the page
+ * strip is the top of the card. Labels Segoe UI 600 uppercase with wide
+ * tracking, numbers Bahnschrift tabular. Brand colours for identity only; red
+ * and green for losing and gaining only. No backdrop-filter (the overlay
+ * window has nothing behind it to blur).
+ *
+ * Token names mirror training.css's --tw-* (that file is not linked on the
+ * race pages), declared on the widget so --panel-alpha still fades the card.
+ *
+ * ## One height for every page
+ * Pages differ in natural height (seven relative rows, a 2×2 tyre grid, the
+ * twenty-odd pit rows) and a panel that grew and shrank on every flick would
+ * jump about — and on the in-game layer, push itself off the bottom of the
+ * screen. So the viewport is a FIXED height that scales with the text size,
+ * and the long pages (Pit stop, Aids) scroll inside it; the selected pit row
+ * is scrolled into view by the widget. A height dragged on the in-game layer
+ * (data-sized-h) wins: the viewport then fills whatever the operator gave it.
+ * ========================================================================= */
+
+#widget-mfd[data-style="screens"] {
+  --mfds-top: rgba(15, 17, 28, calc(0.97 * var(--panel-alpha, 1)));
+  --mfds-bot: rgba(8, 9, 16, calc(0.96 * var(--panel-alpha, 1)));
+  --mfds-hair: rgba(255, 255, 255, calc(0.07 * var(--panel-alpha, 1)));
+  --mfds-well: rgba(255, 255, 255, calc(0.035 * var(--panel-alpha, 1)));
+  --mfds-line: rgba(255, 255, 255, 0.06);
+  --mfds-num: "Bahnschrift", "DIN Alternate", "Arial Narrow", var(--font-display);
+  --mfds-ui: "Segoe UI", system-ui, sans-serif;
+  --mfds-s: var(--fs-scale, 1);
+  /* The page area: see "One height for every page" above. */
+  --mfds-h: calc(236px * var(--mfds-s));
+  background: linear-gradient(180deg, var(--mfds-top), var(--mfds-bot));
+  border: 1px solid var(--mfds-hair);
+  border-radius: 16px;
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, calc(0.45 * var(--panel-alpha, 1))),
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.05 * var(--panel-alpha, 1)));
+  overflow: visible;
+  font-family: var(--mfds-ui);
+}
+/* The brand hairline replaces the Classic panel's left accent bar. */
+#widget-mfd[data-style="screens"]::before {
+  inset: -1px 22px auto 22px;
+  width: auto;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--ac-cyan) 18%, var(--ac-purple) 62%, var(--ac-magenta) 85%, transparent);
+  opacity: calc(0.75 * var(--panel-alpha, 1));
+}
+#widget-mfd[data-style="screens"] .panel__header {
+  display: none;
+}
+#widget-mfd[data-style="screens"] .panel__body {
+  padding: calc(10px * var(--mfds-s)) calc(12px * var(--mfds-s)) calc(12px * var(--mfds-s));
+}
+
+/* --- the page strip ------------------------------------------------------ */
+
+.mfds__strip {
+  display: flex;
+  gap: calc(2px * var(--mfds-s));
+  margin-bottom: calc(8px * var(--mfds-s));
+  padding: calc(3px * var(--mfds-s));
+  border-radius: calc(10px * var(--mfds-s));
+  background: var(--mfds-well);
+  box-shadow: inset 0 0 0 1px var(--mfds-line);
+}
+.mfds__tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: calc(5px * var(--mfds-s)) calc(4px * var(--mfds-s));
+  border: 0;
+  border-radius: calc(7px * var(--mfds-s));
+  background: transparent;
+  color: var(--text-muted);
+  font: 600 calc(10px * var(--mfds-s)) / 1 var(--mfds-ui);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.mfds__tab:hover {
+  color: var(--text-secondary);
+}
+.mfds__tab[aria-selected="true"] {
+  color: var(--text-primary);
+  background: rgba(34, 211, 238, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.45), 0 0 12px rgba(34, 211, 238, 0.18);
+}
+
+/* --- the viewport -------------------------------------------------------- */
+
+.mfds__viewport {
+  position: relative;
+  height: var(--mfds-h);
+}
+.mfds__page {
+  height: 100%;
+  overflow: hidden;
+}
+.mfds__page[hidden] {
+  display: none;
+}
+/* The two menu pages scroll; the widget keeps the selected row in view. No
+   visible scrollbar: it would be chrome on a stream for a list the driver
+   moves with buttons. */
+.mfds__page[data-screen="pit"],
+.mfds__page[data-screen="aids"] {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.mfds__page[data-screen="pit"]::-webkit-scrollbar,
+.mfds__page[data-screen="aids"]::-webkit-scrollbar {
+  display: none;
+}
+.mfds__page .mfd__group + .mfd__group {
+  margin-top: calc(10px * var(--mfds-s));
+}
+
+/* A height set on the in-game layer: fill it instead of the fixed height. */
+.ig-item[data-sized-h="true"] #widget-mfd[data-style="screens"] .panel__body {
+  display: flex;
+  flex-direction: column;
+}
+.ig-item[data-sized-h="true"] #widget-mfd[data-style="screens"] .mfds {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ig-item[data-sized-h="true"] #widget-mfd[data-style="screens"] .mfds__viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+/* --- shared type --------------------------------------------------------- */
+
+.mfds-rel,
+.mfds-tyres,
+.mfds-en {
+  height: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.mfds-en__label,
+.mfds-tyres__head,
+.mfds-tyre__label {
+  font: 600 calc(10px * var(--mfds-s)) / 1 var(--mfds-ui);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* --- Relative ------------------------------------------------------------ */
+
+.mfds-rel {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--mfds-s));
+}
+.mfds-rel__row {
+  --cls: var(--text-muted);
+  display: grid;
+  grid-template-columns: calc(30px * var(--mfds-s)) minmax(0, 1fr) auto calc(64px * var(--mfds-s)) calc(48px * var(--mfds-s));
+  align-items: center;
+  column-gap: calc(8px * var(--mfds-s));
+  height: calc(26px * var(--mfds-s));
+  padding: 0 calc(8px * var(--mfds-s)) 0 0;
+  border-radius: calc(7px * var(--mfds-s));
+  background: var(--mfds-well);
+  color: var(--text-secondary);
+  font-size: calc(13px * var(--mfds-s));
+}
+.mfds-rel__row[data-empty="true"] {
+  background: transparent;
+}
+.mfds-rel__row[data-player="true"]:not([data-empty="true"]) {
+  background: rgba(34, 211, 238, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.4);
+  color: var(--text-primary);
+}
+/* A car you must let by (blue flag) or are arriving on (traffic) — the same
+   two colours the full Relative uses. */
+.mfds-rel__row[data-yield="true"] { box-shadow: inset 0 0 0 1px var(--flag-blue); }
+.mfds-rel__row[data-yield="traffic"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--traffic-amber) 60%, transparent); }
+
+/* Position on a class-coloured block: the class is the identity here. */
+.mfds-rel__pos {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(7px * var(--mfds-s)) 0 0 calc(7px * var(--mfds-s));
+  background: color-mix(in srgb, var(--cls) 28%, transparent);
+  box-shadow: inset 3px 0 0 var(--cls);
+  color: var(--text-primary);
+  font: 600 calc(14px * var(--mfds-s)) / 1 var(--mfds-num);
+}
+.mfds-rel__row[data-empty="true"] .mfds-rel__pos { background: transparent; box-shadow: none; }
+.mfds-rel__name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.mfds-rel__pit {
+  display: none;
+  padding: calc(2px * var(--mfds-s)) calc(5px * var(--mfds-s));
+  border-radius: calc(4px * var(--mfds-s));
+  background: rgba(255, 176, 32, 0.16);
+  color: var(--warn);
+  font: 700 calc(9px * var(--mfds-s)) / 1 var(--mfds-ui);
+  letter-spacing: 0.1em;
+}
+.mfds-rel__row[data-pit="true"] .mfds-rel__pit { display: inline-block; }
+.mfds-rel__row[data-pit="true"] .mfds-rel__name { opacity: 0.6; }
+
+.mfds-rel__ve {
+  display: flex;
+  align-items: center;
+  gap: calc(5px * var(--mfds-s));
+}
+.mfds-rel__vebar {
+  flex: 1 1 auto;
+  height: calc(4px * var(--mfds-s));
+  border-radius: 2px;
+  background: var(--mfds-line);
+  overflow: hidden;
+}
+.mfds-rel__vefill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--ac-cyan);
+  border-radius: 2px;
+}
+.mfds-rel__ve[data-low="true"] .mfds-rel__vefill { background: var(--pos-loss); }
+.mfds-rel__venum {
+  min-width: calc(30px * var(--mfds-s));
+  text-align: right;
+  font: 500 calc(12px * var(--mfds-s)) / 1 var(--mfds-num);
+  color: var(--text-secondary);
+}
+.mfds-rel__ve[data-low="true"] .mfds-rel__venum { color: var(--pos-loss); }
+/* No car on the grid reports virtual energy (not an LMU energy class): the
+   column goes, and the name takes the room. */
+.mfds-rel[data-ve="off"] .mfds-rel__row {
+  grid-template-columns: calc(30px * var(--mfds-s)) minmax(0, 1fr) auto 0 calc(48px * var(--mfds-s));
+}
+.mfds-rel[data-ve="off"] .mfds-rel__ve { display: none; }
+.mfds-rel__gap {
+  text-align: right;
+  font: 600 calc(14px * var(--mfds-s)) / 1 var(--mfds-num);
+  color: var(--text-primary);
+}
+.mfds-rel__row[data-player="true"] .mfds-rel__gap { color: var(--text-muted); }
+
+/* --- Tyres --------------------------------------------------------------- */
+
+.mfds-tyres {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--mfds-s));
+}
+.mfds-tyres__head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 calc(2px * var(--mfds-s));
+}
+.mfds-tyres__compound { color: var(--text-secondary); }
+.mfds-tyres__grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: calc(6px * var(--mfds-s));
+}
+.mfds-tyre {
+  --lamp: var(--text-muted);
+  --wear: var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 0;
+  padding: calc(7px * var(--mfds-s)) calc(9px * var(--mfds-s));
+  border-radius: calc(10px * var(--mfds-s));
+  background: var(--mfds-well);
+  box-shadow: inset 0 0 0 1px var(--mfds-line);
+}
+/* Same lamp states and colours as the Tyre Temps widget (widgets/tyres.js). */
+.mfds-tyre[data-lamp="freezing"] { --lamp: #2f6fd0; }
+.mfds-tyre[data-lamp="cold"]     { --lamp: var(--ac-cyan); }
+.mfds-tyre[data-lamp="ok"]       { --lamp: var(--pos-gain); }
+.mfds-tyre[data-lamp="hot"]      { --lamp: var(--warn); }
+.mfds-tyre[data-lamp="burning"]  { --lamp: var(--pos-loss); }
+.mfds-tyre[data-wear="good"] { --wear: var(--pos-gain); }
+.mfds-tyre[data-wear="low"]  { --wear: var(--warn); }
+.mfds-tyre[data-wear="crit"] { --wear: var(--pos-loss); }
+
+.mfds-tyre__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mfds-tyre__led {
+  width: calc(7px * var(--mfds-s));
+  height: calc(7px * var(--mfds-s));
+  border-radius: 50%;
+  background: var(--lamp);
+  box-shadow: 0 0 8px var(--lamp);
+}
+.mfds-tyre[data-lamp="unknown"] .mfds-tyre__led { background: transparent; box-shadow: inset 0 0 0 1px var(--text-muted); }
+.mfds-tyre__temp {
+  font: 600 calc(24px * var(--mfds-s)) / 1 var(--mfds-num);
+  color: var(--text-primary);
+}
+.mfds-tyre:not([data-lamp="unknown"]):not([data-lamp="ok"]) .mfds-tyre__temp { color: var(--lamp); }
+.mfds-tyre__bands {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(2px * var(--mfds-s));
+}
+.mfds-tyre__band {
+  --lamp: var(--mfds-line);
+  height: calc(4px * var(--mfds-s));
+  border-radius: 2px;
+  background: var(--lamp);
+}
+.mfds-tyre__band[data-lamp="freezing"] { --lamp: #2f6fd0; }
+.mfds-tyre__band[data-lamp="cold"]     { --lamp: var(--ac-cyan); }
+.mfds-tyre__band[data-lamp="ok"]       { --lamp: var(--pos-gain); }
+.mfds-tyre__band[data-lamp="hot"]      { --lamp: var(--warn); }
+.mfds-tyre__band[data-lamp="burning"]  { --lamp: var(--pos-loss); }
+.mfds-tyre__stats {
+  display: flex;
+  justify-content: space-between;
+  font: 500 calc(12px * var(--mfds-s)) / 1 var(--mfds-num);
+  color: var(--text-secondary);
+}
+.mfds-tyre__wear { color: var(--wear); }
+.mfds-tyre[data-wear="unknown"] .mfds-tyre__wear { color: var(--text-muted); }
+.mfds-tyre__wbar {
+  height: calc(3px * var(--mfds-s));
+  border-radius: 2px;
+  background: var(--mfds-line);
+  overflow: hidden;
+}
+.mfds-tyre__wfill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--wear);
+}
+
+/* --- Energy & fuel ------------------------------------------------------- */
+
+.mfds-en {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--mfds-s));
+}
+.mfds-en__alarm {
+  padding: calc(6px * var(--mfds-s)) calc(10px * var(--mfds-s));
+  border-radius: calc(8px * var(--mfds-s));
+  background: rgba(255, 84, 112, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 84, 112, 0.6);
+  color: #fff;
+  font: 700 calc(12px * var(--mfds-s)) / 1 var(--mfds-ui);
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+.mfds-en__alarm[hidden] { display: none; }
+.mfds-en__hero {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  row-gap: calc(6px * var(--mfds-s));
+  padding: calc(8px * var(--mfds-s)) calc(10px * var(--mfds-s));
+  border-radius: calc(10px * var(--mfds-s));
+  background: var(--mfds-well);
+  box-shadow: inset 0 0 0 1px var(--mfds-line);
+}
+.mfds-en__big {
+  font: 600 calc(34px * var(--mfds-s)) / 0.9 var(--mfds-num);
+  color: var(--text-primary);
+}
+.mfds-en__hero[data-low="true"] .mfds-en__big {
+  color: var(--pos-loss);
+  text-shadow: 0 0 24px rgba(255, 84, 112, 0.45);
+}
+.mfds-en__bar {
+  grid-column: 1 / -1;
+  height: calc(5px * var(--mfds-s));
+  border-radius: 3px;
+  background: var(--mfds-line);
+  overflow: hidden;
+}
+.mfds-en__fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--ac-cyan), var(--ac-blue));
+}
+.mfds-en__hero[data-low="true"] .mfds-en__fill { background: var(--pos-loss); }
+.mfds-en__row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: calc(6px * var(--mfds-s));
+}
+.mfds-en[data-ve="off"] .mfds-en__row--ve { display: none; }
+.mfds-en__stat {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5px * var(--mfds-s));
+  padding: calc(6px * var(--mfds-s)) calc(8px * var(--mfds-s));
+  border-radius: calc(8px * var(--mfds-s));
+  background: var(--mfds-well);
+}
+.mfds-en__stat .mfds-en__label {
+  font-size: calc(9px * var(--mfds-s));
+  letter-spacing: 0.12em;
+}
+.mfds-en__value {
+  font: 600 calc(17px * var(--mfds-s)) / 1 var(--mfds-num);
+  color: var(--text-primary);
+}
+.mfds-en__value[data-tone="gain"] { color: var(--pos-gain); }
+.mfds-en__value[data-tone="loss"] { color: var(--pos-loss); }
