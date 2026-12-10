@@ -130,6 +130,30 @@
     const tiles = new Map();
     /** The open widget page's live parts. */
     let page = null;
+
+    /**
+     * The standings tower, as the live preview, reports the OBS source width it
+     * needs at the current text size and columns (widgets/standings.js
+     * reportMinWidth) — wider than the catalogue's fixed figure once the text
+     * is big or iRacing's IR columns are open. Grow the preview to it and put
+     * it in the "Set the source to" line, so the advice matches what is drawn.
+     */
+    function onWidgetMinWidth(ev) {
+      const d = ev && ev.data;
+      if (!d || d.type !== 'apex:widget-min-width' || !page) return;
+      if (!/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(String(ev.origin || ''))) return;
+      if (!page.frame || ev.source !== page.frame.contentWindow) return;
+      if (d.id !== page.o.id) return;
+      const w = Math.round(Number(d.w));
+      if (!(w > 0 && w < 4000) || w === page.minW) return;
+      page.minW = w;
+      const o = page.o;
+      if (page.sizeStrong && o.obs && o.obs.w && o.obs.h) {
+        page.sizeStrong.textContent = `${Math.max(o.obs.w, w)} × ${o.obs.h}`;
+      }
+      layoutFrame();
+    }
+    if (typeof window.addEventListener === 'function') window.addEventListener('message', onWidgetMinWidth);
     let artAsked = false;
 
     /* ------------------------------ chips ------------------------------ */
@@ -417,9 +441,11 @@
       obs.appendChild(look);
       side.appendChild(obs);
       const size = el('p', 'ovd__size');
+      let sizeStrong = null;
       if (o.obs && o.obs.w && o.obs.h) {
         size.appendChild(document.createTextNode('Set the source to '));
-        size.appendChild(el('strong', '', `${o.obs.w} × ${o.obs.h}`));
+        sizeStrong = el('strong', '', `${o.obs.w} × ${o.obs.h}`);
+        size.appendChild(sizeStrong);
         size.appendChild(document.createTextNode(' in OBS.'));
         size.title = o.obs.note || `This widget draws at a fixed size; OBS's own 800 × 600 is not big enough for it.`;
       } else {
@@ -489,7 +515,7 @@
       detail.appendChild(head);
       detail.appendChild(body);
 
-      page = { o, stage, fit, frame, emptyNote, offNote, caption, screen, stream, igNote, borrowed, back, src: null };
+      page = { o, stage, fit, frame, emptyNote, offNote, caption, screen, stream, igNote, borrowed, back, src: null, sizeStrong, minW: 0 };
       updatePage(o);
       layoutFrame();
     }
@@ -543,6 +569,8 @@
         // A little room under it: a widget that grows by a row must not be cut.
         h = Math.max(60, Math.round((t && t.h) || first[1]) + 24);
       }
+      // A widget that has said how wide its source must be (see onWidgetMinWidth).
+      if (page.minW > w) w = page.minW;
       const box = page.stage.getBoundingClientRect();
       const availW = Math.max(120, (box.width || 640) - 48);
       const availH = Math.max(120, Math.min(STAGE_MAX_H, (box.height || 480) - 48));

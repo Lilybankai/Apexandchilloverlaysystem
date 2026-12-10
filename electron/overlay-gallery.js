@@ -515,7 +515,7 @@ function register(ipcMain, deps) {
 
   async function shoot(o) {
     const win = captureWindow();
-    const width = PAGE_WIDTH[o.id] || DEFAULT_PAGE_WIDTH;
+    let width = PAGE_WIDTH[o.id] || DEFAULT_PAGE_WIDTH;
     // setContentSize, never the constructor: the constructor clamps to the
     // primary work area (browserwindow-workarea-clamp.md).
     win.setContentSize(width, PAGE_HEIGHT);
@@ -532,6 +532,17 @@ function register(ipcMain, deps) {
       await wait(400);
     }
     if (!probe || probe.error) throw new Error('widget page did not render');
+    // A panel wider than the page it was given (the standings tower at a big
+    // text size, with iRacing's columns open, keeps its driver names by
+    // growing past the source; widgets/standings.js fitNameColumn) would be
+    // shot cut off at the right edge. Widen the page to it once and measure
+    // again, so the picture is the whole widget.
+    if (Math.ceil(probe.x + probe.w) > width && width < 2400) {
+      width = Math.min(2400, Math.ceil(probe.x + probe.w) + 6);
+      win.setContentSize(width, PAGE_HEIGHT);
+      await wait(800);
+      probe = (await win.webContents.executeJavaScript(PROBE).catch(() => null)) || probe;
+    }
     let empty =
       probe.disp === 'none' ||
       probe.vis === 'hidden' ||

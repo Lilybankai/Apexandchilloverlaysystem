@@ -137,6 +137,10 @@
   var mount, setSession, sessFastest, tbody;
   /** The section root, which carries `data-avg` for the AVG column's CSS. */
   var rootEl = null;
+  /** The tower's <table> (not the RaceRoom board's), for fitNameColumn. */
+  var towerTable = null;
+  /** What fitNameColumn last applied, so a frame with nothing changed costs a string compare. */
+  var fittedKey = "";
   /** The GAP column heading — its wording follows the operator's gap mode. */
   var headGap = null;
   /** The GAP `<col>` — its width follows the operator's decimal count. */
@@ -892,6 +896,7 @@
 
     var table = document.createElement("table");
     table.className = "standings__table";
+    towerTable = table;
     // Explicit column widths via <colgroup> so table-layout:fixed sizes columns
     // deterministically — without this the class-header (a colspan row) makes
     // the browser split the table into equal columns and starve the driver name.
@@ -1181,6 +1186,7 @@
     setColumn("data-irdelta", irdCol, cols.irdelta, IRD_PX);
     setColumn("data-rep", repCol, cols.rep, cols.repd ? REPD_PX : REP_PX);
     labelRatingHeads(cols.r3e);
+    fitNameColumn();
 
     setSession(frame.session, window.ApexOverlay.playerLapsCompleted(frame));
 
@@ -1462,6 +1468,85 @@
         ? (offPx / BASE_PX).toFixed(3) + "em"
         : "0px";
     if (col.style.width !== w) col.style.width = w;
+  }
+
+  /**
+   * The narrowest the driver column may get, in px at the 12px base text (it
+   * scales with the text like every column). Enough for the class square,
+   * "#7", the brand badge and the DR/SR pair (~82px together) and about ten
+   * letters of name after them.
+   */
+  var NAME_MIN_PX = 160;
+
+  /**
+   * Never let the fixed columns squeeze the driver name out.
+   *
+   * The table is `table-layout: fixed` and the name column is the one with no
+   * width, so it gets whatever the panel has left over. Every other column is
+   * sized in em, so it grows with the Text size, and iRacing adds AVG, IR and
+   * IR± on top. At a big text size on iRacing the fixed columns alone were
+   * wider than the panel: the name got 0-65px and every row showed only the
+   * class square, the badges and an ellipsis (2026-12-10, 1.3.23-beta.2).
+   *
+   * So the panel's floor follows the columns that are actually open: their
+   * widths plus {@link NAME_MIN_PX} for the name, at the current text size. A
+   * wider panel still gives every spare pixel to the name; a narrower one
+   * grows to the floor rather than starving it. On an OBS source narrower than
+   * that the panel is cut at the right edge, as it always was below the old
+   * fixed 474px floor (single.css), and the Overlays page says how wide to
+   * make the source.
+   */
+  function fitNameColumn() {
+    if (!towerTable || !rootEl || typeof towerTable.querySelectorAll !== "function") return;
+    if (typeof window.getComputedStyle !== "function") return;
+    var cols = towerTable.querySelectorAll("col");
+    var basePx = NAME_MIN_PX;
+    var key = "";
+    for (var i = 0; i < cols.length; i++) {
+      if (i === 2) continue; // the driver column itself
+      var w = cols[i].style.width || "";
+      key += w + ",";
+      var n = parseFloat(w);
+      if (!(n > 0)) continue;
+      basePx += /em$/.test(w) ? n * BASE_PX : n;
+    }
+    var fontPx = parseFloat(window.getComputedStyle(towerTable).fontSize) || BASE_PX;
+    key += fontPx;
+    if (key === fittedKey) return;
+    fittedKey = key;
+    // The panel's own border and the body's side padding sit around the table.
+    var body = towerTable.parentNode;
+    var bodyCs = body && body !== rootEl ? window.getComputedStyle(body) : null;
+    var chrome = 2 + (bodyCs ? (parseFloat(bodyCs.paddingLeft) || 0) + (parseFloat(bodyCs.paddingRight) || 0) : 0);
+    var minPx = Math.ceil((basePx * fontPx) / BASE_PX + chrome);
+    rootEl.style.minWidth = minPx + "px";
+    rootEl.setAttribute("data-min-w", String(minPx));
+    reportMinWidth(minPx);
+  }
+
+  /**
+   * Tell the control panel how wide an OBS source this tower now needs, when
+   * this page is its live preview (an iframe on the widget's Overlays page).
+   * The panel grows the preview to fit and puts the number in its "Set the
+   * source to" line, instead of the fixed catalogue width that was right only
+   * at the standard text size with LMU's columns.
+   *
+   * Above 120% text the OBS page scales the whole mount (single.css), so the
+   * floor is multiplied by that zoom; 12px is `.single-page`'s padding.
+   */
+  function reportMinWidth(minPx) {
+    if (window.parent === window || typeof window.parent.postMessage !== "function") return;
+    var laid = rootEl.offsetWidth || 0;
+    var drawn = rootEl.getBoundingClientRect ? rootEl.getBoundingClientRect().width : laid;
+    var zoom = laid > 0 && drawn > 0 ? drawn / laid : 1;
+    try {
+      window.parent.postMessage(
+        { type: "apex:widget-min-width", id: "standings", w: Math.ceil(minPx * zoom + 12) },
+        "*"
+      );
+    } catch (e) {
+      /* the preview is a nicety */
+    }
   }
 
   /** What the pit column keeps while switched off: its right gutter alone. */
