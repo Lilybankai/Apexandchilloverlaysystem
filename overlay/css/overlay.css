@@ -461,16 +461,21 @@
      own dark square — same reason as .pit-flag. */
   text-shadow: none;
 }
-/* Virtual-energy cell: a % readout over a thin fill bar. */
-.standings__ve {
+/* Virtual-energy cell: a % readout over a thin fill bar. One set of rules for
+   both tables — the relative panel draws the same cell for the same car (its
+   width and padding are set with the rest of .relative__*). */
+.standings__ve,
+.relative__ve {
   position: relative;
   width: 44px;
+  overflow: hidden;
   text-align: right;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-label);
 }
-.standings__ve-bar {
+.standings__ve-bar,
+.relative__ve-bar {
   position: absolute;
   left: 4px;
   bottom: 2px;
@@ -480,12 +485,18 @@
   opacity: 0.5;
   transition: width 0.4s ease;
 }
-.standings__ve[data-ve="low"]  .standings__ve-bar { background: var(--warn); }
-.standings__ve[data-ve="crit"] .standings__ve-bar { background: var(--pos-loss); }
-.standings__ve[data-ve="none"] .standings__ve-bar { background: transparent; }
-.standings__ve-text { position: relative; color: var(--text-secondary); }
-.standings__ve[data-ve="low"]  .standings__ve-text { color: var(--warn); }
-.standings__ve[data-ve="crit"] .standings__ve-text { color: var(--pos-loss); }
+.standings__ve[data-ve="low"]  .standings__ve-bar,
+.relative__ve[data-ve="low"]  .relative__ve-bar { background: var(--warn); }
+.standings__ve[data-ve="crit"] .standings__ve-bar,
+.relative__ve[data-ve="crit"] .relative__ve-bar { background: var(--pos-loss); }
+.standings__ve[data-ve="none"] .standings__ve-bar,
+.relative__ve[data-ve="none"] .relative__ve-bar { background: transparent; }
+.standings__ve-text,
+.relative__ve-text { position: relative; color: var(--text-secondary); }
+.standings__ve[data-ve="low"]  .standings__ve-text,
+.relative__ve[data-ve="low"]  .relative__ve-text { color: var(--warn); }
+.standings__ve[data-ve="crit"] .standings__ve-text,
+.relative__ve[data-ve="crit"] .relative__ve-text { color: var(--pos-loss); }
 /* iRating (iRacing) — the VE cell's type exactly: the same strategy-fact column
    in the same quiet mono, so on an iRacing tower it reads as the column VE is on
    an LMU one rather than as something added. */
@@ -606,6 +617,35 @@
   overflow: hidden;
   white-space: nowrap;
 }
+/* …and the operator's per-element switches (ELEMENT_KEYS in standings.js):
+   POS, ±, GAP, LAST and BEST, collapsed the same way and never display:none
+   (see the AVG rule above for what that cost once). Scoped off the RaceRoom
+   leaderboard table, which borrows these cell classes for its own columns and
+   sizes them with its own colgroup. Specific enough to beat .standings__head's
+   padding further down, so the headings collapse with their cells. */
+[data-place="off"] .standings__table:not(.standings__board) .standings__pos,
+[data-gained="off"] .standings__table:not(.standings__board) .standings__delta,
+[data-gapcol="off"] .standings__table:not(.standings__board) .standings__gap,
+[data-last="off"] .standings__table:not(.standings__board) .standings__last,
+[data-best="off"] .standings__table:not(.standings__board) .standings__best {
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The pit column, switched off, keeps its 8px right gutter (its <col> stays
+   8px — standings.js applyElements) so the last number in the row still
+   stands off the panel edge like the subheader's car count. Only the chip
+   goes. */
+[data-pit="off"] .standings__table:not(.standings__board) .standings__pit .pit-flag {
+  visibility: hidden;
+}
+/* With POS and ± both off the driver cell is the row's first: give it the
+   class subheader's left inset so its class square lines up under the
+   subheader's and the name clears the player row's cyan edge bar. */
+[data-lead="off"] .standings__table:not(.standings__board) .standings__driver {
+  padding-left: calc(8px + var(--accent-bar-w));
+}
 /* Pit flag column, at the right edge of the row. No left padding — the chip is
    its own hard-edged box and needs no gutter between it and a right-aligned
    number — and 8px on the right, which is the inset the class subheader's
@@ -655,6 +695,9 @@
   vertical-align: middle;
   background: var(--ac-purple);
 }
+/* Switched off (the `classdot` setting). `display` above outranks the UA
+   `[hidden]` rule on the OBS pages — the trap at .relative__class[hidden]. */
+.standings__class[hidden] { display: none; }
 /* Manufacturer brand badge beside the driver name — one rule for both tables,
    because the two badges are the same element doing the same job. Sized in em
    so it rides the operator's text-size slider with the name it sits against;
@@ -1389,7 +1432,21 @@
   font-family: var(--font-display); font-weight: 700;
   color: var(--text-secondary);
 }
-.relative__driver { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+/* The name takes whatever width the row has free, and is cut with an ellipsis
+   only when it is truly out of room. It used to be capped at a fixed 200px,
+   which neither grew with the panel nor scaled with the Text size: at a big
+   text size the name was cut at 200px with the panel's free space sitting
+   unused beside it, and switching the gap or the pit flag off bought it
+   nothing. `width: 100%` makes this the column that absorbs the spare width
+   of the auto-layout table; `max-width: 0` stops the name's own length from
+   widening the table past the panel (its min-content stops counting), so the
+   other cells keep their natural size and the name gets the rest. */
+.relative__driver {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* iRating (iRacing), between the name and the gap: the standings tower's IR type
    in a tighter cell, muted so the gap beside it stays the loudest number on the
    row. `display: none` is safe here, unlike the tower's collapsed columns — this
@@ -1424,6 +1481,20 @@
   padding-right: 4px;
   text-align: right;
 }
+/* Virtual energy (LMU), between the name and the gap — the tower's VE cell
+   (see .standings__ve, which these rules join) in a tighter cell. Fixed width
+   off the label size so "9%" and "100%" sit in one column. Collapsed with
+   `display: none` for the same reason the IR cell may be: no <colgroup>, and
+   the attribute drops the cell from every row together. So are the gap and
+   the pit flag when the operator switches them off. */
+.relative__ve {
+  width: calc(var(--fs-label) * 3.2);
+  padding-left: 4px;
+  padding-right: 4px;
+}
+[data-vecol="off"] .relative__ve,
+[data-gap="off"] .relative__delta,
+[data-pit="off"] .relative__pit { display: none; }
 
 /* =========================================================================
  * WEATHER WIDGET (top-centre) — now + forecast timeline.
