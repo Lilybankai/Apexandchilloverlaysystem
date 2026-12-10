@@ -869,6 +869,9 @@ html, body { height: 100%; overflow: hidden; }
   color: var(--text-3);
 }
 
+/* BG and TEXT rows stack on one card: a shared label width lines their sliders up. */
+.ovcard__bg > .ovcard__bg-label { min-width: 32px; }
+
 .ovcard__bg-range {
   flex: 1;
   min-width: 0;

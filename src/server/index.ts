@@ -100,7 +100,7 @@ export interface Appearance {
   /** Widget panel-background opacity, 0..100 (see `ServerConfig.panelOpacity`). */
   panelOpacity: number;
   /**
-   * Global multiplier on the overlay's type scale, 80..120 (percent). Moves every
+   * Global multiplier on the overlay's type scale, 75..200 (percent). Moves every
    * font size together so the glance hierarchy keeps its proportions while the
    * operator tunes overall legibility for their screen and seating distance.
    */
@@ -165,6 +165,11 @@ export interface Appearance {
    * install ships `{}` and every widget keeps following one slider.
    */
   widgetOpacity: Record<string, number>;
+  /**
+   * Per-widget Text size, `{ widgetId: 75..200 }` — widgets that opt out of
+   * `textScale`, the same sparse-exception shape as `widgetOpacity`.
+   */
+  widgetTextScale: Record<string, number>;
   /**
    * How much of the field the standings tower draws.
    *
@@ -279,6 +284,7 @@ const appearance: Appearance = {
   audioVolume: 60,
   widgetModes: {},
   widgetOpacity: {},
+  widgetTextScale: {},
   standings: {
     limit: 'all',
     scope: 'class',
@@ -304,6 +310,7 @@ export function getAppearance(): Appearance {
     ...appearance,
     widgetModes: { ...appearance.widgetModes },
     widgetOpacity: { ...appearance.widgetOpacity },
+    widgetTextScale: { ...appearance.widgetTextScale },
     standings: { ...appearance.standings },
     relative: { ...appearance.relative },
   };
@@ -319,7 +326,7 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
     appearance.panelOpacity = Math.min(100, Math.max(0, Math.round(next.panelOpacity)));
   }
   if (typeof next?.textScale === 'number' && Number.isFinite(next.textScale)) {
-    appearance.textScale = Math.min(120, Math.max(80, Math.round(next.textScale)));
+    appearance.textScale = Math.min(200, Math.max(75, Math.round(next.textScale)));
   }
   if (typeof next?.changeGlow === 'boolean') {
     appearance.changeGlow = next.changeGlow;
@@ -371,6 +378,18 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
       clean[widget] = Math.min(100, Math.max(0, Math.round(n)));
     }
     appearance.widgetOpacity = clean;
+  }
+  // Replaced wholesale for the same reason: a widget handed back to the global
+  // Text size has to be able to leave the map.
+  if (next?.widgetTextScale && typeof next.widgetTextScale === 'object') {
+    const clean: Record<string, number> = {};
+    for (const [widget, value] of Object.entries(next.widgetTextScale)) {
+      if (!/^[a-z][a-z0-9]{0,23}$/i.test(widget)) continue;
+      const n = Number(value);
+      if (!Number.isFinite(n)) continue;
+      clean[widget] = Math.min(200, Math.max(75, Math.round(n)));
+    }
+    appearance.widgetTextScale = clean;
   }
   // Merged field by field, so a caller sending one number does not silently
   // reset the other four to whatever its own defaults happen to be.

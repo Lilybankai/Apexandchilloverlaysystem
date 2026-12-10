@@ -8,9 +8,11 @@
  *      through it (see the surface tokens in css/theme.css). At 1 the overlay
  *      is the original solid design; at 0 every box disappears and only the
  *      live data floats over the game.
- *   --fs-scale (0.8..1.2)  multiplies the whole type scale at once, so the
+ *   --fs-scale (0.75..1.2)  multiplies the whole type scale at once, so the
  *      glance hierarchy keeps its proportions while the operator tunes overall
  *      legibility for their screen size and seating distance.
+ *   --fs-zoom (1..~1.67)  the part of the Text size setting above 1.2, applied
+ *      to each WHOLE widget instead of to its text (see applyScale).
  *   data-glow-enabled  turns the change glow on critical values on or off
  *      (read by the crit() helpers in js/client.js).
  *
@@ -19,6 +21,12 @@
  * clean stream with the one panel that must be read at a glance kept solid.
  * That lands on the widget's own section rather than on <html> (see
  * paintWidgetAlpha, and the matching token block in css/theme.css).
+ *
+ * …and the same kind of override for the second: `widgetTextScale` gives a
+ * widget its own Text size. Its text half re-declares the type tokens on the
+ * widget's section (the [data-text="own"] block in css/theme.css); its zoom
+ * half is read per widget through window.ApexTextZoomFor(id) (see
+ * paintWidgetText).
  *
  * …plus one that cannot be CSS: the radar's car-icon size (30..150%), which is a
  * metres-per-pixel scale for a canvas, not a style. It is handed to the widget as
@@ -91,20 +99,43 @@
   /* ------------------------------- text scale ------------------------------ */
 
   /**
-   * Bounds match the control panel's slider; see theme.css --fs-scale.
+   * Bounds match the control panel's slider (font sizes 9..24 against the 12px
+   * body text, stored as a percentage); see theme.css --fs-scale.
    *
-   * The ceiling is 1.2, not something larger, because the widgets have FIXED
-   * pixel widths: past ~1.25 the relative panel's four-across timing strip stops
-   * fitting inside its 400px, then the motion stat cells and the tyre corners go
-   * the same way. This knob is for tuning legibility within a panel — to make a
-   * whole widget bigger, scale the OBS source (the stage already fits itself to
-   * it) or use the in-game layer's own per-widget scale, both of which grow the
-   * panel and its text together.
+   * TEXT_FIT is where the setting stops being "text only". The widgets have
+   * FIXED pixel widths: past ~1.25 the relative panel's four-across timing strip
+   * stops fitting inside its 400px, then the fuel labels, tyre corners, MFD
+   * labels and the rest go the same way (measured at 1.4–2.0 against the demo
+   * feed, 2026-12-09). So the setting is split in two:
+   *
+   *   --fs-scale = min(scale, 1.2)   text grows inside an unchanged panel
+   *   --fs-zoom  = scale / that      the whole widget grows, text and box alike
+   *
+   * Their product is the size asked for, and a panel that fits its text at 1.2
+   * fits it at any zoom, because the zoom moves the box with the text. Up to
+   * 120% nothing changes from how it always looked. Who applies the zoom:
+   *   - ingame.js multiplies it into each widget's drawn scale
+   *     (window.ApexTextZoom + the "apex:textzoom" event), so drags, snapping
+   *     and the on-screen clamp all see the size actually drawn;
+   *   - single.css scales the OBS single-widget page by var(--fs-zoom).
+   * Pages that lay widgets out at fixed coordinates (the all-in-one "/" stage,
+   * VR, Training) take only the text half, as they always did at the top of the
+   * old 80–120 range. The speedo and the training widgets size their text to
+   * their own shell and opt out of both halves.
    */
-  var SCALE_MIN = 0.8;
-  var SCALE_MAX = 1.2;
+  var SCALE_MIN = 0.75;
+  var SCALE_MAX = 2;
+  var TEXT_FIT = 1.2;
 
   var scaleWritten = null;
+  var zoomWritten = 1;
+  window.ApexTextZoom = 1;
+
+  /** A Text size factor's two halves: what the text takes, and what the box takes. */
+  function splitScale(s) {
+    var text = Math.min(s, TEXT_FIT);
+    return { text: text, zoom: Math.round((s / text) * 1000) / 1000 };
+  }
 
   /**
    * Write the type scale. Lands on <html> for the same reason --panel-alpha
@@ -117,10 +148,122 @@
     var s = Math.min(SCALE_MAX, Math.max(SCALE_MIN, scale));
     if (s === scaleWritten) return;
     scaleWritten = s;
-    document.documentElement.style.setProperty("--fs-scale", String(s));
+    var half = splitScale(s);
+    var text = half.text;
+    var zoom = half.zoom;
+    var root = document.documentElement;
+    root.style.setProperty("--fs-scale", String(text));
+    root.style.setProperty("--fs-zoom", String(zoom));
+    if (zoom === zoomWritten) return;
+    zoomWritten = zoom;
+    window.ApexTextZoom = zoom;
+    // A switch for the CSS that applies the zoom, so at 120% and below no rule
+    // changes at all: a transform on a widget's wrapper is a new containing
+    // block and stacking context, which nobody at the old sizes should pay for.
+    if (zoom > 1) root.setAttribute("data-text-zoom", "on");
+    else root.removeAttribute("data-text-zoom");
+    paintSingleZoom();
+    announceZoom();
   }
 
-  /** Accepts 0.8..1.6 (a factor) or 80..160 (a percentage), as the panel sends. */
+  /**
+   * Tell the in-game layer the zoom moved — the global one, or any widget's own.
+   * Guarded like the rest of this file: it runs in <head> on every overlay page,
+   * and a throw here would leave the operator's settings half-applied.
+   */
+  function announceZoom() {
+    try {
+      window.dispatchEvent(new CustomEvent("apex:textzoom", { detail: zoomWritten }));
+    } catch (e) {
+      /* no CustomEvent constructor — the layer reads ApexTextZoom on boot */
+    }
+  }
+
+  /* ------------------------ per-widget text size ------------------------ */
+
+  /**
+   * Widgets with their own Text size, { id: factor }. Same model as
+   * widgetOpacity below: sparse, an absent widget follows the global slider.
+   * Each override is split exactly like the global setting — up to 1.2 into the
+   * widget's own type tokens, the rest into that widget's zoom.
+   */
+  var widgetText = {};
+  var textSig = "{}"; // the empty map: nothing to paint, nothing to announce
+
+  /** The zoom one widget is drawn at: its own, or the global one. */
+  function zoomFor(id) {
+    var s = widgetText[id];
+    return s === undefined ? zoomWritten : splitScale(s).zoom;
+  }
+  window.ApexTextZoomFor = zoomFor;
+
+  /**
+   * The OBS single-widget page zooms its mount (css/single.css), so the mount
+   * carries the zoom of the one widget it holds. A no-op on every other page.
+   */
+  function paintSingleZoom() {
+    var mount = document.getElementById("single-page");
+    if (!mount) return;
+    var id = mount.getAttribute("data-w");
+    var z = id ? zoomFor(id) : zoomWritten;
+    if (z > 1) {
+      mount.style.setProperty("--fs-zoom", String(z));
+      mount.setAttribute("data-text-zoom", "on");
+    } else {
+      mount.style.removeProperty("--fs-zoom");
+      mount.removeAttribute("data-text-zoom");
+    }
+  }
+
+  /**
+   * Push the per-widget text halves onto the widget sections. --fs-scale on
+   * the section alone would do nothing — the type tokens resolved against the
+   * <html> value where they were declared — so the [data-text="own"] block in
+   * css/theme.css declares them again, the same trick as [data-alpha="own"].
+   */
+  function paintWidgetText() {
+    var nodes = document.querySelectorAll("[data-widget]");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var s = widgetText[el.getAttribute("data-widget")];
+      if (s === undefined) {
+        if (!el.hasAttribute("data-text")) continue;
+        el.style.removeProperty("--fs-scale");
+        el.removeAttribute("data-text");
+      } else {
+        el.style.setProperty("--fs-scale", String(splitScale(s).text));
+        el.setAttribute("data-text", "own");
+      }
+    }
+    paintSingleZoom();
+  }
+
+  /** Accept a `{ widgetId: 75..200 }` map from the app or /appearance.json. */
+  function applyWidgetText(next) {
+    if (!next || typeof next !== "object") next = {};
+    var map = {};
+    for (var id in next) {
+      if (!Object.prototype.hasOwnProperty.call(next, id)) continue;
+      var s = toScale(next[id]);
+      if (s !== null) map[id] = s;
+    }
+    var sig = JSON.stringify(map);
+    if (sig === textSig) return;
+    textSig = sig;
+    widgetText = map;
+    paintWidgetText();
+    announceZoom();
+  }
+
+  // Sections and the single-page mount are parsed after this file runs; paint
+  // them as soon as they exist. widget.html also calls paintText() straight
+  // after it injects its shell, so an OBS source never shows one frame at the
+  // wrong size.
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", paintWidgetText);
+  }
+
+  /** Accepts 0.75..2 (a factor) or 75..200 (a percentage), as the panel sends. */
   function toScale(value) {
     var n = typeof value === "number" ? value : parseFloat(value);
     if (!isFinite(n)) return null;
@@ -525,6 +668,10 @@
       write(wanted);
       paintWidgetAlpha();
     },
+    /** Re-paint per-widget text sizes onto sections just added to the page. */
+    paintText: function () {
+      paintWidgetText();
+    },
     /** Current mode for a widget, or `dflt` when none has been set. */
     mode: function (widgetId, dflt) {
       return modes[widgetId] || dflt;
@@ -666,6 +813,9 @@
       if (!alphaPinned) applyWidgetAlpha(appearance.widgetOpacity);
       var s = toScale(appearance.textScale);
       if (s !== null && !scalePinned) applyScale(s);
+      // ?text= pins the text for the whole source, per-widget sizes included —
+      // the same reading of a pin as ?bg= above.
+      if (!scalePinned) applyWidgetText(appearance.widgetTextScale);
       if (!glowPinned && appearance.changeGlow !== undefined) {
         applyGlow(appearance.changeGlow);
       }
@@ -697,6 +847,7 @@
         if (!alphaPinned) applyWidgetAlpha(cfg.widgetOpacity);
         var s = toScale(cfg.textScale);
         if (s !== null && !scalePinned) applyScale(s);
+        if (!scalePinned) applyWidgetText(cfg.widgetTextScale);
         if (!glowPinned && cfg.changeGlow !== undefined) applyGlow(cfg.changeGlow);
         if (!iconsPinned && cfg.radarIconScale !== undefined) applyIcons(cfg.radarIconScale);
         if (!audioPinned) applyAudio(cfg);

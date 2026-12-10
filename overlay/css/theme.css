@@ -141,8 +141,12 @@
    * "Text size" slider turns (see js/appearance.js) — same pattern as
    * --panel-alpha, and for the same reason: sizes that read well on a 32"
    * desk monitor and on a triple-screen rig are not the same, so it is the
-   * operator's call rather than a guess baked into this file. */
+   * operator's call rather than a guess baked into this file.
+   *
+   * --fs-scale tops out at 1.2; a bigger setting carries on as --fs-zoom, which
+   * grows the whole widget instead (see applyScale in js/appearance.js). */
   --fs-scale: 1;
+  --fs-zoom: 1;
   --fs-micro: calc(10px * var(--fs-scale));
   --fs-label: calc(11px * var(--fs-scale));
   --fs-body: calc(12px * var(--fs-scale));
@@ -287,6 +291,24 @@ body.ig-editing [data-replay-off="true"] {
   --border-control: rgba(49, 56, 80, var(--control-alpha));
   --border-soft: rgba(35, 40, 56, var(--panel-alpha));
   --border-strong: rgba(49, 56, 80, var(--panel-alpha));
+}
+
+/* =========================================================================
+ * PER-WIDGET TEXT SIZE
+ * The Text size slider's counterpart to the block above: a widget with its own
+ * size gets its own --fs-scale on its section (js/appearance.js marks it
+ * data-text="own"), and the type tokens are declared again here so they
+ * resolve against it. A mirror of the --fs-* tokens at the top of this file:
+ * CHANGE ONE, CHANGE BOTH.
+ * ========================================================================= */
+[data-widget][data-text="own"] {
+  --fs-micro: calc(10px * var(--fs-scale));
+  --fs-label: calc(11px * var(--fs-scale));
+  --fs-body: calc(12px * var(--fs-scale));
+  --fs-data: calc(15px * var(--fs-scale));
+  --fs-value: calc(20px * var(--fs-scale));
+  --fs-crit: calc(28px * var(--fs-scale));
+  --fs-crit-lg: calc(34px * var(--fs-scale));
 }
 
 /* Below a solid background the panel loses the dark backdrop that made its
