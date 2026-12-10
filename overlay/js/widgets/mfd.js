@@ -540,6 +540,12 @@
    * (`BRAKE_BIAS` comes out of shared memory), so the id comes from the keymap,
    * which lists every alias an aid answers to.
    */
+  /** True on the panel's preview copies of this page (see loadCursor). */
+  function isPreview() {
+    var loc = window.location;
+    return /[?&]preview=1(&|$)/.test((loc && loc.search) || "");
+  }
+
   function aidRowKey(a) {
     var bind = aidBinds[a.key];
     return "aid:" + ((bind && bind.id) || a.key);
@@ -548,8 +554,14 @@
   function loadCursor() {
     // `?screens=1` tells the server a Screens-style MFD is on screen — that is
     // what lets a pit button's first press reveal the page rather than act.
+    // The control panel's own copies (the live preview on the MFD's Overlays
+    // page and the hidden window that shoots the gallery picture) load with
+    // `preview=1`. They draw the page but must NOT count as "on screen": the
+    // driver cannot see them from the car, so letting them arm the reveal
+    // would make the first pit press a dead button in game.
     var seq = screenSeq;
-    fetch(style === "screens" ? "/api/mfd/cursor?screens=1" : "/api/mfd/cursor", { cache: "no-store" })
+    var viewer = style === "screens" && !isPreview();
+    fetch(viewer ? "/api/mfd/cursor?screens=1" : "/api/mfd/cursor", { cache: "no-store" })
       .then(function (r) {
         return r.ok ? r.json() : null;
       })

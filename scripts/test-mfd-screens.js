@@ -598,6 +598,15 @@ async function widgetRoundTrip() {
   await h.pollCursor();
   check('a Classic poll does not say ?screens=1', h.fetches[h.fetches.length - 1][0] === '/api/mfd/cursor', h.fetches[h.fetches.length - 1][0]);
 
+  // The control panel's preview copies (live preview, gallery capture) load
+  // with preview=1. They must draw Screens but never arm the first-press
+  // reveal — the driver can't see them from the car.
+  const prev = widgetHarness('?preview=1&autohide=0');
+  prev.setModes({ mfd: 'screens' });
+  await prev.pollCursor();
+  check('preview=1 draws the Screens style', prev.find('.mfds').length === 1);
+  check('preview=1 never polls with ?screens=1', prev.fetches.length > 0 && prev.fetches.every(([u]) => u !== '/api/mfd/cursor?screens=1'), prev.fetches.map(([u]) => u).join());
+
   const pinned = widgetHarness('?style=classic');
   pinned.setModes({ mfd: 'screens' });
   check('?style=classic pins Classic against the dropdown', pinned.find('.mfds').length === 0);
