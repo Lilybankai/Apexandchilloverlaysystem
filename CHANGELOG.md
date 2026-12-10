@@ -5,6 +5,15 @@
      app until it is renamed.
 -->
 
+## 1.3.23-beta.4 — 2026-12-10
+
+### Fixed
+
+- **Rev lights, speedo and pedal inputs froze after restarting Le Mans
+  Ultimate** while Apex stayed open: speed 0, the revs stuck and no inputs,
+  until you pressed Stop and Start. Apex now notices and reconnects to the
+  game by itself within a few seconds.
+
 ## 1.3.23-beta.3 — 2026-12-10
 
 ### Fixed
