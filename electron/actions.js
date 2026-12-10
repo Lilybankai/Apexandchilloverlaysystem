@@ -64,6 +64,9 @@ function createActions(deps = {}) {
   // below can tell the SERVE row what it just did — the server runs in-process
   // here, so this is the same module state the MFD widget polls.
   const raceRowsMod = tryRequire('server/raceControlRows.js');
+  // The Screens-style MFD's page (server/mfdScreens). Same module instance the
+  // widgets poll, so a press here flicks every surface at once.
+  const screensMod = tryRequire('server/mfdScreens.js');
 
   /** One KeySender for the process; it holds no per-press state. */
   const keys = keySenderMod ? new keySenderMod.KeySender({ verbose: false }) : null;
@@ -522,10 +525,18 @@ function createActions(deps = {}) {
     const cursorAction = (id, label, run) =>
       define({ id, label, group: 'Pit strategy', kind: 'pulse', run });
 
+    // In the Screens style, a press while another page is up only brings the
+    // pit page forward (LMU's own MFD does the same): the driver sees the row
+    // before the next press changes it. After a press that went through, the
+    // page follows the cursor — ▼ off the last pit row turns to the aids.
+    // Both are no-ops in the Classic style (server/mfdScreens).
     const withController = (fn) => async () => {
       const c = controller();
       if (!c) return { ok: false, error: 'pit control unavailable' };
-      return fn(c);
+      if (screensMod && screensMod.revealForPress()) return { ok: true, revealed: true };
+      const result = await fn(c);
+      if (screensMod) screensMod.followCursor();
+      return result;
     };
 
     cursorAction(
@@ -548,6 +559,39 @@ function createActions(deps = {}) {
       'Pit menu − (lower selected value)',
       withController((c) => cursorMod.stepSelected(-1, c)),
     );
+  }
+
+  /* ---------------------------------------------------------------- */
+  /*  MFD screens — flick the Screens-style MFD between its pages      */
+  /* ---------------------------------------------------------------- */
+
+  // Pulse, not delta, for the reason the four cursor actions above are: they
+  // must be bindable to a keyboard key and a Stream Deck button, and a delta
+  // action only gets one global hotkey. In 'Pit strategy' so they sit beside
+  // the buttons they work with in the Bindings list and are LMU-only with them.
+  if (screensMod) {
+    const screenAction = (id, label, dir) =>
+      define({
+        id,
+        label,
+        group: 'Pit strategy',
+        kind: 'pulse',
+        run: async () => {
+          // With no Screens-style MFD on any surface there is no page to turn;
+          // say so, rather than turning an invisible one and leaving the
+          // driver wondering why the button does nothing.
+          if (!screensMod.screensActive()) {
+            return {
+              ok: false,
+              error: 'The MFD is not showing in the Screens style — choose it under the MFD Control widget\'s Style',
+            };
+          }
+          const s = screensMod.stepMfdScreen(dir);
+          return { ok: true, screen: s.current };
+        },
+      });
+    screenAction('mfd.screenNext', 'MFD next screen', 1);
+    screenAction('mfd.screenPrev', 'MFD previous screen', -1);
   }
 
   /* ---------------------------------------------------------------- */
