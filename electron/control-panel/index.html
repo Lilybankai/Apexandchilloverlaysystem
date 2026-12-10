@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: https://cdn.thesimgrid.com; media-src https://huggingface.co https://*.hf.co;" />
+        content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: https://cdn.thesimgrid.com; frame-src http://127.0.0.1:*; media-src https://huggingface.co https://*.hf.co;" />
   <title>Apex AIO System</title>
   <!-- First of all: <html data-sim> from ?sim=, so the per-sim rule in hub.css
        hides LMU-only things before first paint. -->
@@ -614,81 +614,142 @@
       </div>
     </section>
 
-    <!-- ========================= OVERLAYS ============================== -->
+    <!-- ========================= OVERLAYS ==============================
+         A gallery, then one page per widget (overlay-gallery.js). The grid is
+         a picture of every widget — a REAL capture of its OBS page, over a
+         track from the driver's own LMU install (electron/overlay-gallery.js)
+         — and nothing else: every setting lives on the widget's own page,
+         which shows the widget live beside them. -->
     <section class="view" data-view="overlays">
       <div class="wrap">
-        <div class="view__head">
-          <div>
-            <h1 class="view__title">Overlays</h1>
-            <p class="view__sub">
-              Every widget can go to two places: <strong>OBS</strong>, for your
-              stream, and <strong>In game</strong>, on your screen while you
-              drive. In-game widgets appear once <strong>Show in game</strong>
-              is on (Dashboard).
-            </p>
+        <div class="ovg" id="ov-gallery">
+          <div class="view__head">
+            <div>
+              <h1 class="view__title">Overlays</h1>
+              <p class="view__sub">
+                Pick a widget to see it live and set it up. Each one can go on
+                your screen while you drive, on your stream, or both.
+              </p>
+            </div>
           </div>
-        </div>
 
-        <!-- Said here because this is where people tick In game and then
-             wonder why nothing appears. The button flips the Dashboard's own
-             #ingame-toggle (control-panel.js), so there is one switch, not two. -->
-        <div class="credit ov-ingame-off" id="ov-ingame-off" hidden>
-          <span class="credit__icon"><svg class="icon"><use href="#i-monitor" /></svg></span>
-          <p class="credit__text">In-game overlays are off — turn on <strong>Show in game</strong></p>
-          <span class="credit__links">
-            <button class="btn btn--accent btn--sm" id="ov-ingame-on" type="button">Turn on Show in game</button>
-          </span>
-        </div>
+          <!-- Said here because this is where people turn a widget on for
+               their screen and then wonder why nothing appears. The button
+               flips the Dashboard's own #ingame-toggle (control-panel.js), so
+               there is one switch, not two. -->
+          <div class="credit ov-ingame-off" id="ov-ingame-off" hidden>
+            <span class="credit__icon"><svg class="icon"><use href="#i-monitor" /></svg></span>
+            <p class="credit__text">Overlays on your screen are off — turn on <strong>Show in game</strong></p>
+            <span class="credit__links">
+              <button class="btn btn--accent btn--sm" id="ov-ingame-on" type="button">Turn on Show in game</button>
+            </span>
+          </div>
 
-        <ul class="overlay-list" id="overlay-list"><!-- cards injected by JS --></ul>
+          <div class="ovg__tools">
+            <label class="ovg__search">
+              <svg class="icon"><use href="#i-search" /></svg>
+              <input class="ovg__search-input" id="ov-search" type="search" placeholder="Search overlays"
+                     aria-label="Search overlays" autocomplete="off" spellcheck="false" />
+            </label>
+            <div class="ovg__chips" id="ov-cats" role="group" aria-label="Show overlays for"><!-- chips by JS --></div>
+          </div>
 
-        <section class="card">
-          <div class="combined-row">
-            <div class="combined-row__text">
-              <span class="combined-row__label">All-in-one page</span>
-              <span class="combined-row__hint">Every widget on one 1920×1080 source (fixed positions)</span>
+          <ul class="overlay-list ovg__grid" id="overlay-list"><!-- picture cards injected by JS --></ul>
+          <p class="ovg__none" id="ov-none" hidden>No overlays match that. Try another word, or pick <strong>All</strong>.</p>
+
+          <!-- The all-in-one OBS page: a footnote rather than a card. It is the
+               one link that is not about any single widget. -->
+          <div class="ovg__foot">
+            <div class="ovg__foot-text">
+              <span class="ovg__foot-label">Every widget as one OBS source</span>
+              <span class="ovg__foot-hint">One 1920×1080 Browser Source with the widgets at fixed places.</span>
             </div>
             <div class="url-box">
-              <input class="url-box__input" id="combined-url" type="text" readonly />
+              <input class="url-box__input" id="combined-url" type="text" readonly aria-label="All-in-one page link" />
               <button class="btn btn--ghost btn--sm" data-copy-target="combined-url" type="button">Copy</button>
             </div>
           </div>
-        </section>
+        </div>
 
-        <!-- ===================== SPONSORS ===================== -->
-        <section class="card">
-          <div class="card__head">
-            <h2 class="card__title">Sponsor branding</h2>
-            <p class="card__desc">
-              Rotate partner logos in a strip under the standings tower, like a broadcast graphic.
-            </p>
+        <!-- One widget's page: built by overlay-gallery.js on a card click. -->
+        <div class="ovd" id="ov-detail" hidden></div>
+
+        <!-- Settings that belong to one widget, kept here and MOVED onto that
+             widget's page when it opens (moved, not copied: the listeners in
+             control-panel.js stay on these very elements, and the ids stay
+             unique). `data-ov-for` names the widget; `data-ov-title` the
+             section they open under. -->
+        <div class="ov-parked" id="ov-parked" hidden>
+          <div class="ov-extra" data-ov-for="radar" data-ov-title="Radar zoom">
+            <label class="field">
+              <span class="field__label">Radar car size</span>
+              <div class="rate-row">
+                <input class="field__range" id="radar-icons-range" type="range" min="30" max="150" step="5" />
+                <span class="rate-value"><span id="radar-icons-echo">50</span> %</span>
+              </div>
+              <span class="field__hint">
+                Radar zoom: <strong>100%</strong> shows 18&nbsp;m around you,
+                <strong>50%</strong> shows 36&nbsp;m.
+              </span>
+            </label>
           </div>
-          <div class="settings-grid">
+          <div class="ov-extra" data-ov-for="mfd" data-ov-title="Fading out">
             <label class="field field--toggle">
-              <span class="field__label">Show sponsors</span>
+              <span class="field__label">MFD auto-fade</span>
               <span class="switch">
-                <input type="checkbox" id="sponsors-toggle" />
+                <input type="checkbox" id="mfd-fade-toggle" />
                 <span class="switch__track"><span class="switch__thumb"></span></span>
               </span>
-              <span class="field__hint">Adds a logo strip below the standings widget</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Seconds per logo</span>
-              <div class="rate-row">
-                <input class="field__range" id="sponsor-range" type="range" min="3" max="60" step="1" />
-                <span class="rate-value"><span id="sponsor-echo">12</span> s</span>
-              </div>
-              <span class="field__hint">How long each logo shows before cross-fading</span>
+              <span class="field__hint">
+                Hides the MFD Control widget after 3 seconds untouched; it comes back
+                when you use the pit-menu buttons.
+              </span>
             </label>
           </div>
-
-          <ul class="sponsor-list" id="sponsor-list"></ul>
-          <div class="sponsor-actions">
-            <button class="btn btn--ghost" id="sponsor-add">Add logos</button>
-            <span class="field__hint">PNG or SVG with a transparent background works best.</span>
+          <div class="ov-extra" data-ov-for="irpit" data-ov-title="Pit commands" data-sims="iracing">
+            <label class="field field--toggle" data-sims="iracing">
+              <span class="field__label">iRacing pit commands <span class="chip" data-tone="cyan">Beta</span></span>
+              <span class="switch">
+                <input type="checkbox" id="irpit-commands-toggle" />
+                <span class="switch__track"><span class="switch__thumb"></span></span>
+              </span>
+              <span class="field__hint">
+                Lets the <strong>iRacing Pit</strong> widget and the iRacing pit bindings set
+                fuel, tyres, pressures, fast repair and tear-off in iRacing's own pit menu.
+                Off by default. New and not yet tried in a live race &mdash; try it in a test
+                session first, and check the black box shows what you asked for.
+              </span>
+            </label>
           </div>
-        </section>
+          <!-- Sponsor branding: the strip under the standings tower. -->
+          <div class="ov-extra" data-ov-for="standings" data-ov-title="Sponsor strip">
+            <p class="ov-extra__desc">Rotate partner logos in a strip under the standings tower, like a broadcast graphic.</p>
+            <div class="settings-grid">
+              <label class="field field--toggle">
+                <span class="field__label">Show sponsors</span>
+                <span class="switch">
+                  <input type="checkbox" id="sponsors-toggle" />
+                  <span class="switch__track"><span class="switch__thumb"></span></span>
+                </span>
+                <span class="field__hint">Adds a logo strip below the standings widget</span>
+              </label>
+
+              <label class="field">
+                <span class="field__label">Seconds per logo</span>
+                <div class="rate-row">
+                  <input class="field__range" id="sponsor-range" type="range" min="3" max="60" step="1" />
+                  <span class="rate-value"><span id="sponsor-echo">12</span> s</span>
+                </div>
+                <span class="field__hint">How long each logo shows before cross-fading</span>
+              </label>
+            </div>
+            <ul class="sponsor-list" id="sponsor-list"></ul>
+            <div class="sponsor-actions">
+              <button class="btn btn--ghost" id="sponsor-add">Add logos</button>
+              <span class="field__hint">PNG or SVG with a transparent background works best.</span>
+            </div>
+          </div>
+        </div>
 
         <!-- Streaming chat + its account linking moved to the Streamers tab. -->
       </div>
@@ -4391,18 +4452,6 @@
                   off, so you may need to spread them out in Edit layout or resize your OBS sources.
                 </span>
               </label>
-
-              <label class="field">
-                <span class="field__label">Radar car size</span>
-                <div class="rate-row">
-                  <input class="field__range" id="radar-icons-range" type="range" min="30" max="150" step="5" />
-                  <span class="rate-value"><span id="radar-icons-echo">50</span> %</span>
-                </div>
-                <span class="field__hint">
-                  Radar zoom: <strong>100%</strong> shows 18&nbsp;m around you,
-                  <strong>50%</strong> shows 36&nbsp;m.
-                </span>
-              </label>
             </div>
           </section>
 
@@ -4448,31 +4497,7 @@
                 </span>
               </label>
 
-              <label class="field field--toggle">
-                <span class="field__label">MFD auto-fade</span>
-                <span class="switch">
-                  <input type="checkbox" id="mfd-fade-toggle" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint">
-                  Hides the MFD Control widget after 3 seconds untouched; it comes back
-                  when you use the pit-menu buttons.
-                </span>
-              </label>
-
-              <label class="field field--toggle" data-sims="iracing">
-                <span class="field__label">iRacing pit commands <span class="chip" data-tone="cyan">Beta</span></span>
-                <span class="switch">
-                  <input type="checkbox" id="irpit-commands-toggle" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint">
-                  Lets the <strong>iRacing Pit</strong> widget and the iRacing pit bindings set
-                  fuel, tyres, pressures, fast repair and tear-off in iRacing's own pit menu.
-                  Off by default. New and not yet tried in a live race &mdash; try it in a test
-                  session first, and check the black box shows what you asked for.
-                </span>
-              </label>            </div>
+            </div>
           </section>
         </div>
         </div>
@@ -5108,6 +5133,9 @@
      card on hover (migration 0043). Before control-panel.js and review-panel.js,
      which both draw board times through it. -->
 <script src="board-conditions.js"></script>
+<!-- The Overlays gallery and its widget pages. Before control-panel.js,
+     which creates it with its card-row builders. -->
+<script src="overlay-gallery.js"></script>
 <script src="control-panel.js"></script>
 <!-- Setup editor: three data files (pure lookup tables), then the editor.
      After control-panel.js so the tab router exists before apexSetup does —

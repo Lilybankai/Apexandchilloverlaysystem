@@ -188,40 +188,22 @@
           view: 'overlays',
           // One card, not `.overlay-list`: the list is twenty cards tall and a
           // ring around all of it marks the whole screen, which marks nothing.
-          anchor: '.ovcard:first-child',
-          title: 'Every widget has a card',
+          anchor: '.ovtile:first-child',
+          title: 'Every widget has a picture',
           body:
-            'They all start switched on. This page is where you turn off the ones you do not want ' +
-            'and decide where each of the rest is allowed to appear.',
+            'Each picture is the real widget, taken in the style you have picked. They all start ' +
+            'switched on. The pills under it say where it shows: on your screen in game, on your ' +
+            'stream, or both — they are independent. Click a picture to open its page.',
         },
         {
-          id: 'destinations',
+          id: 'page',
           view: 'overlays',
-          anchor: '.ovcard:first-child .ovcard__foot',
-          title: 'Two destinations, not one switch',
+          anchor: '#ov-cats',
+          title: 'Find one, then open it',
           body:
-            'OBS puts this widget on its Browser-Source URL. In game draws it over the sim itself. ' +
-            'They are independent — a widget can do both, either, or neither.',
-        },
-        {
-          id: 'copy',
-          view: 'overlays',
-          anchor: '.ovcard:first-child .ovcard__url',
-          title: 'This is the bit OBS needs',
-          body:
-            'Copy takes the widget’s URL. In OBS: + under Sources, Browser, paste it, set the ' +
-            'size, OK. Where a widget needs a particular source size — the speedo cluster does — ' +
-            'the card prints it under the URL, because OBS’s own default is too small for it. ' +
-            'The eye beside it opens the same page in your browser so you can see it works.',
-        },
-        {
-          id: 'opacity',
-          view: 'overlays',
-          anchor: '.ovcard:first-child',
-          title: 'Per-widget look',
-          body:
-            'Each card also carries its own background opacity, and — for widgets that have more ' +
-            'than one design, like the speedo — a design picker. Auto follows the global setting.',
+            'Search, or pick a group. On a widget’s own page it runs live next to its settings: ' +
+            'the On my screen and On stream switches, its style and look, and Copy the OBS link — ' +
+            'the bit OBS needs. In OBS: + under Sources, Browser, paste it, set the size it gives you.',
         },
         {
           id: 'combined',
