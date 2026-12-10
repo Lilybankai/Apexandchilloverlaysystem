@@ -388,7 +388,7 @@ function makeElement(tag) {
  * layer). `plainBrowser` drops the app bridge, as when the page is opened in a
  * browser: layout then lives in `storage`, a fake localStorage.
  */
-function loadLayer({ screens, saved, ids, magneticDock, search, plainBrowser, storage }) {
+function loadLayer({ screens, saved, ids, magneticDock, search, plainBrowser, storage, modes }) {
   const src = fs.readFileSync(
     path.join(__dirname, '..', 'overlay', 'js', 'ingame.js'),
     'utf8',
@@ -464,6 +464,17 @@ function loadLayer({ screens, saved, ids, magneticDock, search, plainBrowser, st
       dispatchEvent: (ev) => {
         if (ev && ev.type === 'resize') state.resizes++;
       },
+      // The modes channel (appearance.js), only when a fixture asks for it:
+      // the speedo's design decides two defaults. Called immediately with the
+      // current map, as the real one is; state.modesCb pushes a change.
+      ApexAppearance: modes
+        ? {
+            onModes: (cb) => {
+              state.modesCb = cb;
+              cb(modes);
+            },
+          }
+        : undefined,
     },
     Event: class {
       constructor(type) {
@@ -1007,6 +1018,57 @@ async function run() {
     const gh = loadLayer({ screens: g.screens, saved: {}, ids: ['ghosthud'] });
     await settle();
     eq('race: Ghost HUD has no race default', gh.layoutX('ghosthud'), 24);
+  }
+
+  console.log('\ningame.js — the Classic speedo dial is square');
+
+  {
+    // Chosen before the layer boots: the dial takes the cluster's centre slot
+    // at 280 square (a 490-wide square would hang 250px off the screen), and
+    // the delta — no notch to seat into — sits on the centre line above it.
+    const g = overlayGeometryFrom(SINGLE.displays, SINGLE.primary);
+    const r = loadLayer({ screens: g.screens, saved: {}, ids: ['speedo', 'delta'], modes: { speedo: 'classic' } });
+    await settle();
+    eq('classic: speedo default width is 280', r.item('speedo').style.width, '280px');
+    eq('classic: speedo default x is centred', r.layoutX('speedo'), 960 - 140);
+    eq('classic: speedo default bottom is on screen', r.layoutY('speedo') + 280 <= 1080, true);
+    eq('classic: the delta sits above the dial', r.layoutY('delta') + 112 <= r.layoutY('speedo'), true);
+  }
+
+  {
+    // Switched live: a speedo still at the cluster's default moves to the
+    // dial's; one the operator has placed stays put.
+    const g = overlayGeometryFrom(SINGLE.displays, SINGLE.primary);
+    const r = loadLayer({ screens: g.screens, saved: {}, ids: ['speedo', 'relative'], modes: {} });
+    await settle();
+    eq('apex: cluster default first', r.layoutY('speedo'), 1080 - 240);
+    eq('apex: cluster width', r.item('speedo').style.width, '490px');
+    r.state.modesCb({ speedo: 'classic' });
+    eq('switched to classic: width follows', r.item('speedo').style.width, '280px');
+    eq('switched to classic: moved to the dial default', r.layoutY('speedo'), 1080 - 300);
+    r.state.modesCb({});
+    eq('and back: the cluster default again', r.layoutY('speedo'), 1080 - 240);
+    eq('and back: cluster width', r.item('speedo').style.width, '490px');
+
+    const placed = loadLayer({
+      screens: g.screens,
+      saved: { speedo: { x: 100, y: 120, scale: 1, w: 400 } },
+      ids: ['speedo'],
+      modes: {},
+    });
+    await settle();
+    placed.state.modesCb({ speedo: 'classic' });
+    eq('an operator-placed speedo is not moved by a design switch', placed.layoutX('speedo'), 100);
+    eq('…nor resized', placed.item('speedo').style.width, '400px');
+  }
+
+  {
+    // A layer without the speedo keeps the delta's own default whatever the
+    // design: there is no dial to sit above.
+    const g = overlayGeometryFrom(SINGLE.displays, SINGLE.primary);
+    const r = loadLayer({ screens: g.screens, saved: {}, ids: ['delta'], modes: { speedo: 'classic' } });
+    await settle();
+    eq('no speedo on the layer: delta default unchanged', r.layoutY('delta'), 1080 - 326);
   }
 
   {
