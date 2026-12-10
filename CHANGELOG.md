@@ -5,6 +5,15 @@
      app until it is renamed.
 -->
 
+## 1.3.23-beta.3 — 2026-12-10
+
+### Fixed
+
+- **Driver names in the standings** no longer shrink to "…" at a big text
+  size with iRacing's AVG, IR and IR± columns on. The panel now gets wider
+  to keep room for the names, and the standings page in **Overlays** tells
+  you how wide to make the OBS source.
+
 ## 1.3.23-beta.2 — 2026-12-10
 
 A new look for the Overlays tab and the widgets, plus two new styles: a
