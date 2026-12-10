@@ -16,6 +16,8 @@
  *   POST /api/mfd/aidkey   { aid, dir, requireSim?, delayMs? }      → keystroke into LMU
  *   GET  /api/mfd/cursor   which MFD row the bindable ± is aimed at
  *   POST /api/mfd/cursor   { move? } | { key? } | { name? } | { index? } | { value? }
+ *   GET  /api/mfd/screen   the Screens style's page (also rides on the cursor poll)
+ *   POST /api/mfd/screen   { step: ±1 } | { select: id } | { touch: true }
  *
  * `pit`/`aid` go over LMU's REST API. `aidkey` injects a real keystroke for the
  * LIVE aids LMU does not expose to REST — see {@link module:server/keySender}
@@ -30,6 +32,14 @@ import { readLmuKeybinds } from './lmuKeybinds';
 import { stepAid } from './aidRows';
 import { getCursor, getRaceControlRows, moveCursorLive, selectRowLive, stepSelected } from './pitCursor';
 import { notePitRequestPressed, noteServeArmed } from './raceControlRows';
+import {
+  followCursor,
+  getMfdScreen,
+  revealForPress,
+  selectMfdScreen,
+  stepMfdScreen,
+  touchMfdScreen,
+} from './mfdScreens';
 
 /** URL prefix all MFD control routes live under. */
 export const MFD_API_PREFIX = '/api/mfd/';
@@ -124,11 +134,23 @@ export function handleMfdCommand(
     // than from a copy of its own, so their order and values cannot disagree
     // with the list the cursor walks. Answered from memory like the cursor
     // itself, so the poll stays nearly free.
+    //
+    // So does the Screens style's page, for the same reason: every surface has
+    // to show the same page, and this is the poll they all already make.
+    // `?screens=1` is a Screens-style widget saying it is on screen, which is
+    // what lets a pit button's first press reveal the page (server/mfdScreens).
+    const viewer = /[?&]screens=1(&|$)/.test(req.url ?? '');
     sendJson(res, 200, {
       ok: true,
       ...getCursor(),
       race: getRaceControlRows().map((v) => ({ name: v.name, text: v.options[v.current] ?? null })),
+      screen: getMfdScreen({ viewer }),
     });
+    return true;
+  }
+
+  if (req.method === 'GET' && action === 'screen') {
+    sendJson(res, 200, { ok: true, ...getMfdScreen() });
     return true;
   }
 
@@ -213,13 +235,23 @@ export function handleMfdCommand(
           name?: string;
           index?: number;
         };
+        // In the Screens style a press while another page is up only brings the
+        // pit page forward — see revealForPress. Same rule as the bound
+        // actions (electron/actions.js), so a Stream Deck posting here and a
+        // wheel button behave alike.
+        if ((b.value != null || b.move != null) && revealForPress()) {
+          sendJson(res, 200, { ok: true, ...getCursor(), revealed: true, screen: getMfdScreen() });
+          return;
+        }
         if (b.value != null) {
           const result = await stepSelected(b.value, controller);
+          followCursor();
           sendJson(res, result.ok ? 200 : 502, result);
           return;
         }
         if (b.move != null) {
           const result = await moveCursorLive(b.move, controller);
+          followCursor();
           sendJson(res, result.ok ? 200 : 502, result);
           return;
         }
@@ -230,10 +262,31 @@ export function handleMfdCommand(
             { key: b.key, name: b.name, index: b.index },
             controller,
           );
+          followCursor();
           sendJson(res, result.ok ? 200 : 502, result);
           return;
         }
         sendJson(res, 400, { ok: false, error: 'cursor needs move, value, key, name or index' });
+        return;
+      }
+      if (action === 'screen') {
+        // The page dots / tabs in the widget, and anything else that wants to
+        // flick the Screens-style MFD. `touch` is the pointer resting on the
+        // panel: it holds the page up without changing it.
+        const b = body as { step?: number; select?: string; touch?: boolean };
+        if (b.step != null) {
+          sendJson(res, 200, { ok: true, ...stepMfdScreen(Number(b.step)) });
+          return;
+        }
+        if (b.select != null) {
+          sendJson(res, 200, { ok: true, ...selectMfdScreen(b.select) });
+          return;
+        }
+        if (b.touch) {
+          sendJson(res, 200, { ok: true, ...touchMfdScreen() });
+          return;
+        }
+        sendJson(res, 400, { ok: false, error: 'screen needs step, select or touch' });
         return;
       }
       if (action === 'aidkey') {

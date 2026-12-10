@@ -281,10 +281,12 @@ check(
   'main: a change triggers the appearance push',
   /next\.mfdAutoFade !== current\.mfdAutoFade/.test(main),
 );
-check("main: WIDGET_MODES.mfd is ['stack','row']", /mfd: \['stack', 'row'\]/.test(main));
+// The Classic two stay first and in order (stored values unchanged); the
+// Screens style is the third entry (scripts/test-mfd-screens.js covers it).
+check("main: WIDGET_MODES.mfd is ['stack','row', 'screens']", /mfd: \['stack', 'row', 'screens'\]/.test(main));
 check(
   'main: the mfd catalog entry declares the designs dropdown',
-  /id: 'stack', label: 'Vertical/.test(main) && /id: 'row', label: 'Horizontal/.test(main),
+  /id: 'stack', label: 'Classic \u2014 vertical/.test(main) && /id: 'row', label: 'Classic \u2014 horizontal/.test(main),
 );
 
 check(
