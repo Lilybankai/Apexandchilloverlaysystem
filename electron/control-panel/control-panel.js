@@ -1076,6 +1076,197 @@
   }
 
   /**
+   * The MFD's Screens editor: which pages the Screens style flicks through, in
+   * what order, which one it rests on, and how long after the last MFD input it
+   * goes back there.
+   *
+   * Self-contained on purpose — it takes the card's `o` (it reads
+   * `o.mfdScreens`, `o.design` and `o.id`) and touches nothing else, so it can be
+   * dropped into any page that shows the MFD's settings. It shows only while the
+   * STYLE dropdown (`#design-<id>`) is on Screens, and follows that dropdown
+   * live. Every change sends the whole `mfdScreens` block; main merges and
+   * normalises it (server/mfdScreens.normalizeMfdScreens), and the panel follows
+   * the change at once — no restart, every surface.
+   */
+  function mfdScreensRow(o) {
+    const PAGES = [
+      ['relative', 'Relative'],
+      ['pit', 'Pit stop'],
+      ['tyres', 'Tyres'],
+      ['energy', 'Energy & fuel'],
+      ['aids', 'Aids'],
+    ];
+    const RETURNS = [
+      [0, 'Never'],
+      [5, 'After 5 s'],
+      [8, 'After 8 s'],
+      [10, 'After 10 s'],
+      [15, 'After 15 s'],
+      [20, 'After 20 s'],
+      [30, 'After 30 s'],
+    ];
+    const nameOf = (id) => (PAGES.find((p) => p[0] === id) || [id, id])[1];
+    const cfg = o.mfdScreens || {};
+    // On pages first, in their order; the rest after, so they can be switched on.
+    let on = Array.isArray(cfg.screens) ? cfg.screens.filter((id) => PAGES.some((p) => p[0] === id)) : [];
+    if (!on.length) on = PAGES.map((p) => p[0]);
+    let order = on.concat(PAGES.map((p) => p[0]).filter((id) => !on.includes(id)));
+    let home = cfg.home && on.includes(cfg.home) ? cfg.home : on[0];
+    let returnSec = Number.isFinite(cfg.returnSec) ? cfg.returnSec : 8;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'ovcard__view mfdscr';
+    wrap.dataset.sims = 'lmu';
+
+    const send = () => {
+      void window.apex.updateSettings({
+        mfdScreens: { screens: order.filter((id) => on.includes(id)), home, returnSec },
+      });
+    };
+
+    const headLabel = document.createElement('span');
+    headLabel.className = 'ovcard__bg-label';
+    headLabel.textContent = 'SCREENS';
+    const headHint = document.createElement('span');
+    headHint.className = 'mfdscr__hint';
+    headHint.textContent = 'Tick the pages, order them with ▲ ▼. Flick with the "MFD next / previous screen" bindings or by clicking the page names.';
+    const head = document.createElement('div');
+    head.className = 'ovcard__view-head';
+    head.appendChild(headLabel);
+    head.appendChild(headHint);
+
+    const list = document.createElement('ol');
+    list.className = 'mfdscr__list';
+
+    const homeSel = document.createElement('select');
+    homeSel.className = 'field__input field__input--inline';
+    homeSel.id = `mfdscr-home-${o.id}`;
+    homeSel.title = 'The page the panel rests on, and goes back to after the return delay';
+
+    const retSel = document.createElement('select');
+    retSel.className = 'field__input field__input--inline';
+    retSel.id = `mfdscr-return-${o.id}`;
+    retSel.title =
+      'How long after your last MFD button press (or the mouse leaving the panel) it goes back to the home page';
+    for (const [value, text] of RETURNS) {
+      const opt = document.createElement('option');
+      opt.value = String(value);
+      opt.textContent = text;
+      retSel.appendChild(opt);
+    }
+    if (!RETURNS.some((r) => r[0] === returnSec)) {
+      const opt = document.createElement('option');
+      opt.value = String(returnSec);
+      opt.textContent = `After ${returnSec} s`;
+      retSel.appendChild(opt);
+    }
+    retSel.value = String(returnSec);
+    retSel.addEventListener('change', () => {
+      returnSec = parseInt(retSel.value, 10) || 0;
+      send();
+    });
+
+    const paint = () => {
+      list.textContent = '';
+      order.forEach((id, i) => {
+        const li = document.createElement('li');
+        li.className = 'mfdscr__item';
+        li.dataset.screen = id;
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.id = `mfdscr-${o.id}-${id}`;
+        box.checked = on.includes(id);
+        // The last page cannot be switched off: the panel needs something to show.
+        box.disabled = box.checked && on.length === 1;
+        box.addEventListener('change', () => {
+          on = box.checked ? order.filter((k) => k === id || on.includes(k)) : on.filter((k) => k !== id);
+          if (!on.includes(home)) home = on[0];
+          paint();
+          send();
+        });
+        const lab = document.createElement('label');
+        lab.htmlFor = box.id;
+        lab.textContent = nameOf(id);
+        const move = (dir) => {
+          const j = i + dir;
+          if (j < 0 || j >= order.length) return;
+          const next = order.slice();
+          next[i] = order[j];
+          next[j] = order[i];
+          order = next;
+          on = order.filter((k) => on.includes(k));
+          paint();
+          send();
+        };
+        const up = document.createElement('button');
+        up.type = 'button';
+        up.className = 'mfdscr__move';
+        up.textContent = '▲';
+        up.disabled = i === 0;
+        up.title = `Move ${nameOf(id)} earlier`;
+        up.addEventListener('click', () => move(-1));
+        const down = document.createElement('button');
+        down.type = 'button';
+        down.className = 'mfdscr__move';
+        down.textContent = '▼';
+        down.disabled = i === order.length - 1;
+        down.title = `Move ${nameOf(id)} later`;
+        down.addEventListener('click', () => move(1));
+        li.appendChild(box);
+        li.appendChild(lab);
+        li.appendChild(up);
+        li.appendChild(down);
+        list.appendChild(li);
+      });
+      homeSel.textContent = '';
+      for (const id of on) {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = nameOf(id);
+        homeSel.appendChild(opt);
+      }
+      homeSel.value = home;
+    };
+    homeSel.addEventListener('change', () => {
+      home = homeSel.value;
+      send();
+    });
+    paint();
+
+    const row = (labelText, control) => {
+      const r = document.createElement('div');
+      r.className = 'ovcard__view-head';
+      const l = document.createElement('span');
+      l.className = 'ovcard__bg-label';
+      l.textContent = labelText;
+      r.appendChild(l);
+      r.appendChild(control);
+      return r;
+    };
+
+    wrap.appendChild(head);
+    wrap.appendChild(list);
+    wrap.appendChild(row('HOME', homeSel));
+    wrap.appendChild(row('RETURN', retSel));
+
+    // Only meaningful in the Screens style: follow the STYLE dropdown live.
+    // One delegated listener for the life of the page (kept on the function, so
+    // the builder stays self-contained), pointed at the newest row per widget —
+    // cards are re-rendered, and a listener per render would pile up.
+    wrap.hidden = o.design !== 'screens';
+    if (!mfdScreensRow.rows) {
+      mfdScreensRow.rows = new Map();
+      document.addEventListener('change', (e) => {
+        const m = /^design-(.+)$/.exec((e.target && e.target.id) || '');
+        const w = m && mfdScreensRow.rows.get(m[1]);
+        if (w) w.hidden = e.target.value !== 'screens';
+      });
+    }
+    mfdScreensRow.rows.set(o.id, wrap);
+    return wrap;
+  }
+
+  /**
    * One on/off view row for a rating column, in the same shape as the PENALTY
    * row. Tagged `data-sims="iracing r3e"` so LMU mode never shows it.
    */
@@ -1515,6 +1706,7 @@
       if (Array.isArray(o.designs) && o.designs.length) li.appendChild(designRow(o));
       if (o.view) li.appendChild(standingsRow(o));
       if (o.relativeView) li.appendChild(relativeRow(o));
+      if (o.mfdScreens) li.appendChild(mfdScreensRow(o));
       li.appendChild(foot);
       li.appendChild(resetBtn);
       const mount =

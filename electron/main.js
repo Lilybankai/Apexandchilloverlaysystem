@@ -271,13 +271,20 @@ const OVERLAY_CATALOG = [
     description: 'Set pit strategy from the overlay — open in a browser to click',
     ingameDefault: false,
     sims: ['lmu'],
-    // Same generic machinery as the speedo's designs: the card grows a DESIGN
+    // Same generic machinery as the speedo's designs: the card grows a STYLE
     // dropdown from this list alone. 'stack' is the original two-sections-deep
     // column; 'row' lays the sections out side by side for a rig that has more
     // width than height to give it — a bottom edge, an ultrawide's flank.
+    // 'screens' (2026-12-10) is the LMU-like MFD: one panel that flicks
+    // between Relative, Pit stop, Tyres, Energy & fuel and Aids, for the
+    // streamer who wants the relative AND the MFD without the screen space for
+    // both. Folded into the one dropdown so the stored values stay what they
+    // were: no value means stack, exactly as before.
+    designsLabel: 'STYLE',
     designs: [
-      { id: 'stack', label: 'Vertical — sections stacked' },
-      { id: 'row', label: 'Horizontal — sections side by side' },
+      { id: 'stack', label: 'Classic — vertical, sections stacked' },
+      { id: 'row', label: 'Classic — horizontal, sections side by side' },
+      { id: 'screens', label: 'Screens — flick between relative, pit, tyres…' },
     ],
   },
   // iRacing's pit menu, read back from PitSvFlags / PitSvFuel / PitSv*P, with
@@ -673,6 +680,11 @@ function defaultSettings() {
     // default: a widget that vanishes on its own is a behaviour someone must
     // choose, not discover.
     mfdAutoFade: false,
+    // The MFD's Screens style: the pages in the panel and their order, the
+    // page it rests on, and how long after the last MFD input it goes back
+    // there (0 = never). Used only when the MFD's Style is Screens. Normalised
+    // by server/mfdScreens, which also runs the page state machine.
+    mfdScreens: { screens: ['relative', 'pit', 'tyres', 'energy', 'aids'], home: 'relative', returnSec: 8 },
     // iRacing pit commands (beta): lets the iRacing Pit panel and the pit
     // bindings send iRacing's own pit commands (server/irPitControl.ts). OFF by
     // default — a command sent at the wrong moment costs a real pit stop.
@@ -906,9 +918,10 @@ const WIDGET_MODES = {
   // 'real' is the machined repaint of the Apex cluster; the ten after it are
   // the per-car LMGT3 plates (speedo-gt3.js). Order here is dropdown order.
   speedo: ['apex', 'lmp2', 'real', 'p911', 'aston', 'm4', 'z06', 'f296', 'mstg', 'lambo', 'rcf', 'm720', 'amg'],
-  // The MFD's layout. 'stack' is the original column; 'row' puts the sections
-  // side by side. In step with the mfd catalog entry's `designs` list.
-  mfd: ['stack', 'row'],
+  // The MFD's style. 'stack' is the original column; 'row' puts the sections
+  // side by side; 'screens' is the paged LMU-like MFD (server/mfdScreens). In
+  // step with the mfd catalog entry's `designs` list.
+  mfd: ['stack', 'row', 'screens'],
   // When the iRacing Pit panel shows: 'pits' = by itself on pit road / in the
   // stall (default), 'always' = always up. The irpit.toggle binding flips them.
   irpit: ['pits', 'always'],
@@ -1114,6 +1127,7 @@ function loadSettings() {
       typeof stored.changeGlow === 'boolean' ? stored.changeGlow : defaults.changeGlow,
     mfdAutoFade:
       typeof stored.mfdAutoFade === 'boolean' ? stored.mfdAutoFade : defaults.mfdAutoFade,
+    mfdScreens: normalizeMfdScreens(stored.mfdScreens, defaults.mfdScreens),
     iracingPitCommands: stored.iracingPitCommands === true,
     radarIconScale: clamp(stored.radarIconScale, 30, 150, defaults.radarIconScale),
     audioCues: typeof stored.audioCues === 'boolean' ? stored.audioCues : defaults.audioCues,
@@ -1215,6 +1229,21 @@ function normalizeRelative(stored) {
     ir: from.ir === 'off' ? 'off' : d.ir,
     lic: from.lic === 'off' ? 'off' : d.lic,
   };
+}
+
+/**
+ * The MFD Screens settings, cleaned by the same function the server's state
+ * machine uses (server/mfdScreens.normalizeMfdScreens) so the two can never
+ * disagree about what a valid list is. Without a build (dist/ missing) the
+ * defaults stand in — the server is not there to use them either.
+ */
+function normalizeMfdScreens(raw, fallback) {
+  try {
+    return require(path.join(__dirname, '..', 'dist', 'server', 'mfdScreens.js')).normalizeMfdScreens(raw);
+  } catch {
+    const d = fallback || defaultSettings().mfdScreens;
+    return { ...d, screens: [...d.screens] };
+  }
 }
 
 /**
@@ -2326,6 +2355,7 @@ function appearancePayload(s) {
     textScale: s.textScale,
     changeGlow: s.changeGlow,
     mfdAutoFade: !!s.mfdAutoFade,
+    mfdScreens: s.mfdScreens || defaultSettings().mfdScreens,
     // Deliberate demo mode is a preview with no session to key off, so it never
     // hides — the rule ingameShouldBeVisible applies to the in-game layer. The
     // FALLBACK to demo (LMU closed) is not exempt: the page sees connected:false
@@ -2891,6 +2921,8 @@ function overlaysForUi() {
     view: o.id === 'standings' ? settings.standings : undefined,
     // The relative panel's counterpart — just the penalty badge switch.
     relativeView: o.id === 'relative' ? settings.relative : undefined,
+    // The MFD's Screens list/order/return delay, for its card's Screens editor.
+    mfdScreens: o.id === 'mfd' ? settings.mfdScreens : undefined,
     // The selected design for widgets that declare `designs` in the catalog —
     // absent from settings means the first (default) entry.
     design: o.designs ? settings.widgetModes[o.id] || o.designs[0].id : undefined,
@@ -4523,6 +4555,11 @@ function registerIpc() {
       if (typeof partial.mfdAutoFade === 'boolean') {
         next.mfdAutoFade = partial.mfdAutoFade;
       }
+      // Merged field by field, so the panel's list editor and its return-delay
+      // dropdown can each send just their own part.
+      if (partial.mfdScreens && typeof partial.mfdScreens === 'object') {
+        next.mfdScreens = normalizeMfdScreens({ ...current.mfdScreens, ...partial.mfdScreens });
+      }
       if (typeof partial.iracingPitCommands === 'boolean') {
         next.iracingPitCommands = partial.iracingPitCommands;
       }
@@ -4646,6 +4683,7 @@ function registerIpc() {
       next.textScale !== current.textScale ||
       next.changeGlow !== current.changeGlow ||
       next.mfdAutoFade !== current.mfdAutoFade ||
+      JSON.stringify(next.mfdScreens) !== JSON.stringify(current.mfdScreens) ||
       next.obsAutoHide !== current.obsAutoHide ||
       next.forceSimulator !== current.forceSimulator ||
       next.provider !== current.provider ||
