@@ -635,6 +635,11 @@ export function classifyOverlayLoad(rawUrl: string): OverlayLoad | null {
   } catch {
     return null;
   }
+  // The control panel's own looks at a widget — the Overlays gallery's live
+  // preview and its thumbnail captures (electron/overlay-gallery.js) — tag
+  // themselves `?preview=1`. Opening the panel is not using an overlay, and
+  // counting it would credit every widget the driver merely browsed past.
+  if (url.searchParams.get('preview') === '1') return null;
   const p = url.pathname;
   if (p === '/' || p === '/index.html') return { page: 'combined', widgets: [] };
   if (p === '/ingame.html') {
