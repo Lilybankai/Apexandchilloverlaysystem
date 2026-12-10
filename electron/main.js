@@ -656,9 +656,10 @@ function defaultSettings() {
     // the whole hierarchy together rather than any one value: the relative
     // emphasis between critical, important and context text is a design
     // decision, but how big all of it needs to be depends on the operator's
-    // screen size and how far away they sit. 80–120 (the widgets have fixed
-    // widths, and past ~125% the busiest panels stop fitting their own text —
-    // see SCALE_MAX in appearance.js), applied by appearance.js.
+    // screen size and how far away they sit. 75–200, shown in the panel as a
+    // font size (9–24, 12 = 100%). Above 120% the widgets' fixed widths stop
+    // fitting their own text, so appearance.js grows the whole widget for the
+    // rest (see applyScale there).
     textScale: 100,
     // Whether a critical value blooms cyan when it changes (see the crit()
     // helpers in overlay/js/client.js). On by default — it is the whole point of
@@ -714,6 +715,11 @@ function defaultSettings() {
     // stream, except fuel" case, which cannot be a global setting because which
     // widget has to stay solid differs by driver and by session.
     widgetOpacity: {},
+    // Per-widget Text size, { [widgetId]: 75..200 } — the same kind of exception
+    // to textScale that widgetOpacity is to panelOpacity. Absent = follows the
+    // global slider. Never set for the speedo, Ghost HUD or the training
+    // widgets, which size their text to their own shell (textSizeApplies).
+    widgetTextScale: {},
     /*
      * Speed readouts: 'kph' (the sim's own unit) or 'mph'.
      *
@@ -1103,7 +1109,7 @@ function loadSettings() {
         : defaults.sponsorsEnabled,
     sponsorIntervalSec: clamp(stored.sponsorIntervalSec, 3, 120, defaults.sponsorIntervalSec),
     panelOpacity: clamp(stored.panelOpacity, 0, 100, defaults.panelOpacity),
-    textScale: clamp(stored.textScale, 80, 120, defaults.textScale),
+    textScale: clamp(stored.textScale, 75, 200, defaults.textScale),
     changeGlow:
       typeof stored.changeGlow === 'boolean' ? stored.changeGlow : defaults.changeGlow,
     mfdAutoFade:
@@ -1115,6 +1121,7 @@ function loadSettings() {
     actionBindings: normalizeBindings(stored, defaults),
     widgetModes: normalizeWidgetModes(stored),
     widgetOpacity: normalizeWidgetOpacity(stored),
+    widgetTextScale: normalizeWidgetTextScale(stored),
     speedUnit: stored.speedUnit === 'mph' ? 'mph' : defaults.speedUnit,
     tempUnit: stored.tempUnit === 'f' ? 'f' : defaults.tempUnit,
     standings: normalizeStandings(stored),
@@ -1223,6 +1230,29 @@ function normalizeWidgetOpacity(stored) {
   for (const o of ALL_WIDGETS) {
     const v = Number(from[o.id]);
     if (Number.isFinite(v)) out[o.id] = Math.min(100, Math.max(0, Math.round(v)));
+  }
+  return out;
+}
+
+/**
+ * Whether a widget follows the Text size setting at all. The speedo sizes its
+ * readouts to its own drawn shell, and the Ghost HUD and training widgets set
+ * their type in pixels — their cards get no Text control. Mirrors
+ * takesTextZoom in overlay/js/ingame.js.
+ */
+function textSizeApplies(id) {
+  return id !== 'speedo' && id !== 'ghosthud' && !isTrainingWidget(id) && !String(id).startsWith('training');
+}
+
+/** Per-widget Text size overrides, kept to widgets that exist and take it. */
+function normalizeWidgetTextScale(stored) {
+  const out = {};
+  const from = stored && typeof stored.widgetTextScale === 'object' ? stored.widgetTextScale : null;
+  if (!from) return out;
+  for (const o of ALL_WIDGETS) {
+    if (!textSizeApplies(o.id)) continue;
+    const v = Number(from[o.id]);
+    if (Number.isFinite(v)) out[o.id] = Math.min(200, Math.max(75, Math.round(v)));
   }
   return out;
 }
@@ -2306,6 +2336,7 @@ function appearancePayload(s) {
     audioVolume: s.audioVolume,
     widgetModes: s.widgetModes || {},
     widgetOpacity: s.widgetOpacity || {},
+    widgetTextScale: s.widgetTextScale || {},
     standings: s.standings || defaultSettings().standings,
     relative: s.relative || defaultSettings().relative,
     speedUnit: s.speedUnit === 'mph' ? 'mph' : 'kph',
@@ -2341,6 +2372,7 @@ function applySettings(partial) {
     (partial.panelOpacity !== undefined && partial.panelOpacity !== current.panelOpacity) ||
     partial.widgetModes !== undefined ||
     partial.widgetOpacity !== undefined ||
+    partial.widgetTextScale !== undefined ||
     partial.standings !== undefined ||
     partial.relative !== undefined ||
     partial.speedUnit !== undefined ||
@@ -2848,6 +2880,11 @@ function overlaysForUi() {
     // the global is what it needs to SHOW while that is true.
     opacity: settings.widgetOpacity[o.id],
     globalOpacity: settings.panelOpacity,
+    // The widget's own Text size (75..200, undefined = following the global),
+    // the global itself, and whether the card offers the control at all.
+    textSize: settings.widgetTextScale[o.id],
+    globalTextSize: settings.textScale,
+    textSizeApplies: textSizeApplies(o.id),
     // Only the standings tower has one, and only its card draws the control.
     // Sent on every overlay so the card builder stays a plain map over the
     // catalog rather than a special case that has to know which id it is on.
@@ -4478,7 +4515,7 @@ function registerIpc() {
       // Change glow switch wrote to a key nothing here copied into `next`, so
       // they were saved nowhere and pushed nowhere.
       if (partial.textScale !== undefined) {
-        next.textScale = clamp(partial.textScale, 80, 120, current.textScale);
+        next.textScale = clamp(partial.textScale, 75, 200, current.textScale);
       }
       if (typeof partial.changeGlow === 'boolean') {
         next.changeGlow = partial.changeGlow;
@@ -4500,6 +4537,16 @@ function registerIpc() {
           else merged[id] = clamp(value, 0, 100, 100);
         }
         next.widgetOpacity = normalizeWidgetOpacity({ widgetOpacity: merged });
+      }
+      // Per-widget Text size, merged the same way: `null` hands the widget back
+      // to the global Text size slider.
+      if (partial.widgetTextScale && typeof partial.widgetTextScale === 'object') {
+        const merged = { ...current.widgetTextScale };
+        for (const [id, value] of Object.entries(partial.widgetTextScale)) {
+          if (value === null || value === undefined) delete merged[id];
+          else merged[id] = clamp(value, 75, 200, 100);
+        }
+        next.widgetTextScale = normalizeWidgetTextScale({ widgetTextScale: merged });
       }
       // Per-widget mode/design choices, merged key by key so a card can send
       // just its own widget. `null` removes the entry (back to the default).
@@ -4606,6 +4653,7 @@ function registerIpc() {
       next.audioCues !== current.audioCues ||
       next.audioVolume !== current.audioVolume ||
       JSON.stringify(next.widgetOpacity) !== JSON.stringify(current.widgetOpacity) ||
+      JSON.stringify(next.widgetTextScale) !== JSON.stringify(current.widgetTextScale) ||
       JSON.stringify(next.widgetModes) !== JSON.stringify(current.widgetModes) ||
       JSON.stringify(next.standings) !== JSON.stringify(current.standings) ||
       JSON.stringify(next.relative) !== JSON.stringify(current.relative) ||

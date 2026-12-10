@@ -91,6 +91,17 @@
   const bgEcho = $('#bg-echo');
   const textRange = $('#text-range');
   const textEcho = $('#text-echo');
+  // The Text size slider shows a font size (9–24, 12 = standard) because that is
+  // what people know from Word; the setting itself stays a percentage of the
+  // overlay's 12px body text, which is what the overlays and OBS ?text= read.
+  // Function declarations, not consts: settings render before this file's
+  // later consts initialise. 108% etc. round to the nearest whole size.
+  function textPtFromScale(pct) {
+    return Math.round((Number(pct) || 100) * 12 / 100);
+  }
+  function textScaleFromPt(pt) {
+    return Math.round((Number(pt) || 12) * 100 / 12);
+  }
   const radarIconsRange = $('#radar-icons-range');
   const radarIconsEcho = $('#radar-icons-echo');
   const glowToggle = $('#glow-toggle');
@@ -526,8 +537,8 @@
     demoToggle.checked = !!settings.forceSimulator;
     bgRange.value = settings.panelOpacity;
     bgEcho.textContent = settings.panelOpacity;
-    textRange.value = settings.textScale;
-    textEcho.textContent = settings.textScale;
+    textRange.value = textPtFromScale(settings.textScale);
+    textEcho.textContent = textPtFromScale(settings.textScale);
     radarIconsRange.value = settings.radarIconScale;
     radarIconsEcho.textContent = settings.radarIconScale;
     glowToggle.checked = settings.changeGlow !== false;
@@ -1204,6 +1215,71 @@
   }
 
   /**
+   * This widget's own Text size — the Text size slider's counterpart to the BG
+   * row above, in the same font-size units (9–24, 12 = standard). Auto hands
+   * the widget back to the global slider in Appearance.
+   */
+  function textRow(o) {
+    const row = document.createElement('div');
+    row.className = 'ovcard__bg ovcard__bg--text';
+    const auto = o.textSize === undefined || o.textSize === null;
+    // The LIVE global, read off its own slider, for the same reason as the BG row.
+    const globalPt = () => {
+      const v = parseInt(textRange.value, 10);
+      return Number.isFinite(v) ? v : textPtFromScale(o.globalTextSize ?? 100);
+    };
+
+    const label = document.createElement('span');
+    label.className = 'ovcard__bg-label';
+    label.textContent = 'TEXT';
+
+    const range = document.createElement('input');
+    range.className = 'field__range ovcard__bg-range';
+    range.type = 'range';
+    range.min = '9';
+    range.max = '24';
+    range.step = '1';
+    range.value = String(auto ? globalPt() : textPtFromScale(o.textSize));
+    range.title = `Text size for ${o.label} only`;
+    range.setAttribute('aria-label', `${o.label} text size`);
+
+    const echo = document.createElement('span');
+    echo.className = 'ovcard__bg-echo';
+
+    const autoBtn = document.createElement('button');
+    autoBtn.type = 'button';
+    autoBtn.className = 'ovcard__bg-auto';
+    autoBtn.textContent = 'Auto';
+    autoBtn.title = 'Follow the global Text size slider';
+
+    const paint = (isAuto) => {
+      row.setAttribute('data-auto', String(isAuto));
+      echo.textContent = range.value;
+      autoBtn.disabled = isAuto;
+      echo.title = isAuto ? 'Following the global slider' : 'This widget only';
+    };
+    paint(auto);
+
+    range.addEventListener('input', () => {
+      paint(false);
+      commitWidgetTextScale(o.id, textScaleFromPt(parseInt(range.value, 10)));
+    });
+
+    autoBtn.addEventListener('click', () => {
+      range.value = String(globalPt());
+      paint(true);
+      // null removes the override (see the settings:update handler).
+      commitWidgetTextScale(o.id, null);
+    });
+
+    row.appendChild(label);
+    row.appendChild(range);
+    row.appendChild(echo);
+    row.appendChild(autoBtn);
+    return row;
+  }
+
+  /**
    * One card per widget, in the design system's Overlays grid (`.ovgrid` /
    * `.ovcard` from Views.jsx). The kit's card carries a single switch; ours
    * carries the two destinations the app actually has — the OBS Browser-Source
@@ -1435,6 +1511,7 @@
       if (sizeEl) li.appendChild(sizeEl);
       if (obsNoteEl) li.appendChild(obsNoteEl);
       li.appendChild(opacityRow(o));
+      if (o.textSizeApplies) li.appendChild(textRow(o));
       if (Array.isArray(o.designs) && o.designs.length) li.appendChild(designRow(o));
       if (o.view) li.appendChild(standingsRow(o));
       if (o.relativeView) li.appendChild(relativeRow(o));
@@ -3164,7 +3241,7 @@
    * left sitting at the old number would be saying something untrue.
    */
   function syncAutoOpacityRows(value) {
-    overlayList.querySelectorAll('.ovcard__bg[data-auto="true"]').forEach((row) => {
+    overlayList.querySelectorAll('.ovcard__bg:not(.ovcard__bg--text)[data-auto="true"]').forEach((row) => {
       const range = row.querySelector('.ovcard__bg-range');
       const echo = row.querySelector('.ovcard__bg-echo');
       if (range) range.value = String(value);
@@ -3185,9 +3262,35 @@
     await window.apex.updateSettings({ textScale: value });
   }, 120);
 
+  /**
+   * Per-widget Text size override; `null` hands the widget back to the global.
+   * One debounce PER WIDGET: a shared one would drop the first card's change
+   * when a second card is touched inside the window.
+   */
+  const textCommits = new Map();
+  function commitWidgetTextScale(id, value) {
+    if (!textCommits.has(id)) {
+      textCommits.set(id, debounce(async (v) => {
+        await window.apex.updateSettings({ widgetTextScale: { [id]: v } });
+      }, 120));
+    }
+    textCommits.get(id)(value);
+  }
+
+  /** Keep every card still on Auto showing the global Text size as it is dragged. */
+  function syncAutoTextRows(value) {
+    overlayList.querySelectorAll('.ovcard__bg--text[data-auto="true"]').forEach((row) => {
+      const range = row.querySelector('.ovcard__bg-range');
+      const echo = row.querySelector('.ovcard__bg-echo');
+      if (range) range.value = String(value);
+      if (echo) echo.textContent = String(value);
+    });
+  }
+
   textRange.addEventListener('input', () => {
     textEcho.textContent = textRange.value;
-    commitTextScale(parseInt(textRange.value, 10));
+    syncAutoTextRows(parseInt(textRange.value, 10));
+    commitTextScale(textScaleFromPt(parseInt(textRange.value, 10)));
   });
 
   // Radar car size. Same live-push contract as the two sliders above — it is the

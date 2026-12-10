@@ -155,3 +155,39 @@ body {
 .single-page #widget-mfd {
   width: calc(100vw - 12px);
 }
+
+/* =========================================================================
+ * TEXT SIZE ABOVE 120%
+ *
+ * Past 120% the Text size setting grows the whole widget rather than only its
+ * text, because the panels have fixed widths and their text stops fitting
+ * (see applyScale in js/appearance.js). Here that is a transform on the one
+ * mount: from the top-left, so the panel grows right and down from where the
+ * operator placed the source, and as a transform rather than `zoom` so the
+ * viewport units above keep meaning the Browser Source.
+ *
+ * The fill-the-source widgets divide the zoom back out of their width, so they
+ * still end exactly at the source's right edge and the extra size goes into
+ * the text. The others grow by the zoom, and the source wants resizing to
+ * match. Off entirely at 120% and below, and never on the speedo or the
+ * training widgets, which size their text to their own shell and ignore the
+ * setting.
+ *
+ * The switch and the zoom both sit on the MOUNT, not on <html>: js/appearance.js
+ * writes the zoom of the one widget this page holds, which is that widget's
+ * own Text size when its Overlays card has one, and the global one otherwise.
+ * ========================================================================= */
+.single-page[data-text-zoom]:not([data-w="speedo"]):not([data-w^="training"]):not([data-w="ghosthud"]) {
+  transform-origin: 0 0;
+  transform: scale(var(--fs-zoom, 1));
+}
+
+.single-page[data-text-zoom] #widget-standings,
+.single-page[data-text-zoom] #widget-racecontrol,
+.single-page[data-text-zoom] #widget-chat,
+.single-page[data-text-zoom] #widget-pacedelta,
+.single-page[data-text-zoom] #widget-refpace,
+.single-page[data-text-zoom] #widget-trackmap,
+.single-page[data-text-zoom] #widget-mfd {
+  width: calc((100vw - 12px) / var(--fs-zoom, 1));
+}

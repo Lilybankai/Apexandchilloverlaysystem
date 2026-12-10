@@ -61,6 +61,56 @@
   var LS_KEY = LAYERS[LAYER].lsKey;
   var MIN_SCALE = 0.4;
   var MAX_SCALE = 3;
+
+  /**
+   * The Text size setting's share of every widget's drawn size. Above 120% the
+   * setting stops growing text inside a fixed panel and grows the whole widget
+   * instead (see applyScale in js/appearance.js, which owns the number), so the
+   * size a widget is DRAWN at is its own corner-drag scale times this. Every
+   * piece of geometry below that means "how big is it on screen" goes through
+   * drawnScale(); `l.scale` itself stays the operator's own choice, so turning
+   * the text back down returns every widget to exactly where it was.
+   */
+  var textZoom = isFinite(window.ApexTextZoom) && window.ApexTextZoom > 0 ? window.ApexTextZoom : 1;
+
+  /**
+   * Widgets whose text does not follow the Text size setting at all: the speedo
+   * sizes its readouts to its own drawn shell, and the training widgets set
+   * their type in pixels. Zooming them would make a widget bigger for a setting
+   * that, at every other size, leaves it untouched.
+   */
+  function takesTextZoom(id) {
+    return id !== "speedo" && id !== "ghosthud" && String(id).indexOf("training") !== 0;
+  }
+
+  /**
+   * The text zoom for one widget: its own Text size from its Overlays card when
+   * it has one, else the global one. appearance.js owns both numbers; without
+   * it (the unit-test harness) every widget follows the global.
+   */
+  function zoomFor(id) {
+    var f = window.ApexTextZoomFor;
+    var z = typeof f === "function" ? f(id) : textZoom;
+    return isFinite(z) && z > 0 ? z : 1;
+  }
+
+  /** Whether any widget on the layer is drawn bigger than its own scale. */
+  function anyZoom() {
+    for (var i = 0; i < items.length; i++) {
+      var id = items[i].getAttribute("data-id");
+      if (takesTextZoom(id) && zoomFor(id) > 1) return true;
+    }
+    return false;
+  }
+
+  /** The scale a widget is drawn at: its own, times the text zoom if it takes it. */
+  function drawnScale(el, l) {
+    var s = (l && l.scale) || 1;
+    if (!el) return s;
+    var id = el.getAttribute("data-id");
+    return takesTextZoom(id) ? s * zoomFor(id) : s;
+  }
+
   /** Floors for edge resizing — small enough to be useful, never unclickable. */
   var MIN_W = 120;
   var MIN_H = 56;
@@ -402,7 +452,8 @@
     // are 0 unless there is a screen left of / above the main one.
     el.style.left = l.x + span.padX + "px";
     el.style.top = l.y + span.padY + "px";
-    el.style.transform = l.scale === 1 ? "" : "scale(" + l.scale + ")";
+    var drawn = drawnScale(el, l);
+    el.style.transform = drawn === 1 ? "" : "scale(" + drawn + ")";
     // Re-cut the delta's notch. This is the single write path for position AND
     // size, which is exactly what the cut depends on — and a ResizeObserver
     // cannot see it, because MOVING a widget does not resize it. Cheap enough to
@@ -453,6 +504,25 @@
   function applyAll() {
     for (var i = 0; i < items.length; i++) applyItem(items[i]);
     nudgeCanvasSizes();
+  }
+
+  // The Text size setting moved across 120%: redraw every widget at its new
+  // drawn size. Positions are left exactly where the operator put them — the
+  // widgets grow right and down from their top-left corner, the same way a
+  // corner drag grows them — and nothing is saved, because nothing the operator
+  // chose has changed.
+  var layoutReady = false;
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("apex:textzoom", function (ev) {
+      var z = ev && ev.detail;
+      if (isFinite(z) && z > 0) textZoom = z;
+      // No early return on an unchanged global: the event also fires when one
+      // widget's own Text size moves, and that widget has to redraw.
+      applyAll();
+      // Before the saved layout has loaded there is nothing of the operator's
+      // to clamp yet; the load below does it once it lands.
+      if (layoutReady && anyZoom()) ensureOnScreen(false);
+    });
   }
 
   /**
@@ -603,8 +673,8 @@
     // offsetWidth/offsetHeight are the UNSCALED box; a widget not laid out yet
     // (or hidden) reports 0 and keeps main's centring.
     if (el.offsetWidth && el.offsetHeight) {
-      var bw = el.offsetWidth * l.scale;
-      var bh = el.offsetHeight * l.scale;
+      var bw = el.offsetWidth * drawnScale(el, l);
+      var bh = el.offsetHeight * drawnScale(el, l);
       l.x = Math.max(0, Math.round((span.primary.width - bw) / 2));
       l.y = Math.max(0, Math.round((span.primary.height - bh) / 2));
       applyItem(el);
@@ -626,14 +696,20 @@
    * still wants bringing back. Runs on the way INTO edit mode, and again after
    * each resize, so the operator watches it happen and can drag it wherever
    * they actually wanted it — never while merely moving one (see onPointerUp).
+   *
+   * Also runs when the Text size setting grows the widgets (see the
+   * apex:textzoom listener) with `persist` false: a widget parked against the
+   * right edge would otherwise grow straight off the screen. Not saved, so the
+   * operator's own placement is what comes back on the next boot at a smaller
+   * size; it is re-clamped on boot whenever the zoom is on.
    */
-  function ensureOnScreen() {
+  function ensureOnScreen(persist) {
     var moved = false;
     for (var i = 0; i < items.length; i++) {
       var el = items[i];
       var l = layout[el.getAttribute("data-id")];
       if (!l || !el.offsetHeight) continue;
-      var s = l.scale || 1;
+      var s = drawnScale(el, l);
       var box = { x: l.x, y: l.y, width: el.offsetWidth * s, height: el.offsetHeight * s };
       // Settle into the screen(s) the widget is already on rather than into the
       // window: on a triple-screen rig the window is all three, so clamping to
@@ -651,7 +727,7 @@
         moved = true;
       }
     }
-    if (moved) saveLayout();
+    if (moved && persist !== false) saveLayout();
   }
 
   function setEditing(on) {
@@ -761,7 +837,7 @@
    * the box grows right and down from an unmoved x/y.
    */
   function boxOf(el, l) {
-    var s = l.scale || 1;
+    var s = drawnScale(el, l);
     return { x: l.x, y: l.y, w: el.offsetWidth * s, h: el.offsetHeight * s };
   }
 
@@ -831,7 +907,7 @@
     var boxes = neighbourBoxes(id);
     if (!boxes.length) return null;
 
-    var s = l.scale || 1;
+    var s = drawnScale(el, l);
     var w = drag.baseW * s;
     var h = drag.baseH * s;
 
@@ -883,7 +959,7 @@
   function snapResize(el, l, id, mode) {
     var boxes = neighbourBoxes(id);
     if (!boxes.length) return null;
-    var s = l.scale || 1;
+    var s = drawnScale(el, l);
     var horizontal = mode === "width" || mode === "width-w";
     var bump = horizontal ? widthBumpFor(id) : 0;
 
@@ -972,7 +1048,7 @@
     if (snap.x && snap.x.seam) {
       var b = snap.x.box;
       var top = Math.max(l.y, b.y);
-      var bot = Math.min(l.y + (l.h ? l.h * (l.scale || 1) : snap.h), b.y + b.h);
+      var bot = Math.min(l.y + (l.h ? l.h * drawnScale(drag && drag.el, l) : snap.h), b.y + b.h);
       var edgeX = l.x <= b.x ? l.x + snap.w : l.x;
       return showMark(edgeX, top, Math.max(0, bot - top), true);
     }
@@ -1003,7 +1079,10 @@
       startY: ev.clientY,
       origX: l.x,
       origY: l.y,
-      origScale: l.scale,
+      // The DRAWN scale, text zoom included: every gesture below converts
+      // between screen pixels and the widget's own units through it.
+      origScale: drawnScale(item, l),
+      zoom: drawnScale(item, l) / (l.scale || 1),
       baseW: item.offsetWidth,
       baseH: item.offsetHeight,
       // The size before the magnet touched it. A move that snaps also RESIZES
@@ -1026,15 +1105,18 @@
 
     if (drag.mode === "scale") {
       // Dragging the corner: new scale = scaled width / natural width.
-      var s = (drag.baseW * drag.origScale + dxScreen) / drag.baseW;
+      // Worked out in drawn terms, then the text zoom comes back out: l.scale
+      // is the operator's own share, kept apart so the setting can change
+      // without rewriting their layout.
+      var s = (drag.baseW * drag.origScale + dxScreen) / drag.baseW / drag.zoom;
       l.scale = Math.round(clampNum(s, MIN_SCALE, MAX_SCALE) * 100) / 100;
     } else if (drag.mode === "scale-nw") {
       // Same, from the top-left: the bottom-right corner is what stays put, so
       // dragging away from the widget grows it and x/y follow the pointer.
-      var sn = (drag.baseW * drag.origScale - dxScreen) / drag.baseW;
+      var sn = (drag.baseW * drag.origScale - dxScreen) / drag.baseW / drag.zoom;
       l.scale = Math.round(clampNum(sn, MIN_SCALE, MAX_SCALE) * 100) / 100;
-      l.x = Math.round(Math.max(minX(), drag.right - drag.baseW * l.scale));
-      l.y = Math.round(Math.max(minY(), drag.bottom - drag.baseH * l.scale));
+      l.x = Math.round(Math.max(minX(), drag.right - drag.baseW * l.scale * drag.zoom));
+      l.y = Math.round(Math.max(minY(), drag.bottom - drag.baseH * l.scale * drag.zoom));
     } else if (drag.mode === "width" || drag.mode === "height") {
       // The box is drawn scaled, so the cursor travels `scale` screen pixels for
       // every pixel of box: divide, or the edge runs away from the pointer on a
@@ -1084,7 +1166,7 @@
       // at: the pointer crosses them freely and onPointerUp settles the widget
       // onto whichever screen it was let go over.
       l.x = Math.round(
-        clampNum(x, minX() + 40 - drag.el.offsetWidth * l.scale, maxX() - 40),
+        clampNum(x, minX() + 40 - drag.el.offsetWidth * drawnScale(drag.el, l), maxX() - 40),
       );
       l.y = Math.round(clampNum(y, minY(), maxY() - 40));
     }
@@ -1104,7 +1186,7 @@
       } else if (drag.mode !== "scale" && drag.mode !== "scale-nw") {
         var hit = snapResize(drag.el, l, drag.id, drag.mode);
         if (hit) {
-          var s2 = l.scale || 1;
+          var s2 = drawnScale(drag.el, l);
           if (hit.horizontal) {
             showMark(hit.edge.at, Math.min(l.y, hit.edge.box.y),
               Math.abs(l.y - hit.edge.box.y) + Math.max(l.h ? l.h * s2 : drag.baseH * s2, hit.edge.box.h), true);
@@ -1133,7 +1215,7 @@
    */
   function rescueOffScreen(el, l) {
     if (!el.offsetHeight) return false;
-    var s = l.scale || 1;
+    var s = drawnScale(el, l);
     var box = { x: l.x, y: l.y, width: el.offsetWidth * s, height: el.offsetHeight * s };
     for (var i = 0; i < span.rects.length; i++) {
       if (rectsOverlap(box, span.rects[i])) return false;
@@ -1348,6 +1430,16 @@
     renderScreenGuides();
     placeChrome();
     applyAll();
+    layoutReady = true;
+    if (anyZoom()) ensureOnScreen(false);
+    // And once more when the first frames have filled the widgets: at boot a
+    // panel is still its empty height, so a zoomed one parked low on the screen
+    // would pass the check above and then grow off the bottom.
+    if (typeof window.setTimeout === "function") {
+      window.setTimeout(function () {
+        if (anyZoom()) ensureOnScreen(false);
+      }, 2500);
+    }
     if (!deltaStored) seatDeltaDefault();
   });
 

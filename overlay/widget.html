@@ -79,6 +79,12 @@
 
       if (shell) {
         mount.innerHTML = shell;
+        // Read by single.css: which widgets take the Text size zoom above 120%.
+        mount.setAttribute("data-w", name);
+        // Paint this widget's own Text size (if it has one) before first paint.
+        if (window.ApexAppearance && window.ApexAppearance.paintText) {
+          window.ApexAppearance.paintText();
+        }
         document.title = "Apex AIO — " + name;
       } else {
         // Unknown/missing widget name — show the valid options instead of blank.

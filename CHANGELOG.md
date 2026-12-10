@@ -5,6 +5,47 @@
      app until it is renamed.
 -->
 
+## 1.3.23-beta.1 — 2026-12-10
+
+The beta catches up with stable 1.3.22: Text size is now a font size that
+goes up to 24, and each widget can have its own size. Everything from
+1.3.22-beta.1 (RaceRoom, the iRacing work and Le Mans Ultimate 1.5) is
+still here.
+
+### Added
+
+- **Text size per widget**, from the TEXT slider on each widget's card in
+  **Overlays**.
+
+### Changed
+
+- **Text size is a font size**, 9 to 24 with 12 as standard, and widgets
+  grow with their text from 15 up. Details under 1.3.22 below.
+
+## 1.3.22 — 2026-12-10
+
+Text size now works like a font size, goes much bigger, and can be set for
+each widget on its own.
+
+### Added
+
+- **Text size per widget.** Each widget's card in **Overlays** has a **TEXT**
+  slider next to **BG**, so one widget can be bigger or smaller than the rest:
+  say Fuel at 18 while everything else stays at 12. A card follows the main
+  Text size until you move its slider, and **Auto** puts it back. Works in
+  game and in OBS.
+
+### Changed
+
+- **Text size is a font size now, and goes much bigger.** The slider in
+  **Settings → Appearance** shows a size like Word does, from 9 to 24, with 12
+  as the standard size, instead of a percentage that stopped at 120%. Up to
+  14 it works as before. From 15 up, each widget grows along with its text so
+  nothing gets cut off, so you may need to spread them out in **Edit layout**
+  or make your OBS sources bigger. Widgets near the right or bottom edge of
+  the screen are kept on screen as they grow. The speedo is unchanged, because
+  its text already scales with the widget.
+
 ## 1.3.22-beta.1 — 2026-12-08
 
 The beta catches up with stable 1.3.21, ready for Le Mans Ultimate 1.5. It has

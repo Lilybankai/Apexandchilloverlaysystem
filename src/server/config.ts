@@ -83,8 +83,9 @@ export interface ServerConfig {
    */
   panelOpacity: number;
   /**
-   * Boot value for the global type-scale multiplier, 80..120 (percent), driving
-   * the `--fs-scale` CSS token. Every font size in the overlay is declared as
+   * Boot value for the global type-scale multiplier, 75..200 (percent), driving
+   * the `--fs-scale` CSS token (and `--fs-zoom` above 120 — see applyScale in
+   * overlay/js/appearance.js). Every font size in the overlay is declared as
    * `calc(Npx * var(--fs-scale))`, so this moves the whole size hierarchy
    * together — the relative emphasis between critical, important and context
    * text stays fixed, while how large all of it needs to be follows the
@@ -271,7 +272,7 @@ export function loadConfig(): ServerConfig {
       120,
     ),
     panelOpacity: clamp(envInt('APEX_PANEL_OPACITY', DEFAULT_CONFIG.panelOpacity), 0, 100),
-    textScale: clamp(envInt('APEX_TEXT_SCALE', DEFAULT_CONFIG.textScale), 80, 120),
+    textScale: clamp(envInt('APEX_TEXT_SCALE', DEFAULT_CONFIG.textScale), 75, 200),
     changeGlow: envBool('APEX_CHANGE_GLOW', DEFAULT_CONFIG.changeGlow),
     radarIconScale: clamp(envInt('APEX_RADAR_ICONS', DEFAULT_CONFIG.radarIconScale), 30, 150),
     audioCues: envBool('APEX_AUDIO_CUES', DEFAULT_CONFIG.audioCues),
