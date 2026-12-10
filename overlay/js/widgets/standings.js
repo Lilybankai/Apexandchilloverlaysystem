@@ -41,6 +41,10 @@
  *     VE is LMU-only. In ranked qualifying (the Leaderboard Challenge) the
  *     panel draws the GLOBAL board for the layout + class instead of the
  *     tower — see renderBoard.
+ * Every element of a row can be switched off (ELEMENT_KEYS, plus `avg`, `pen`
+ * and the rating toggles above): POS, ±, the car number, the class square, the
+ * brand badge, the rating marks, GAP, LAST, BEST, VE and the pit flag. An off
+ * column collapses and its width goes to the driver names.
  * GAP counts either the cumulative gap to the class leader (the default) or the
  * interval to the car directly in front — an operator setting, because a
  * broadcast tower wants the first and a driver usually wants the second.
@@ -151,6 +155,20 @@
   var irdCol = null;
   /** RaceRoom's REP `<col>` — collapsed on every other sim. */
   var repCol = null;
+  /**
+   * The `<col>`s the per-element switches collapse (see ELEMENT_KEYS): POS, ±,
+   * LAST, BEST and the pit flag. GAP and VE are above.
+   */
+  var posCol = null;
+  var deltaCol = null;
+  var lastCol = null;
+  var bestCol = null;
+  var pitCol = null;
+  /** Widths, in px at the 12px base, of the switchable fixed columns. */
+  var POS_PX = 32;
+  var DELTA_PX = 28;
+  var LAP_PX = 70;
+  var PIT_PX = 23;
   /** Widths, in px at the 12px base, of the data-driven columns. */
   var VE_PX = 42;
   var IR_PX = 40;
@@ -487,8 +505,53 @@
     ir: "on",
     irdelta: "on",
     lic: "on",
+    // The per-element switches (see ELEMENT_KEYS). All on: a view arriving
+    // from a build that has never heard of them draws the tower it always did.
+    place: "on",
+    gained: "on",
+    num: "on",
+    classdot: "on",
+    brand: "on",
+    ratings: "on",
+    gapcol: "on",
+    last: "on",
+    best: "on",
+    ve: "on",
+    pit: "on",
   };
   var viewPinned = false;
+
+  /**
+   * Every part of a row the operator can switch off, each on by default.
+   *
+   *   place     POS column            gained   ± column
+   *   num       "#7" before the name  classdot the class-colour square
+   *   brand     manufacturer badge    ratings  DR plaque + safety badge (LMU)
+   *   gapcol    GAP / INT column      last     LAST column
+   *   best      BEST column           ve       VE column (LMU)
+   *   pit       pit-flag column
+   *
+   * (`avg`, `pen`, `ir`, `irdelta` and `lic` are switches too, with their own
+   * histories.) Columns collapse exactly as AVG does — the `<col>` to 0 and the
+   * cells clipped off a `data-*` attribute on the section root — so whatever
+   * they gave up goes to the driver names, the one column with no width of its
+   * own. That is the point of the whole list: a streamer running a big text
+   * size who wants "the name and VE and that's about it" gets names that are
+   * no longer cut to fit columns they never read. The in-cell marks are simply
+   * not drawn while off.
+   *
+   * `place` and `gapcol` rather than `pos` and `gap`: those two keys already
+   * mean the header's count and the gap's reading.
+   */
+  var ELEMENT_KEYS = [
+    "place", "gained", "num", "classdot", "brand", "ratings",
+    "gapcol", "last", "best", "ve", "pit",
+  ];
+
+  /** Whether one of the on-by-default switches is on (anything but "off"). */
+  function shown(key) {
+    return !view || view[key] !== "off";
+  }
 
   /** Legal decimal counts for the GAP column, in the order they read. */
   function clampDecimals(n) {
@@ -507,7 +570,10 @@
    * `?standings=all,gap=ahead,fastest=overall` is the whole field with intervals
    * and a single fastest lap. `decimals=1|2|3` sets how precisely that column is
    * read, and `names=full|surname|forename` how the driver names are written.
-   * `pen=off` hides the outstanding-penalty badges.
+   * `pen=off` hides the outstanding-penalty badges, and any of ELEMENT_KEYS
+   * `=off` drops that part of the row (`?standings=all,gapcol=off,last=off`).
+   * Note a pinned view starts from `limit: custom` with nothing counted (your
+   * own row alone), so a source that wants the whole field says `all` as well.
    *
    * One more key rides this same param and is NOT read here: `pos=class` puts
    * the driver's class position in the panel HEADER rather than their place in
@@ -535,6 +601,7 @@
         irdelta: "on",
         lic: "on",
       };
+      for (var k = 0; k < ELEMENT_KEYS.length; k++) next[ELEMENT_KEYS[k]] = "on";
       var parts = raw.split(",");
       for (var i = 0; i < parts.length; i++) {
         var part = parts[i].trim();
@@ -561,9 +628,14 @@
           // `pen=off` drops the penalty badges for an OBS source that wants a
           // plain timing tower. Anything else keeps them — they are on by default.
           next.pen = val === "off" || val === "0" || val === "no" ? "off" : "on";
-        } else if (key === "ir" || key === "irdelta" || key === "lic") {
+        } else if (
+          key === "ir" || key === "irdelta" || key === "lic" ||
+          ELEMENT_KEYS.indexOf(key) >= 0
+        ) {
           // `ir=off` / `irdelta=off` / `lic=off`: an iRacing OBS source that
-          // wants a plainer tower. Anything else leaves them on.
+          // wants a plainer tower; and any of the per-element switches
+          // (ELEMENT_KEYS) the same way — `?standings=all,gapcol=off,last=off,
+          // best=off` is a tower of names and VE. Anything else leaves them on.
           next[key] = val === "off" || val === "0" || val === "no" ? "off" : "on";
         } else if (key === "top" || key === "ahead" || key === "behind") {
           var n = parseInt(val, 10);
@@ -867,12 +939,21 @@
     irCol = colgroup.children[8];
     irdCol = colgroup.children[9];
     repCol = colgroup.children[10];
+    // …and the ones the per-element switches collapse (applyElements).
+    posCol = colgroup.children[0];
+    deltaCol = colgroup.children[1];
+    lastCol = colgroup.children[4];
+    bestCol = colgroup.children[6];
+    pitCol = colgroup.children[11];
     table.appendChild(colgroup);
     table.appendChild(createHead());
     tbody = document.createElement("tbody");
     table.appendChild(tbody);
     mount.appendChild(table);
     mainTable = table;
+    // Before the first frame, like data-avg above: a column the operator has
+    // switched off must not flash in and back out.
+    applyElements();
 
     initBoard(mount);
     initSponsors(mount);
@@ -1072,12 +1153,12 @@
         : "Gap to the class leader";
     }
 
-    // …and how WIDE it is, which follows the same setting the cells read. Here
-    // rather than in init because the setting can change while the tower is
-    // running (the Hub's card writes it live), and a column that only resized on
-    // reload would read as the setting not having worked.
-    var gapWidth = (GAP_PX[clampDecimals(view && view.decimals)] / BASE_PX).toFixed(3) + "em";
-    if (gapCol && gapCol.style.width !== gapWidth) gapCol.style.width = gapWidth;
+    // …and how WIDE it is, which follows the same setting the cells read — and
+    // whether it is there at all, with the other switchable columns. Here as
+    // well as in init because the settings can change while the tower is
+    // running (the Hub's card writes them live), and a column that only resized
+    // on reload would read as the setting not having worked.
+    applyElements();
 
     // The AVG column exists only while its setting says so: the CSS hides the
     // cells off `data-avg`, and the <col>'s width goes with them so the space
@@ -1224,7 +1305,7 @@
    */
   function holderName(entry) {
     var who = displayName(entry.driverName, view && view.names);
-    return entry.carNumber ? "#" + entry.carNumber + " " + who : who;
+    return entry.carNumber && shown("num") ? "#" + entry.carNumber + " " + who : who;
   }
 
   /**
@@ -1343,7 +1424,8 @@
     return {
       r3e: r3e,
       // Virtual energy is LMU's alone: no iRacing or RaceRoom car has a budget.
-      ve: !frame || (frame.source !== "iracing" && frame.source !== "r3e"),
+      // And the operator can switch it off on LMU too.
+      ve: (!frame || (frame.source !== "iracing" && frame.source !== "r3e")) && shown("ve"),
       ir: anyIr && !(view && view.ir === "off"),
       irdelta: anyIrd && !(view && view.irdelta === "off"),
       lic: anyLic && !(view && view.lic === "off"),
@@ -1365,13 +1447,49 @@
       : "Projected iRating change if the race finished in this order";
   }
 
-  /** Open or collapse one data-driven column: the root attribute and its width. */
-  function setColumn(attr, col, on, px) {
+  /**
+   * Open or collapse one column: the root attribute and its width. `offPx` is
+   * what the column keeps while off — 0 for every column but the pit flag's,
+   * which keeps its 8px right gutter (see applyElements).
+   */
+  function setColumn(attr, col, on, px, offPx) {
     var v = on ? "on" : "off";
     if (rootEl && rootEl.getAttribute(attr) !== v) rootEl.setAttribute(attr, v);
     if (!col) return;
-    var w = on ? (px / BASE_PX).toFixed(3) + "em" : "0px";
+    var w = on
+      ? (px / BASE_PX).toFixed(3) + "em"
+      : offPx
+        ? (offPx / BASE_PX).toFixed(3) + "em"
+        : "0px";
     if (col.style.width !== w) col.style.width = w;
+  }
+
+  /** What the pit column keeps while switched off: its right gutter alone. */
+  var PIT_GUTTER_PX = 8;
+
+  /**
+   * The operator's per-element switches, as columns (see ELEMENT_KEYS). The
+   * in-cell marks — number, class square, badges — are not here: renderRow
+   * simply does not draw them while off.
+   *
+   * The pit column keeps its 8px right gutter when off rather than going to 0:
+   * that gutter is what stands the last number in the row off the panel edge,
+   * in line with the class subheader's car count and the fastest-lap banner,
+   * and without it a tower of names and VE ran its percentages into the edge.
+   */
+  function applyElements() {
+    setColumn("data-place", posCol, shown("place"), POS_PX);
+    setColumn("data-gained", deltaCol, shown("gained"), DELTA_PX);
+    setColumn("data-gapcol", gapCol, shown("gapcol"), GAP_PX[clampDecimals(view && view.decimals)]);
+    setColumn("data-last", lastCol, shown("last"), LAP_PX);
+    setColumn("data-best", bestCol, shown("best"), LAP_PX);
+    setColumn("data-pit", pitCol, shown("pit"), PIT_PX, PIT_GUTTER_PX);
+    // Whether any column still stands before the driver cell. With POS and ±
+    // both off the driver cell is the row's first, and the CSS gives it the
+    // left inset the class subheader above it has (`data-lead="off"`), so the
+    // name does not start under the player row's cyan edge bar.
+    var lead = shown("place") || shown("gained") ? "on" : "off";
+    if (rootEl && rootEl.getAttribute("data-lead") !== lead) rootEl.setAttribute("data-lead", lead);
   }
 
   /**
@@ -1771,11 +1889,19 @@
       row.cache.dot = dotColor;
       row.classDot.style.background = dotColor;
     }
+    // The class square can be switched off (the subheader above the group
+    // still names the class); see ELEMENT_KEYS.
+    var dotOn = shown("classdot");
+    if (row.cache.dotOn !== dotOn) {
+      row.cache.dotOn = dotOn;
+      row.classDot.hidden = !dotOn;
+    }
 
     // Manufacturer badge. `hidden` is cleared on every src change — a previous
     // name's load error may have hidden the element, and the error handler only
-    // fires for the file it belongs to.
-    var manu = e.manufacturer || "";
+    // fires for the file it belongs to. Switched off, it is drawn as a car
+    // with no manufacturer: the same hidden image, the same cache.
+    var manu = shown("brand") ? e.manufacturer || "" : "";
     if (row.cache.manu !== manu) {
       row.cache.manu = manu;
       if (manu) {
@@ -1798,19 +1924,22 @@
 
     // The DR rank plaque, via the shared writer (see client.js). DR only in
     // the tower — see createRow for why the SR half of the rank pair lives in
-    // the relative panel instead.
+    // the relative panel instead. The `ratings` switch takes it and the
+    // profile badge below together: they are the two LMU rating marks, and an
+    // operator clearing the cell for the name wants both gone.
+    var ratingsOn = shown("ratings");
     ctx.applyRankBadge(
       row.drRank,
       row.cache,
       "drRank",
       "dr",
-      e.driverRank
+      ratingsOn ? e.driverRank : undefined
     );
 
     // Driver profile badge (the safety/reputation mark), same contract as the
     // brand badge above. The badge artwork ships with the overlay
     // (overlay/driverbadges/), so the src is a static file, not a proxy route.
-    var srb = e.driverBadge || "";
+    var srb = ratingsOn ? e.driverBadge || "" : "";
     if (row.cache.srb !== srb) {
       row.cache.srb = srb;
       if (srb) {
@@ -1824,7 +1953,7 @@
     }
 
     var name = displayName(e.driverName, view && view.names);
-    if (e.carNumber) name = "#" + e.carNumber + " " + name;
+    if (e.carNumber && shown("num")) name = "#" + e.carNumber + " " + name;
     set(row, "name", row.nameSpan, "textContent", name);
     // The title always carries the name IN FULL, whatever the cell draws — it is
     // what the abbreviation is hiding, and on the pages that have a cursor (the

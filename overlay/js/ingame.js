@@ -420,6 +420,14 @@
    * widths stay in "no column" units (the width drags below subtract the bump
    * before saving), so toggling the setting moves the panel edge and nothing
    * else, and turning it off gives exactly that width back.
+   *
+   * Only an optional column that is OFF by default bumps. The per-element
+   * switches (POS, GAP, LAST, BEST, VE, … — on by default, see ELEMENT_KEYS in
+   * widgets/standings.js; and the relative panel's VE / gap / pit) deliberately
+   * do NOT shrink the panel when turned off: the width they give up goes to the
+   * driver names, which is the whole reason to turn them off (a streamer at a
+   * big text size whose names were being cut). An operator who wants a
+   * narrower panel as well drags it narrower.
    */
   var standingsAvgOn = false;
   function widthBumpFor(id) {
