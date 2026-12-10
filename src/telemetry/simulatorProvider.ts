@@ -2115,6 +2115,9 @@ export class SimulatorProvider implements TelemetryProvider {
         lapsDifference,
         inPit: car.inPit,
         isPlayer,
+        // The same reading the standings row carries (the iRacing and RaceRoom
+        // demos strip it again — stripLmu).
+        virtualEnergy: round2(car.virtualEnergy),
       };
       if (isPlayer) return entry;
 
