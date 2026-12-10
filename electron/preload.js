@@ -29,6 +29,29 @@ contextBridge.exposeInMainWorld('apex', {
   /** Open an overlay URL in the default browser (for previewing). */
   openInBrowser: (url) => ipcRenderer.invoke('overlay:openInBrowser', url),
 
+  /* ---- Overlays gallery pictures (electron/overlay-gallery.js) ---- */
+
+  gallery: {
+    /**
+     * `{ thumbs: { [id]: { src, empty, w, h, stale } }, backdrops: { [id]: src|null }, art }`
+     * — what is cached now. Also starts shooting whatever is missing; those
+     * arrive through the two listeners below.
+     */
+    state: () => ipcRenderer.invoke('gallery:state'),
+    /** A widget's fresh capture: `{ id, src, empty, w, h }`. Returns an unsubscribe. */
+    onThumb: (cb) => {
+      const fn = (_e, payload) => cb(payload);
+      ipcRenderer.on('gallery:thumb', fn);
+      return () => ipcRenderer.removeListener('gallery:thumb', fn);
+    },
+    /** A widget's track backdrop: `{ id, src }` (`src` null = no LMU art). */
+    onBackdrop: (cb) => {
+      const fn = (_e, payload) => cb(payload);
+      ipcRenderer.on('gallery:backdrop', fn);
+      return () => ipcRenderer.removeListener('gallery:backdrop', fn);
+    },
+  },
+
   /* ---- Sponsor logos ---- */
 
   /** Filenames of the installed sponsor logos, in rotation order. */

@@ -306,6 +306,16 @@ const PANEL_CONTRACT = {
   // Widgets
   'overlay-list': 'ul',
   'combined-url': 'input:text',
+  // The Overlays gallery (overlay-gallery.js): the gallery and widget page
+  // swap places, and the page borrows its widget-only settings out of
+  // #ov-parked — lose any of these and the tab shows nothing at all, or a
+  // widget page without its radar / MFD / sponsor controls.
+  'ov-gallery': 'div',
+  'ov-detail': 'div',
+  'ov-parked': 'div',
+  'ov-search': 'input:search',
+  'ov-cats': 'div',
+  'ov-none': 'p',
 
   // Training tab — the training layer's own widget cards, its status line and
   // its layout button. Contracted because the whole tab is hidden outside
@@ -1012,6 +1022,9 @@ verifyPage({
   // ids (the canvas is created inside #setup-canvas-wrap by the editor).
   jsFiles: [
     'control-panel.js',
+    // The Overlays gallery: reaches only for the containers control-panel.js
+    // hands it, but scanned so it never quietly starts to.
+    'overlay-gallery.js',
     'setup-editor.js',
     'setup-groups.js',
     'setup-info.js',
@@ -1093,6 +1106,8 @@ console.log('\nIcon sprite — icons.js');
   const available = spriteIds();
   const sources = [
     'index.html', 'auth.html', 'control-panel.js', 'auth.js', 'icons.js',
+    // The Overlays gallery draws its arrows, chevrons and copy glyphs from JS.
+    'overlay-gallery.js',
     // The Review tab writes its <use> refs from JS, so the sprite check has to
     // read it too or a typo'd glyph ships as a blank square.
     'review-panel.js',

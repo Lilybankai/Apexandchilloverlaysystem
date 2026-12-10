@@ -384,6 +384,17 @@
       // handle boxes it; without one it grows with the messages.
       chat: { x: vw - 344, y: 24, w: 320, h: Math.max(240, vh - 48) },
     };
+    // The Classic speedo design is a round dial — a square box, not the
+    // cluster's wide strip — so at the cluster's 490 width it would be 490 tall
+    // and hang off the bottom of the screen. It takes the cluster's centre slot
+    // at 280 square, and the delta, which has no notch to seat into on a dial,
+    // sits on the same centre line just above it (its ~112px plus a gap).
+    // Only on a layer that carries the speedo: with no dial on screen the delta
+    // keeps its own default.
+    if (speedoDesign === "classic" && hasItem("speedo")) {
+      D.speedo = { x: Math.round(vw / 2 - 140), y: vh - 300, w: 280 };
+      D.delta = { x: Math.round(vw / 2 - 150), y: vh - 300 - 120, w: 300 };
+    }
     return D[id] || { x: 24, y: 24, w: 400 };
   }
 
@@ -401,6 +412,14 @@
    * widths stay in "no column" units (the width drags below subtract the bump
    * before saving), so toggling the setting moves the panel edge and nothing
    * else, and turning it off gives exactly that width back.
+   *
+   * Only an optional column that is OFF by default bumps. The per-element
+   * switches (POS, GAP, LAST, BEST, VE, … — on by default, see ELEMENT_KEYS in
+   * widgets/standings.js; and the relative panel's VE / gap / pit) deliberately
+   * do NOT shrink the panel when turned off: the width they give up goes to the
+   * driver names, which is the whole reason to turn them off (a streamer at a
+   * big text size whose names were being cut). An operator who wants a
+   * narrower panel as well drags it narrower.
    */
   var standingsAvgOn = false;
   function widthBumpFor(id) {
@@ -412,6 +431,61 @@
       if (on === standingsAvgOn) return;
       standingsAvgOn = on;
       applyAll();
+    });
+  }
+
+  /**
+   * Which speedo design is up, because two defaults depend on it (see the end
+   * of defaultsFor). Followed live from the modes channel — the same feed
+   * speedo.js switches its design on.
+   *
+   * A widget still sitting where the OLD design's default put it is moved to
+   * the new design's default; anything the operator has placed stays exactly
+   * where it is. "Where the default put it" includes the delta's measured seat
+   * on the cluster's notch (seatDeltaDefault), which is not the authored y.
+   * A width is only ever the default when none is stored, so the speedo's
+   * width follows on its own. Then anything left hanging off the screen is
+   * pulled back on, unsaved, as the Text size path does.
+   */
+  var speedoDesign = "apex";
+  function hasItem(id) {
+    for (var i = 0; i < items.length; i++) if (items[i].getAttribute("data-id") === id) return true;
+    return false;
+  }
+  var deltaSeatY = null;
+  function onSpeedoDesign(next) {
+    if (next === speedoDesign) return;
+    if (!layoutReady) {
+      speedoDesign = next;
+      return;
+    }
+    var vw = span.primary.width;
+    var vh = span.primary.height;
+    var ids = ["speedo", "delta"];
+    var before = {};
+    for (var i = 0; i < ids.length; i++) before[ids[i]] = defaultsFor(ids[i], vw, vh);
+    speedoDesign = next;
+    var reseat = false;
+    for (var j = 0; j < ids.length; j++) {
+      var id = ids[j];
+      var l = layout[id];
+      var b = before[id];
+      if (!l || l.x !== b.x) continue;
+      if (l.y !== b.y && !(id === "delta" && deltaSeatY !== null && l.y === deltaSeatY)) continue;
+      var d = defaultsFor(id, vw, vh);
+      l.x = d.x;
+      l.y = d.y;
+      if (id === "delta") reseat = true;
+    }
+    deltaSeatY = null;
+    applyAll();
+    ensureOnScreen(false);
+    // Back on the notched cluster: the delta drops into the notch again.
+    if (reseat && next !== "classic") seatDeltaDefault();
+  }
+  if (window.ApexAppearance && window.ApexAppearance.onModes) {
+    window.ApexAppearance.onModes(function (modes) {
+      onSpeedoDesign((modes && modes.speedo) || "apex");
     });
   }
 
@@ -1469,6 +1543,7 @@
         return;
       }
       layout.delta.y = Math.round(top - span.padY);
+      deltaSeatY = layout.delta.y;
       applyItem(el);
     }
     requestAnimationFrame(attempt);

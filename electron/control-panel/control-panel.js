@@ -121,6 +121,50 @@
   const trainingStatusEl = $('#training-status');
   const trainingGpuNote = $('#training-gpu-note');
   const combinedUrl = $('#combined-url');
+
+  // The Overlays tab: a gallery of real widget pictures and a page per widget
+  // (overlay-gallery.js). Its controls are this file's own row builders, so a
+  // setting behaves the same wherever it is drawn.
+  const overlayGallery = window.ApexOverlayGallery
+    ? window.ApexOverlayGallery.create({
+      grid: overlayList,
+      gallery: $('#ov-gallery'),
+      detail: $('#ov-detail'),
+      parked: $('#ov-parked'),
+      search: $('#ov-search'),
+      chips: $('#ov-cats'),
+      none: $('#ov-none'),
+      rows: { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow },
+      icon: (name) => (window.apexIcon ? window.apexIcon(name) : ''),
+      setObs: (id, on) => toggleOverlay(id, on),
+      setIngame: async (id, on) => {
+        const state = await window.apex.updateSettings({ ingameOverlays: { [id]: on } });
+        renderOverlays(state.overlays, state.combinedUrl);
+      },
+      copyUrl: (url, label) => copyUrl(url, label),
+      openInBrowser: (url) => window.apex.openInBrowser(url),
+      resetPosition: async (o) => {
+        const done = await window.apex.ingameLayoutCentre(o.id);
+        showToast(done ? `${o.label} moved to the centre of your main screen` : `Could not reset ${o.label}`);
+        return done;
+      },
+      refresh: async () => {
+        const state = await window.apex.getState();
+        renderOverlays(state.overlays, state.combinedUrl);
+      },
+      ingameOn: () => lastIngameEnabled,
+      turnOnIngame: () => {
+        if (ingameToggle.checked) return;
+        ingameToggle.checked = true;
+        ingameToggle.dispatchEvent(new Event('change'));
+      },
+      scrollTop: () => {
+        const content = $('#content');
+        if (content) content.scrollTop = 0;
+      },
+      api: window.apex && window.apex.gallery,
+    })
+    : null;
   const toast = $('#toast');
   const errorBanner = $('#error-banner');
   const errorText = $('#error-text');
@@ -305,6 +349,7 @@
     renderVrStatus(status);
     renderTrainingStatus(status);
     renderShellStatus(status, feed);
+    if (overlayGallery) overlayGallery.status(status);
   }
 
   // --- VR headset panel ---------------------------------------------------
@@ -913,8 +958,41 @@
     penHead.appendChild(penLabel);
     penHead.appendChild(pen);
 
+    // What each row is made of: the columns, then the marks in the driver
+    // cell. Every one on by default (the tower as it has always looked); the
+    // width a column gives up goes to the driver names, which is the point —
+    // at a big text size the names are what was being cut. Two chip rows
+    // rather than eleven more dropdowns.
+    const colsHead = viewChipsRow('COLUMNS', 'standings-col', [
+      { key: 'place', text: 'POS', title: 'The position column (place in class)' },
+      { key: 'gained', text: '±', title: 'Places gained or lost in class since the start' },
+      { key: 'gapcol', text: 'GAP', title: 'The gap column (what it counts is the GAP setting below)' },
+      { key: 'last', text: 'LAST', title: 'Each car’s last lap' },
+      { key: 'best', text: 'BEST', title: 'Each car’s best lap' },
+      { key: 've', text: 'VE', title: 'Virtual energy left, with a thin bar. Le Mans Ultimate only', sims: 'lmu' },
+      { key: 'pit', text: 'PIT', title: 'The P flag on cars in the pit lane' },
+    ], v, (key, val) => {
+      if (key === 'gapcol') paintGap(val);
+      void send({ [key]: val });
+    });
+    const marksHead = viewChipsRow('DRIVER', 'standings-mark', [
+      { key: 'num', text: '#', title: 'The car number before the name' },
+      { key: 'classdot', text: 'CLASS', title: 'The class-colour square (the class heading above each group stays)' },
+      { key: 'brand', text: 'BRAND', title: 'The manufacturer badge' },
+      { key: 'ratings', text: 'RATINGS', title: 'The Driver Rating plaque and the safety badge. Le Mans Ultimate only', sims: 'lmu' },
+    ], v, (key, val) => void send({ [key]: val }));
+
+    // GAP and DECIMALS only mean something while there is a gap column.
+    const paintGap = (val) => {
+      gapHead.hidden = val === 'off';
+      dpHead.hidden = val === 'off';
+    };
+    paintGap(v.gapcol === 'off' ? 'off' : 'on');
+
     wrap.appendChild(head);
     wrap.appendChild(detail);
+    wrap.appendChild(colsHead);
+    wrap.appendChild(marksHead);
     wrap.appendChild(gapHead);
     wrap.appendChild(dpHead);
     wrap.appendChild(nmHead);
@@ -926,15 +1004,24 @@
   }
 
   /**
-   * The relative card's one view control: the outstanding-penalty badge, the
-   * same switch (and the same wording) as the standings card's PENALTY row, so
-   * a driver who has set one already knows the other. Persisted as
-   * `settings.relative.pen`; an OBS source pins it with `?relative=pen=off`.
+   * The relative card's view controls: which columns it draws (VE — LMU only —
+   * the gap, the pit flag, the car number; chips, as on the standings card),
+   * and the outstanding-penalty badge, the same switch (and the same wording)
+   * as the standings card's PENALTY row, so a driver who has set one already
+   * knows the other. Persisted on `settings.relative`; an OBS source pins them
+   * with `?relative=pen=off,ve=off`.
    */
   function relativeRow(o) {
     const wrap = document.createElement('div');
     wrap.className = 'ovcard__view';
     const v = o.relativeView || {};
+
+    wrap.appendChild(viewChipsRow('COLUMNS', 'relative-col', [
+      { key: 've', text: 'VE', title: 'Virtual energy left for each nearby car, with a thin bar. Le Mans Ultimate only', sims: 'lmu' },
+      { key: 'gap', text: 'GAP', title: 'The time gap to each car' },
+      { key: 'pit', text: 'PIT', title: 'The P flag on cars in the pit lane' },
+      { key: 'num', text: '#', title: 'The car number before the name' },
+    ], v, (key, val) => void window.apex.updateSettings({ relative: { [key]: val } })));
 
     const penLabel = document.createElement('span');
     penLabel.className = 'ovcard__bg-label';
@@ -971,6 +1058,249 @@
   }
 
   /**
+   * The MFD's Screens editor: which pages the Screens style flicks through, in
+   * what order, which one it rests on, and how long after the last MFD input it
+   * goes back there.
+   *
+   * Self-contained on purpose — it takes the card's `o` (it reads
+   * `o.mfdScreens`, `o.design` and `o.id`) and touches nothing else, so it can be
+   * dropped into any page that shows the MFD's settings. It shows only while the
+   * STYLE dropdown (`#design-<id>`) is on Screens, and follows that dropdown
+   * live. Every change sends the whole `mfdScreens` block; main merges and
+   * normalises it (server/mfdScreens.normalizeMfdScreens), and the panel follows
+   * the change at once — no restart, every surface.
+   */
+  function mfdScreensRow(o) {
+    const PAGES = [
+      ['relative', 'Relative'],
+      ['pit', 'Pit stop'],
+      ['tyres', 'Tyres'],
+      ['energy', 'Energy & fuel'],
+      ['aids', 'Aids'],
+    ];
+    const RETURNS = [
+      [0, 'Never'],
+      [5, 'After 5 s'],
+      [8, 'After 8 s'],
+      [10, 'After 10 s'],
+      [15, 'After 15 s'],
+      [20, 'After 20 s'],
+      [30, 'After 30 s'],
+    ];
+    const nameOf = (id) => (PAGES.find((p) => p[0] === id) || [id, id])[1];
+    const cfg = o.mfdScreens || {};
+    // On pages first, in their order; the rest after, so they can be switched on.
+    let on = Array.isArray(cfg.screens) ? cfg.screens.filter((id) => PAGES.some((p) => p[0] === id)) : [];
+    if (!on.length) on = PAGES.map((p) => p[0]);
+    let order = on.concat(PAGES.map((p) => p[0]).filter((id) => !on.includes(id)));
+    let home = cfg.home && on.includes(cfg.home) ? cfg.home : on[0];
+    let returnSec = Number.isFinite(cfg.returnSec) ? cfg.returnSec : 8;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'ovcard__view mfdscr';
+    wrap.dataset.sims = 'lmu';
+
+    const send = () => {
+      void window.apex.updateSettings({
+        mfdScreens: { screens: order.filter((id) => on.includes(id)), home, returnSec },
+      });
+    };
+
+    const headLabel = document.createElement('span');
+    headLabel.className = 'ovcard__bg-label';
+    headLabel.textContent = 'SCREENS';
+    const headHint = document.createElement('span');
+    headHint.className = 'mfdscr__hint';
+    headHint.textContent = 'Tick the pages, order them with ▲ ▼. Flick with the "MFD next / previous screen" bindings or by clicking the page names.';
+    const head = document.createElement('div');
+    head.className = 'ovcard__view-head';
+    head.appendChild(headLabel);
+    head.appendChild(headHint);
+
+    const list = document.createElement('ol');
+    list.className = 'mfdscr__list';
+
+    const homeSel = document.createElement('select');
+    homeSel.className = 'field__input field__input--inline';
+    homeSel.id = `mfdscr-home-${o.id}`;
+    homeSel.title = 'The page the panel rests on, and goes back to after the return delay';
+
+    const retSel = document.createElement('select');
+    retSel.className = 'field__input field__input--inline';
+    retSel.id = `mfdscr-return-${o.id}`;
+    retSel.title =
+      'How long after your last MFD button press (or the mouse leaving the panel) it goes back to the home page';
+    for (const [value, text] of RETURNS) {
+      const opt = document.createElement('option');
+      opt.value = String(value);
+      opt.textContent = text;
+      retSel.appendChild(opt);
+    }
+    if (!RETURNS.some((r) => r[0] === returnSec)) {
+      const opt = document.createElement('option');
+      opt.value = String(returnSec);
+      opt.textContent = `After ${returnSec} s`;
+      retSel.appendChild(opt);
+    }
+    retSel.value = String(returnSec);
+    retSel.addEventListener('change', () => {
+      returnSec = parseInt(retSel.value, 10) || 0;
+      send();
+    });
+
+    const paint = () => {
+      list.textContent = '';
+      order.forEach((id, i) => {
+        const li = document.createElement('li');
+        li.className = 'mfdscr__item';
+        li.dataset.screen = id;
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.id = `mfdscr-${o.id}-${id}`;
+        box.checked = on.includes(id);
+        // The last page cannot be switched off: the panel needs something to show.
+        box.disabled = box.checked && on.length === 1;
+        box.addEventListener('change', () => {
+          on = box.checked ? order.filter((k) => k === id || on.includes(k)) : on.filter((k) => k !== id);
+          if (!on.includes(home)) home = on[0];
+          paint();
+          send();
+        });
+        const lab = document.createElement('label');
+        lab.htmlFor = box.id;
+        lab.textContent = nameOf(id);
+        const move = (dir) => {
+          const j = i + dir;
+          if (j < 0 || j >= order.length) return;
+          const next = order.slice();
+          next[i] = order[j];
+          next[j] = order[i];
+          order = next;
+          on = order.filter((k) => on.includes(k));
+          paint();
+          send();
+        };
+        const up = document.createElement('button');
+        up.type = 'button';
+        up.className = 'mfdscr__move';
+        up.textContent = '▲';
+        up.disabled = i === 0;
+        up.title = `Move ${nameOf(id)} earlier`;
+        up.addEventListener('click', () => move(-1));
+        const down = document.createElement('button');
+        down.type = 'button';
+        down.className = 'mfdscr__move';
+        down.textContent = '▼';
+        down.disabled = i === order.length - 1;
+        down.title = `Move ${nameOf(id)} later`;
+        down.addEventListener('click', () => move(1));
+        li.appendChild(box);
+        li.appendChild(lab);
+        li.appendChild(up);
+        li.appendChild(down);
+        list.appendChild(li);
+      });
+      homeSel.textContent = '';
+      for (const id of on) {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = nameOf(id);
+        homeSel.appendChild(opt);
+      }
+      homeSel.value = home;
+    };
+    homeSel.addEventListener('change', () => {
+      home = homeSel.value;
+      send();
+    });
+    paint();
+
+    const row = (labelText, control) => {
+      const r = document.createElement('div');
+      r.className = 'ovcard__view-head';
+      const l = document.createElement('span');
+      l.className = 'ovcard__bg-label';
+      l.textContent = labelText;
+      r.appendChild(l);
+      r.appendChild(control);
+      return r;
+    };
+
+    wrap.appendChild(head);
+    wrap.appendChild(list);
+    wrap.appendChild(row('HOME', homeSel));
+    wrap.appendChild(row('RETURN', retSel));
+
+    // Only meaningful in the Screens style: follow the STYLE dropdown live.
+    // One delegated listener for the life of the page (kept on the function, so
+    // the builder stays self-contained), pointed at the newest row per widget —
+    // cards are re-rendered, and a listener per render would pile up.
+    wrap.hidden = o.design !== 'screens';
+    if (!mfdScreensRow.rows) {
+      mfdScreensRow.rows = new Map();
+      document.addEventListener('change', (e) => {
+        const m = /^design-(.+)$/.exec((e.target && e.target.id) || '');
+        const w = m && mfdScreensRow.rows.get(m[1]);
+        if (w) w.hidden = e.target.value !== 'screens';
+      });
+    }
+    mfdScreensRow.rows.set(o.id, wrap);
+    return wrap;
+  }
+
+  /**
+   * A labelled run of on/off chips — one per element of a widget's row — in
+   * place of a full-width dropdown each. The standings tower alone has eleven
+   * such switches; eleven more selects would bury the card's real settings.
+   *
+   * `items` is `[{ key, text, title, sims? }]`: `key` is the view setting,
+   * `text` the chip, `title` its tooltip, and `sims` (e.g. 'lmu') tags a chip
+   * for hub.css's per-sim rule — VE and the LMU rating marks are LMU's alone. A chip is on
+   * unless its setting says 'off'. Clicking one flips it there and then and
+   * calls `onChange(key, 'on' | 'off')`; main merges the one field over the
+   * rest, so two chips clicked in quick succession cannot undo each other.
+   *
+   * Each chip is a real toggle button (`aria-pressed`) with an id of
+   * `<idPrefix>-<key>`, so it is reachable and testable like every other
+   * control on the card.
+   */
+  function viewChipsRow(labelText, idPrefix, items, view, onChange) {
+    const head = document.createElement('div');
+    head.className = 'ovcard__view-head ovcard__view-head--chips';
+    const label = document.createElement('span');
+    label.className = 'ovcard__bg-label';
+    label.textContent = labelText;
+    const chips = document.createElement('div');
+    chips.className = 'ovcard__chips';
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', labelText);
+    const paint = (btn, on) => {
+      btn.setAttribute('data-active', on ? 'true' : 'false');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+    for (const it of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'clschip ovcard__chip';
+      btn.id = `${idPrefix}-${it.key}`;
+      btn.textContent = it.text;
+      btn.title = it.title;
+      if (it.sims) btn.dataset.sims = it.sims;
+      let on = !view || view[it.key] !== 'off';
+      paint(btn, on);
+      btn.addEventListener('click', () => {
+        on = !on;
+        paint(btn, on);
+        onChange(it.key, on ? 'on' : 'off');
+      });
+      chips.appendChild(btn);
+    }
+    head.appendChild(label);
+    head.appendChild(chips);
+    return head;
+  }
+
+  /**
    * The design dropdown, for widgets whose catalog entry declares `designs`
    * (today: the speedo cluster's Apex / LMP2 skins). Entirely data-driven — the
    * options come off the catalog entry and the choice is stored per widget id in
@@ -985,7 +1315,9 @@
 
     const label = document.createElement('span');
     label.className = 'ovcard__bg-label';
-    label.textContent = 'DESIGN';
+    // `designsLabel` names the dropdown where 'design' is the wrong word (the
+    // MFD's STYLE).
+    label.textContent = o.designsLabel || 'DESIGN';
 
     const select = document.createElement('select');
     select.className = 'field__input field__input--inline';
@@ -997,8 +1329,9 @@
       select.appendChild(opt);
     }
     select.value = o.design || o.designs[0].id;
-    select.title = `Which design the ${o.label} draws — applies live, in OBS and in game`;
-    select.setAttribute('aria-label', `${o.label} design`);
+    const what = o.designsLabel ? o.designsLabel.toLowerCase() : 'design';
+    select.title = `Which ${what} the ${o.label} ${o.designsLabel ? 'uses' : 'draws'} — applies live, in OBS and in game`;
+    select.setAttribute('aria-label', `${o.label} ${what}`);
     select.addEventListener('change', () => {
       const value = select.value === o.designs[0].id ? null : select.value;
       void window.apex.updateSettings({ widgetModes: { [o.id]: value } });
@@ -1154,237 +1487,252 @@
    */
   function renderOverlays(overlays, combined) {
     lastOverlays = Array.isArray(overlays) ? overlays : [];
-    overlayList.innerHTML = '';
     if (streamersWidgetList) streamersWidgetList.innerHTML = '';
     if (trainingWidgetList) trainingWidgetList.innerHTML = '';
-    for (const o of overlays) {
-      // A training widget's on-screen switch is the training layer's, not the
-      // race layer's (TRAINING_CATALOG in main.js) — the card is otherwise
-      // the same card.
-      const training = o.group === 'training';
-      const li = document.createElement('li');
-      li.className = 'card ovcard';
-      li.setAttribute('data-enabled', String(o.enabled));
-
-      /* -- banner: a widget that has been reworked says so, across the top of
-       * its own card. Driven entirely by `banner` on the catalog entry (see
-       * OVERLAY_CATALOG in main.js), so this stays a plain map over the catalog
-       * and no widget id is named here. */
-      let bannerEl = null;
-      if (o.banner) {
-        bannerEl = document.createElement('div');
-        bannerEl.className = 'ovcard__banner';
-        bannerEl.textContent = o.banner;
+    // The Overlays tab is a gallery of pictures (overlay-gallery.js); the
+    // Streamers and Training tabs keep the card per widget, for now.
+    const galleryItems = [];
+    for (const o of lastOverlays) {
+      if (o.group === 'streaming' && streamersWidgetList) {
+        streamersWidgetList.appendChild(buildOverlayCard(o));
+      } else if (o.group === 'training' && trainingWidgetList) {
+        trainingWidgetList.appendChild(buildOverlayCard(o));
+      } else if (overlayGallery) {
+        galleryItems.push(o);
+      } else {
+        overlayList.appendChild(buildOverlayCard(o));
       }
+    }
+    if (overlayGallery) overlayGallery.render(galleryItems);
+    combinedUrl.value = combined;
+  }
 
-      /* -- header: icon, name, OBS switch -- */
-      const head = document.createElement('div');
-      head.className = 'ovcard__head';
+  /**
+   * One widget's settings card — the Streamers tab's Chat card and the Training
+   * tab's cards. (The Overlays tab draws a gallery instead, from the same row
+   * builders: see overlay-gallery.js.)
+   */
+  function buildOverlayCard(o) {
+    // A training widget's on-screen switch is the training layer's, not the
+    // race layer's (TRAINING_CATALOG in main.js) — the card is otherwise
+    // the same card.
+    const training = o.group === 'training';
+    const li = document.createElement('li');
+    li.className = 'card ovcard';
+    li.setAttribute('data-enabled', String(o.enabled));
 
-      const icon = document.createElement('span');
-      icon.className = 'ovIcon';
-      const iconName = (window.APEX_WIDGET_ICONS || {})[o.id] || 'monitor';
-      icon.innerHTML = window.apexIcon ? window.apexIcon(iconName) : '';
+    /* -- banner: a widget that has been reworked says so, across the top of
+     * its own card. Driven entirely by `banner` on the catalog entry (see
+     * OVERLAY_CATALOG in main.js), so this stays a plain map over the catalog
+     * and no widget id is named here. */
+    let bannerEl = null;
+    if (o.banner) {
+      bannerEl = document.createElement('div');
+      bannerEl.className = 'ovcard__banner';
+      bannerEl.textContent = o.banner;
+    }
 
-      const name = document.createElement('span');
-      name.className = 'ovcard__name';
-      name.textContent = o.label;
-      name.title = o.label;
+    /* -- header: icon, name, OBS switch -- */
+    const head = document.createElement('div');
+    head.className = 'ovcard__head';
 
-      head.appendChild(icon);
-      head.appendChild(name);
+    const icon = document.createElement('span');
+    icon.className = 'ovIcon';
+    const iconName = (window.APEX_WIDGET_ICONS || {})[o.id] || 'monitor';
+    icon.innerHTML = window.apexIcon ? window.apexIcon(iconName) : '';
 
-      /* -- description -- */
-      const desc = document.createElement('p');
-      desc.className = 'ovcard__desc';
-      desc.textContent = o.description;
+    const name = document.createElement('span');
+    name.className = 'ovcard__name';
+    name.textContent = o.label;
+    name.title = o.label;
 
-      /* -- URL + copy + preview -- */
-      const urlWrap = document.createElement('div');
-      urlWrap.className = 'ovcard__url url-box';
-      const urlInput = document.createElement('input');
-      urlInput.className = 'url-box__input';
-      urlInput.type = 'text';
-      urlInput.readOnly = true;
-      urlInput.value = o.url;
-      // Icon buttons: at four cards across there is no room for two text
-      // buttons, and copy/open are the two most universally understood glyphs.
-      const copyBtn = document.createElement('button');
-      copyBtn.className = 'iconbtn sm';
-      copyBtn.type = 'button';
-      copyBtn.title = 'Copy URL';
-      copyBtn.setAttribute('aria-label', `Copy ${o.label} URL`);
-      copyBtn.innerHTML = window.apexIcon ? window.apexIcon('copy') : 'Copy';
-      copyBtn.addEventListener('click', () => copyUrl(o.url, o.label));
-      const previewBtn = document.createElement('button');
-      previewBtn.className = 'iconbtn sm';
-      previewBtn.type = 'button';
-      previewBtn.title = 'Preview in browser';
-      previewBtn.setAttribute('aria-label', `Preview ${o.label}`);
-      previewBtn.innerHTML = window.apexIcon ? window.apexIcon('external-link') : 'Preview';
-      previewBtn.addEventListener('click', () => window.apex.openInBrowser(o.url));
-      urlWrap.appendChild(urlInput);
-      urlWrap.appendChild(copyBtn);
-      urlWrap.appendChild(previewBtn);
+    head.appendChild(icon);
+    head.appendChild(name);
 
-      /* -- the size to give the Browser Source, for the widgets that need a
-       * particular one (`obs` on the catalog entry — see OVERLAY_CATALOG in
-       * main.js). Data-driven like the banner and the design list: a widget
-       * without one renders nothing here, because for most of them the panel
-       * sizes itself from its own text and any source big enough is right.
-       *
-       * It sits directly under the URL because that is the order OBS asks the
-       * two questions in — paste the address, then type the size — and the
-       * size is the half nothing else on screen could tell you. */
-      let sizeEl = null;
-      if (o.obs && o.obs.w && o.obs.h) {
-        sizeEl = document.createElement('p');
-        sizeEl.className = 'ovcard__size';
-        const dims = document.createElement('strong');
-        dims.textContent = `${o.obs.w} × ${o.obs.h}`;
-        sizeEl.appendChild(document.createTextNode('Source size '));
-        sizeEl.appendChild(dims);
-        // A widget can say in its own words why the size matters (`obs.note` in
-        // the catalog); the fallback describes the fixed-size case the field
-        // was added for.
-        sizeEl.title =
-          o.obs.note ||
-          `Set this Browser Source to ${o.obs.w} × ${o.obs.h} in OBS. This widget draws at a ` +
-            'fixed size rather than growing to its text, so a smaller source scales it down ' +
-            "— OBS's own default (800 × 600) is not big enough for it.";
-      }
+    /* -- description -- */
+    const desc = document.createElement('p');
+    desc.className = 'ovcard__desc';
+    desc.textContent = o.description;
 
-      /* -- a training widget's OBS source draws only what training feeds it:
-       * the ghost is chosen only while Training mode is live in a practice
-       * session. Said under its address, or a source added in a race looks
-       * broken. */
-      let obsNoteEl = null;
-      if (training) {
-        obsNoteEl = document.createElement('p');
-        obsNoteEl.className = 'ovcard__obsnote';
-        obsNoteEl.textContent =
-          'In OBS too, this widget has data only while Training mode is live in a practice session.';
-      }
+    /* -- URL + copy + preview -- */
+    const urlWrap = document.createElement('div');
+    urlWrap.className = 'ovcard__url url-box';
+    const urlInput = document.createElement('input');
+    urlInput.className = 'url-box__input';
+    urlInput.type = 'text';
+    urlInput.readOnly = true;
+    urlInput.value = o.url;
+    // Icon buttons: at four cards across there is no room for two text
+    // buttons, and copy/open are the two most universally understood glyphs.
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'iconbtn sm';
+    copyBtn.type = 'button';
+    copyBtn.title = 'Copy URL';
+    copyBtn.setAttribute('aria-label', `Copy ${o.label} URL`);
+    copyBtn.innerHTML = window.apexIcon ? window.apexIcon('copy') : 'Copy';
+    copyBtn.addEventListener('click', () => copyUrl(o.url, o.label));
+    const previewBtn = document.createElement('button');
+    previewBtn.className = 'iconbtn sm';
+    previewBtn.type = 'button';
+    previewBtn.title = 'Preview in browser';
+    previewBtn.setAttribute('aria-label', `Preview ${o.label}`);
+    previewBtn.innerHTML = window.apexIcon ? window.apexIcon('external-link') : 'Preview';
+    previewBtn.addEventListener('click', () => window.apex.openInBrowser(o.url));
+    urlWrap.appendChild(urlInput);
+    urlWrap.appendChild(copyBtn);
+    urlWrap.appendChild(previewBtn);
 
-      /* -- footer: the two destinations, each labelled --
-       *
-       * Both switches live here side by side rather than one in the header,
-       * because "on" is ambiguous for a widget with two independent
-       * destinations: a card whose only toggle sat next to its name would say
-       * nothing about WHICH of OBS and the in-game layer it controlled. The app's
-       * own .switch component is reused so these read as the same control as
-       * "Show in game" and "Demo mode" elsewhere. */
-      const foot = document.createElement('div');
-      foot.className = 'ovcard__foot';
+    /* -- the size to give the Browser Source, for the widgets that need a
+     * particular one (`obs` on the catalog entry — see OVERLAY_CATALOG in
+     * main.js). Data-driven like the banner and the design list: a widget
+     * without one renders nothing here, because for most of them the panel
+     * sizes itself from its own text and any source big enough is right.
+     *
+     * It sits directly under the URL because that is the order OBS asks the
+     * two questions in — paste the address, then type the size — and the
+     * size is the half nothing else on screen could tell you. */
+    let sizeEl = null;
+    if (o.obs && o.obs.w && o.obs.h) {
+      sizeEl = document.createElement('p');
+      sizeEl.className = 'ovcard__size';
+      const dims = document.createElement('strong');
+      dims.textContent = `${o.obs.w} × ${o.obs.h}`;
+      sizeEl.appendChild(document.createTextNode('Source size '));
+      sizeEl.appendChild(dims);
+      // A widget can say in its own words why the size matters (`obs.note` in
+      // the catalog); the fallback describes the fixed-size case the field
+      // was added for.
+      sizeEl.title =
+        o.obs.note ||
+        `Set this Browser Source to ${o.obs.w} × ${o.obs.h} in OBS. This widget draws at a ` +
+          'fixed size rather than growing to its text, so a smaller source scales it down ' +
+          "— OBS's own default (800 × 600) is not big enough for it.";
+    }
 
-      /** One labelled destination toggle. */
-      const destination = (label, on, title, onChange) => {
-        const wrap = document.createElement('label');
-        wrap.className = 'ovcard__dest';
-        wrap.setAttribute('data-on', String(!!on));
-        wrap.title = title;
-        const text = document.createElement('span');
-        text.className = 'ovcard__dest-label';
-        text.textContent = label;
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.checked = !!on;
-        const track = document.createElement('span');
-        track.className = 'switch__track';
-        track.innerHTML = '<span class="switch__thumb"></span>';
-        const sw = document.createElement('span');
-        sw.className = 'switch';
-        sw.appendChild(input);
-        sw.appendChild(track);
-        input.addEventListener('change', () => {
-          wrap.setAttribute('data-on', String(input.checked));
-          onChange(input.checked);
-        });
-        wrap.appendChild(text);
-        wrap.appendChild(sw);
-        return wrap;
-      };
+    /* -- a training widget's OBS source draws only what training feeds it:
+     * the ghost is chosen only while Training mode is live in a practice
+     * session. Said under its address, or a source added in a race looks
+     * broken. */
+    let obsNoteEl = null;
+    if (training) {
+      obsNoteEl = document.createElement('p');
+      obsNoteEl.className = 'ovcard__obsnote';
+      obsNoteEl.textContent =
+        'In OBS too, this widget has data only while Training mode is live in a practice session.';
+    }
 
-      const obsDest = destination('OBS', o.enabled, 'Show as an OBS Browser Source', (on) =>
-        toggleOverlay(o.id, on),
+    /* -- footer: the two destinations, each labelled --
+     *
+     * Both switches live here side by side rather than one in the header,
+     * because "on" is ambiguous for a widget with two independent
+     * destinations: a card whose only toggle sat next to its name would say
+     * nothing about WHICH of OBS and the in-game layer it controlled. The app's
+     * own .switch component is reused so these read as the same control as
+     * "Show in game" and "Demo mode" elsewhere. */
+    const foot = document.createElement('div');
+    foot.className = 'ovcard__foot';
+
+    /** One labelled destination toggle. */
+    const destination = (label, on, title, onChange) => {
+      const wrap = document.createElement('label');
+      wrap.className = 'ovcard__dest';
+      wrap.setAttribute('data-on', String(!!on));
+      wrap.title = title;
+      const text = document.createElement('span');
+      text.className = 'ovcard__dest-label';
+      text.textContent = label;
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = !!on;
+      const track = document.createElement('span');
+      track.className = 'switch__track';
+      track.innerHTML = '<span class="switch__thumb"></span>';
+      const sw = document.createElement('span');
+      sw.className = 'switch';
+      sw.appendChild(input);
+      sw.appendChild(track);
+      input.addEventListener('change', () => {
+        wrap.setAttribute('data-on', String(input.checked));
+        onChange(input.checked);
+      });
+      wrap.appendChild(text);
+      wrap.appendChild(sw);
+      return wrap;
+    };
+
+    const obsDest = destination('OBS', o.enabled, 'Show as an OBS Browser Source', (on) =>
+      toggleOverlay(o.id, on),
+    );
+
+    const igDest = training
+      ? destination(
+        'In practice',
+        o.ingame,
+        'Show on screen in practice sessions while Training mode is on',
+        async (on) => {
+          await window.apex.updateSettings({ trainingOverlays: { [o.id]: on } });
+        },
+      )
+      : destination(
+        'In game',
+        o.ingame,
+        'Show on screen in game (needs "Show in game" on the Dashboard)',
+        async (on) => {
+          await window.apex.updateSettings({ ingameOverlays: { [o.id]: on } });
+        },
       );
 
-      const igDest = training
-        ? destination(
-          'In practice',
-          o.ingame,
-          'Show on screen in practice sessions while Training mode is on',
-          async (on) => {
-            await window.apex.updateSettings({ trainingOverlays: { [o.id]: on } });
-          },
-        )
-        : destination(
-          'In game',
-          o.ingame,
-          'Show on screen in game (needs "Show in game" on the Dashboard)',
-          async (on) => {
-            await window.apex.updateSettings({ ingameOverlays: { [o.id]: on } });
-          },
+    foot.appendChild(obsDest);
+    foot.appendChild(igDest);
+
+    /* -- reset position: for the widget that has gone missing rather than the
+     * layout that has gone wrong. Unplug a monitor or change a resolution or
+     * Windows Scale % and a widget can end up drawn where no screen shows it,
+     * with no handle left to drag it back by; Reset layout on the Dashboard
+     * fixes that but takes every other widget's placement with it. This moves
+     * just this one to the middle of the main screen, saved as a drag would
+     * be, so it can be dragged on from there. Under the switches because it
+     * belongs to the in-game half of the card — OBS sources are placed in OBS,
+     * not here. Works with the layer closed or the widget switched off: the
+     * position is stored and used the next time it is shown. */
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'ovcard__reset';
+    resetBtn.title = 'Lost this widget off screen? Bring it back to the middle of your main screen';
+    resetBtn.setAttribute('aria-label', `Reset ${o.label} position to the centre of the main screen`);
+    resetBtn.innerHTML = window.apexIcon ? window.apexIcon('rotate-ccw') : '';
+    resetBtn.appendChild(document.createTextNode('Reset position'));
+    resetBtn.addEventListener('click', async () => {
+      resetBtn.disabled = true;
+      try {
+        const done = await window.apex.ingameLayoutCentre(o.id);
+        showToast(
+          done
+            ? `${o.label} moved to the centre of your main screen`
+            : `Could not reset ${o.label}`,
         );
+      } finally {
+        resetBtn.disabled = false;
+      }
+    });
 
-      foot.appendChild(obsDest);
-      foot.appendChild(igDest);
-
-      /* -- reset position: for the widget that has gone missing rather than the
-       * layout that has gone wrong. Unplug a monitor or change a resolution or
-       * Windows Scale % and a widget can end up drawn where no screen shows it,
-       * with no handle left to drag it back by; Reset layout on the Dashboard
-       * fixes that but takes every other widget's placement with it. This moves
-       * just this one to the middle of the main screen, saved as a drag would
-       * be, so it can be dragged on from there. Under the switches because it
-       * belongs to the in-game half of the card — OBS sources are placed in OBS,
-       * not here. Works with the layer closed or the widget switched off: the
-       * position is stored and used the next time it is shown. */
-      const resetBtn = document.createElement('button');
-      resetBtn.type = 'button';
-      resetBtn.className = 'ovcard__reset';
-      resetBtn.title = 'Lost this widget off screen? Bring it back to the middle of your main screen';
-      resetBtn.setAttribute('aria-label', `Reset ${o.label} position to the centre of the main screen`);
-      resetBtn.innerHTML = window.apexIcon ? window.apexIcon('rotate-ccw') : '';
-      resetBtn.appendChild(document.createTextNode('Reset position'));
-      resetBtn.addEventListener('click', async () => {
-        resetBtn.disabled = true;
-        try {
-          const done = await window.apex.ingameLayoutCentre(o.id);
-          showToast(
-            done
-              ? `${o.label} moved to the centre of your main screen`
-              : `Could not reset ${o.label}`,
-          );
-        } finally {
-          resetBtn.disabled = false;
-        }
-      });
-
-      // Before the head so it reads as a band across the top of the card; the
-      // CSS pulls it out to the card's edges through the card padding.
-      if (bannerEl) li.appendChild(bannerEl);
-      li.appendChild(head);
-      li.appendChild(desc);
-      li.appendChild(urlWrap);
-      if (sizeEl) li.appendChild(sizeEl);
-      if (obsNoteEl) li.appendChild(obsNoteEl);
-      li.appendChild(opacityRow(o));
-      if (o.textSizeApplies) li.appendChild(textRow(o));
-      if (Array.isArray(o.designs) && o.designs.length) li.appendChild(designRow(o));
-      if (o.view) li.appendChild(standingsRow(o));
-      if (o.relativeView) li.appendChild(relativeRow(o));
-      li.appendChild(foot);
-      li.appendChild(resetBtn);
-      const mount =
-        o.group === 'streaming' && streamersWidgetList
-          ? streamersWidgetList
-          : training && trainingWidgetList
-            ? trainingWidgetList
-            : overlayList;
-      mount.appendChild(li);
-    }
-    combinedUrl.value = combined;
+    // Before the head so it reads as a band across the top of the card; the
+    // CSS pulls it out to the card's edges through the card padding.
+    if (bannerEl) li.appendChild(bannerEl);
+    li.appendChild(head);
+    li.appendChild(desc);
+    li.appendChild(urlWrap);
+    if (sizeEl) li.appendChild(sizeEl);
+    if (obsNoteEl) li.appendChild(obsNoteEl);
+    li.appendChild(opacityRow(o));
+    if (o.textSizeApplies) li.appendChild(textRow(o));
+    if (Array.isArray(o.designs) && o.designs.length) li.appendChild(designRow(o));
+    if (o.view) li.appendChild(standingsRow(o));
+    if (o.relativeView) li.appendChild(relativeRow(o));
+    if (o.mfdScreens) li.appendChild(mfdScreensRow(o));
+    li.appendChild(foot);
+    li.appendChild(resetBtn);
+    return li;
   }
 
   /**
@@ -2926,7 +3274,7 @@
    * left sitting at the old number would be saying something untrue.
    */
   function syncAutoOpacityRows(value) {
-    overlayList.querySelectorAll('.ovcard__bg:not(.ovcard__bg--text)[data-auto="true"]').forEach((row) => {
+    document.querySelectorAll('.ovcard__bg:not(.ovcard__bg--text)[data-auto="true"]').forEach((row) => {
       const range = row.querySelector('.ovcard__bg-range');
       const echo = row.querySelector('.ovcard__bg-echo');
       if (range) range.value = String(value);
@@ -2964,7 +3312,7 @@
 
   /** Keep every card still on Auto showing the global Text size as it is dragged. */
   function syncAutoTextRows(value) {
-    overlayList.querySelectorAll('.ovcard__bg--text[data-auto="true"]').forEach((row) => {
+    document.querySelectorAll('.ovcard__bg--text[data-auto="true"]').forEach((row) => {
       const range = row.querySelector('.ovcard__bg-range');
       const echo = row.querySelector('.ovcard__bg-echo');
       if (range) range.value = String(value);
@@ -7312,6 +7660,12 @@
     if (target === 'leaderboard') {
       refreshPace();
       refreshBoardFilters();
+    }
+    // Overlays opens on its gallery and fetches the widget pictures; leaving it
+    // closes any widget page, so its live preview stops talking to the server.
+    if (overlayGallery) {
+      if (target === 'overlays') void overlayGallery.shown();
+      else overlayGallery.left();
     }
     if (target === 'admin') {
       void loadAdmin();

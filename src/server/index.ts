@@ -33,6 +33,7 @@ import { clearRejectedTrackMaps, getPublishedTrackMap } from '../telemetry/track
 import { getPublishedGhost, ghostJson, type GhostLap } from '../telemetry/ghostLap';
 import { makeGhostReference, type GhostReference } from '../telemetry/ghostReference';
 import { handleMfdCommand } from './mfdRoutes';
+import { configureMfdScreens, normalizeMfdScreens, type MfdScreensConfig } from './mfdScreens';
 import { handleSetupCommand } from './setupRoutes';
 import { SetupController } from '../telemetry/setupControl';
 import { setAidRows, setRaceControlRows } from './pitCursor';
@@ -115,6 +116,16 @@ export interface Appearance {
    * tab, browser, in-game layer — must agree on, exactly like `changeGlow`.
    */
   mfdAutoFade: boolean;
+  /**
+   * The MFD's Screens style: which pages, in what order, which is home and how
+   * long before it returns there (see server/mfdScreens). Only the SERVER needs
+   * it — the page itself rides the cursor poll every surface already makes,
+   * so OBS and the in-game layer cannot disagree — but it arrives on this
+   * channel because that is the one the app already pushes live. Optional so an
+   * older app's payload leaves it alone. Whether the Screens style is ON is
+   * `widgetModes.mfd === 'screens'`, like every other widget design.
+   */
+  mfdScreens?: MfdScreensConfig;
   /**
    * Whether OBS Browser Sources hide themselves while the driver is not at the
    * wheel — the OBS side of the in-game layer's auto show/hide. Only the polled
@@ -255,12 +266,79 @@ export interface StandingsView {
    * (the default) or `'off'` for a plain timing tower.
    */
   pen: 'on' | 'off';
+  /*
+   * Per-element switches (2026-12): every part of a row can be turned off, so
+   * an operator who only wants "name and VE" gets a tower that is exactly that
+   * — and the width the columns gave up goes to the names. All on by default
+   * (the tower as it always was). Distinct names from `pos` / `gap` above,
+   * which already mean something else (the header's count, the gap's mode).
+   */
+  /** The POS column (position in class). */
+  place: 'on' | 'off';
+  /** The ± column (places gained / lost in class since the start). */
+  gained: 'on' | 'off';
+  /** The car number before the driver's name ("#7"). */
+  num: 'on' | 'off';
+  /** The class-colour square at the head of the driver cell. */
+  classdot: 'on' | 'off';
+  /** The manufacturer badge. */
+  brand: 'on' | 'off';
+  /** LMU only: the Driver Rating plaque and the driver's safety badge. */
+  ratings: 'on' | 'off';
+  /** The GAP / INT column (what it counts is {@link gap}). */
+  gapcol: 'on' | 'off';
+  /** The LAST lap column. */
+  last: 'on' | 'off';
+  /** The BEST lap column. */
+  best: 'on' | 'off';
+  /** LMU only: the VE (virtual energy) column. */
+  ve: 'on' | 'off';
+  /** The pit-lane flag column at the right edge. */
+  pit: 'on' | 'off';
 }
 
 /** @see Appearance.relative */
 export interface RelativeView {
   /** The outstanding-penalty badge, as the tower's {@link StandingsView.pen}. */
   pen: 'on' | 'off';
+  /** LMU only: the VE (virtual energy) cell — % and a thin bar, as the tower's. */
+  ve: 'on' | 'off';
+  /** The signed gap column. */
+  gap: 'on' | 'off';
+  /** The pit-lane flag column. */
+  pit: 'on' | 'off';
+  /** The car number before the driver's name. */
+  num: 'on' | 'off';
+}
+
+/**
+ * The on/off keys of each view, all of which default to `'on'` except the
+ * tower's `avg`. One list, so {@link setAppearance} can carry every one of them
+ * through — a key missing from its rebuild is a key every OBS source silently
+ * ignores (the trap documented there, hit three times before this list).
+ */
+const STANDINGS_SWITCHES = [
+  'avg', 'pen',
+  'place', 'gained', 'num', 'classdot', 'brand', 'ratings',
+  'gapcol', 'last', 'best', 've', 'pit',
+] as const;
+const RELATIVE_SWITCHES = ['pen', 've', 'gap', 'pit', 'num'] as const;
+
+/**
+ * The `keys` of `from` that are a legal `'on'` / `'off'`, each falling back to
+ * `current`'s value — so a caller sending one switch changes that switch alone.
+ */
+function onOffFrom<K extends string>(
+  from: Partial<Record<K, unknown>>,
+  current: Record<K, 'on' | 'off'>,
+  keys: readonly K[],
+): Record<K, 'on' | 'off'> {
+  const out = {} as Record<K, 'on' | 'off'>;
+  for (const k of keys) {
+    const val: unknown = from[k];
+    out[k] = val === 'on' ? 'on' : val === 'off' ? 'off' : current[k];
+  }
+  return out;
 }
 
 /** URL the overlays read their appearance from. */
@@ -278,6 +356,7 @@ const appearance: Appearance = {
   textScale: 100,
   changeGlow: true,
   mfdAutoFade: false,
+  mfdScreens: normalizeMfdScreens(undefined),
   obsAutoHide: false,
   radarIconScale: 50,
   audioCues: true,
@@ -298,8 +377,19 @@ const appearance: Appearance = {
     names: 'full',
     avg: 'off',
     pen: 'on',
+    place: 'on',
+    gained: 'on',
+    num: 'on',
+    classdot: 'on',
+    brand: 'on',
+    ratings: 'on',
+    gapcol: 'on',
+    last: 'on',
+    best: 'on',
+    ve: 'on',
+    pit: 'on',
   },
-  relative: { pen: 'on' },
+  relative: { pen: 'on', ve: 'on', gap: 'on', pit: 'on', num: 'on' },
   speedUnit: 'kph',
   tempUnit: 'c',
 };
@@ -313,6 +403,9 @@ export function getAppearance(): Appearance {
     widgetTextScale: { ...appearance.widgetTextScale },
     standings: { ...appearance.standings },
     relative: { ...appearance.relative },
+    ...(appearance.mfdScreens
+      ? { mfdScreens: { ...appearance.mfdScreens, screens: [...appearance.mfdScreens.screens] } }
+      : {}),
   };
 }
 
@@ -333,6 +426,12 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
   }
   if (typeof next?.mfdAutoFade === 'boolean') {
     appearance.mfdAutoFade = next.mfdAutoFade;
+  }
+  // Named here because this function drops every key it does not name — an
+  // unlisted mfdScreens would reach the in-game layer (pushed directly) and
+  // never the server, whose state machine is the only reader that matters.
+  if (next?.mfdScreens && typeof next.mfdScreens === 'object') {
+    appearance.mfdScreens = configureMfdScreens(next.mfdScreens);
   }
   if (typeof next?.obsAutoHide === 'boolean') {
     appearance.obsAutoHide = next.obsAutoHide;
@@ -433,16 +532,14 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
           ? v.names
           : appearance.standings.names,
       // The same trap again, for the AVG column (sent by the app since it was
-      // added, dropped here until now) and the penalty badge.
-      avg: v.avg === 'on' || v.avg === 'off' ? v.avg : appearance.standings.avg,
-      pen: v.pen === 'on' || v.pen === 'off' ? v.pen : appearance.standings.pen,
+      // added, dropped here until now) and the penalty badge — and so every
+      // on/off switch now goes through ONE list (STANDINGS_SWITCHES) below.
+      ...onOffFrom(v, appearance.standings, STANDINGS_SWITCHES),
     };
   }
   if (next?.relative && typeof next.relative === 'object') {
     const r = next.relative as Partial<RelativeView>;
-    appearance.relative = {
-      pen: r.pen === 'on' || r.pen === 'off' ? r.pen : appearance.relative.pen,
-    };
+    appearance.relative = onOffFrom(r, appearance.relative, RELATIVE_SWITCHES);
   }
   return getAppearance();
 }
@@ -590,6 +687,11 @@ export function classifyOverlayLoad(rawUrl: string): OverlayLoad | null {
   } catch {
     return null;
   }
+  // The control panel's own looks at a widget — the Overlays gallery's live
+  // preview and its thumbnail captures (electron/overlay-gallery.js) — tag
+  // themselves `?preview=1`. Opening the panel is not using an overlay, and
+  // counting it would credit every widget the driver merely browsed past.
+  if (url.searchParams.get('preview') === '1') return null;
   const p = url.pathname;
   if (p === '/' || p === '/index.html') return { page: 'combined', widgets: [] };
   if (p === '/ingame.html') {

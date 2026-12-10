@@ -2965,6 +2965,13 @@ export class LmuRestProvider implements TelemetryProvider {
         inPit,
         isPlayer,
       };
+      // Virtual energy, under exactly the standings row's rule (see
+      // `virtualEnergy` in the standings build): a flat 0 is a class with no
+      // budget, not a car out of energy. A replay's feed says 100 for everyone
+      // and is dropped upstream (replayFeed), so a replay row reads "—".
+      if (typeof c.veFraction === 'number' && c.veFraction > 0) {
+        entry.virtualEnergy = clamp01(c.veFraction);
+      }
       if (isPlayer) return entry;
 
       const faster = isFasterClass(carClass, focusClass);

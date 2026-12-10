@@ -27,6 +27,10 @@
  *     "DT" / "SG" where the sim names the kind (`penaltyKind`), "PEN" where it
  *     does not, "×2" beside it for more than one. Gone the frame it is served.
  *     On by default; the PENALTIES setting or `?standings=pen=off` turns it off.
+ * Every element of a row can be switched off (ELEMENT_KEYS, plus `avg` and
+ * `pen`): POS, ±, the car number, the class square, the brand badge, the
+ * rating marks, GAP, LAST, BEST, VE and the pit flag. An off column collapses
+ * and its width goes to the driver names.
  * GAP counts either the cumulative gap to the class leader (the default) or the
  * interval to the car directly in front — an operator setting, because a
  * broadcast tower wants the first and a driver usually wants the second.
@@ -119,12 +123,36 @@
   var mount, setSession, sessFastest, tbody;
   /** The section root, which carries `data-avg` for the AVG column's CSS. */
   var rootEl = null;
+  /** The tower's <table>, for fitNameColumn. */
+  var towerTable = null;
+  /** What fitNameColumn last applied, so a frame with nothing changed costs a string compare. */
+  var fittedKey = "";
   /** The GAP column heading — its wording follows the operator's gap mode. */
   var headGap = null;
   /** The GAP `<col>` — its width follows the operator's decimal count. */
   var gapCol = null;
   /** The AVG `<col>` — its width follows the AVG setting (0 while off). */
   var avgCol = null;
+  /**
+   * The VE `<col>`, collapsed by its switch (`data-vecol` on the section root,
+   * the same collapse AVG uses).
+   */
+  var veCol = null;
+  /**
+   * The `<col>`s the per-element switches collapse (see ELEMENT_KEYS): POS, ±,
+   * LAST, BEST and the pit flag. GAP and VE are above.
+   */
+  var posCol = null;
+  var deltaCol = null;
+  var lastCol = null;
+  var bestCol = null;
+  var pitCol = null;
+  /** Widths, in px at the 12px base, of the switchable fixed columns. */
+  var POS_PX = 32;
+  var DELTA_PX = 28;
+  var LAP_PX = 70;
+  var PIT_PX = 23;
+  var VE_PX = 42;
 
   /**
    * Column widths are given in em, NOT px, because they are only correct
@@ -386,8 +414,53 @@
     names: "full",
     avg: "off",
     pen: "on",
+    // The per-element switches (see ELEMENT_KEYS). All on: a view arriving
+    // from a build that has never heard of them draws the tower it always did.
+    place: "on",
+    gained: "on",
+    num: "on",
+    classdot: "on",
+    brand: "on",
+    ratings: "on",
+    gapcol: "on",
+    last: "on",
+    best: "on",
+    ve: "on",
+    pit: "on",
   };
   var viewPinned = false;
+
+  /**
+   * Every part of a row the operator can switch off, each on by default.
+   *
+   *   place     POS column            gained   ± column
+   *   num       "#7" before the name  classdot the class-colour square
+   *   brand     manufacturer badge    ratings  DR plaque + safety badge (LMU)
+   *   gapcol    GAP / INT column      last     LAST column
+   *   best      BEST column           ve       VE column (LMU)
+   *   pit       pit-flag column
+   *
+   * (`avg`, `pen`, `ir`, `irdelta` and `lic` are switches too, with their own
+   * histories.) Columns collapse exactly as AVG does — the `<col>` to 0 and the
+   * cells clipped off a `data-*` attribute on the section root — so whatever
+   * they gave up goes to the driver names, the one column with no width of its
+   * own. That is the point of the whole list: a streamer running a big text
+   * size who wants "the name and VE and that's about it" gets names that are
+   * no longer cut to fit columns they never read. The in-cell marks are simply
+   * not drawn while off.
+   *
+   * `place` and `gapcol` rather than `pos` and `gap`: those two keys already
+   * mean the header's count and the gap's reading.
+   */
+  var ELEMENT_KEYS = [
+    "place", "gained", "num", "classdot", "brand", "ratings",
+    "gapcol", "last", "best", "ve", "pit",
+  ];
+
+  /** Whether one of the on-by-default switches is on (anything but "off"). */
+  function shown(key) {
+    return !view || view[key] !== "off";
+  }
 
   /** Legal decimal counts for the GAP column, in the order they read. */
   function clampDecimals(n) {
@@ -406,7 +479,10 @@
    * `?standings=all,gap=ahead,fastest=overall` is the whole field with intervals
    * and a single fastest lap. `decimals=1|2|3` sets how precisely that column is
    * read, and `names=full|surname|forename` how the driver names are written.
-   * `pen=off` hides the outstanding-penalty badges.
+   * `pen=off` hides the outstanding-penalty badges, and any of ELEMENT_KEYS
+   * `=off` drops that part of the row (`?standings=all,gapcol=off,last=off`).
+   * Note a pinned view starts from `limit: custom` with nothing counted (your
+   * own row alone), so a source that wants the whole field says `all` as well.
    *
    * One more key rides this same param and is NOT read here: `pos=class` puts
    * the driver's class position in the panel HEADER rather than their place in
@@ -431,6 +507,7 @@
         avg: "off",
         pen: "on",
       };
+      for (var k = 0; k < ELEMENT_KEYS.length; k++) next[ELEMENT_KEYS[k]] = "on";
       var parts = raw.split(",");
       for (var i = 0; i < parts.length; i++) {
         var part = parts[i].trim();
@@ -457,6 +534,11 @@
           // `pen=off` drops the penalty badges for an OBS source that wants a
           // plain timing tower. Anything else keeps them — they are on by default.
           next.pen = val === "off" || val === "0" || val === "no" ? "off" : "on";
+        } else if (ELEMENT_KEYS.indexOf(key) >= 0) {
+          // Any of the per-element switches (ELEMENT_KEYS):
+          // `?standings=all,gapcol=off,last=off,best=off` is a tower of names
+          // and VE. Anything else leaves them on.
+          next[key] = val === "off" || val === "0" || val === "no" ? "off" : "on";
         } else if (key === "top" || key === "ahead" || key === "behind") {
           var n = parseInt(val, 10);
           if (isFinite(n)) next[key] = Math.min(30, Math.max(0, n));
@@ -706,6 +788,7 @@
 
     var table = document.createElement("table");
     table.className = "standings__table";
+    towerTable = table;
     // Explicit column widths via <colgroup> so table-layout:fixed sizes columns
     // deterministically — without this the class-header (a colspan row) makes
     // the browser split the table into equal columns and starve the driver name.
@@ -746,11 +829,21 @@
     // on/off setting.
     gapCol = colgroup.children[3];
     avgCol = colgroup.children[5];
+    veCol = colgroup.children[7];
+    // …and the ones the per-element switches collapse (applyElements).
+    posCol = colgroup.children[0];
+    deltaCol = colgroup.children[1];
+    lastCol = colgroup.children[4];
+    bestCol = colgroup.children[6];
+    pitCol = colgroup.children[8];
     table.appendChild(colgroup);
     table.appendChild(createHead());
     tbody = document.createElement("tbody");
     table.appendChild(tbody);
     mount.appendChild(table);
+    // Before the first frame, like data-avg above: a column the operator has
+    // switched off must not flash in and back out.
+    applyElements();
 
     initSponsors(mount);
   }
@@ -926,12 +1019,12 @@
         : "Gap to the class leader";
     }
 
-    // …and how WIDE it is, which follows the same setting the cells read. Here
-    // rather than in init because the setting can change while the tower is
-    // running (the Hub's card writes it live), and a column that only resized on
-    // reload would read as the setting not having worked.
-    var gapWidth = (GAP_PX[clampDecimals(view && view.decimals)] / BASE_PX).toFixed(3) + "em";
-    if (gapCol && gapCol.style.width !== gapWidth) gapCol.style.width = gapWidth;
+    // …and how WIDE it is, which follows the same setting the cells read — and
+    // whether it is there at all, with the other switchable columns. Here as
+    // well as in init because the settings can change while the tower is
+    // running (the Hub's card writes them live), and a column that only resized
+    // on reload would read as the setting not having worked.
+    applyElements();
 
     // The AVG column exists only while its setting says so: the CSS hides the
     // cells off `data-avg`, and the <col>'s width goes with them so the space
@@ -945,6 +1038,10 @@
       var avgWidth = avgOn ? (70 / BASE_PX).toFixed(3) + "em" : "0px";
       if (avgCol.style.width !== avgWidth) avgCol.style.width = avgWidth;
     }
+
+    // VE, by its switch, and the name column's floor now every width is set.
+    setColumn("data-vecol", veCol, shown("ve"), VE_PX);
+    fitNameColumn();
 
     setSession(frame.session, window.ApexOverlay.playerLapsCompleted(frame));
 
@@ -1069,7 +1166,7 @@
    */
   function holderName(entry) {
     var who = displayName(entry.driverName, view && view.names);
-    return entry.carNumber ? "#" + entry.carNumber + " " + who : who;
+    return entry.carNumber && shown("num") ? "#" + entry.carNumber + " " + who : who;
   }
 
   /**
@@ -1148,6 +1245,130 @@
     });
 
     if (sessFastest.hidden) sessFastest.hidden = false;
+  }
+
+  /**
+   * Open or collapse one column: the root attribute and its width. `offPx` is
+   * what the column keeps while off — 0 for every column but the pit flag's,
+   * which keeps its 8px right gutter (see applyElements).
+   */
+  function setColumn(attr, col, on, px, offPx) {
+    var v = on ? "on" : "off";
+    if (rootEl && rootEl.getAttribute(attr) !== v) rootEl.setAttribute(attr, v);
+    if (!col) return;
+    var w = on
+      ? (px / BASE_PX).toFixed(3) + "em"
+      : offPx
+        ? (offPx / BASE_PX).toFixed(3) + "em"
+        : "0px";
+    if (col.style.width !== w) col.style.width = w;
+  }
+
+  /**
+   * The narrowest the driver column may get, in px at the 12px base text (it
+   * scales with the text like every column). Enough for the class square,
+   * "#7", the brand badge and the DR/SR pair (~82px together) and about ten
+   * letters of name after them.
+   */
+  var NAME_MIN_PX = 160;
+
+  /**
+   * Never let the fixed columns squeeze the driver name out.
+   *
+   * The table is `table-layout: fixed` and the name column is the one with no
+   * width, so it gets whatever the panel has left over. Every other column is
+   * sized in em, so it grows with the Text size, and iRacing adds AVG, IR and
+   * IR± on top. At a big text size on iRacing the fixed columns alone were
+   * wider than the panel: the name got 0-65px and every row showed only the
+   * class square, the badges and an ellipsis (2026-12-10, 1.3.23-beta.2).
+   *
+   * So the panel's floor follows the columns that are actually open: their
+   * widths plus {@link NAME_MIN_PX} for the name, at the current text size. A
+   * wider panel still gives every spare pixel to the name; a narrower one
+   * grows to the floor rather than starving it. On an OBS source narrower than
+   * that the panel is cut at the right edge, as it always was below the old
+   * fixed 474px floor (single.css), and the Overlays page says how wide to
+   * make the source.
+   */
+  function fitNameColumn() {
+    if (!towerTable || !rootEl || typeof towerTable.querySelectorAll !== "function") return;
+    if (typeof window.getComputedStyle !== "function") return;
+    var cols = towerTable.querySelectorAll("col");
+    var basePx = NAME_MIN_PX;
+    var key = "";
+    for (var i = 0; i < cols.length; i++) {
+      if (i === 2) continue; // the driver column itself
+      var w = cols[i].style.width || "";
+      key += w + ",";
+      var n = parseFloat(w);
+      if (!(n > 0)) continue;
+      basePx += /em$/.test(w) ? n * BASE_PX : n;
+    }
+    var fontPx = parseFloat(window.getComputedStyle(towerTable).fontSize) || BASE_PX;
+    key += fontPx;
+    if (key === fittedKey) return;
+    fittedKey = key;
+    // The panel's own border and the body's side padding sit around the table.
+    var body = towerTable.parentNode;
+    var bodyCs = body && body !== rootEl ? window.getComputedStyle(body) : null;
+    var chrome = 2 + (bodyCs ? (parseFloat(bodyCs.paddingLeft) || 0) + (parseFloat(bodyCs.paddingRight) || 0) : 0);
+    var minPx = Math.ceil((basePx * fontPx) / BASE_PX + chrome);
+    rootEl.style.minWidth = minPx + "px";
+    rootEl.setAttribute("data-min-w", String(minPx));
+    reportMinWidth(minPx);
+  }
+
+  /**
+   * Tell the control panel how wide an OBS source this tower now needs, when
+   * this page is its live preview (an iframe on the widget's Overlays page).
+   * The panel grows the preview to fit and puts the number in its "Set the
+   * source to" line, instead of the fixed catalogue width that was right only
+   * at the standard text size with LMU's columns.
+   *
+   * Above 120% text the OBS page scales the whole mount (single.css), so the
+   * floor is multiplied by that zoom; 12px is `.single-page`'s padding.
+   */
+  function reportMinWidth(minPx) {
+    if (window.parent === window || typeof window.parent.postMessage !== "function") return;
+    var laid = rootEl.offsetWidth || 0;
+    var drawn = rootEl.getBoundingClientRect ? rootEl.getBoundingClientRect().width : laid;
+    var zoom = laid > 0 && drawn > 0 ? drawn / laid : 1;
+    try {
+      window.parent.postMessage(
+        { type: "apex:widget-min-width", id: "standings", w: Math.ceil(minPx * zoom + 12) },
+        "*"
+      );
+    } catch (e) {
+      /* the preview is a nicety */
+    }
+  }
+
+  /** What the pit column keeps while switched off: its right gutter alone. */
+  var PIT_GUTTER_PX = 8;
+
+  /**
+   * The operator's per-element switches, as columns (see ELEMENT_KEYS). The
+   * in-cell marks — number, class square, badges — are not here: renderRow
+   * simply does not draw them while off.
+   *
+   * The pit column keeps its 8px right gutter when off rather than going to 0:
+   * that gutter is what stands the last number in the row off the panel edge,
+   * in line with the class subheader's car count and the fastest-lap banner,
+   * and without it a tower of names and VE ran its percentages into the edge.
+   */
+  function applyElements() {
+    setColumn("data-place", posCol, shown("place"), POS_PX);
+    setColumn("data-gained", deltaCol, shown("gained"), DELTA_PX);
+    setColumn("data-gapcol", gapCol, shown("gapcol"), GAP_PX[clampDecimals(view && view.decimals)]);
+    setColumn("data-last", lastCol, shown("last"), LAP_PX);
+    setColumn("data-best", bestCol, shown("best"), LAP_PX);
+    setColumn("data-pit", pitCol, shown("pit"), PIT_PX, PIT_GUTTER_PX);
+    // Whether any column still stands before the driver cell. With POS and ±
+    // both off the driver cell is the row's first, and the CSS gives it the
+    // left inset the class subheader above it has (`data-lead="off"`), so the
+    // name does not start under the player row's cyan edge bar.
+    var lead = shown("place") || shown("gained") ? "on" : "off";
+    if (rootEl && rootEl.getAttribute("data-lead") !== lead) rootEl.setAttribute("data-lead", lead);
   }
 
   /**
@@ -1236,11 +1457,19 @@
       row.cache.dot = dotColor;
       row.classDot.style.background = dotColor;
     }
+    // The class square can be switched off (the subheader above the group
+    // still names the class); see ELEMENT_KEYS.
+    var dotOn = shown("classdot");
+    if (row.cache.dotOn !== dotOn) {
+      row.cache.dotOn = dotOn;
+      row.classDot.hidden = !dotOn;
+    }
 
     // Manufacturer badge. `hidden` is cleared on every src change — a previous
     // name's load error may have hidden the element, and the error handler only
-    // fires for the file it belongs to.
-    var manu = e.manufacturer || "";
+    // fires for the file it belongs to. Switched off, it is drawn as a car
+    // with no manufacturer: the same hidden image, the same cache.
+    var manu = shown("brand") ? e.manufacturer || "" : "";
     if (row.cache.manu !== manu) {
       row.cache.manu = manu;
       if (manu) {
@@ -1263,19 +1492,22 @@
 
     // The DR rank plaque, via the shared writer (see client.js). DR only in
     // the tower — see createRow for why the SR half of the rank pair lives in
-    // the relative panel instead.
+    // the relative panel instead. The `ratings` switch takes it and the
+    // profile badge below together: they are the two LMU rating marks, and an
+    // operator clearing the cell for the name wants both gone.
+    var ratingsOn = shown("ratings");
     ctx.applyRankBadge(
       row.drRank,
       row.cache,
       "drRank",
       "dr",
-      e.driverRank
+      ratingsOn ? e.driverRank : undefined
     );
 
     // Driver profile badge (the safety/reputation mark), same contract as the
     // brand badge above. The badge artwork ships with the overlay
     // (overlay/driverbadges/), so the src is a static file, not a proxy route.
-    var srb = e.driverBadge || "";
+    var srb = ratingsOn ? e.driverBadge || "" : "";
     if (row.cache.srb !== srb) {
       row.cache.srb = srb;
       if (srb) {
@@ -1289,7 +1521,7 @@
     }
 
     var name = displayName(e.driverName, view && view.names);
-    if (e.carNumber) name = "#" + e.carNumber + " " + name;
+    if (e.carNumber && shown("num")) name = "#" + e.carNumber + " " + name;
     set(row, "name", row.nameSpan, "textContent", name);
     // The title always carries the name IN FULL, whatever the cell draws — it is
     // what the abbreviation is hiding, and on the pages that have a cursor (the

@@ -435,6 +435,12 @@
     }
   }
 
+  /* The operating-window verdict, for the other widgets that colour a tyre
+     temperature (the classic speedo dial). One judgement, one place: a second
+     copy of the ±8/±16 °C window would drift from this one the first time
+     either was tuned. */
+  window.ApexTyres = { tempLamp: tempLamp };
+
   window.ApexOverlay.registerWidget("tyres", {
     throttleMs: 200,
     init: init,

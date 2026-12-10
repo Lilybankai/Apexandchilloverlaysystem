@@ -188,6 +188,24 @@
    * spec.bake(g, A)      draws the static plate (g is pre-scaled to DW×DH).
    * spec.live(g, v, A)   draws the live values each frame.
    * A is the paint kit bound to that context (box/txt/etc + panel alpha).
+   *
+   * Two optional hooks, for a design whose plate or paint is not a pure
+   * function of the latest frame (the classic dial in speedo-classic.js):
+   *
+   * spec.bakeKey(v)      a string naming what the PLATE depends on in the
+   *                      live values (a rev scale printed on the dial). When
+   *                      it changes the plate is re-baked, and bake receives
+   *                      the values as a third argument: bake(g, A, v), where
+   *                      v is null until the first frame has arrived.
+   * spec.prep(v, t, frame, ctx)
+   *                      runs before the repaint check and may add derived
+   *                      fields to v (a damped needle position, a lamp phase).
+   *                      `t` is a millisecond clock, or null where the page has
+   *                      no requestAnimationFrame — the design should then snap
+   *                      straight to its target. A truthy return means "still
+   *                      settling": the kit draws again on the next animation
+   *                      frame, and keeps doing so only while that holds, so a
+   *                      parked car still costs nothing.
    */
   function canvasDesign(spec) {
     /* Plates default to the shared 800×450 box; a design may bring its own
@@ -209,7 +227,31 @@
       cachedAlpha = 1,
       alphaTick = 0,
       /** This design's ONE stage observer, re-aimed on re-init — see init(). */
-      observer = null;
+      observer = null,
+      /** What the plate was baked for (spec.bakeKey), and the values it used. */
+      bakedKey = null,
+      bakedWith = null,
+      /** The pending settle frame (spec.prep), 0 when none is queued. */
+      rafId = 0;
+
+    var raf =
+      spec.prep && typeof window.requestAnimationFrame === "function"
+        ? window.requestAnimationFrame.bind(window)
+        : null;
+
+    function clock() {
+      var p = window.performance;
+      return p && typeof p.now === "function" ? p.now() : Date.now();
+    }
+
+    /** One queued redraw at most; it reads whatever frame is newest by then. */
+    function settleNext() {
+      if (rafId || !raf) return;
+      rafId = raf(function () {
+        rafId = 0;
+        draw();
+      });
+    }
 
     /**
      * The operator's BG slider, as the stylesheet publishes it.
@@ -329,7 +371,7 @@
      *
      * Idempotent, so the ResizeObserver watching the stage cannot feed itself.
      */
-    function rebake() {
+    function rebake(force) {
       if (!canvas || !stageEl) return;
       var w = stageEl.clientWidth || 0;
       var h = stageEl.clientHeight || 0;
@@ -345,7 +387,9 @@
       var bw = Math.round(dw * s * d);
       var bh = Math.round(dh * s * d);
       var pa = panelAlpha();
-      if (baked && bw === canvas.width && bh === canvas.height && pa === bakedAlpha) return;
+      // `force === true`, not truthiness: this is also the ResizeObserver and
+      // window-resize callback, which hand it an entries array / an Event.
+      if (force !== true && baked && bw === canvas.width && bh === canvas.height && pa === bakedAlpha) return;
       canvas.width = bw;
       canvas.height = bh;
       scale = s * d;
@@ -358,7 +402,7 @@
       var bg = baked.getContext("2d");
       bg.scale(scale, scale);
       bg.textBaseline = "alphabetic";
-      spec.bake(bg, kit(bg, pa));
+      spec.bake(bg, kit(bg, pa), bakedWith);
       draw();
     }
 
@@ -381,6 +425,19 @@
       var v = null;
       if (lastFrame && lastCtx) {
         v = pull(lastFrame, lastCtx);
+        // The plate prints something the feed decides (spec.bakeKey): re-bake
+        // when it changes. rebake() ends by calling back in here, where the key
+        // then matches, so this is one hop, like the alpha check above.
+        if (spec.bakeKey) {
+          var key = spec.bakeKey(v);
+          if (key !== bakedKey) {
+            bakedKey = key;
+            bakedWith = v;
+            rebake(true);
+            return;
+          }
+        }
+        if (spec.prep && spec.prep(v, raf ? clock() : null, lastFrame, lastCtx)) settleNext();
         var sig = liveSignature(v);
         if (sig === lastSig) return;
         lastSig = sig;
@@ -422,7 +479,9 @@
         lastFrame = frame;
         lastCtx = ctx;
         if (!baked) rebake();
-        else draw();
+        // A settle frame already queued will paint this frame when it runs;
+        // drawing now as well would paint twice in one display frame.
+        else if (!rafId) draw();
       },
       /**
        * Put this design down when another one takes the slot (speedo.js calls
@@ -436,6 +495,8 @@
         if (observer) observer.disconnect();
         observer = null;
         window.removeEventListener("resize", rebake);
+        if (rafId && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(rafId);
+        rafId = 0;
         // Dropped so a design put down mid-session cannot pin the last frame
         // it saw (and the whole ctx behind it) for the rest of the stream.
         lastFrame = null;

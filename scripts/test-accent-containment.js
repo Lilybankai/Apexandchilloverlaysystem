@@ -2,14 +2,18 @@
 /**
  * scripts/test-accent-containment.js — the panel is its own containing block.
  * -----------------------------------------------------------------------------
- * Every widget wears a 3px brand accent bar down its left edge. It is chrome,
- * not data, so it is drawn by CSS alone:
+ * Every widget wears a brand accent. It is chrome, not data, so it is drawn by
+ * CSS alone. It was a 3px bar down the left edge; since the training-look
+ * restyle it is a 2px hairline along the TOP edge, the training card's:
  *
  *   .panel          { position: relative; overflow: hidden; }      theme.css
- *   .panel::before  { position: absolute; inset: 0 auto 0 0; }     theme.css
+ *   .panel::before  { position: absolute; inset: 0 22px auto 22px; }
  *
- * `inset: 0 … 0` means "as tall as my containing block", and the ONLY reason
- * that resolves to the panel is the `position: relative` on the line above it.
+ * The history below is the bar's, and the hazard is the same one turned on its
+ * side: `inset: 0 … 0` (bar) meant "as tall as my containing block", and
+ * `inset: … L … L` (hairline) means "as WIDE as it" — an escaped hairline is a
+ * line across the whole OBS source instead of down it. Either way, the ONLY
+ * reason it resolves to the panel is the `position: relative` above.
  * Take that away and the bar goes looking for the next positioned ancestor —
  * and `.panel`'s `overflow: hidden` cannot save it, because overflow clips a
  * descendant only when its containing block is the clipping element or
@@ -133,11 +137,16 @@ check(
   (barPos || '').replace(/!important/, '').trim() === 'absolute',
   `position: ${barPos}`,
 );
-// Two zeros in `inset` = top and bottom both pinned = height comes entirely
-// from the containing block. That is the property this whole file protects.
+// Two pinned opposite sides in `inset` = that dimension comes entirely from
+// the containing block. The hairline pins left and right (its width), the old
+// bar pinned top and bottom (its height); either is the property this whole
+// file protects, and an accent pinned on neither would not need protecting.
+const insetParts = (barInset || '').trim().split(/\s+/);
+const pinned = (v) => v !== undefined && v !== 'auto';
 check(
-  '.panel::before takes its height from its containing block',
-  barInset !== null && /^0\s+\S+\s+0(\s|$)/.test(barInset),
+  '.panel::before takes its length from its containing block',
+  insetParts.length === 4 &&
+    ((pinned(insetParts[0]) && pinned(insetParts[2])) || (pinned(insetParts[1]) && pinned(insetParts[3]))),
   `inset: ${barInset}`,
 );
 

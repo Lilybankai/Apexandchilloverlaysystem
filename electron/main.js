@@ -102,10 +102,18 @@ const {
  * The order here is the order shown in the control panel. `id` matches the
  * ?w=<id> value understood by overlay/widget.html and the widget's
  * data-widget attribute.
+ *
+ * `category` and `tagline` are the Overlays gallery's (control-panel/
+ * overlay-gallery.js): the filter chip a widget sits under (race, car,
+ * timing, pit or flags) and the one plain line under its picture.
+ * `description` stays the longer wording for the detail page and the
+ * Streamers / Training cards.
  */
 const OVERLAY_CATALOG = [
   {
     id: 'standings',
+    category: 'race',
+    tagline: 'The whole field in order, with gaps and who is in the pits',
     label: 'Standings',
     description: 'Full field, gaps, pit status',
     // The tower fills whatever width the Browser Source is given (single.css),
@@ -127,24 +135,64 @@ const OVERLAY_CATALOG = [
         '(800 × 600) is wide enough but not tall enough for a full grid.',
     },
   },
-  { id: 'relative', label: 'Relative / Timing', description: 'Nearest cars, live delta' },
-  { id: 'delta', label: 'Delta', description: 'Live gap to your best lap' },
-  { id: 'pacedelta', label: 'Pace Delta', description: 'Time and speed gained or lost against your best laps' },
+  {
+    id: 'relative',
+    category: 'race',
+    tagline: 'The cars around you on track and the gap to each one',
+    label: 'Relative / Timing',
+    description: 'Nearest cars, live delta',
+  },
+  {
+    id: 'delta',
+    category: 'timing',
+    tagline: 'Up or down on your best lap, right now',
+    label: 'Delta',
+    description: 'Live gap to your best lap',
+  },
+  {
+    id: 'pacedelta',
+    category: 'timing',
+    tagline: 'Where you gain and lose time against your best laps',
+    label: 'Pace Delta',
+    description: 'Time and speed gained or lost against your best laps',
+  },
   {
     id: 'refpace',
+    category: 'timing',
+    tagline: 'How your lap compares with the class benchmark',
     label: 'Reference Pace',
     description: "Your lap vs the class benchmark — Alien to Offline (times by Ohne Speed)",
   },
-  { id: 'weather', label: 'Weather', description: 'Current conditions and forecast' },
-  { id: 'fuel', label: 'Fuel Calculator', description: 'Per-lap use, laps left, pit window' },
+  {
+    id: 'weather',
+    category: 'flags',
+    tagline: 'Conditions now and what is on the way',
+    label: 'Weather',
+    description: 'Current conditions and forecast',
+  },
+  {
+    id: 'fuel',
+    category: 'pit',
+    tagline: 'Fuel per lap, laps left and when to stop',
+    label: 'Fuel Calculator',
+    description: 'Per-lap use, laps left, pit window',
+  },
   // The Fuel Planner (`fuelplan`) is deliberately not listed: it is hidden
   // from every channel. Its page (widget.html?w=fuelplan) still loads, so an
   // OBS source someone already made keeps working; nothing in the panel or the
   // in-game layer offers it. Cards can still carry a `banner: '<text>'` line
   // (generic: the card renderer draws it for any entry) to flag a rebuilt widget.
-  { id: 'tyres', label: 'Tyre Temps', description: 'Four-corner temperatures' },
+  {
+    id: 'tyres',
+    category: 'car',
+    tagline: 'Temperature of all four tyres',
+    label: 'Tyre Temps',
+    description: 'Four-corner temperatures',
+  },
   {
     id: 'speedo',
+    category: 'car',
+    tagline: 'Speed, revs and gear, drawn like a real dash',
     label: 'Speedo Cluster',
     description:
       'Speed, revs and gear, plus fuel, energy and hybrid battery — the panel lights up with the revs',
@@ -180,6 +228,7 @@ const OVERLAY_CATALOG = [
       { id: 'apex', label: 'Apex — twin rev bars' },
       { id: 'lmp2', label: 'LMP2 — Cosworth CDU' },
       { id: 'real', label: 'Apex Real — machined cluster' },
+      { id: 'classic', label: 'Classic — analogue rev counter' },
       { id: 'p911', label: 'GT3 — Porsche 911 GT3 R' },
       { id: 'aston', label: 'GT3 — Aston Martin Vantage' },
       { id: 'm4', label: 'GT3 — BMW M4' },
@@ -192,13 +241,47 @@ const OVERLAY_CATALOG = [
       { id: 'amg', label: 'GT3 — Mercedes-AMG' },
     ],
   },
-  { id: 'pedals', label: 'Pedal Inputs', description: 'Throttle, brake and clutch trace' },
-  { id: 'pedalsv', label: 'Pedal Inputs (Vertical)', description: 'Pedal levels as rising bars, plus the steering angle', ingameDefault: false },
-  { id: 'motion', label: 'Motion (G / Rotation / Attitude)', description: 'G-forces, how the car is turning and sliding, pitch and roll', ingameDefault: false },
-  { id: 'damage', label: 'Damage & Repair', description: "What's broken, and the sim's own repair time" },
-  { id: 'radar', label: 'Proximity Radar', description: 'Spotter view — cars alongside, ahead and behind' },
+  {
+    id: 'pedals',
+    category: 'car',
+    tagline: 'Your throttle, brake and clutch as a live trace',
+    label: 'Pedal Inputs',
+    description: 'Throttle, brake and clutch trace',
+  },
+  {
+    id: 'pedalsv',
+    category: 'car',
+    tagline: 'Pedals as rising bars, plus your steering angle',
+    label: 'Pedal Inputs (Vertical)',
+    description: 'Pedal levels as rising bars, plus the steering angle',
+    ingameDefault: false,
+  },
+  {
+    id: 'motion',
+    category: 'car',
+    tagline: 'G-forces and how the car is turning and sliding',
+    label: 'Motion (G / Rotation / Attitude)',
+    description: 'G-forces, how the car is turning and sliding, pitch and roll',
+    ingameDefault: false,
+  },
+  {
+    id: 'damage',
+    category: 'car',
+    tagline: 'What is broken and how long the fix takes',
+    label: 'Damage & Repair',
+    description: "What's broken, and the sim's own repair time",
+  },
+  {
+    id: 'radar',
+    category: 'race',
+    tagline: 'Cars alongside you, so you know when it is clear',
+    label: 'Proximity Radar',
+    description: 'Spotter view — cars alongside, ahead and behind',
+  },
   {
     id: 'trackmap',
+    category: 'race',
+    tagline: 'The circuit with every car on it',
     label: 'Track Map',
     description: 'The circuit with every car on it — learned from your first lap',
     // 'ribbon' is the original raised 2.5-D road; 'flat' is the plain top-down
@@ -211,11 +294,15 @@ const OVERLAY_CATALOG = [
   },
   {
     id: 'limits',
+    category: 'flags',
+    tagline: 'Track-limit or incident points, and how close the penalty is',
     label: 'Track Limits',
     description: 'Excursions this session, the sim\'s penalties, and how much road is left',
   },
   {
     id: 'racecontrol',
+    category: 'flags',
+    tagline: 'Start lights, flags and pit-limiter prompts',
     label: 'Race Control',
     description: 'Start lights, green flag, sector yellows, and the pit-limiter prompts',
   },
@@ -224,16 +311,25 @@ const OVERLAY_CATALOG = [
   // layer — so it defaults out of the in-game set.
   {
     id: 'mfd',
+    category: 'pit',
+    tagline: 'Set up your next pit stop with a click',
     label: 'MFD Control',
     description: 'Set pit strategy from the overlay — open in a browser to click',
     ingameDefault: false,
-    // Same generic machinery as the speedo's designs: the card grows a DESIGN
+    // Same generic machinery as the speedo's designs: the card grows a STYLE
     // dropdown from this list alone. 'stack' is the original two-sections-deep
     // column; 'row' lays the sections out side by side for a rig that has more
     // width than height to give it — a bottom edge, an ultrawide's flank.
+    // 'screens' (2026-12-10) is the LMU-like MFD: one panel that flicks
+    // between Relative, Pit stop, Tyres, Energy & fuel and Aids, for the
+    // streamer who wants the relative AND the MFD without the screen space for
+    // both. Folded into the one dropdown so the stored values stay what they
+    // were: no value means stack, exactly as before.
+    designsLabel: 'STYLE',
     designs: [
-      { id: 'stack', label: 'Vertical — sections stacked' },
-      { id: 'row', label: 'Horizontal — sections side by side' },
+      { id: 'stack', label: 'Classic — vertical, sections stacked' },
+      { id: 'row', label: 'Classic — horizontal, sections side by side' },
+      { id: 'screens', label: 'Screens — flick between relative, pit, tyres…' },
     ],
   },
   // Stream chat pulls its own feed from the /chat socket, not the telemetry
@@ -244,6 +340,8 @@ const OVERLAY_CATALOG = [
   // Streamers tab rather than the main Overlays grid.
   {
     id: 'chat',
+    category: 'race',
+    tagline: 'Your Twitch and YouTube chat on screen',
     label: 'Stream Chat',
     description: 'YouTube and Twitch chat on screen — link your accounts on the Streamers tab',
     ingameDefault: false,
@@ -516,6 +614,11 @@ function defaultSettings() {
     // default: a widget that vanishes on its own is a behaviour someone must
     // choose, not discover.
     mfdAutoFade: false,
+    // The MFD's Screens style: the pages in the panel and their order, the
+    // page it rests on, and how long after the last MFD input it goes back
+    // there (0 = never). Used only when the MFD's Style is Screens. Normalised
+    // by server/mfdScreens, which also runs the page state machine.
+    mfdScreens: { screens: ['relative', 'pit', 'tyres', 'energy', 'aids'], home: 'relative', returnSec: 8 },
     // Radar car-icon size, 30..150 (percent). This is the radar's ZOOM: it sets
     // the display range (100% = the classic 18 m, 50% = 36 m and therefore
     // half-size cars), because the icons are drawn at the cars' real footprint
@@ -653,16 +756,38 @@ function defaultSettings() {
       // costs no column, and a car ahead that still owes a stop is race
       // information. 'off' for a plain timing tower.
       pen: 'on', // 'on' | 'off'
+      // Per-element switches (2026-12, a streamer's ask: "name and VE and
+      // that's about it"). Every part of a row can go, and whatever a column
+      // gave up goes to the driver names — at a big text size the names are
+      // what was being cropped. All on: the tower as it has always looked.
+      // Named apart from `pos` and `gap` above, which already mean the header's
+      // count and the gap's mode.
+      place: 'on', // POS column
+      gained: 'on', // ± column (places gained/lost in class)
+      num: 'on', // "#7" before the name
+      classdot: 'on', // class-colour square in the driver cell
+      brand: 'on', // manufacturer badge
+      ratings: 'on', // DR plaque + safety badge (LMU)
+      gapcol: 'on', // GAP / INT column
+      last: 'on', // LAST column
+      best: 'on', // BEST column
+      ve: 'on', // VE column (LMU)
+      pit: 'on', // pit-lane flag column
     },
     /*
-     * The relative panel's one view setting: the outstanding-penalty badge,
-     * the same badge and the same rules as the standings tower's `pen`. Its
-     * own object rather than a key on `standings`, because the two panels are
-     * set separately on their own cards (and an OBS source pins it with
-     * `?relative=pen=off`).
+     * The relative panel's view settings: the outstanding-penalty badge (the
+     * same badge and the same rules as the standings tower's `pen`), the
+     * iRacing/RaceRoom rating chips, and on/off for the VE cell (LMU), the gap,
+     * the pit flag and the car number. Its own object rather than keys on
+     * `standings`, because the two panels are set separately on their own
+     * cards (and an OBS source pins it with `?relative=pen=off,ve=off`).
      */
     relative: {
       pen: 'on', // 'on' | 'off'
+      ve: 'on', // 'on' | 'off' (LMU only)
+      gap: 'on', // 'on' | 'off'
+      pit: 'on', // 'on' | 'off'
+      num: 'on', // 'on' | 'off'
     },
     // Wheel/controller bindings:
     //   { [actionId]: { inc?: {device, button}, dec?: {device, button} } }
@@ -734,12 +859,14 @@ const WIDGET_MODES = {
   // The cluster's selectable designs. 'apex' is the house twin-rev-bar cluster;
   // 'lmp2' is the Cosworth-CDU-style LMP2 dash. Kept in step with the `designs`
   // list on the speedo catalog entry, which is what the card's dropdown renders.
-  // 'real' is the machined repaint of the Apex cluster; the ten after it are
-  // the per-car LMGT3 plates (speedo-gt3.js). Order here is dropdown order.
-  speedo: ['apex', 'lmp2', 'real', 'p911', 'aston', 'm4', 'z06', 'f296', 'mstg', 'lambo', 'rcf', 'm720', 'amg'],
-  // The MFD's layout. 'stack' is the original column; 'row' puts the sections
-  // side by side. In step with the mfd catalog entry's `designs` list.
-  mfd: ['stack', 'row'],
+  // 'real' is the machined repaint of the Apex cluster, 'classic' the analogue
+  // rev counter (speedo-classic.js); the ten after those are the per-car LMGT3
+  // plates (speedo-gt3.js). Order here is dropdown order.
+  speedo: ['apex', 'lmp2', 'real', 'classic', 'p911', 'aston', 'm4', 'z06', 'f296', 'mstg', 'lambo', 'rcf', 'm720', 'amg'],
+  // The MFD's style. 'stack' is the original column; 'row' puts the sections
+  // side by side; 'screens' is the paged LMU-like MFD (server/mfdScreens). In
+  // step with the mfd catalog entry's `designs` list.
+  mfd: ['stack', 'row', 'screens'],
   // The track map's look: 'ribbon' is the raised 2.5-D road, 'flat' the 2D
   // outline with numbered cars. In step with the trackmap catalog `designs`.
   trackmap: ['ribbon', 'flat'],
@@ -933,6 +1060,7 @@ function loadSettings() {
       typeof stored.changeGlow === 'boolean' ? stored.changeGlow : defaults.changeGlow,
     mfdAutoFade:
       typeof stored.mfdAutoFade === 'boolean' ? stored.mfdAutoFade : defaults.mfdAutoFade,
+    mfdScreens: normalizeMfdScreens(stored.mfdScreens, defaults.mfdScreens),
     radarIconScale: clamp(stored.radarIconScale, 30, 150, defaults.radarIconScale),
     audioCues: typeof stored.audioCues === 'boolean' ? stored.audioCues : defaults.audioCues,
     audioVolume: clamp(stored.audioVolume, 0, 100, defaults.audioVolume),
@@ -1018,6 +1146,19 @@ function normalizeStandings(stored) {
     names: from.names === 'surname' || from.names === 'forename' ? from.names : d.names,
     avg: from.avg === 'on' ? 'on' : d.avg,
     pen: from.pen === 'off' ? 'off' : d.pen,
+    // The per-element switches: on unless stored off, so a config from before
+    // they existed is the tower it always was.
+    place: from.place === 'off' ? 'off' : d.place,
+    gained: from.gained === 'off' ? 'off' : d.gained,
+    num: from.num === 'off' ? 'off' : d.num,
+    classdot: from.classdot === 'off' ? 'off' : d.classdot,
+    brand: from.brand === 'off' ? 'off' : d.brand,
+    ratings: from.ratings === 'off' ? 'off' : d.ratings,
+    gapcol: from.gapcol === 'off' ? 'off' : d.gapcol,
+    last: from.last === 'off' ? 'off' : d.last,
+    best: from.best === 'off' ? 'off' : d.best,
+    ve: from.ve === 'off' ? 'off' : d.ve,
+    pit: from.pit === 'off' ? 'off' : d.pit,
   };
 }
 
@@ -1027,7 +1168,26 @@ function normalizeRelative(stored) {
   const from = stored && typeof stored.relative === 'object' && stored.relative ? stored.relative : {};
   return {
     pen: from.pen === 'off' ? 'off' : d.pen,
+    ve: from.ve === 'off' ? 'off' : d.ve,
+    gap: from.gap === 'off' ? 'off' : d.gap,
+    pit: from.pit === 'off' ? 'off' : d.pit,
+    num: from.num === 'off' ? 'off' : d.num,
   };
+}
+
+/**
+ * The MFD Screens settings, cleaned by the same function the server's state
+ * machine uses (server/mfdScreens.normalizeMfdScreens) so the two can never
+ * disagree about what a valid list is. Without a build (dist/ missing) the
+ * defaults stand in — the server is not there to use them either.
+ */
+function normalizeMfdScreens(raw, fallback) {
+  try {
+    return require(path.join(__dirname, '..', 'dist', 'server', 'mfdScreens.js')).normalizeMfdScreens(raw);
+  } catch {
+    const d = fallback || defaultSettings().mfdScreens;
+    return { ...d, screens: [...d.screens] };
+  }
 }
 
 /**
@@ -1107,6 +1267,9 @@ function normalizeBindings(stored, defaults) {
   return out;
 }
 
+/** The Overlays gallery's picture service (overlay-gallery.js), once registered. */
+let overlayGallery = null;
+
 /** Persist settings to userData, tolerant of transient write failures. */
 function saveSettings(settings) {
   try {
@@ -1119,6 +1282,9 @@ function saveSettings(settings) {
   // Every path that changes an overlay's on/off state ends here, so this is
   // the one place the day's enabled set has to be restated.
   reportEnabledOverlays(settings);
+  // A changed style, BG or text size re-shoots that widget's gallery picture.
+  // Debounced inside, and idle until the Overlays tab has been opened.
+  if (overlayGallery) overlayGallery.settingsChanged();
 }
 
 /**
@@ -2098,6 +2264,7 @@ function appearancePayload(s) {
     textScale: s.textScale,
     changeGlow: s.changeGlow,
     mfdAutoFade: !!s.mfdAutoFade,
+    mfdScreens: s.mfdScreens || defaultSettings().mfdScreens,
     // Deliberate demo mode is a preview with no session to key off, so it never
     // hides — the rule ingameShouldBeVisible applies to the in-game layer. The
     // FALLBACK to demo (LMU closed) is not exempt: the page sees connected:false
@@ -2641,6 +2808,8 @@ function overlaysForUi() {
     view: o.id === 'standings' ? settings.standings : undefined,
     // The relative panel's counterpart — just the penalty badge switch.
     relativeView: o.id === 'relative' ? settings.relative : undefined,
+    // The MFD's Screens list/order/return delay, for its card's Screens editor.
+    mfdScreens: o.id === 'mfd' ? settings.mfdScreens : undefined,
     // The selected design for widgets that declare `designs` in the catalog —
     // absent from settings means the first (default) entry.
     design: o.designs ? settings.widgetModes[o.id] || o.designs[0].id : undefined,
@@ -4079,6 +4248,11 @@ function registerIpc() {
       if (typeof partial.mfdAutoFade === 'boolean') {
         next.mfdAutoFade = partial.mfdAutoFade;
       }
+      // Merged field by field, so the panel's list editor and its return-delay
+      // dropdown can each send just their own part.
+      if (partial.mfdScreens && typeof partial.mfdScreens === 'object') {
+        next.mfdScreens = normalizeMfdScreens({ ...current.mfdScreens, ...partial.mfdScreens });
+      }
       // Per-widget background overrides, merged key by key so a card can send
       // just its own widget. `null` is the documented "hand this one back to the
       // global slider" value — an override has to be removable, and a merge
@@ -4198,6 +4372,7 @@ function registerIpc() {
       next.textScale !== current.textScale ||
       next.changeGlow !== current.changeGlow ||
       next.mfdAutoFade !== current.mfdAutoFade ||
+      JSON.stringify(next.mfdScreens) !== JSON.stringify(current.mfdScreens) ||
       next.obsAutoHide !== current.obsAutoHide ||
       next.forceSimulator !== current.forceSimulator ||
       next.provider !== current.provider ||
@@ -5194,6 +5369,29 @@ function registerIpc() {
   // Fair comparison laps (coach): `practice:targets`, `review:fairChips`, and
   // the board-lap target behind `opts.targetLapId` below. See fair-ipc.js.
   const fairIpc = require('./fair-ipc').register(ipcMain, { auth: authService, userData: () => app.getPath('userData') });
+
+  // The Overlays gallery's pictures: real captures of each widget's OBS page
+  // and track backdrops read out of the driver's own LMU install. Idle until
+  // the panel first opens the Overlays tab. See overlay-gallery.js.
+  overlayGallery = require('./overlay-gallery').register(ipcMain, {
+    BrowserWindow,
+    userData: () => app.getPath('userData'),
+    appVersion: () => app.getVersion(),
+    baseUrl,
+    serverRunning: () => !!status.running,
+    overlays: overlaysForUi,
+    loadSettings,
+    lmuPaths: () => {
+      try {
+        return require(path.join(__dirname, '..', 'dist', 'server', 'lmuKeybinds.js'));
+      } catch {
+        return null;
+      }
+    },
+    send: (channel, payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+    },
+  });
 
   /**
    * One practice session's debrief: laps against the lap that was chased —

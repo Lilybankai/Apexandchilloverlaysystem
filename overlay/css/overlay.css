@@ -461,16 +461,21 @@
      own dark square — same reason as .pit-flag. */
   text-shadow: none;
 }
-/* Virtual-energy cell: a % readout over a thin fill bar. */
-.standings__ve {
+/* Virtual-energy cell: a % readout over a thin fill bar. One set of rules for
+   both tables — the relative panel draws the same cell for the same car (its
+   width and padding are set with the rest of .relative__*). */
+.standings__ve,
+.relative__ve {
   position: relative;
   width: 44px;
+  overflow: hidden;
   text-align: right;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-label);
 }
-.standings__ve-bar {
+.standings__ve-bar,
+.relative__ve-bar {
   position: absolute;
   left: 4px;
   bottom: 2px;
@@ -480,12 +485,18 @@
   opacity: 0.5;
   transition: width 0.4s ease;
 }
-.standings__ve[data-ve="low"]  .standings__ve-bar { background: var(--warn); }
-.standings__ve[data-ve="crit"] .standings__ve-bar { background: var(--pos-loss); }
-.standings__ve[data-ve="none"] .standings__ve-bar { background: transparent; }
-.standings__ve-text { position: relative; color: var(--text-secondary); }
-.standings__ve[data-ve="low"]  .standings__ve-text { color: var(--warn); }
-.standings__ve[data-ve="crit"] .standings__ve-text { color: var(--pos-loss); }
+.standings__ve[data-ve="low"]  .standings__ve-bar,
+.relative__ve[data-ve="low"]  .relative__ve-bar { background: var(--warn); }
+.standings__ve[data-ve="crit"] .standings__ve-bar,
+.relative__ve[data-ve="crit"] .relative__ve-bar { background: var(--pos-loss); }
+.standings__ve[data-ve="none"] .standings__ve-bar,
+.relative__ve[data-ve="none"] .relative__ve-bar { background: transparent; }
+.standings__ve-text,
+.relative__ve-text { position: relative; color: var(--text-secondary); }
+.standings__ve[data-ve="low"]  .standings__ve-text,
+.relative__ve[data-ve="low"]  .relative__ve-text { color: var(--warn); }
+.standings__ve[data-ve="crit"] .standings__ve-text,
+.relative__ve[data-ve="crit"] .relative__ve-text { color: var(--pos-loss); }
 /* The three numeric time columns. 12px (not the table's 13px) so a full
    "1:58.492" fits the 60px of content the colgroup leaves them. */
 .standings__gap,
@@ -516,6 +527,40 @@
   border: 0;
   overflow: hidden;
   white-space: nowrap;
+}
+/* VE, switched off, collapses the same way and for the same reason. */
+[data-vecol="off"] .standings__ve {
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* …and the operator's per-element switches (ELEMENT_KEYS in standings.js):
+   POS, ±, GAP, LAST and BEST, collapsed the same way and never display:none
+   (see the AVG rule above for what that cost once). Specific enough to beat .standings__head's
+   padding further down, so the headings collapse with their cells. */
+[data-place="off"] .standings__table:not(.standings__board) .standings__pos,
+[data-gained="off"] .standings__table:not(.standings__board) .standings__delta,
+[data-gapcol="off"] .standings__table:not(.standings__board) .standings__gap,
+[data-last="off"] .standings__table:not(.standings__board) .standings__last,
+[data-best="off"] .standings__table:not(.standings__board) .standings__best {
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The pit column, switched off, keeps its 8px right gutter (its <col> stays
+   8px — standings.js applyElements) so the last number in the row still
+   stands off the panel edge like the subheader's car count. Only the chip
+   goes. */
+[data-pit="off"] .standings__table:not(.standings__board) .standings__pit .pit-flag {
+  visibility: hidden;
+}
+/* With POS and ± both off the driver cell is the row's first: give it the
+   class subheader's left inset so its class square lines up under the
+   subheader's and the name clears the player row's cyan edge bar. */
+[data-lead="off"] .standings__table:not(.standings__board) .standings__driver {
+  padding-left: calc(8px + var(--accent-bar-w));
 }
 /* Pit flag column, at the right edge of the row. No left padding — the chip is
    its own hard-edged box and needs no gutter between it and a right-aligned
@@ -566,6 +611,9 @@
   vertical-align: middle;
   background: var(--ac-purple);
 }
+/* Switched off (the `classdot` setting). `display` above outranks the UA
+   `[hidden]` rule on the OBS pages — the trap at .relative__class[hidden]. */
+.standings__class[hidden] { display: none; }
 /* Manufacturer brand badge beside the driver name — one rule for both tables,
    because the two badges are the same element doing the same job. Sized in em
    so it rides the operator's text-size slider with the name it sits against;
@@ -740,17 +788,11 @@
  * DELTA WIDGET (top-centre) — live predictive lap delta bar.
  * ========================================================================= */
 
-/* No brand accent bar: the delta docks into the speedo cluster's top-centre
-   notch, and a gradient strip down one flank reads as a misaligned edge on a
-   symmetric, centre-anchored widget. Same treatment as the radar. */
-#widget-delta::before { display: none; }
-/* With the bar gone, give back the width it claimed from the left padding —
-   the track is centre-anchored, so a 3px asymmetry here puts the zero tick
-   (and the whole bar) visibly off the notch's centreline. */
-#widget-delta .panel__header,
-#widget-delta .panel__body {
-  padding-left: var(--panel-pad);
-}
+/* The delta used to drop the brand accent: it was a strip down the LEFT flank,
+   and on a symmetric widget seated in the speedo's notch that read as a
+   misaligned edge (its 3px of padding also pushed the zero tick off the notch's
+   centreline). The accent is now the card's top hairline — centred, taking no
+   width — so the delta wears it like every other card. */
 
 /* Bottom edge cut to the speedo cluster's top-centre notch, so the widget seats
    into the recess like a part of the bezel: flat flanks that rest on the rim,
@@ -1295,7 +1337,21 @@
   font-family: var(--font-display); font-weight: 700;
   color: var(--text-secondary);
 }
-.relative__driver { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+/* The name takes whatever width the row has free, and is cut with an ellipsis
+   only when it is truly out of room. It used to be capped at a fixed 200px,
+   which neither grew with the panel nor scaled with the Text size: at a big
+   text size the name was cut at 200px with the panel's free space sitting
+   unused beside it, and switching the gap or the pit flag off bought it
+   nothing. `width: 100%` makes this the column that absorbs the spare width
+   of the auto-layout table; `max-width: 0` stops the name's own length from
+   widening the table past the panel (its min-content stops counting), so the
+   other cells keep their natural size and the name gets the rest. */
+.relative__driver {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .relative__delta {
   /* Sized off the LARGEST font this column ever holds — the promoted neighbour
      rows below, not the table's own size — and derived from the token so it
@@ -1315,6 +1371,20 @@
   padding-right: 4px;
   text-align: right;
 }
+/* Virtual energy (LMU), between the name and the gap — the tower's VE cell
+   (see .standings__ve, which these rules join) in a tighter cell. Fixed width
+   off the label size so "9%" and "100%" sit in one column. Collapsed with
+   `display: none` for the same reason the IR cell may be: no <colgroup>, and
+   the attribute drops the cell from every row together. So are the gap and
+   the pit flag when the operator switches them off. */
+.relative__ve {
+  width: calc(var(--fs-label) * 3.2);
+  padding-left: 4px;
+  padding-right: 4px;
+}
+[data-vecol="off"] .relative__ve,
+[data-gap="off"] .relative__delta,
+[data-pit="off"] .relative__pit { display: none; }
 
 /* =========================================================================
  * WEATHER WIDGET (top-centre) — now + forecast timeline.
@@ -4404,6 +4474,7 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
   aspect-ratio: 800 / 450;
 }
 .speedo[data-design="real"] .speedo__bg,
+.speedo[data-design="classic"] .speedo__bg,
 .speedo[data-design="p911"] .speedo__bg,
 .speedo[data-design="aston"] .speedo__bg,
 .speedo[data-design="m4"] .speedo__bg,
@@ -4415,6 +4486,15 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
 .speedo[data-design="m720"] .speedo__bg,
 .speedo[data-design="amg"] .speedo__bg {
   display: none;
+}
+
+/* The Classic dial (speedo-classic.js) is round, so its box is square. Its
+   stated width is 600, not the cluster's 900: on the standalone OBS page that
+   width is what the source shrink-wraps to, and a 900px square would only be
+   cut down to the source height with dead space either side of the dial. */
+.speedo[data-design="classic"] {
+  width: 600px;
+  aspect-ratio: 1 / 1;
 }
 
 /* The kit's canvas centres in whatever letterbox the stage leaves. */
@@ -4660,4 +4740,95 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
 .splmp2__banner-clutch {
   font-size: calc(var(--s, 1) * 68px);
   font-weight: 700;
+}
+
+/* =========================================================================
+ * THE TRAINING LOOK — race-widget refinements
+ * -------------------------------------------------------------------------
+ * The card itself (surface, radius, border, shadow, top hairline, label-row
+ * header, data face) is the shared .panel in theme.css, so every widget picks
+ * it up from there. This block is what one shared shell cannot say: the
+ * training label on the widgets' own field labels, and the few pieces of
+ * per-widget chrome that were drawn for the old flat panel.
+ *
+ * Kept together at the end of the file, rather than threaded through each
+ * widget's section, so it wins the cascade at equal specificity and reads as
+ * one decision. Colour is never set here: a label's colour can be state (the
+ * limits label goes amber, then red) and those rules are left to speak.
+ * ========================================================================= */
+
+/* Field labels and column heads: the training label (training.css .tw-label).
+   Segoe UI semibold in spaced capitals — a step narrower in tracking than the
+   card's own header title, because these sit in fixed columns. */
+.standings__head,
+.timing__label,
+.refpace__stat-label,
+.pacedelta__colhead,
+.weather__temp-cap,
+.weather__fact-k,
+.tyre__pos,
+.fuel__topbar-label,
+.fuel__stat-label,
+.fuel__cube-label,
+.fuelplan__stat-label,
+.motion__stat-label,
+.damage__label,
+.limits__label,
+.pedal-bar__label,
+.delta__predlabel {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Relative's LAST / BEST / CURRENT / DELTA strip: four wells split by
+   hairlines, not four navy tiles on a grid of borders. */
+.timing__strip {
+  gap: 0;
+  background: var(--bg-header);
+}
+.timing__cell {
+  background: transparent;
+}
+.timing__cell + .timing__cell {
+  border-left: 1px solid var(--border-soft);
+}
+
+/* The MFD family's section headings (MFD, iRacing Pit, RaceRoom Pit): the
+   training label over a hairline. The brand gradient belongs to the card's top
+   edge alone; a second one under every heading was decoration competing with
+   the category colours that actually mean something. */
+.mfd__group-title {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-soft);
+  border-image: none;
+}
+
+/* The one number the card is about, lit the training way when it IS a gain or
+   a loss: green or red with a soft bloom (training.css .tw-big). */
+#widget-delta[data-delta="ahead"] .delta__value {
+  color: var(--pos-gain);
+  text-shadow: var(--glow-gain-text);
+}
+#widget-delta[data-delta="behind"] .delta__value {
+  color: var(--pos-loss);
+  text-shadow: var(--glow-loss-text);
+}
+:is(#widget-refpace, #widget-trainingrefpace):is([data-band="alien"], [data-band="competitive"]) .refpace__percent {
+  text-shadow: var(--glow-gain-text);
+}
+:is(#widget-refpace, #widget-trainingrefpace):is([data-band="tail"], [data-band="offline"]) .refpace__percent {
+  text-shadow: var(--glow-loss-text);
+}
+
+/* The waiting line, set like the training card's (training.css .tw__wait):
+   a quiet sentence, not a terminal readout. */
+.placeholder {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }

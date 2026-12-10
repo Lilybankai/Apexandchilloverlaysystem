@@ -1557,6 +1557,13 @@ export interface RelativeEntry {
    */
   penalties?: number;
   penaltyKind?: 'drive-through' | 'stop-go';
+  /**
+   * **LMU only.** Virtual energy remaining, 0..1 — the same reading as the
+   * car's {@link StandingEntry.virtualEnergy}, under the same rule: omitted for
+   * a class with no energy budget (a flat 0 on the wire), never set on
+   * iRacing or RaceRoom. Drives the relative panel's VE cell.
+   */
+  virtualEnergy?: number;
   /** `true` for the player's own row. */
   isPlayer: boolean;
 }

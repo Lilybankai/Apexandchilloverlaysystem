@@ -375,6 +375,10 @@ console.log('\nOverlay page loads — which widget was fetched');
     // ?w= with nothing after it renders the page's own help, not a widget.
     check('/widget.html with no w= is not a load', classify('/widget.html') === null);
     check('/widget.html?w= is not a load', classify('/widget.html?w=') === null);
+    // The Overlays gallery's own preview and thumbnail captures are the panel
+    // looking at a widget, not a driver using one.
+    check('a ?preview=1 load is not counted', classify('/widget.html?w=delta&preview=1&autohide=0') === null);
+    check('?preview=0 still counts', !!classify('/widget.html?w=delta&preview=0'));
     check('a malformed URL is not a load', classify('http://[::bad') === null);
   }
 }

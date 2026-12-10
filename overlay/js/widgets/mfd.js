@@ -37,6 +37,29 @@
  *   ?fade=on      pin the auto-fade on (or off) instead of following Settings.
  *   ?fadems=5000  idle time before it fades, ms (the VR page sets both —
  *                 electron/vr/index.js).
+ *   ?style=screens|classic  pin the style instead of following the STYLE
+ *                 dropdown. The VR page is always Classic (it has its own
+ *                 show/hide MFD; see ApexMfd.isVrPage).
+ *
+ * ## Two styles
+ * Classic (the default, 'stack' / 'row' on the STYLE dropdown) is everything
+ * above: race control, pit strategy and the aids, all on screen at once.
+ *
+ * Screens ('screens') is LMU's own MFD idea: one fixed-size panel showing ONE
+ * page at a time — Relative, Pit stop, Tyres, Energy & fuel, Aids — flicked
+ * by the bindable `mfd.screenNext` / `mfd.screenPrev`, or by clicking the page
+ * strip. The Pit stop and Aids pages are the Classic sections themselves,
+ * re-homed (same builders, same cursor, same keys); the other three pages are
+ * in widgets/mfd-screens.js. Which page is up lives on the SERVER
+ * (server/mfdScreens) and rides the cursor poll, so the in-game layer and every
+ * OBS source show the same page. A pit button (▲ ▼ + −) pressed on another
+ * page only reveals the Pit stop page; after the Return delay with no MFD
+ * input the panel goes back to its home page. Both rules run on the server.
+ *
+ * Auto-fade is OFF in the Screens style whatever the setting says: the home
+ * page (the Relative, by default) is the reason to have the panel up, and a
+ * fade would fight the return-home clock for what "idle" means. The Classic
+ * style fades exactly as before.
  */
 (function () {
   "use strict";
@@ -57,6 +80,36 @@
   // category list so the DOM is only rebuilt when the set of rows changes.
   var pit = { container: null, rowsEl: null, rows: {}, sig: "" };
   var aids = { container: null, rowsEl: null, rows: {}, sig: "" };
+
+  /* -------------------------------- style --------------------------------- */
+
+  /** The widget root, for the style/screen attributes. */
+  var rootEl = null;
+  /** 'classic' (stack/row) or 'screens'. */
+  var style = "classic";
+  /** The last frame seen, so a style or page change can draw at once. */
+  var lastFrame = null;
+  /** The operator's auto-fade setting, kept so leaving Screens can restore it. */
+  var fadeSetting = false;
+  /**
+   * The Screens page state as the server last told us (server/mfdScreens).
+   * The default is what a fresh server answers, so the first paint before the
+   * first poll is already the right page.
+   */
+  var screenState = {
+    screens: ["relative", "pit", "tyres", "energy", "aids"],
+    home: "relative",
+    current: "relative",
+    returnSec: 8,
+    updatedAt: 0,
+  };
+  /** The Screens body's parts while it is built: page strip, pages, renderers. */
+  var scr = { strip: null, viewport: null, tabs: {}, pages: {}, renderers: {}, shown: null, sig: "" };
+  /**
+   * Bumped by every local page change (a click on the strip). A cursor poll
+   * that left before the click must not put the old page back when it lands.
+   */
+  var screenSeq = 0;
 
   /* ------------------------------ auto-fade ------------------------------- */
 
@@ -487,18 +540,34 @@
    * (`BRAKE_BIAS` comes out of shared memory), so the id comes from the keymap,
    * which lists every alias an aid answers to.
    */
+  /** True on the panel's preview copies of this page (see loadCursor). */
+  function isPreview() {
+    var loc = window.location;
+    return /[?&]preview=1(&|$)/.test((loc && loc.search) || "");
+  }
+
   function aidRowKey(a) {
     var bind = aidBinds[a.key];
     return "aid:" + ((bind && bind.id) || a.key);
   }
 
   function loadCursor() {
-    fetch("/api/mfd/cursor", { cache: "no-store" })
+    // `?screens=1` tells the server a Screens-style MFD is on screen — that is
+    // what lets a pit button's first press reveal the page rather than act.
+    // The control panel's own copies (the live preview on the MFD's Overlays
+    // page and the hidden window that shoots the gallery picture) load with
+    // `preview=1`. They draw the page but must NOT count as "on screen": the
+    // driver cannot see them from the car, so letting them arm the reveal
+    // would make the first pit press a dead button in game.
+    var seq = screenSeq;
+    var viewer = style === "screens" && !isPreview();
+    fetch(viewer ? "/api/mfd/cursor?screens=1" : "/api/mfd/cursor", { cache: "no-store" })
       .then(function (r) {
         return r.ok ? r.json() : null;
       })
       .then(function (c) {
         if (!c || c.ok === false) return;
+        if (c.screen && seq === screenSeq) applyScreenState(c.screen);
         var moved = c.key !== pitCursor.key || c.updatedAt !== pitCursor.updatedAt;
         // "First" is the first ANSWER, not "a cursor that has never moved":
         // keyed on updatedAt === 0 it was both, so while nothing had moved the
@@ -746,6 +815,22 @@
   /** Applies a full MfdState to the DOM (from a telemetry frame). */
   function renderState(state) {
     if (!mountEl) return;
+    if (style === "screens") {
+      // The Relative, Tyres and Energy pages do not need the pit menu, so a
+      // missing MFD block empties the two pages that do instead of replacing
+      // the whole panel with a placeholder.
+      if (!wrapEl || mountEl.getAttribute("data-nodata") === "true") buildBody();
+      if (pit.container) {
+        if (state) renderPit(state.pit || []);
+        else markEmpty(pit);
+      }
+      if (aids.container) {
+        if (state) renderAids(state.aids || []);
+        else markEmpty(aids);
+      }
+      if (headerMeta) headerMeta.textContent = state ? "LIVE" : "—";
+      return;
+    }
     if (!state) {
       showNoData();
       return;
@@ -1024,6 +1109,22 @@
   function buildBody() {
     mountEl.removeAttribute('data-nodata');
     mountEl.textContent = '';
+    // Every section is rebuilt from nothing: a section this body does not draw
+    // (the Screens style without a Pit stop page, say) must not keep a ref to
+    // nodes from the previous body, or renders would land in detached DOM.
+    pit.container = null;
+    pit.rowsEl = null;
+    aids.container = null;
+    aids.rowsEl = null;
+    rcRows.box = null;
+    rcRows.rowsEl = null;
+    rcRows.sig = '';
+    lastPitRows = [];
+    scr = { strip: null, viewport: null, tabs: {}, pages: {}, renderers: {}, shown: null, sig: '' };
+    if (style === 'screens') {
+      buildScreensBody();
+      return;
+    }
     wrapEl = document.createElement('div');
     wrapEl.className = 'mfd__wrap';
     // Race control first: it is the only section reporting something happening
@@ -1036,6 +1137,196 @@
     // The body is new, so nothing in it is marked yet — and the cursor may well
     // already be somewhere.
     highlightCursor(false);
+  }
+
+  /* ------------------------------ Screens style ---------------------------- */
+
+  /** The pages this instance draws: the server's list, minus `?pit=off`/`?aids=off`. */
+  function visibleScreens() {
+    var known = window.ApexMfdScreens ? window.ApexMfdScreens.IDS : [];
+    var ids = (screenState.screens || []).filter(function (id) {
+      if (known.indexOf(id) < 0) return false;
+      if (id === 'pit' && !showPit) return false;
+      if (id === 'aids' && !showAids) return false;
+      return true;
+    });
+    return ids.length ? ids : ['relative'];
+  }
+
+  /** Stop a press on the strip from starting the in-game layer's widget drag. */
+  function noDrag(node) {
+    ['pointerdown', 'mousedown', 'touchstart'].forEach(function (evt) {
+      node.addEventListener(evt, function (e) {
+        e.stopPropagation();
+      });
+    });
+  }
+
+  function buildScreensBody() {
+    var S = window.ApexMfdScreens;
+    var ids = visibleScreens();
+    wrapEl = document.createElement('div');
+    wrapEl.className = 'mfds';
+
+    // The page strip: every page by name, the one up now lit. A strip rather
+    // than bare dots because a viewer (a stream) has to be able to tell what
+    // they are looking at, and the driver can click straight to a page.
+    var strip = document.createElement('div');
+    strip.className = 'mfds__strip';
+    strip.setAttribute('role', 'tablist');
+    var viewport = document.createElement('div');
+    viewport.className = 'mfds__viewport';
+
+    ids.forEach(function (id) {
+      var tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'mfds__tab';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('data-screen', id);
+      tab.textContent = S.LABELS[id] || id;
+      noDrag(tab);
+      tab.addEventListener('click', function (e) {
+        e.stopPropagation();
+        selectScreen(id);
+      });
+      strip.appendChild(tab);
+      scr.tabs[id] = tab;
+
+      var page = document.createElement('div');
+      page.className = 'mfds__page';
+      page.setAttribute('data-screen', id);
+      page.setAttribute('role', 'tabpanel');
+      page.hidden = true;
+      if (id === 'pit') {
+        page.appendChild(buildRaceControl());
+        page.appendChild(makeGroup('PIT STRATEGY', pit, 'pit'));
+        // No Aids page in the list: the aids ride under the strategy, so a
+        // cursor walked into them is still on screen somewhere (the server's
+        // screenForCursor makes the same call).
+        if (showAids && ids.indexOf('aids') < 0) page.appendChild(makeGroup('DRIVING AIDS', aids, 'aids'));
+      } else if (id === 'aids') {
+        page.appendChild(makeGroup('DRIVING AIDS', aids, 'aids'));
+      } else {
+        var make = id === 'relative' ? S.createRelativePage : id === 'tyres' ? S.createTyresPage : S.createEnergyPage;
+        var r = make();
+        scr.renderers[id] = r;
+        page.appendChild(r.el);
+      }
+      viewport.appendChild(page);
+      scr.pages[id] = page;
+    });
+    if (pit.container) pit.container.querySelector('.mfd__empty').textContent = 'No pit menu — join a session in LMU';
+    if (aids.container) aids.container.querySelector('.mfd__empty').textContent = 'No aids yet — join a session in LMU';
+
+    wrapEl.appendChild(strip);
+    wrapEl.appendChild(viewport);
+    mountEl.appendChild(wrapEl);
+    scr.strip = strip;
+    scr.viewport = viewport;
+    scr.sig = ids.join(',');
+    showScreen(screenState.current);
+    highlightCursor(false);
+  }
+
+  /** Put page `id` up (or the first page, when this instance does not draw it). */
+  function showScreen(id) {
+    if (!scr.viewport) return;
+    var ids = visibleScreens();
+    var want = ids.indexOf(id) >= 0 ? id : ids[0];
+    if (scr.shown === want) return;
+    scr.shown = want;
+    ids.forEach(function (k) {
+      var on = k === want;
+      if (scr.pages[k]) scr.pages[k].hidden = !on;
+      if (scr.tabs[k]) {
+        if (on) scr.tabs[k].setAttribute('aria-selected', 'true');
+        else scr.tabs[k].removeAttribute('aria-selected');
+      }
+    });
+    if (rootEl) rootEl.setAttribute('data-screen', want);
+    // Draw the page now rather than on the next frame, so a flick is instant.
+    if (scr.renderers[want] && lastFrame) scr.renderers[want].update(lastFrame, octx);
+    // A menu page brought up by a pit button: the selected row into view.
+    if (want === 'pit' || want === 'aids') highlightCursor(true);
+  }
+
+  /** The server's page state, from the cursor poll or a POST reply. */
+  function applyScreenState(s) {
+    if (!s || !Array.isArray(s.screens)) return;
+    var listChanged = s.screens.join(',') !== screenState.screens.join(',');
+    screenState = {
+      screens: s.screens.slice(),
+      home: s.home,
+      current: s.current,
+      returnSec: s.returnSec,
+      updatedAt: s.updatedAt,
+    };
+    if (style !== 'screens') return;
+    if (listChanged || (scr.viewport && visibleScreens().join(',') !== scr.sig)) {
+      rebuild();
+      return;
+    }
+    showScreen(s.current);
+  }
+
+  /** A click on the page strip: up at once here, then told to the server. */
+  function selectScreen(id) {
+    // Polls sent before the reply may have reached the server ahead of this
+    // POST, so they are ignored (screenSeq moves on again when it lands); the
+    // reply itself is the server's word on the page.
+    screenSeq++;
+    screenState.current = id;
+    showScreen(id);
+    postJson('/api/mfd/screen', { select: id }).then(function (s) {
+      screenSeq++;
+      if (s && s.ok !== false) applyScreenState(s);
+    });
+  }
+
+  /**
+   * The pointer moving over a Screens panel holds its page up (the server's
+   * return-home clock restarts) — throttled, because pointermove fires per pixel.
+   */
+  var lastTouch = 0;
+  function touchScreen() {
+    if (style !== 'screens') return;
+    var now = Date.now();
+    if (now - lastTouch < 1000) return;
+    lastTouch = now;
+    postJson('/api/mfd/screen', { touch: true });
+  }
+
+  /** The body for the current style, drawn again from the last frame. */
+  function rebuild() {
+    if (disabled || !mountEl) return;
+    wrapEl = null;
+    mountEl.removeAttribute('data-nodata');
+    if (style !== 'screens' && !(lastFrame && lastFrame.mfd)) {
+      showNoData();
+    } else {
+      buildBody();
+    }
+    if (lastFrame) update(lastFrame, octx);
+  }
+
+  /**
+   * Switch style live (the STYLE dropdown → widgetModes.mfd). Classic leaves no
+   * attribute behind, so it renders exactly as a build without Screens did.
+   */
+  function applyStyle(next) {
+    var want = next === 'screens' && window.ApexMfdScreens ? 'screens' : 'classic';
+    if (want === style) return;
+    style = want;
+    if (rootEl) {
+      if (want === 'screens') rootEl.setAttribute('data-style', 'screens');
+      else {
+        rootEl.removeAttribute('data-style');
+        rootEl.removeAttribute('data-screen');
+      }
+    }
+    // See the header: no auto-fade in the Screens style.
+    if (fade) fade.setEnabled(want === 'screens' ? false : fadeSetting);
+    rebuild();
   }
 
   /* --- opacity control — identical contract to widgets/damage.js ----------- */
@@ -1114,6 +1405,7 @@
 
   function init(root, ctx) {
     octx = ctx;
+    rootEl = root;
     headerMeta = root.querySelector('[data-role="meta"]');
     mountEl = root.querySelector('[data-role="mount"]');
 
@@ -1128,13 +1420,21 @@
     // Layout: `?layout=row` pins one source (the speedo's `?design=` idiom);
     // otherwise the control panel's DESIGN dropdown drives it live over the
     // modes channel. A typo falls back to the stacked default, never to junk.
+    //
+    // The style rides the same dropdown ('screens' is its third entry).
+    // `?style=` pins it for one source; the VR page is always Classic, because
+    // the headset has its own summon-and-hide MFD built on the Classic panel.
     var pinnedLayout = (params.get("layout") || "").toLowerCase();
+    var pinnedStyle = (params.get("style") || "").toLowerCase();
+    if (!pinnedStyle && isVrPage()) pinnedStyle = "classic";
+    if (pinnedStyle === "screens") applyStyle("screens");
     if (pinnedLayout) {
       applyLayout(root, LAYOUTS.indexOf(pinnedLayout) > 0 ? pinnedLayout : LAYOUTS[0]);
     } else if (window.ApexAppearance && window.ApexAppearance.onModes) {
       window.ApexAppearance.onModes(function (modes) {
         var m = (modes && modes.mfd) || LAYOUTS[0];
         applyLayout(root, LAYOUTS.indexOf(m) > 0 ? m : LAYOUTS[0]);
+        if (!pinnedStyle) applyStyle(m === "screens" ? "screens" : "classic");
       });
     }
 
@@ -1155,10 +1455,12 @@
     });
     var pinnedFade = (params.get("fade") || "").toLowerCase();
     if (pinnedFade) {
-      fade.setEnabled(pinnedFade === "on" || pinnedFade === "1" || pinnedFade === "true");
+      fadeSetting = pinnedFade === "on" || pinnedFade === "1" || pinnedFade === "true";
+      fade.setEnabled(fadeSetting && style !== "screens");
     } else if (window.ApexAppearance && window.ApexAppearance.onMfdFade) {
       window.ApexAppearance.onMfdFade(function (on) {
-        fade.setEnabled(on);
+        fadeSetting = !!on;
+        fade.setEnabled(fadeSetting && style !== "screens");
       });
     }
     // The pointer holds the widget awake: fading a menu out from under a mouse
@@ -1172,6 +1474,7 @@
       if (fade) fade.hover(false);
     });
     root.addEventListener("pointermove", fadeActivity);
+    root.addEventListener("pointermove", touchScreen);
 
     buildOpacityControl(root, params);
 
@@ -1203,18 +1506,34 @@
       mountEl.appendChild(ph);
       return;
     }
-    showNoData();
+    if (style === "screens") buildBody();
+    else showNoData();
   }
 
   function update(frame, ctx) {
     if (disabled) return;
     octx = ctx;
+    lastFrame = frame;
     renderState(frame && frame.mfd ? frame.mfd : null);
     // After renderState, which is what builds the body the penalty box lives in.
     // Driven off `frame.player.trackLimits`, not off the MFD block: the sim's
     // penalty count comes from the scoring buffer and exists even when the
     // garage endpoints that feed the rest of this widget do not.
     renderPenalties(frame, ctx);
+    // Screens: only the page that is up is drawn — the others catch up the
+    // moment they are shown (showScreen).
+    if (style === "screens" && scr.shown && scr.renderers[scr.shown] && frame) {
+      scr.renderers[scr.shown].update(frame, ctx);
+    }
+  }
+
+  /** The VR page draws the Classic MFD whatever the dropdown says (see init). */
+  function isVrPage() {
+    try {
+      return /(^|\/)vr\.html$/i.test(window.location.pathname || "");
+    } catch (e) {
+      return false;
+    }
   }
 
   /**
@@ -1224,6 +1543,8 @@
   window.ApexMfd = {
     FADE_AFTER_MS: FADE_AFTER_MS,
     LAYOUTS: LAYOUTS,
+    /** The STYLE dropdown's values, in order: the two Classic layouts, then Screens. */
+    STYLES: ["stack", "row", "screens"],
     createFadeController: createFadeController,
     applyLayout: applyLayout,
     /**

@@ -36,6 +36,7 @@
  * only the calibration oracle — nothing here depends on it at runtime.
  */
 
+import { FrozenMappingWatch } from './mappingWatch';
 import { UNKNOWN_VALUE } from './types';
 import type { ChassisState, MotionState } from './types';
 import { decodeMotion } from './motion';
@@ -682,6 +683,8 @@ export class LmuLocalCarReader {
   private scoringView: unknown = null;
   /** Record index of the driven car found last poll — probed first next poll. */
   private cachedIdx = -1;
+  /** Spots a view left over from a previous game run (see telemetry/mappingWatch). */
+  private readonly frozen = new FrozenMappingWatch(3000);
   /**
    * Cross-frame state for the four-corner load channels. Lives here rather than
    * in {@link parseRecord} because it learns a per-corner reference over ~25 s
@@ -889,6 +892,13 @@ export class LmuLocalCarReader {
     const w = this.win32;
     if (w === null) return null;
     if (!this.view) {
+      this.open();
+      if (!this.view) return null;
+    }
+    // A view the game is no longer writing (it was closed and started again
+    // while the app ran): drop it and open the live one.
+    if (this.frozen.stale(w.readU32(this.view, 0))) {
+      this.stop();
       this.open();
       if (!this.view) return null;
     }

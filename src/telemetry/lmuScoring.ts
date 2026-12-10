@@ -42,6 +42,7 @@
  * on an LMU update; everything degrades to `null` rather than to a wrong number.
  */
 
+import { FrozenMappingWatch } from './mappingWatch';
 import { UNKNOWN_VALUE } from './types';
 
 /* Verified rF2ScoringInfo offsets (bytes from the start of the scoring body). */
@@ -246,6 +247,8 @@ export class LmuScoringReader {
   private size = 0;
   /** Record index of the wanted car last poll — probed first next poll. */
   private cachedIdx = -1;
+  /** Spots a view left over from a previous game run (see telemetry/mappingWatch). */
+  private readonly frozen = new FrozenMappingWatch(5000);
 
   public constructor() {
     this.win32 = loadWin32();
@@ -324,6 +327,13 @@ export class LmuScoringReader {
     const w = this.win32;
     if (w === null || slotId < 0) return null;
     if (!this.view) {
+      this.open();
+      if (!this.view) return null;
+    }
+    // A view the game is no longer writing (it was closed and started again
+    // while the app ran): drop it and open the live one.
+    if (this.frozen.stale(w.readU32(this.view, 0))) {
+      this.stop();
       this.open();
       if (!this.view) return null;
     }

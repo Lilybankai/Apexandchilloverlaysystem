@@ -30,6 +30,15 @@
  * the shared runtime's `penaltyBadge`). Next to you on track it answers "is the
  * car I am fighting about to drop out to serve one?". On by default; the
  * relative card's PENALTY setting or `?relative=pen=off` turns it off.
+ *
+ * ## LMU: virtual energy
+ * A VE cell between the name and the gap — the tower's own cell (% over a thin
+ * bar, amber at 35 %, red at 15 %, "—" for a class with no budget), from the
+ * same reading (`virtualEnergy`, set server-side under the standings row's
+ * rule). Opens only on an LMU frame whose field carries energy at all.
+ * `?relative=ve=off` or the card's VE switch drops it; `gap=off`, `pit=off`
+ * and `num=off` do the same for the gap, the pit flag and the car number, and
+ * the name takes whatever width they free.
  */
 (function () {
   "use strict";
@@ -39,27 +48,50 @@
   var stripCache = {};
   var alertCache = {};
   var rows = new Map();
+  /** The panel's section, for the column switches' root attributes. */
+  var rootEl = null;
 
   /**
-   * The panel's view settings: today only the penalty badge. `?relative=pen=off`
-   * pins it for one OBS source (and is then deaf to the app, like the tower's
-   * `?standings=`); otherwise it follows the relative card via the appearance
-   * channel.
+   * The panel's view settings, every one an on/off switch that is on unless
+   * told otherwise:
+   *
+   *   pen   the outstanding-penalty badge
+   *   ve    LMU's virtual energy, % with a thin bar — the tower's VE cell
+   *   gap   the signed gap column
+   *   pit   the pit-flag column
+   *   num   "#7" before the driver's name
+   *
+   * `?relative=pen=off,ve=off` pins them for one OBS source (and is then deaf
+   * to the app, like the tower's `?standings=`); otherwise they follow the
+   * relative card via the appearance channel.
    */
-  var view = { pen: "on" };
+  var VIEW_KEYS = ["pen", "ve", "gap", "pit", "num"];
+  var view = allOn();
   var viewPinned = false;
+
+  /** A view with every switch on — the panel as it has always looked. */
+  function allOn() {
+    var v = {};
+    for (var i = 0; i < VIEW_KEYS.length; i++) v[VIEW_KEYS[i]] = "on";
+    return v;
+  }
+
+  /** "on" unless the value says off — the parse every toggle here shares. */
+  function onOff(val) {
+    return val === "off" || val === "0" || val === "no" ? "off" : "on";
+  }
 
   function initView(params) {
     var raw = (params.get("relative") || "").trim().toLowerCase();
     if (raw) {
       viewPinned = true;
-      var next = { pen: "on" };
+      var next = allOn();
       var parts = raw.split(",");
       for (var i = 0; i < parts.length; i++) {
         var kv = parts[i].split("=");
         var key = (kv[0] || "").trim();
         var val = (kv[1] || "").trim();
-        if (key === "pen") next.pen = val === "off" || val === "0" || val === "no" ? "off" : "on";
+        if (VIEW_KEYS.indexOf(key) >= 0) next[key] = onOff(val);
       }
       view = next;
       return;
@@ -67,7 +99,13 @@
     if (window.ApexAppearance && window.ApexAppearance.onRelative) {
       window.ApexAppearance.onRelative(function (next) {
         if (viewPinned || !next) return;
-        view = { pen: next.pen === "off" ? "off" : "on" };
+        // Anything the app does not send stays on: an older build's card only
+        // ever knew `pen`.
+        var v = {};
+        for (var i = 0; i < VIEW_KEYS.length; i++) {
+          v[VIEW_KEYS[i]] = next[VIEW_KEYS[i]] === "off" ? "off" : "on";
+        }
+        view = v;
       });
     }
   }
@@ -201,6 +239,18 @@
     driverTd.appendChild(srBadge);
     driverTd.appendChild(ghostWrap);
     driverTd.appendChild(nameSpan);
+    // Virtual energy (LMU): the tower's VE cell — a % over a thin fill bar,
+    // the same thresholds and colours — between the identity and the gap. Next
+    // to you on track it answers "can the car I am fighting go longer than
+    // me?". Collapsed on every row while the table has none (`data-vecol`).
+    var veTd = document.createElement("td");
+    veTd.className = "relative__cell relative__ve";
+    var veBar = document.createElement("span");
+    veBar.className = "relative__ve-bar";
+    var veText = document.createElement("span");
+    veText.className = "relative__ve-text";
+    veTd.appendChild(veBar);
+    veTd.appendChild(veText);
     var deltaTd = document.createElement("td");
     deltaTd.className = "relative__cell relative__delta";
     // Pit flag, in its own column past the gap rather than a " ·PIT" on the
@@ -218,6 +268,7 @@
     pitTd.appendChild(pitFlag);
     tr.appendChild(posTd);
     tr.appendChild(driverTd);
+    tr.appendChild(veTd);
     tr.appendChild(deltaTd);
     tr.appendChild(pitTd);
     return {
@@ -232,6 +283,9 @@
       ghostWrap: ghostWrap,
       nameSpan: nameSpan,
       penChip: penChip,
+      veTd: veTd,
+      veBar: veBar,
+      veText: veText,
       deltaTd: deltaTd,
       pitFlag: pitFlag,
       cache: {},
@@ -245,7 +299,13 @@
   }
 
   function init(root) {
+    rootEl = root;
+    // VE is collapsed until a frame carries it; the gap and pit columns follow
+    // their switches from the start, so an off column never flashes in.
+    rootEl.setAttribute("data-vecol", "off");
     initView(new URLSearchParams(window.location.search));
+    rootEl.setAttribute("data-gap", view.gap === "off" ? "off" : "on");
+    rootEl.setAttribute("data-pit", view.pit === "off" ? "off" : "on");
     mount = root.querySelector('[data-role="mount"]');
     mount.innerHTML = "";
 
@@ -356,6 +416,43 @@
     return true;
   }
 
+  /** Write an on/off attribute on the section root, only when it changed. */
+  function setRootAttr(attr, on) {
+    var v = on ? "on" : "off";
+    if (rootEl && rootEl.getAttribute(attr) !== v) rootEl.setAttribute(attr, v);
+  }
+
+  /**
+   * Whether this frame's field runs on virtual energy at all: at least one
+   * standings row carrying a reading.
+   */
+  function veInField(frame) {
+    if (!frame) return false;
+    var s = frame.standings || [];
+    for (var i = 0; i < s.length; i++) {
+      var v = s[i] && s[i].virtualEnergy;
+      if (typeof v === "number" && v >= 0) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Virtual energy: % over a fill bar, exactly as the tower's renderVe — the
+   * same thresholds (≤35 % low, ≤15 % critical) and the same "—" for a car in
+   * a class with no budget, so the two panels never disagree about a car.
+   */
+  function renderVe(row, e, fmt) {
+    var hasVe = fmt.has(e.virtualEnergy) && e.virtualEnergy >= 0;
+    var vePct = hasVe ? Math.round(e.virtualEnergy * 100) : -1;
+    set(row, "veText", row.veText, "textContent", hasVe ? vePct + "%" : "—");
+    if (row.cache.vePct !== vePct) {
+      row.cache.vePct = vePct;
+      row.veBar.style.width = hasVe ? Math.max(0, Math.min(100, vePct)) + "%" : "0%";
+      var veState = !hasVe ? "none" : vePct <= 15 ? "crit" : vePct <= 35 ? "low" : "ok";
+      row.veTd.setAttribute("data-ve", veState);
+    }
+  }
+
   function update(frame, ctx) {
     var fmt = ctx.fmt;
     var lap = frame.player ? frame.player.lap : null;
@@ -392,6 +489,18 @@
     // Which count the position column is reporting this frame. Decided once for
     // the whole table — see classMode.
     var inClass = classMode(frame, list);
+
+    // VE, and the two switchable columns. VE opens on an LMU frame whose FIELD
+    // carries energy (any standings row), not on whether the few cars near you
+    // do: in a mixed LMP2 / GT3 field the column would otherwise blink in and
+    // out as cars with and without a budget came past. A field with none (an
+    // LMP2-only race, a replay — its feed's energy is a constant, dropped
+    // server-side) draws no column of dashes.
+    var veOn = view.ve !== "off" && veInField(frame);
+    setRootAttr("data-vecol", veOn);
+    setRootAttr("data-gap", view.gap !== "off");
+    setRootAttr("data-pit", view.pit !== "off");
+    var numOn = view.num !== "off";
 
     // The two cars either side of the player are Tier 1: they are the race you
     // are actually in. Everything further up or down the list is context, and
@@ -511,11 +620,22 @@
       }
 
       var name = e.driverName || "—";
-      if (e.carNumber) name = "#" + e.carNumber + " " + name;
+      if (e.carNumber && numOn) name = "#" + e.carNumber + " " + name;
       set(row, "name", row.nameSpan, "textContent", name);
+      // The name is cut with an ellipsis only when the row is truly out of
+      // room, so the full one rides the tooltip.
+      var title = e.driverName || "";
+      if (title && e.carNumber) title = "#" + e.carNumber + " " + title;
+      set(row, "nameTitle", row.nameSpan, "title", title);
 
-      var gapText = e.isPlayer ? "—" : fmt.relGap(e.relativeGapSec);
-      set(row, "delta", row.deltaTd, "textContent", gapText);
+      if (veOn) renderVe(row, e, fmt);
+
+      // Written only while the column shows; collapsed, its cells are
+      // display:none and a write every frame would be waste.
+      if (view.gap !== "off") {
+        var gapText = e.isPlayer ? "—" : fmt.relGap(e.relativeGapSec);
+        set(row, "delta", row.deltaTd, "textContent", gapText);
+      }
 
       // Outstanding penalties. Cached on the badge text, so a clean field costs
       // one string compare per row and no DOM writes.
