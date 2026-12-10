@@ -47,10 +47,24 @@
    */
   --panel-alpha: 1;
   --bg-stage: transparent;          /* page background stays clear for OBS  */
+  /* The card every race widget is drawn on — the training cards' surface
+     (training.css --tw-top/--tw-bot/--tw-hair), so the whole overlay reads as
+     one family. A gradient, not a flat fill: the top is a touch lighter, which
+     is most of what made the training cards look finished. */
+  --card-top: rgba(15, 17, 28, calc(0.97 * var(--panel-alpha)));
+  --card-bot: rgba(8, 9, 16, calc(0.96 * var(--panel-alpha)));
+  --card-hair: rgba(255, 255, 255, calc(0.07 * var(--panel-alpha)));
+  --card-radius: 16px;
+  /* The opaque card colour, for the few things that must OCCLUDE what is under
+     them (an SVG cut-out, the radar's edit-mode backing). Surfaces inside a
+     card use the wells below instead. */
   --bg-panel: rgba(12, 14, 24, var(--panel-alpha));    /* panel base        */
-  --bg-panel-2: rgba(16, 19, 31, var(--panel-alpha));  /* rows/inner cells  */
-  --bg-panel-3: rgba(22, 26, 41, var(--panel-alpha));  /* hover/player row  */
-  --bg-header: rgba(9, 10, 18, var(--panel-alpha));    /* header strip      */
+  /* Wells: white tints laid over the card rather than navy fills laid on it,
+     so a row or a cell sits ON the gradient instead of cutting a flat band out
+     of it. Same idea as training.css --tw-well. */
+  --bg-panel-2: rgba(255, 255, 255, calc(0.04 * var(--panel-alpha)));  /* rows/inner cells  */
+  --bg-panel-3: rgba(255, 255, 255, calc(0.07 * var(--panel-alpha)));  /* hover/player row  */
+  --bg-header: rgba(255, 255, 255, calc(0.025 * var(--panel-alpha)));  /* strips, group rows */
 
   /* Interactive chrome (Fuel Planner steppers + setup fields, MFD buttons)
    * keeps a legibility floor: a control you cannot see is a control you
@@ -112,17 +126,25 @@
    * Alpha-matched to the surfaces above: row separators and cell outlines are
    * part of the "box", so they have to go with it — a grid of hairlines left
    * hanging over the track at 0% would read as a broken widget. */
-  --border-soft: rgba(35, 40, 56, var(--panel-alpha));
-  --border-strong: rgba(49, 56, 80, var(--panel-alpha));
+  --border-soft: rgba(255, 255, 255, calc(0.06 * var(--panel-alpha)));
+  --border-strong: rgba(255, 255, 255, calc(0.1 * var(--panel-alpha)));
 
   /* --- Typography --------------------------------------------------- */
   /* Condensed uppercase display face — Bahnschrift ships with Windows.  */
   --font-display: "Bahnschrift", "Arial Narrow", "Segoe UI Semibold",
     system-ui, sans-serif;
-  /* Monospace data face — Consolas/Cascadia ship with Windows.          */
-  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, "Roboto Mono",
-    monospace;
+  /* The data face — every number on every widget. Bahnschrift (DIN-like),
+     the training cards' number face (training.css --tw-num), so a lap time
+     reads the same on a race widget and a training card. It is NOT monospace:
+     columns stay steady because .panel turns on tabular figures, which
+     Bahnschrift carries. Still called --font-mono because seventy rules read
+     it; Consolas is the last resort, not the look. */
+  --font-mono: "Bahnschrift", "DIN Alternate", "Arial Narrow", "Consolas",
+    ui-monospace, monospace;
   --font-ui: "Segoe UI", system-ui, sans-serif;
+  /* Field labels, column heads, the header title: the training label
+     (training.css .tw-label) — Segoe UI semibold, spaced capitals, muted. */
+  --label-tracking: 0.16em;
 
   /* --- Type scale ----------------------------------------------------
    * One global ladder, so a size means the same URGENCY in every widget and
@@ -185,10 +207,14 @@
   --glow-fade: 550ms;
 
   /* --- Geometry ----------------------------------------------------- */
-  --radius: 8px;
-  --radius-sm: 5px;
-  --panel-pad: 10px;
-  --accent-bar-w: 3px;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --panel-pad: 12px;
+  /* The brand accent used to be a 3px bar down the left edge, and every body
+     and strip padded itself by this much to clear it. The accent is now the
+     hairline on the card's top edge, so the bar takes no width — kept as a
+     token, at zero, so those calc()s stay valid and come out symmetric. */
+  --accent-bar-w: 0px;
 }
 
 /* -------------------------------------------------------------------------
@@ -239,32 +265,52 @@ body.ig-editing [data-replay-off="true"] {
 }
 
 /* =========================================================================
- * PANEL PRIMITIVE
- * Every widget is a .panel whose background is solid by default, so it fully
- * occludes the sim's native overlay underneath — and fades out with
- * --panel-alpha when the operator turns the background down.
+ * PANEL PRIMITIVE — the card
+ * Every race widget is a .panel, and a .panel is the training card
+ * (training.css .tw--card, approved 2026-10-08): a dark gradient, a 16px
+ * radius, a white hairline border, a deep drop shadow and the brand hairline
+ * on its top edge. One shell, so the race and training overlays read as one
+ * product — change the look here and in training.css together.
+ *
+ * Solid by default, so it fully occludes the sim's native overlay underneath,
+ * and every part of it fades with --panel-alpha when the operator turns the
+ * background down. No backdrop-filter: the overlay is its own window over the
+ * game and has nothing behind it to blur, so the finish has to come from
+ * contrast, type and glow.
  * ========================================================================= */
 .panel {
   position: relative;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--card-top), var(--card-bot));
+  border: 1px solid var(--card-hair);
+  border-radius: var(--card-radius);
   overflow: hidden;
-  /* Single cheap shadow for separation from footage — no blur filters. It
-     fades with the panel: a drop shadow with nothing casting it is just a
-     grey smudge on the track. */
-  box-shadow: 0 4px 14px rgba(0, 0, 0, calc(0.55 * var(--panel-alpha)));
+  /* Tabular figures for every number in the widget: the data face is
+     Bahnschrift, which is proportional by default, and a lap time whose width
+     changes with its digits makes a column shimmer at 30 Hz. */
+  font-variant-numeric: tabular-nums;
+  /* The training card's shadow — deep and soft, plus a 1px light catch along
+     the top inside edge. Fades with the panel: a drop shadow with nothing
+     casting it is just a grey smudge on the track. */
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, calc(0.45 * var(--panel-alpha))),
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.05 * var(--panel-alpha)));
 }
 
-/* Left accent bar carrying the brand gradient. Chrome, not data — so it goes
-   with the background rather than hanging in mid-air at 0%. */
+/* The brand hairline across the top edge — the only gradient on a card, and
+   the only place the brand colours appear as decoration. It replaced the 3px
+   bar down the left edge (see --accent-bar-w). Inset from both corners so it
+   never runs into the radius. Chrome, not data — so it goes with the
+   background rather than hanging in mid-air at 0%. */
 .panel::before {
   content: "";
   position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--accent-bar-w);
-  background: var(--ac-gradient-vertical);
-  opacity: var(--panel-alpha);
+  inset: 0 22px auto 22px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--ac-cyan) 18%, var(--ac-purple) 62%, var(--ac-magenta) 85%, transparent);
+  opacity: calc(0.75 * var(--panel-alpha));
+  pointer-events: none;
+  z-index: 1;
 }
 
 /* =========================================================================
@@ -282,15 +328,18 @@ body.ig-editing [data-replay-off="true"] {
  * at the top of this file: CHANGE ONE, CHANGE BOTH.
  * ========================================================================= */
 [data-widget][data-alpha="own"] {
+  --card-top: rgba(15, 17, 28, calc(0.97 * var(--panel-alpha)));
+  --card-bot: rgba(8, 9, 16, calc(0.96 * var(--panel-alpha)));
+  --card-hair: rgba(255, 255, 255, calc(0.07 * var(--panel-alpha)));
   --bg-panel: rgba(12, 14, 24, var(--panel-alpha));
-  --bg-panel-2: rgba(16, 19, 31, var(--panel-alpha));
-  --bg-panel-3: rgba(22, 26, 41, var(--panel-alpha));
-  --bg-header: rgba(9, 10, 18, var(--panel-alpha));
+  --bg-panel-2: rgba(255, 255, 255, calc(0.04 * var(--panel-alpha)));
+  --bg-panel-3: rgba(255, 255, 255, calc(0.07 * var(--panel-alpha)));
+  --bg-header: rgba(255, 255, 255, calc(0.025 * var(--panel-alpha)));
   --control-alpha: max(var(--panel-alpha), 0.85);
   --bg-control: rgba(22, 26, 41, var(--control-alpha));
   --border-control: rgba(49, 56, 80, var(--control-alpha));
-  --border-soft: rgba(35, 40, 56, var(--panel-alpha));
-  --border-strong: rgba(49, 56, 80, var(--panel-alpha));
+  --border-soft: rgba(255, 255, 255, calc(0.06 * var(--panel-alpha)));
+  --border-strong: rgba(255, 255, 255, calc(0.1 * var(--panel-alpha)));
 }
 
 /* =========================================================================
@@ -359,36 +408,47 @@ html[data-panel-bg="translucent"] .panel[data-panel-bg="solid"] .weather__icon {
   filter: none;
 }
 
+/* The header is a LABEL ROW, not a title bar. The training cards have no
+   strip across the top — a card carries a small spaced-capitals label
+   ("COACH") and its content. The race widgets keep their header because its
+   right-hand side is data (LAP 4/30, vs BEST, the tank, the compound), but it
+   sits on the card itself: no band of its own, no rule under it. */
 .panel__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 10px 5px calc(var(--panel-pad) + var(--accent-bar-w));
-  background: var(--bg-header);
-  border-bottom: 1px solid var(--border-soft);
+  /* 9 + 3: the label row sits a little lower than the old strip's text, for
+     the card's air, at only 2px more height than the strip took — the
+     in-game default positions (js/ingame.js defaultsFor) stack widgets on
+     measured heights, so a bigger header would walk them into each other. */
+  padding: 9px var(--panel-pad) 3px calc(var(--panel-pad) + var(--accent-bar-w));
 }
 
 .panel__title {
-  font-family: var(--font-display);
-  font-weight: 700;
+  font-family: var(--font-ui);
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-size: var(--fs-body);
+  letter-spacing: var(--label-tracking);
+  font-size: var(--fs-label);
   line-height: 1;
-  color: var(--text-primary);
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 /* Small meta text on the right of a header (e.g. lap count, session). */
 .panel__meta {
   font-family: var(--font-mono);
-  font-size: var(--fs-label);
+  font-weight: 500;
+  font-size: var(--fs-body);
   letter-spacing: 0.02em;
   color: var(--text-secondary);
 }
 
 .panel__body {
-  padding: var(--panel-pad);
+  /* 12px at the sides for the card's air; the old 10 top and bottom, so a
+     widget is no taller than it was (see the header's note on why). */
+  padding: calc(var(--panel-pad) - 2px) var(--panel-pad);
   padding-left: calc(var(--panel-pad) + var(--accent-bar-w));
 }
 
@@ -420,6 +480,14 @@ html[data-panel-bg="translucent"] .panel[data-panel-bg="solid"] .weather__icon {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
+}
+
+/* The soft glow on a number that IS a gain or a loss (training.css
+   --tw-glow-gain/-loss), stacked on the dark backing every value carries so it
+   still reads over pale tarmac with the background turned down. */
+:root {
+  --glow-gain-text: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 24px rgba(53, 208, 127, 0.4);
+  --glow-loss-text: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 24px rgba(255, 84, 112, 0.45);
 }
 
 /* Tabular numbers everywhere data is displayed keeps columns from jittering. */
