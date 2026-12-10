@@ -1000,8 +1000,41 @@
     penHead.appendChild(penLabel);
     penHead.appendChild(pen);
 
+    // What each row is made of: the columns, then the marks in the driver
+    // cell. Every one on by default (the tower as it has always looked); the
+    // width a column gives up goes to the driver names, which is the point —
+    // at a big text size the names are what was being cut. Two chip rows
+    // rather than eleven more dropdowns.
+    const colsHead = viewChipsRow('COLUMNS', 'standings-col', [
+      { key: 'place', text: 'POS', title: 'The position column (place in class)' },
+      { key: 'gained', text: '±', title: 'Places gained or lost in class since the start' },
+      { key: 'gapcol', text: 'GAP', title: 'The gap column (what it counts is the GAP setting below)' },
+      { key: 'last', text: 'LAST', title: 'Each car’s last lap' },
+      { key: 'best', text: 'BEST', title: 'Each car’s best lap' },
+      { key: 've', text: 'VE', title: 'Virtual energy left, with a thin bar. Le Mans Ultimate only', sims: 'lmu' },
+      { key: 'pit', text: 'PIT', title: 'The P flag on cars in the pit lane' },
+    ], v, (key, val) => {
+      if (key === 'gapcol') paintGap(val);
+      void send({ [key]: val });
+    });
+    const marksHead = viewChipsRow('DRIVER', 'standings-mark', [
+      { key: 'num', text: '#', title: 'The car number before the name' },
+      { key: 'classdot', text: 'CLASS', title: 'The class-colour square (the class heading above each group stays)' },
+      { key: 'brand', text: 'BRAND', title: 'The manufacturer badge' },
+      { key: 'ratings', text: 'RATINGS', title: 'The Driver Rating plaque and the safety badge. Le Mans Ultimate only', sims: 'lmu' },
+    ], v, (key, val) => void send({ [key]: val }));
+
+    // GAP and DECIMALS only mean something while there is a gap column.
+    const paintGap = (val) => {
+      gapHead.hidden = val === 'off';
+      dpHead.hidden = val === 'off';
+    };
+    paintGap(v.gapcol === 'off' ? 'off' : 'on');
+
     wrap.appendChild(head);
     wrap.appendChild(detail);
+    wrap.appendChild(colsHead);
+    wrap.appendChild(marksHead);
     wrap.appendChild(gapHead);
     wrap.appendChild(dpHead);
     wrap.appendChild(nmHead);
@@ -1025,15 +1058,24 @@
   }
 
   /**
-   * The relative card's one view control: the outstanding-penalty badge, the
-   * same switch (and the same wording) as the standings card's PENALTY row, so
-   * a driver who has set one already knows the other. Persisted as
-   * `settings.relative.pen`; an OBS source pins it with `?relative=pen=off`.
+   * The relative card's view controls: which columns it draws (VE — LMU only —
+   * the gap, the pit flag, the car number; chips, as on the standings card),
+   * and the outstanding-penalty badge, the same switch (and the same wording)
+   * as the standings card's PENALTY row, so a driver who has set one already
+   * knows the other. Persisted on `settings.relative`; an OBS source pins them
+   * with `?relative=pen=off,ve=off`.
    */
   function relativeRow(o) {
     const wrap = document.createElement('div');
     wrap.className = 'ovcard__view';
     const v = o.relativeView || {};
+
+    wrap.appendChild(viewChipsRow('COLUMNS', 'relative-col', [
+      { key: 've', text: 'VE', title: 'Virtual energy left for each nearby car, with a thin bar. Le Mans Ultimate only', sims: 'lmu' },
+      { key: 'gap', text: 'GAP', title: 'The time gap to each car' },
+      { key: 'pit', text: 'PIT', title: 'The P flag on cars in the pit lane' },
+      { key: 'num', text: '#', title: 'The car number before the name' },
+    ], v, (key, val) => void window.apex.updateSettings({ relative: { [key]: val } })));
 
     const penLabel = document.createElement('span');
     penLabel.className = 'ovcard__bg-label';
@@ -1100,6 +1142,59 @@
     head.dataset.sims = 'iracing r3e';
     head.appendChild(label);
     head.appendChild(sel);
+    return head;
+  }
+
+  /**
+   * A labelled run of on/off chips — one per element of a widget's row — in
+   * place of a full-width dropdown each. The standings tower alone has eleven
+   * such switches; eleven more selects would bury the card's real settings.
+   *
+   * `items` is `[{ key, text, title, sims? }]`: `key` is the view setting,
+   * `text` the chip, `title` its tooltip, and `sims` (e.g. 'lmu') tags a chip
+   * for hub.css's per-sim rule the way irOnOffRow's rows are tagged — VE and
+   * the LMU rating marks never appear in iRacing or RaceRoom mode. A chip is on
+   * unless its setting says 'off'. Clicking one flips it there and then and
+   * calls `onChange(key, 'on' | 'off')`; main merges the one field over the
+   * rest, so two chips clicked in quick succession cannot undo each other.
+   *
+   * Each chip is a real toggle button (`aria-pressed`) with an id of
+   * `<idPrefix>-<key>`, so it is reachable and testable like every other
+   * control on the card.
+   */
+  function viewChipsRow(labelText, idPrefix, items, view, onChange) {
+    const head = document.createElement('div');
+    head.className = 'ovcard__view-head ovcard__view-head--chips';
+    const label = document.createElement('span');
+    label.className = 'ovcard__bg-label';
+    label.textContent = labelText;
+    const chips = document.createElement('div');
+    chips.className = 'ovcard__chips';
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', labelText);
+    const paint = (btn, on) => {
+      btn.setAttribute('data-active', on ? 'true' : 'false');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+    for (const it of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'clschip ovcard__chip';
+      btn.id = `${idPrefix}-${it.key}`;
+      btn.textContent = it.text;
+      btn.title = it.title;
+      if (it.sims) btn.dataset.sims = it.sims;
+      let on = !view || view[it.key] !== 'off';
+      paint(btn, on);
+      btn.addEventListener('click', () => {
+        on = !on;
+        paint(btn, on);
+        onChange(it.key, on ? 'on' : 'off');
+      });
+      chips.appendChild(btn);
+    }
+    head.appendChild(label);
+    head.appendChild(chips);
     return head;
   }
 

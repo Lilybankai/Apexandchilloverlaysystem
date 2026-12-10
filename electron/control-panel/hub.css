@@ -1011,6 +1011,25 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
    size, FASTEST 46px) — raise it if a longer label is ever added, or that one
    pushes its own dropdown out of line with the rest. */
 .ovcard__view-head .ovcard__bg-label { min-width: 58px; }
+/* A row the card has nothing to say in right now (GAP and DECIMALS while the
+   gap column is switched off). `display: flex` above outranks the UA [hidden]. */
+.ovcard__view-head[hidden] { display: none; }
+
+/* On/off chips for the parts of a widget's row (viewChipsRow): the kit's
+   .clschip pills, a size down so a tower's seven columns fit two lines of a
+   narrow card. The label sits on the first line of chips, not centred on a
+   wrapped block of them. */
+.ovcard__view-head--chips { align-items: flex-start; }
+.ovcard__view-head--chips .ovcard__bg-label { padding-top: 4px; }
+.ovcard__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+/* Two classes: .clschip is declared further down and would otherwise win. */
+.ovcard__chips .ovcard__chip { padding: 3px 9px; font-size: 10.5px; }
 
 /* Four small controls, two up on a narrow card so the numbers stay readable
    rather than shrinking to fit one line. */
