@@ -5,6 +5,13 @@
      app until it is renamed.
 -->
 
+## 1.3.24-beta.1 — 2026-12-10
+
+The beta moves above stable 1.3.23, which brings today's new Overlays tab,
+the Classic dash, MFD Screens and the column switches to everyone. Nothing
+changes for beta testers: RaceRoom, the iRacing work and everything from
+1.3.23-beta.4 are still here.
+
 ## 1.3.23-beta.4 — 2026-12-10
 
 ### Fixed
@@ -76,6 +83,54 @@ still here.
 
 - **Text size is a font size**, 9 to 24 with 12 as standard, and widgets
   grow with their text from 15 up. Details under 1.3.22 below.
+
+## 1.3.23 — 2026-12-10
+
+A new look for the Overlays tab and the widgets, two new styles (a classic
+analogue dash and an MFD that flicks between screens), and every standings
+column can be switched on or off.
+
+### Added
+
+- **Overlays is a gallery.** Every widget is shown as a picture of how it
+  really looks, over a backdrop from your own Le Mans Ultimate install.
+  Click one to open its page: a live preview on the left, its settings on
+  the right.
+- **Classic dash.** A new Speedo Cluster style with an analogue rev counter,
+  speed, gear and the temperature of all four tyres. Choose **Classic —
+  analogue rev counter** under the widget's Style.
+- **MFD Screens.** A new MFD Control style that shows one page at a time:
+  Relative, Pit stop, Tyres, Energy & fuel and Aids. Flick between them with
+  **MFD next screen** and **MFD previous screen** in Bindings, or click the
+  tabs. Pressing a pit-menu button brings up the Pit stop page first, so you
+  see what you are about to change. The panel goes back to its home page
+  after a few seconds. Pick the pages, their order, the home page and the
+  delay on the MFD's page. The usual MFD is still there as **Classic**.
+- **Choose every standings column.** Position, places gained, car number,
+  class colour, manufacturer, ratings, gap, last lap, best lap, VE and pit
+  can each be switched on or off.
+- **VE on the relative**, plus switches for the gap, pit and car number
+  columns.
+
+### Changed
+
+- **The race widgets now match the training widgets:** rounded cards, a
+  thin coloured line along the top, and the same numbers and labels.
+- **Longer names fit** in the standings and the relative before they are
+  cut short.
+- **Radar zoom, MFD auto-fade and the sponsor strip** moved from Settings to
+  their widget's page in Overlays. The TEXT slider for each widget is there
+  too.
+
+### Fixed
+
+- **Driver names in the standings** no longer shrink to "…" at a big text
+  size. The panel now gets wider to keep room for the names, and the
+  standings page in **Overlays** tells you how wide to make the OBS source.
+- **Rev lights, speedo and pedal inputs froze after restarting Le Mans
+  Ultimate** while Apex stayed open: speed 0, the revs stuck and no inputs,
+  until you pressed Stop and Start. Apex now notices and reconnects to the
+  game by itself within a few seconds.
 
 ## 1.3.22 — 2026-12-10
 
