@@ -165,6 +165,7 @@ function frame(over, tyres) {
       },
       over || {},
     ),
+    fuel: { levelLiters: 38.5, capacityLiters: 120, lapsRemaining: 11.3 },
   };
 }
 
@@ -176,6 +177,11 @@ function paint(f) {
   design.update(f, wctx);
 }
 const texts = () => TEXTS.map((x) => x.t);
+/** The texts of the LAST live pass only (init repaints the previous frame). */
+const lastLive = () => {
+  const t = texts();
+  return t.slice(t.lastIndexOf('km/h') + 1);
+};
 const colourOf = (t) => (TEXTS.filter((x) => x.t === t).pop() || {}).fill;
 
 /* ------------------------------ registration ----------------------------- */
@@ -294,7 +300,13 @@ console.log('\ntyre colours are the Tyre temps widget\'s verdict');
   paint(frame());
   check('84 against 85: in the window = plain text (as tyres.js)', colourOf('84°') === '#f3f0e8', colourOf('84°'));
   check('96 against 85: hot = warn', colourOf('96°') === '#ffb020', colourOf('96°'));
-  check('71 against 85: cold = cyan', colourOf('71°') === '#22d3ee', colourOf('71°'));
+  check('71 against 85: 14 under is in the window now (green reaches 18 under)', colourOf('71°') === '#f3f0e8', colourOf('71°'));
+  paint(frame({}, {
+    frontLeft: { tempC: 84, optimalTempC: 85 }, frontRight: { tempC: 96, optimalTempC: 85 },
+    rearLeft: { tempC: 62, optimalTempC: 85 }, rearRight: { tempC: 104, optimalTempC: 85 },
+  }));
+  check('62 against 85: cold = cyan', colourOf('62°') === '#22d3ee', colourOf('62°'));
+  paint(frame());
   check('104 against 85: burning = loss', colourOf('104°') === '#ff5470', colourOf('104°'));
   paint(frame({}, { frontLeft: { tempC: 104 }, frontRight: { tempC: 96 }, rearLeft: { tempC: 71 }, rearRight: { tempC: 84 } }));
   check('no published optimum: no verdict, plain numbers', ['104°', '96°', '71°', '84°'].every((t) => colourOf(t) === '#f3f0e8'));
@@ -368,6 +380,56 @@ console.log('\ndamping (with a clock and animation frames)');
   d.stop();
   delete win.requestAnimationFrame;
   delete win.performance;
+}
+
+/* ------------------------- fuel and energy gauges ------------------------- */
+
+console.log('\nfuel and energy gauges');
+{
+  const kit = win.ApexDashKit;
+  const HY = { levelLiters: 61.4, capacityLiters: 95, lapsRemaining: 9.64, virtualEnergyPct: 47.2, virtualEnergyLapsRemaining: 7.41 };
+  const GT = { levelLiters: 38.5, capacityLiters: 120, lapsRemaining: 11.3 };
+  const pullOf = (fuel) => kit.pull(Object.assign(frame(), { fuel }), wctx);
+  const hv = pullOf(HY);
+  const gv = pullOf(GT);
+  check('the kit publishes the tank size and the energy range', hv.fuelCap === 95 && near(hv.veLaps, 7.41), hv.fuelCap + ' / ' + hv.veLaps);
+  check('an unpublished tank size is null, not a guess', pullOf(Object.assign({}, GT, { capacityLiters: -1 })).fuelCap === null);
+  check('a negative energy range (unknown) is null', pullOf(Object.assign({}, HY, { virtualEnergyLapsRemaining: -1 })).veLaps === null);
+
+  check('a Hypercar gets both gauges, fuel then energy', C.gaugesFor(hv).map((g) => g.k).join() === 'fuel,ve');
+  check('a car with no energy budget gets the fuel gauge only (no empty "out of energy" one)', C.gaugesFor(gv).map((g) => g.k).join() === 'fuel');
+  check('…and its plate is baked apart from a Hypercar one at the same scale',
+    C.bakeKey(Object.assign({}, hv, { maxRpm: 8000 })) !== C.bakeKey(Object.assign({}, gv, { maxRpm: 8000 })));
+
+  const f = C.gaugeReading('fuel', hv);
+  check('fuel level is litres over the tank: 61.4 / 95', near(f.frac, 61.4 / 95), f.frac);
+  check('fuel prints the laps it is good for, one decimal', f.text === '9.6' && f.low === false, f.text);
+  const e = C.gaugeReading('ve', hv);
+  check('energy level is its own percent', near(e.frac, 0.472) && e.text === '7.4', e.frac + ' ' + e.text);
+  const nocap = C.gaugeReading('fuel', Object.assign({}, gv, { fuelCap: null }));
+  check('no tank size: no bar, the laps still print', nocap.frac === null && nocap.text === '11.3');
+  check('an over-full reading clamps to F', C.gaugeReading('fuel', Object.assign({}, gv, { fuelL: 130 })).frac === 1);
+  check('an estimated burn is hedged with ~', C.gaugeReading('fuel', Object.assign({}, gv, { fuelEst: true })).text === '~11.3');
+  const off = C.gaugeReading('fuel', Object.assign({}, gv, { fuelOff: true }));
+  check('a session that burns no fuel reads OFF, never in the red', off.text === 'OFF' && off.low === false && off.laps === null);
+  check('no range known: a dash, not a zero', C.gaugeReading('fuel', Object.assign({}, gv, { fuelLaps: null })).text === '—');
+  check(`under ${C.LOW_LAPS} laps of range the gauge is in the red`, C.gaugeReading('fuel', Object.assign({}, gv, { fuelLaps: 1.4 })).low === true);
+  check('energy is judged on its own range, not the fuel one',
+    C.gaugeReading('ve', Object.assign({}, hv, { veLaps: 1.2, fuelLaps: 9 })).low === true &&
+    C.gaugeReading('fuel', Object.assign({}, hv, { veLaps: 1.2, fuelLaps: 9 })).low === false);
+
+  const deg = (a) => Math.round((a * 180) / Math.PI);
+  check('fuel sits left of the hub, empty at the bottom', deg(C.subAngle(-1, 0)) === -122 && deg(C.subAngle(-1, 1)) === -58);
+  check('energy mirrors it on the right', deg(C.subAngle(1, 0)) === 122 && deg(C.subAngle(1, 1)) === 58);
+
+  paint(Object.assign(frame({ maxRpm: 9500 }), { fuel: HY }));
+  check('painted: both ranges and their captions', lastLive().includes('9.6') && lastLive().includes('7.4') && lastLive().filter((t) => t === 'laps').length === 2, lastLive().join(' '));
+  paint(Object.assign(frame(), { fuel: GT }));
+  check('painted, GT3: the fuel range only', lastLive().includes('11.3') && lastLive().filter((t) => t === 'laps').length === 1, lastLive().join(' '));
+  paint(Object.assign(frame(), { fuel: Object.assign({}, GT, { lapsRemaining: 1.4 }) }));
+  check('painted, low: the range is in the redline red', colourOf('1.4') === '#ff3b2e', colourOf('1.4'));
+  paint(Object.assign(frame(), { fuel: undefined }));
+  check('painted, no fuel feed at all: a dash and no caption', lastLive().includes('—') && !lastLive().includes('laps'), lastLive().join(' '));
 }
 
 /* -------------------------------- wiring --------------------------------- */

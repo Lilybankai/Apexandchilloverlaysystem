@@ -142,6 +142,17 @@
       fuelLaps: num(f.lapsRemaining),
       vePct: num(f.virtualEnergyPct),
       vePerLap: num(f.virtualEnergyPerLapPct),
+      /* For a plate that draws the tank as a fraction (the classic dial's
+         gauges). No capacity published = null, never a guessed tank. */
+      fuelCap: typeof f.capacityLiters === "number" && f.capacityLiters > 0 ? f.capacityLiters : null,
+      veLaps:
+        typeof f.virtualEnergyLapsRemaining === "number" && f.virtualEnergyLapsRemaining >= 0
+          ? f.virtualEnergyLapsRemaining
+          : null,
+      /* A RaceRoom session that burns no fuel: the range is not a number. */
+      fuelOff: f.fuelUseOff === true,
+      /* The burn is a prior (iRacing's own history), not a lap measured yet. */
+      fuelEst: f.perLapEstimated === true,
       fl: corner(tyres && tyres.frontLeft),
       fr: corner(tyres && tyres.frontRight),
       rl: corner(tyres && tyres.rearLeft),
