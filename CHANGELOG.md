@@ -5,6 +5,36 @@
      app until it is renamed.
 -->
 
+## 1.3.26-beta.1 — 2026-12-11
+
+The beta moves above stable 1.3.25, which brings the Classic dash's centre
+delta and the relative's blue flag line setting to everyone. Nothing changes
+for beta testers: RaceRoom, the iRacing work and everything else in the beta
+stay here.
+
+### Changed
+
+- **Beta reopened above stable 1.3.25.** Everything in 1.3.25 is in this
+  beta too.
+
+## 1.3.25 — 2026-12-11
+
+Two layout choices for streamers: what sits in the middle of the Classic
+dash, and how the relative makes room for a blue flag.
+
+### Added
+
+- **A delta on the Classic dash.** The speedo cluster's Style section has a
+  new Centre setting when Classic is picked. Keep the ×1000 r/min label,
+  show your lap delta there instead (green and minus when you are gaining,
+  red and plus when you are losing, with the needle sweeping over it), or
+  show nothing.
+- **Choose how the relative makes room for a blue flag.** The relative's
+  settings have a new Blue flag line setting. Grow downwards (as before),
+  grow upwards so the bottom edge stays put, or take the place of a row so
+  the panel never changes size: the car furthest from you is covered until
+  the warning clears.
+
 ## 1.3.25-beta.1 — 2026-12-11
 
 The beta moves above stable 1.3.24, which brings the Classic dash's fuel and
