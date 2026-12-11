@@ -239,7 +239,10 @@ const FULL = {
     motion: { latG: 1.42, lonG: -0.3, vertG: 0, slipAngle: 1.1 },
     pit: { limiterOn: true },
   },
-  fuel: { levelLiters: 51.2, perLapAvgLiters: 2.29, lapsRemaining: 22.3, virtualEnergyPct: 51, virtualEnergyPerLapPct: 2.2 },
+  fuel: {
+    levelLiters: 51.2, capacityLiters: 95, perLapAvgLiters: 2.29, lapsRemaining: 22.3,
+    virtualEnergyPct: 51, virtualEnergyPerLapPct: 2.2, virtualEnergyLapsRemaining: 23.1,
+  },
   mfd: {
     aids: [
       { key: 'tc', label: 'TC', value: 6, minValue: 0, maxValue: 11, text: '6' },

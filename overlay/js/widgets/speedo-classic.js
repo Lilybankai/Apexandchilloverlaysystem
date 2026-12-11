@@ -34,6 +34,19 @@
  * lamp, the number takes its text colour. No optimum = hollow pill, plain
  * number. An iRacing pit reading (not live) prints dimmed and unjudged.
  *
+ * ## Fuel and energy are two gauges either side of the hub
+ * Inside the numerals, concentric with the rev scale, so they read as part of
+ * the one instrument rather than stuck on it: the tank on the left (pump
+ * symbol), the virtual-energy budget on the right (bolt), each an E-to-F arc
+ * with a lit bar for how full it is and the laps it is good for printed
+ * beside the symbol. The bar is the tank as a FRACTION — litres over the
+ * car's published capacity, energy as its own percent — so it needs no unit
+ * and reads the same in gallons. No capacity published = no bar, the laps
+ * still print. A car with no energy budget has no right-hand gauge at all
+ * (an empty one would read as "out of energy"), and the plate is baked per
+ * car for that, like the scale. Under LOW_LAPS of range the gauge's bar and
+ * figure turn red; a gauge whose budget runs out first is the one that turns.
+ *
  * Built on the shared canvas kit in speedo-gt3.js. The BG slider fades the
  * bezel, face and LCD glass; the printed scale, needle and readouts stay.
  */
@@ -68,6 +81,20 @@
 
   var LCD = { x: 204, y: 346, w: 192, h: 76 };
   var LAMP = { x: CX, y: 172, r: 11 };
+
+  /* The fuel / energy gauges: arcs on this radius, inside the numerals. */
+  var R_SUB = 146;
+  /** Half the sweep of each gauge, either side of 9 and 3 o'clock. */
+  var SUB_HALF = (32 * Math.PI) / 180;
+  /** Under this many laps of range a gauge turns red. */
+  var LOW_LAPS = 2;
+  /** The printed reserve band: the bottom eighth of each gauge. */
+  var RESERVE = 0.125;
+  /* side -1 = left of the hub, E at the bottom, F at the top; +1 mirrors it. */
+  var GAUGES = [
+    { k: "fuel", side: -1 },
+    { k: "ve", side: 1 },
+  ];
 
   /* ---------------------------------------------------------------------- */
   /*  Pure helpers (exported for the test)                                   */
@@ -467,9 +494,158 @@
     g.textBaseline = "alphabetic";
   }
 
+  /* ---------------------------------------------------------------------- */
+  /*  The fuel and energy gauges                                             */
+  /* ---------------------------------------------------------------------- */
+
+  /** Dial angle of a gauge's level `f` (0 = E, 1 = F). */
+  function subAngle(side, f) {
+    var mid = (side * Math.PI) / 2;
+    return mid + side * SUB_HALF * (1 - 2 * f);
+  }
+
+  /** An arc of a gauge between two levels, on radius r. */
+  function subArc(g, side, f0, f1, r) {
+    var a0 = subAngle(side, f0),
+      a1 = subAngle(side, f1);
+    g.beginPath();
+    g.arc(CX, CY, r, ca(Math.min(a0, a1)), ca(Math.max(a0, a1)));
+  }
+
+  /** Where a gauge's symbol and figure are centred. */
+  function subCentre(side) {
+    return { x: CX + side * 98, y: CY };
+  }
+
+  /**
+   * Which gauges this car has: fuel always (a "—" is still an answer), energy
+   * only on a car that publishes an energy budget.
+   */
+  function gaugesFor(v) {
+    var hasVe = !!v && typeof v.vePct === "number";
+    return GAUGES.filter(function (gd) {
+      return gd.k === "fuel" || hasVe;
+    });
+  }
+
+  /** ISO fuel-pump symbol, about 22 × 24, centred on (x, y). */
+  function pumpPath(g, x, y) {
+    g.beginPath();
+    rr(g, x - 10, y - 11, 13, 22, 2);
+    g.rect(x - 7.2, y - 8, 7.4, 6);
+  }
+  function pumpHose(g, x, y) {
+    g.beginPath();
+    g.moveTo(x + 3, y - 5);
+    g.lineTo(x + 6.5, y - 5);
+    g.lineTo(x + 8.5, y - 2);
+    g.lineTo(x + 8.5, y + 6);
+    g.quadraticCurveTo(x + 8.5, y + 9, x + 6, y + 9);
+    g.quadraticCurveTo(x + 4, y + 9, x + 4, y + 6);
+    g.lineTo(x + 4, y + 2);
+    g.moveTo(x + 6.5, y - 5);
+    g.lineTo(x + 6.5, y - 9);
+  }
+  /** A lightning bolt, about 16 × 24, centred on (x, y). */
+  function boltPath(g, x, y) {
+    g.beginPath();
+    g.moveTo(x + 3, y - 12);
+    g.lineTo(x - 7, y + 2);
+    g.lineTo(x - 1, y + 2);
+    g.lineTo(x - 3, y + 12);
+    g.lineTo(x + 7, y - 3);
+    g.lineTo(x + 1, y - 3);
+    g.closePath();
+  }
+
+  /** The gauge's groove: part of the plate, so the BG slider fades it. */
+  function bakeSubWell(g, side) {
+    g.save();
+    g.lineCap = "round";
+    subArc(g, side, 0, 1, R_SUB);
+    g.lineWidth = 13;
+    g.strokeStyle = "#3a3d42";
+    g.stroke();
+    subArc(g, side, 0, 1, R_SUB - 0.8);
+    g.lineWidth = 11;
+    g.strokeStyle = "#020203";
+    g.stroke();
+    g.restore();
+  }
+
+  /**
+   * The gauge's printing — ticks, reserve band, symbol. Full strength. No E
+   * and F letters: at the bottom end there is no room for one clear of the
+   * gear window, and the red reserve band already says which end is empty.
+   */
+  function bakeSubScale(g, gd) {
+    var side = gd.side;
+    var ink = "#f2efe8";
+    g.save();
+    /* ticks, outboard of the bar: empty, half and full long, quarters short;
+       the reserve band's ticks printed red */
+    g.lineCap = "butt";
+    for (var i = 0; i <= 4; i++) {
+      var a = subAngle(side, i / 4);
+      var major = i % 2 === 0;
+      g.lineWidth = major ? 3 : 1.6;
+      g.strokeStyle = i === 0 ? "#ff3b2e" : ink;
+      g.beginPath();
+      g.moveTo(px(R_SUB + 9, a), py(R_SUB + 9, a));
+      g.lineTo(px(R_SUB + (major ? 20 : 15), a), py(R_SUB + (major ? 20 : 15), a));
+      g.stroke();
+    }
+    /* the reserve band, along the ticks' foot, in the rev scale's red */
+    subArc(g, side, 0, RESERVE, R_SUB + 10.5);
+    g.lineWidth = 3;
+    g.strokeStyle = "#d4201a";
+    g.stroke();
+    /* the symbol */
+    var c = subCentre(side);
+    g.fillStyle = "rgba(242,239,232,.62)";
+    g.strokeStyle = "rgba(242,239,232,.62)";
+    if (gd.k === "fuel") {
+      pumpPath(g, c.x, c.y - 34);
+      g.fill("evenodd");
+      pumpHose(g, c.x, c.y - 34);
+      g.lineWidth = 2;
+      g.lineJoin = "round";
+      g.stroke();
+    } else {
+      boltPath(g, c.x, c.y - 34);
+      g.fill();
+    }
+    g.textBaseline = "alphabetic";
+    g.restore();
+  }
+
+  /**
+   * What a gauge shows: its level as 0..1 (null = unknown, no bar), the laps
+   * it is good for as printed, and whether it is in the red.
+   */
+  function gaugeReading(k, v) {
+    var frac = null,
+      laps = null,
+      text = "—";
+    if (k === "fuel") {
+      if (typeof v.fuelL === "number" && typeof v.fuelCap === "number" && v.fuelCap > 0) frac = v.fuelL / v.fuelCap;
+      laps = v.fuelOff ? null : typeof v.fuelLaps === "number" && v.fuelLaps >= 0 ? v.fuelLaps : null;
+      if (v.fuelOff) text = "OFF";
+      else if (laps !== null) text = (v.fuelEst ? "~" : "") + laps.toFixed(1);
+    } else {
+      if (typeof v.vePct === "number") frac = v.vePct / 100;
+      laps = typeof v.veLaps === "number" ? v.veLaps : null;
+      if (laps !== null) text = laps.toFixed(1);
+    }
+    if (frac !== null) frac = Math.max(0, Math.min(1, frac));
+    return { frac: frac, laps: laps, text: text, low: laps !== null && laps < LOW_LAPS };
+  }
+
   function bake(g, K, v) {
     var sc = dialScale(v ? v.maxRpm : null);
+    var gs = gaugesFor(v);
     var s = devScale(g);
+    var i;
     if (K.pa > 0.001) {
       g.save();
       g.globalAlpha = K.pa;
@@ -478,9 +654,11 @@
       bakeLcdWell(g);
       bakeLampHousing(g);
       bakeCarPlan(g);
+      for (i = 0; i < gs.length; i++) bakeSubWell(g, gs[i].side);
       g.restore();
     }
     bakeScale(g, sc);
+    for (i = 0; i < gs.length; i++) bakeSubScale(g, gs[i]);
   }
 
   /* ---------------------------------------------------------------------- */
@@ -583,6 +761,51 @@
       condensed(g, true);
       g.fillText(t === null ? "—" : t + "°", c.side < 0 ? c.x - 8 : c.x + 20, c.y + 27);
       condensed(g, false);
+    }
+  }
+
+  function drawGauges(g, v, s) {
+    var t = tok();
+    var gs = gaugesFor(v);
+    for (var i = 0; i < gs.length; i++) {
+      var gd = gs[i];
+      var r = gaugeReading(gd.k, v);
+      var lit = r.low ? "#ff3b2e" : gd.k === "ve" ? t.cyan : "#f4e3bd";
+      if (r.frac !== null && r.frac > 0.004) {
+        g.save();
+        g.lineCap = "round";
+        g.shadowColor = lit;
+        g.shadowBlur = 8 * s;
+        subArc(g, gd.side, 0, r.frac, R_SUB);
+        g.lineWidth = 6;
+        g.strokeStyle = lit;
+        g.stroke();
+        g.restore();
+        /* the level's edge: a bright bar across the groove */
+        var a = subAngle(gd.side, r.frac);
+        g.save();
+        g.lineCap = "round";
+        g.lineWidth = 3;
+        g.strokeStyle = "#fffaf0";
+        g.beginPath();
+        g.moveTo(px(R_SUB - 7, a), py(R_SUB - 7, a));
+        g.lineTo(px(R_SUB + 7, a), py(R_SUB + 7, a));
+        g.stroke();
+        g.restore();
+      }
+      var c = subCentre(gd.side);
+      g.save();
+      g.textAlign = "center";
+      g.textBaseline = "alphabetic";
+      g.fillStyle = r.low ? "#ff3b2e" : "#f4efe4";
+      g.font = "600 30px " + FD;
+      condensed(g, true);
+      g.fillText(r.text, c.x, c.y + 10);
+      condensed(g, false);
+      g.fillStyle = "rgba(242,239,232,.55)";
+      g.font = "500 13px " + FD;
+      g.fillText(r.laps === null ? "" : "laps", c.x, c.y + 28);
+      g.restore();
     }
   }
 
@@ -710,6 +933,7 @@
     drawLamp(g, v);
     drawLcd(g, v, s);
     drawTyres(g, v);
+    drawGauges(g, v, s);
     drawNeedle(g, a, s);
     drawCap(g, s);
     drawGlass(g, K.pa);
@@ -775,7 +999,7 @@
 
   function bakeKey(v) {
     var sc = dialScale(v.maxRpm);
-    return sc.top + "|" + sc.major + "|" + sc.redFrom;
+    return sc.top + "|" + sc.major + "|" + sc.redFrom + "|" + gaugesFor(v).length;
   }
 
   /* Pure surface for the headless test. */
@@ -788,6 +1012,11 @@
     lampLevel: lampLevel,
     TAU_MS: TAU_MS,
     tyreColours: tyreColours,
+    gaugeReading: gaugeReading,
+    gaugesFor: gaugesFor,
+    subAngle: subAngle,
+    LOW_LAPS: LOW_LAPS,
+    bakeKey: bakeKey,
     /** Forget the needle's state (the test drives several cars in a row). */
     reset: function () {
       shown = null;
