@@ -108,6 +108,7 @@
         var key = (kv[0] || "").trim();
         var val = (kv[1] || "").trim();
         if (VIEW_KEYS.indexOf(key) >= 0) next[key] = onOff(val);
+        if (key === "alert") alertMode = alertModeOf(val);
       }
       view = next;
       return;
@@ -122,6 +123,7 @@
           v[VIEW_KEYS[i]] = next[VIEW_KEYS[i]] === "off" ? "off" : "on";
         }
         view = v;
+        alertMode = alertModeOf(next.alert);
       });
     }
   }
@@ -133,6 +135,19 @@
    * as a different car takes over the alert.
    */
   var ALERT_HOLD_MS = 2000;
+
+  /**
+   * What the panel does to make room for the blue-flag banner (the relative's
+   * `alert` setting, or `alert=` in an OBS URL's ?relative=):
+   *   'down' — it grows downwards (the original behaviour, the default)
+   *   'up'   — it grows upwards: the bottom edge stays where it is
+   *   'row'  — it does not grow: the banner takes the place of one row
+   * Asked for by a streamer whose relative grew into the widget under it.
+   */
+  var alertMode = "down";
+  function alertModeOf(v) {
+    return v === "row" || v === "up" ? v : "down";
+  }
 
   function makeTimingCell(label) {
     var cell = document.createElement("div");
@@ -357,8 +372,9 @@
     strip.appendChild(cellDelta.parentNode);
     mount.appendChild(strip);
 
-    // Blue-flag / backmarker alert, between the timing strip and the table so it
-    // pushes nothing off-screen when it appears.
+    // Blue-flag / backmarker alert, between the timing strip and the table. It
+    // takes the place of one of the table's rows while it shows (fitAlert), so
+    // the panel never grows into whatever sits under it on stream.
     alertEl = document.createElement("div");
     alertEl.className = "relative__alert is-crit";
     alertEl.hidden = true;
@@ -832,7 +848,103 @@
         rows.delete(slot);
       }
     });
+
+    fitAlert(list, playerIdx);
+    growUp();
   }
+
+  /** The table row the banner is standing in for, or null. */
+  var droppedTr = null;
+  /** The upward shift applied for 'up' (px), and the page anchored for it. */
+  var upShift = -1;
+  var anchoredPage = null;
+
+  /**
+   * 'up': the panel keeps its BOTTOM edge where it is and grows upwards.
+   *
+   * On an OBS single-widget page the widget is anchored to the bottom of the
+   * browser source, so it grows up into the room above it there (size the
+   * source with that room). Everywhere else (the in-game layer, where a
+   * widget is pinned by its top-left corner) the panel is lifted by the
+   * banner's height while the banner shows, so its bottom stays put.
+   */
+  function growUp() {
+    var page = rootEl && typeof rootEl.closest === "function" ? rootEl.closest(".single-page") : null;
+    var anchor = alertMode === "up" ? page : null;
+    if (anchoredPage !== anchor) {
+      if (anchoredPage) {
+        anchoredPage.style.position = "";
+        anchoredPage.style.bottom = "";
+        anchoredPage.style.left = "";
+      }
+      if (anchor) {
+        anchor.style.position = "absolute";
+        anchor.style.bottom = "0";
+        anchor.style.left = "0";
+      }
+      anchoredPage = anchor;
+    }
+    var shift = 0;
+    if (alertMode === "up" && !page && !alertEl.hidden) {
+      var r = alertEl.getBoundingClientRect ? alertEl.getBoundingClientRect() : null;
+      // the banner's own height plus its 2px gap to the table
+      shift = r && r.height > 0 ? Math.round(r.height) + 2 : 0;
+    }
+    if (shift === upShift) return;
+    upShift = shift;
+    if (rootEl) rootEl.style.marginTop = shift ? -shift + "px" : "";
+  }
+
+  /**
+   * While the blue-flag banner shows, it takes the place of one of the table's
+   * own rows instead of adding a line, so the panel keeps its height. A
+   * streamer's relative grew into the widget under it on stream every time a
+   * faster car came up behind.
+   *
+   * The row given up is the car furthest from you — the least relevant one on
+   * the panel. On a tie it is the car ahead, because the car the banner is
+   * about comes from behind; and it is never that car's own row. The banner is
+   * sized to exactly the height the table loses, measured only when the row
+   * given up changes (a layout read on a change, not per frame).
+   */
+  function fitAlert(list, playerIdx) {
+    var drop = null;
+    if (alertMode === "row" && !alertEl.hidden && list.length >= 3) {
+      var last = list.length - 1;
+      var p = playerIdx >= 0 ? playerIdx : Math.floor(list.length / 2);
+      var pick = last - p > p ? last : 0;
+      if (list[pick].slotId === alertCache.slot) pick = pick === 0 ? last : 0;
+      if (pick !== p && list[pick].slotId !== alertCache.slot) {
+        var r = rows.get(list[pick].slotId);
+        drop = r ? r.tr : null;
+      }
+    }
+    if (droppedTr === drop) return;
+    if (droppedTr) droppedTr.hidden = false;
+    droppedTr = drop;
+    if (!drop) {
+      alertEl.classList.remove("is-slot");
+      alertEl.style.height = "";
+      return;
+    }
+    var table = tbody.parentNode;
+    var before = table && table.getBoundingClientRect ? table.getBoundingClientRect().height : 0;
+    drop.hidden = true;
+    var after = table && table.getBoundingClientRect ? table.getBoundingClientRect().height : 0;
+    var h = before - after;
+    alertEl.classList.add("is-slot");
+    alertEl.style.height = h > 0 ? h + "px" : "";
+  }
+
+  /* Pure surface for the headless test. */
+  window.ApexRelative = {
+    droppedRow: function () {
+      return droppedTr;
+    },
+    alertMode: function () {
+      return alertMode;
+    },
+  };
 
   window.ApexOverlay.registerWidget("relative", {
     throttleMs: 60, // snappy — gaps are dead-reckoned server-side at 30 Hz

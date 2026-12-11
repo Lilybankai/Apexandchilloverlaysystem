@@ -154,6 +154,13 @@ export interface Appearance {
    */
   mfdScreens?: MfdScreensConfig;
   /**
+   * The Classic speedo design's own options. `centre` is what sits above the
+   * needle's hub: the printed `×1000 r/min` legend, a live delta (green when
+   * gaining, red when losing), or nothing. Optional so an older app's payload
+   * leaves it alone.
+   */
+  speedoClassic?: SpeedoClassicOptions;
+  /**
    * Whether OBS Browser Sources hide themselves while the driver is not at the
    * wheel — the OBS side of the in-game layer's auto show/hide. Only the polled
    * route reads it (overlay/js/appearance.js): the in-game window is hidden by
@@ -344,6 +351,12 @@ export interface RelativeView {
   gap: 'on' | 'off';
   /** The pit-lane flag column. */
   pit: 'on' | 'off';
+  /**
+   * How the panel makes room for the blue-flag banner: grow `'down'` (the
+   * original), grow `'up'` (bottom edge stays put), or `'row'` — no growth,
+   * the banner takes one row's place. Optional so an older app leaves it.
+   */
+  alert?: 'down' | 'up' | 'row';
   /** The car number before the driver's name. */
   num: 'on' | 'off';
 }
@@ -378,6 +391,12 @@ function onOffFrom<K extends string>(
   return out;
 }
 
+/** The Classic speedo design's options — see {@link Appearance.speedoClassic}. */
+export interface SpeedoClassicOptions {
+  centre: 'rpm' | 'delta' | 'off';
+}
+const SPEEDO_CLASSIC_CENTRES = ['rpm', 'delta', 'off'] as const;
+
 /** URL the overlays read their appearance from. */
 const APPEARANCE_PATH = '/appearance.json';
 
@@ -394,6 +413,7 @@ const appearance: Appearance = {
   changeGlow: true,
   mfdAutoFade: false,
   mfdScreens: normalizeMfdScreens(undefined),
+  speedoClassic: { centre: 'rpm' },
   obsAutoHide: false,
   radarIconScale: 50,
   audioCues: true,
@@ -429,7 +449,7 @@ const appearance: Appearance = {
     ve: 'on',
     pit: 'on',
   },
-  relative: { pen: 'on', ir: 'on', lic: 'on', ve: 'on', gap: 'on', pit: 'on', num: 'on' },
+  relative: { pen: 'on', ir: 'on', lic: 'on', ve: 'on', gap: 'on', pit: 'on', num: 'on', alert: 'down' },
   speedUnit: 'kph',
   tempUnit: 'c',
 };
@@ -443,6 +463,7 @@ export function getAppearance(): Appearance {
     widgetTextScale: { ...appearance.widgetTextScale },
     standings: { ...appearance.standings },
     relative: { ...appearance.relative },
+    ...(appearance.speedoClassic ? { speedoClassic: { ...appearance.speedoClassic } } : {}),
     ...(appearance.mfdScreens
       ? { mfdScreens: { ...appearance.mfdScreens, screens: [...appearance.mfdScreens.screens] } }
       : {}),
@@ -472,6 +493,13 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
   // never the server, whose state machine is the only reader that matters.
   if (next?.mfdScreens && typeof next.mfdScreens === 'object') {
     appearance.mfdScreens = configureMfdScreens(next.mfdScreens);
+  }
+  // Named for the same reason: OBS reads it only from here.
+  if (next?.speedoClassic && typeof next.speedoClassic === 'object') {
+    const c = (next.speedoClassic as { centre?: unknown }).centre;
+    if ((SPEEDO_CLASSIC_CENTRES as readonly unknown[]).includes(c)) {
+      appearance.speedoClassic = { centre: c as SpeedoClassicOptions['centre'] };
+    }
   }
   if (typeof next?.obsAutoHide === 'boolean') {
     appearance.obsAutoHide = next.obsAutoHide;
@@ -579,7 +607,9 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
   }
   if (next?.relative && typeof next.relative === 'object') {
     const r = next.relative as Partial<RelativeView>;
-    appearance.relative = onOffFrom(r, appearance.relative, RELATIVE_SWITCHES);
+    const alert =
+      r.alert === 'down' || r.alert === 'up' || r.alert === 'row' ? r.alert : appearance.relative.alert || 'down';
+    appearance.relative = { ...onOffFrom(r, appearance.relative, RELATIVE_SWITCHES), alert };
   }
   return getAppearance();
 }

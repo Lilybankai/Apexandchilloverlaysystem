@@ -538,6 +538,18 @@
   var relativeView = null;
   var relativeListeners = [];
 
+  /**
+   * The Classic speedo's options. Read by the dial on every draw (a getter,
+   * not a subscription: the dial already re-reads its plate key per frame),
+   * so this only has to remember the latest.
+   */
+  var speedoClassic = { centre: "rpm" };
+  function applySpeedoClassic(next) {
+    if (!next || typeof next !== "object") return;
+    var c = next.centre;
+    if (c === "rpm" || c === "delta" || c === "off") speedoClassic = { centre: c };
+  }
+
   function applyRelative(next) {
     if (!next || typeof next !== "object") return;
     if (relativeView && JSON.stringify(relativeView) === JSON.stringify(next)) return;
@@ -689,6 +701,10 @@
       standingsListeners.push(cb);
       if (standings) cb(standings);
     },
+    /** The Classic speedo's options ({ centre: 'rpm' | 'delta' | 'off' }). */
+    speedoClassic: function () {
+      return speedoClassic;
+    },
     /** Subscribe to the relative panel's view settings — as onStandings. */
     onRelative: function (cb) {
       relativeListeners.push(cb);
@@ -826,6 +842,7 @@
       applyModes(appearance.widgetModes);
       applyStandings(appearance.standings);
       applyRelative(appearance.relative);
+      applySpeedoClassic(appearance.speedoClassic);
       if (!unitPinned) applySpeedUnit(appearance.speedUnit);
       if (!tempPinned) applyTempUnit(appearance.tempUnit);
       applyMfdFade(appearance.mfdAutoFade);
@@ -854,6 +871,7 @@
         applyModes(cfg.widgetModes);
         applyStandings(cfg.standings);
         applyRelative(cfg.relative);
+        applySpeedoClassic(cfg.speedoClassic);
         if (!unitPinned) applySpeedUnit(cfg.speedUnit);
         if (!tempPinned) applyTempUnit(cfg.tempUnit);
         applyMfdFade(cfg.mfdAutoFade);
