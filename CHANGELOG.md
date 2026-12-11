@@ -5,6 +5,24 @@
      app until it is renamed.
 -->
 
+## 1.3.25 — 2026-12-11
+
+Two layout choices for streamers: what sits in the middle of the Classic
+dash, and how the relative makes room for a blue flag.
+
+### Added
+
+- **A delta on the Classic dash.** The speedo cluster's Style section has a
+  new Centre setting when Classic is picked. Keep the ×1000 r/min label,
+  show your lap delta there instead (green and minus when you are gaining,
+  red and plus when you are losing, with the needle sweeping over it), or
+  show nothing.
+- **Choose how the relative makes room for a blue flag.** The relative's
+  settings have a new Blue flag line setting. Grow downwards (as before),
+  grow upwards so the bottom edge stays put, or take the place of a row so
+  the panel never changes size: the car furthest from you is covered until
+  the warning clears.
+
 ## 1.3.24 — 2026-12-11
 
 Fuel and energy on the Classic dash, tyre colours that go green when the
