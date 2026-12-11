@@ -223,7 +223,8 @@ check(
 );
 // The tooltip NAMES that window to the driver, so it is the one place the
 // constant has to be converted — as a span.
-check("but the tooltip names it in the driver's unit", /fmt\.tempSpan\(IN_WINDOW_C\)/.test(tyresSrc));
+check("but the tooltip names it in the driver's unit",
+  /fmt\.tempSpan\(WINDOW_BELOW_C\)/.test(tyresSrc) && /fmt\.tempSpan\(WINDOW_ABOVE_C\)/.test(tyresSrc));
 
 // Same trap on the GT3 plates, from the other side. Thirteen canvas designs
 // share one view model, and by the time live() runs the unit is gone — so every

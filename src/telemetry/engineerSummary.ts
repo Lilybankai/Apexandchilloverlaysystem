@@ -29,7 +29,14 @@ import {
   referencePaceTargets,
 } from './paceTargets';
 
-const TYRE_WINDOW_C = 8;
+/**
+ * The tyre window around the sim's optimum, °C: 18 under to 8 over — the same
+ * window the Tyre temps widget lights green (`widgets/tyres.js`, where the
+ * evidence for the lopsided width is written down).
+ */
+const TYRE_WINDOW_BELOW_C = 18;
+const TYRE_WINDOW_ABOVE_C = 8;
+const inTyreWindow = (d: number): boolean => d >= -TYRE_WINDOW_BELOW_C && d <= TYRE_WINDOW_ABOVE_C;
 
 export interface EngineerCar {
   name: string;
@@ -609,11 +616,11 @@ function tyreBand(frame: TelemetryFrame): string | undefined {
     return ds.length ? ds.reduce((a, b) => a + b, 0) / ds.length : undefined;
   };
   const word = (d: number): string =>
-    Math.abs(d) <= TYRE_WINDOW_C ? 'in the window' : d > 0 ? 'over' : 'under';
+    inTyreWindow(d) ? 'in the window' : d > 0 ? 'over' : 'under';
   const front = axle(0, 1);
   const rear = axle(2, 3);
   if (front !== undefined && rear !== undefined) {
-    if (Math.abs(front) <= TYRE_WINDOW_C && Math.abs(rear) <= TYRE_WINDOW_C) return 'in the window';
+    if (inTyreWindow(front) && inTyreWindow(rear)) return 'in the window';
     return `fronts ${word(front)}, rears ${word(rear)}`;
   }
   return 'temps available';

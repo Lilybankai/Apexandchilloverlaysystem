@@ -263,10 +263,13 @@ function damageWord(d: DamageState): string {
 
 /**
  * How far from the sim's single optimal temperature still counts as "in the
- * window", °C. The same ±8 the tyre widget uses (`widgets/tyres.js`) — the
+ * window", °C: 18 under to 8 over. The same window the tyre widget uses
+ * (`widgets/tyres.js`, where the evidence for the lopsided width is) — the
  * radio and the screen must agree on whether a tyre is working.
  */
-const TYRE_WINDOW_C = 8;
+const TYRE_WINDOW_BELOW_C = 18;
+const TYRE_WINDOW_ABOVE_C = 8;
+const inTyreWindow = (d: number): boolean => d >= -TYRE_WINDOW_BELOW_C && d <= TYRE_WINDOW_ABOVE_C;
 
 /** Surname-ish display name: last whitespace-separated token, for radio brevity. */
 function radioName(entry: StandingEntry): string {
@@ -980,7 +983,7 @@ export class EngineerCommands {
           return ds.length ? ds.reduce((a, b) => a + b, 0) / ds.length : undefined;
         };
         const word = (d: number): string =>
-          Math.abs(d) <= TYRE_WINDOW_C
+          inTyreWindow(d)
             ? 'in the window'
             : d > 0
               ? `about ${Math.round(d)} over`
@@ -988,7 +991,7 @@ export class EngineerCommands {
         const front = axleDelta(0, 1);
         const rear = axleDelta(2, 3);
         if (front !== undefined && rear !== undefined) {
-          if (Math.abs(front) <= TYRE_WINDOW_C && Math.abs(rear) <= TYRE_WINDOW_C) {
+          if (inTyreWindow(front) && inTyreWindow(rear)) {
             parts.push('Tyres are in the window.');
           } else {
             parts.push(`Fronts ${word(front)}, rears ${word(rear)}.`);
