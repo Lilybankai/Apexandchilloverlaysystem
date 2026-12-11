@@ -50,18 +50,27 @@
   }
 
   /**
-   * How far from the sim's optimum still counts as being in the window, °C.
+   * How far from the sim's optimum still counts as being in the window, °C —
+   * BELOW it and ABOVE it, which are not the same distance.
    *
    * The sim publishes a single optimal temperature, not a range, so the width
-   * has to come from somewhere and this is the one number here that is a
-   * judgement rather than a reading. ±8 °C is deliberately generous: a tyre a
-   * few degrees off its peak is a tyre that is working, and a band tight enough
-   * to flicker between green and amber down a straight would train the driver
-   * to ignore the lamp. Outside 2× that, the tyre is genuinely cold or genuinely
-   * overheating.
+   * has to come from somewhere and these are the numbers here that are a
+   * judgement rather than a reading. The number judged is the inner-liner
+   * temperature (what LMU's own HUD shows), and LMU's published optimum sits
+   * well above where a liner runs on a working tyre: 104 engineer calls on
+   * 92 °C mediums (Oct–Dec 2026) had a median liner of 76.5 °C and 90 % under
+   * 83 °C, and Carl's GT3 laps at Watkins Glen at full pace ran 69–82 °C. A
+   * symmetric ±8 window put green at 84 °C and up, so a tyre at pace read
+   * cold for whole stints. Green therefore reaches 18 °C under the optimum
+   * (74 °C on a 92 °C medium, Carl's call, 2026-12-11) and keeps the original
+   * 8 °C over it — overheating is still called as early as before. The near
+   * bands sit another 10 / 8 °C out; beyond them the tyre is genuinely cold
+   * or genuinely overheating.
    */
-  var IN_WINDOW_C = 8;
-  var NEAR_WINDOW_C = 16;
+  var WINDOW_BELOW_C = 18;
+  var WINDOW_ABOVE_C = 8;
+  var NEAR_BELOW_C = 28;
+  var NEAR_ABOVE_C = 16;
 
   /**
    * The lamp state for one corner: `ok` (in the window), `cold`/`hot` (near it,
@@ -75,9 +84,9 @@
   function tempLamp(tempC, optimalC, has) {
     if (!has(tempC) || !has(optimalC)) return "unknown";
     var d = tempC - optimalC;
-    if (Math.abs(d) <= IN_WINDOW_C) return "ok";
-    if (Math.abs(d) <= NEAR_WINDOW_C) return d < 0 ? "cold" : "hot";
-    return d < 0 ? "freezing" : "burning";
+    if (d >= -WINDOW_BELOW_C && d <= WINDOW_ABOVE_C) return "ok";
+    if (d < 0) return d >= -NEAR_BELOW_C ? "cold" : "freezing";
+    return d <= NEAR_ABOVE_C ? "hot" : "burning";
   }
 
   /**
@@ -272,14 +281,15 @@
     // On the cell too: when the big line is a temperature it takes the lamp's
     // colour (see .tyre[data-big="temp"] in overlay.css), not the tread's.
     ref.cell.setAttribute("data-lamp", lamp);
-    // The window is judged in Celsius (see IN_WINDOW_C) but named in whatever
-    // the driver reads, so the tooltip cannot quote the constant directly: ±8 C
-    // is ±14 F, and printing "±8°" beside a Fahrenheit optimum would describe a
-    // window four times tighter than the lamp is actually using.
+    // The window is judged in Celsius (see WINDOW_BELOW_C) but named in
+    // whatever the driver reads, so the tooltip cannot quote the constants
+    // directly: 18 C is 32 F, and printing "−18°" beside a Fahrenheit optimum
+    // would describe a window far tighter than the lamp is actually using.
     ref.led.title = fmt.has(t.optimalTempC)
       ? "Core vs optimal " +
         fmt.temp1(t.optimalTempC) +
-        " (±" + Math.round(fmt.tempSpan(IN_WINDOW_C)) + "°)"
+        " (−" + Math.round(fmt.tempSpan(WINDOW_BELOW_C)) + "° / +" +
+        Math.round(fmt.tempSpan(WINDOW_ABOVE_C)) + "°)"
       : "No optimal temperature published for this car";
   }
 
@@ -457,7 +467,14 @@
      temperature (the classic speedo dial). One judgement, one place: a second
      copy of the ±8/±16 °C window would drift from this one the first time
      either was tuned. */
-  window.ApexTyres = { tempLamp: tempLamp, tyresAge: tyresAge };
+  window.ApexTyres = {
+    tempLamp: tempLamp,
+    tyresAge: tyresAge,
+    WINDOW_BELOW_C: WINDOW_BELOW_C,
+    WINDOW_ABOVE_C: WINDOW_ABOVE_C,
+    NEAR_BELOW_C: NEAR_BELOW_C,
+    NEAR_ABOVE_C: NEAR_ABOVE_C,
+  };
 
   window.ApexOverlay.registerWidget("tyres", {
     throttleMs: 200,

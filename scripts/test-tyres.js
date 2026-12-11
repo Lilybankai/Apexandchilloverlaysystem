@@ -164,25 +164,30 @@ const set = (fl, fr, rl, rr) => ({
 console.log('1) The lamp reports the tyre against the sim\'s own optimum');
 {
   const w = mount('?tyres=map');
-  // Optimum 92: in-window is ±8, near is ±16, beyond that is cold/overheating.
+  // Optimum 92: in-window is 18 under to 8 over, near is 28 under / 16 over,
+  // beyond that is cold/overheating.
   w.update(set(
-    { tempC: 90 },   // 2° under  → in the window
-    { tempC: 78 },   // 14° under → on its way in
+    { tempC: 77 },   // 15° under → in the window (a GT3 liner at pace)
+    { tempC: 70 },   // 22° under → on its way in
     { tempC: 103 },  // 11° over  → on its way out
     { tempC: 114 },  // 22° over  → overheating
   ));
   const lamps = w.leds().map((l) => l.getAttribute('data-lamp'));
-  check('a tyre at temperature reads ok', lamps[0] === 'ok', lamps[0]);
+  check('a tyre at its running temperature reads ok', lamps[0] === 'ok', lamps[0]);
   check('one still warming reads cold', lamps[1] === 'cold', lamps[1]);
   check('one going away reads hot', lamps[2] === 'hot', lamps[2]);
   check('one well over reads burning', lamps[3] === 'burning', lamps[3]);
 
-  // The edges, because ±8 is the whole definition of "in the window".
-  w.update(set({ tempC: 84 }, { tempC: 100 }, { tempC: 83.9 }, { tempC: 100.1 }));
+  // The edges, because 18 under / 8 over is the whole definition of "in the window".
+  w.update(set({ tempC: 74 }, { tempC: 100 }, { tempC: 73.9 }, { tempC: 100.1 }));
   const edge = w.leds().map((l) => l.getAttribute('data-lamp'));
-  check('exactly 8° under is still in', edge[0] === 'ok', edge[0]);
+  check('exactly 18° under is still in (74 on a 92 medium)', edge[0] === 'ok', edge[0]);
   check('exactly 8° over is still in', edge[1] === 'ok', edge[1]);
   check('a tenth beyond is not', edge[2] === 'cold' && edge[3] === 'hot', edge[2] + '/' + edge[3]);
+  w.update(set({ tempC: 64 }, { tempC: 108 }, { tempC: 63.9 }, { tempC: 108.1 }));
+  const near = w.leds().map((l) => l.getAttribute('data-lamp'));
+  check('cold reaches 28° under, hot 16° over', near[0] === 'cold' && near[1] === 'hot', near[0] + '/' + near[1]);
+  check('past them: freezing / burning', near[2] === 'freezing' && near[3] === 'burning', near[2] + '/' + near[3]);
 }
 
 console.log('\n2) With no published optimum the lamp says nothing');

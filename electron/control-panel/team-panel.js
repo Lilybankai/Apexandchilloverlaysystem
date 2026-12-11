@@ -762,8 +762,9 @@
       const right = key.endsWith('Right');
       if (!t) return `<div class="team-tyre"><div class="team-tyre__corner">${label}</div><div class="team-tyre__wear">${dash}</div></div>`;
       const band = wearBand(t.wear);
+      // The Tyre temps widget's window: 18 °C under the optimum to 8 over.
       const inWindow = known(t.tempC) && known(t.optimalTempC)
-        ? Math.abs(t.tempC - t.optimalTempC) <= 8 : null;
+        ? t.tempC - t.optimalTempC >= -18 && t.tempC - t.optimalTempC <= 8 : null;
       return `
         <div class="team-tyre${band ? ` team-band--${band}` : ''}${right ? ' team-tyre--right' : ''}">
           ${wheelSvg(t, key, right)}

@@ -512,7 +512,7 @@ const FRAME = {
     tyres: {
       frontLeft: { tempC: 85, optimalTempC: 85, wear: 0.9, pressureKpa: 172, compound: 'Medium' },
       frontRight: { tempC: 102, optimalTempC: 85, wear: 0.3, pressureKpa: 173 },
-      rearLeft: { tempC: 60, optimalTempC: 85, wear: 0.1, pressureKpa: 170 },
+      rearLeft: { tempC: 55, optimalTempC: 85, wear: 0.1, pressureKpa: 170 },
       rearRight: { tempC: 90, optimalTempC: 85, wear: 0.5, pressureKpa: 171 },
     },
   },
@@ -628,8 +628,12 @@ function pureHelpers() {
 
   const tyres = read('overlay', 'js', 'widgets', 'tyres.js');
   const num = (re) => Number((tyres.match(re) || [])[1]);
-  check('tyre window matches the Tyre Temps widget', num(/var IN_WINDOW_C = (\d+)/) === P.IN_WINDOW_C, P.IN_WINDOW_C);
-  check('tyre near-window matches too', num(/var NEAR_WINDOW_C = (\d+)/) === P.NEAR_WINDOW_C, P.NEAR_WINDOW_C);
+  check('tyre window matches the Tyre Temps widget (under / over)',
+    num(/var WINDOW_BELOW_C = (\d+)/) === P.WINDOW_BELOW_C && num(/var WINDOW_ABOVE_C = (\d+)/) === P.WINDOW_ABOVE_C,
+    P.WINDOW_BELOW_C + '/' + P.WINDOW_ABOVE_C);
+  check('tyre near-window matches too',
+    num(/var NEAR_BELOW_C = (\d+)/) === P.NEAR_BELOW_C && num(/var NEAR_ABOVE_C = (\d+)/) === P.NEAR_ABOVE_C,
+    P.NEAR_BELOW_C + '/' + P.NEAR_ABOVE_C);
   check('wear buckets match (> 0.4 good, > 0.15 low)', /w > 0\.4\) return "good"/.test(tyres) && /w > 0\.15\) return "low"/.test(tyres) &&
     P.wearBucket(0.41) === 'good' && P.wearBucket(0.4) === 'low' && P.wearBucket(0.15) === 'crit');
   const e = P.energyView({ levelLiters: -1, virtualEnergyPct: 40, pitThisLap: true, pitThisLapReason: 'energy' });

@@ -95,19 +95,22 @@
 
   /*
    * Tyre colours — the SAME thresholds as the Tyre Temps widget
-   * (widgets/tyres.js IN_WINDOW_C / NEAR_WINDOW_C / wearBucket), so a corner
+   * (widgets/tyres.js WINDOW_BELOW_C / WINDOW_ABOVE_C / NEAR_BELOW_C /
+   * NEAR_ABOVE_C / wearBucket), so a corner
    * reads the same colour on both. scripts/test-mfd-screens.js reads tyres.js
    * and fails if the two drift apart.
    */
-  var IN_WINDOW_C = 8;
-  var NEAR_WINDOW_C = 16;
+  var WINDOW_BELOW_C = 18;
+  var WINDOW_ABOVE_C = 8;
+  var NEAR_BELOW_C = 28;
+  var NEAR_ABOVE_C = 16;
 
   function tempLamp(tempC, optimalC) {
     if (!has(tempC) || !has(optimalC)) return "unknown";
     var d = tempC - optimalC;
-    if (Math.abs(d) <= IN_WINDOW_C) return "ok";
-    if (Math.abs(d) <= NEAR_WINDOW_C) return d < 0 ? "cold" : "hot";
-    return d < 0 ? "freezing" : "burning";
+    if (d >= -WINDOW_BELOW_C && d <= WINDOW_ABOVE_C) return "ok";
+    if (d < 0) return d >= -NEAR_BELOW_C ? "cold" : "freezing";
+    return d <= NEAR_ABOVE_C ? "hot" : "burning";
   }
 
   function wearBucket(w) {
@@ -469,8 +472,10 @@
     IDS: IDS,
     LABELS: LABELS,
     REL_EACH_SIDE: REL_EACH_SIDE,
-    IN_WINDOW_C: IN_WINDOW_C,
-    NEAR_WINDOW_C: NEAR_WINDOW_C,
+    WINDOW_BELOW_C: WINDOW_BELOW_C,
+    WINDOW_ABOVE_C: WINDOW_ABOVE_C,
+    NEAR_BELOW_C: NEAR_BELOW_C,
+    NEAR_ABOVE_C: NEAR_ABOVE_C,
     relativeWindow: relativeWindow,
     veBySlot: veBySlot,
     isMulticlass: isMulticlass,
