@@ -330,6 +330,16 @@
       "builtAt": "2026-08-05T16:14:19.838Z"
     },
     {
+      "key": "watkins-glen-international-5450",
+      "name": "Watkins Glen International",
+      "config": "Watkins Glen International",
+      "lengthM": 5454.9,
+      "halfWidthM": 6,
+      "binM": 6,
+      "points": 909,
+      "builtAt": "2026-12-08T20:51:39.241Z"
+    },
+    {
       "key": "weathertech-raceway-laguna-seca-3590",
       "name": "WeatherTech Raceway Laguna Seca",
       "config": "WeatherTech Raceway Laguna Seca",

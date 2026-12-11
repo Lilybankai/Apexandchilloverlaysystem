@@ -62,7 +62,7 @@ import { lapDir, readDay, dayStamp } from './lapLog';
 import type { CompletedTrace, TraceFile } from './lapTrace';
 import { readTrace, traceDir } from './lapTrace';
 import type { TrackMapPath } from './trackMap';
-import { loadTrackMap, trackKey } from './trackMap';
+import { loadTrackMap, trackKey, trackMapExists } from './trackMap';
 
 /* -------------------------------------------------------------------------- */
 /*  Shapes                                                                    */
@@ -157,11 +157,39 @@ export interface LapDetailResult {
  * never publishes one (its REST feed names only the venue), so in practice the
  * layout has to be carried by the name or by the length; the same limitation
  * `referencePace.ts` documents, and not one this function can fix.
+ *
+ * ## A whole-metre length on a ten-metre boundary
+ * The map is keyed on the sim's own length rounded to ten metres, but the lap
+ * record keeps that length rounded to a METRE first. On a length that rounds
+ * to an x5 (Watkins Glen: map 5454.9 → `-5450`, lap 5455 → `-5460`) the two
+ * roundings land in different buckets and the map was never found — no circuit
+ * in Review, the compare or the coach, with the map sitting right there on
+ * disk. So when the metre-rounded length could belong to either bucket, both
+ * are candidates and the one with a map wins; with neither (or both), the
+ * plain key, as before. `exists` is injectable for tests.
  */
 export function mapKeyForLap(
   lap: Pick<LapRecord, 'track' | 'trackConfig' | 'trackLengthM'> & { sim?: string; trackKey?: string },
+  exists: (key: string) => boolean = trackMapExists,
 ): string {
   const len = Number(lap.trackLengthM) || 0;
+  const key = (at: number): string => mapKeyAt(lap, at);
+  const plain = key(len);
+  // Only a whole number can be the record's metre rounding; a fractional
+  // length is the sim's own, and its bucket is the map's.
+  if (!(len > 0) || !Number.isInteger(len)) return plain;
+  const lo = key(len - 0.5);
+  const hi = key(len + 0.5);
+  if (lo === hi) return plain;
+  const other = plain === lo ? hi : lo;
+  return exists(plain) || !exists(other) ? plain : other;
+}
+
+/** {@link mapKeyForLap}'s key for one candidate length. */
+function mapKeyAt(
+  lap: Pick<LapRecord, 'track' | 'trackConfig'> & { sim?: string; trackKey?: string },
+  len: number,
+): string {
   if (lap.sim === 'r3e') {
     // RaceRoom laps carry the layout in their board key (`r3e-<layoutId>`), and
     // the map is learned under that same name (`r3e/r3eMapRadar.ts`) — the

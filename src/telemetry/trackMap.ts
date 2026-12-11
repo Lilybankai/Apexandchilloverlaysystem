@@ -832,6 +832,19 @@ export function resetBuiltinTrackMapDir(): void {
 }
 
 /**
+ * Whether a circuit is on disk under `key`, this machine's own or bundled —
+ * without reading or validating it. For choosing between two candidate keys
+ * (`lapDetail.mapKeyForLap`), never as a promise that {@link loadTrackMap}
+ * will draw it.
+ */
+export function trackMapExists(key: string, dir = trackMapDir()): boolean {
+  const name = `${safeName(key)}.json`;
+  if (fs.existsSync(path.join(dir, name))) return true;
+  const bundle = builtinTrackMapDir();
+  return !!bundle && fs.existsSync(path.join(bundle, name));
+}
+
+/**
  * Read a circuit: this machine's own first, the bundled one after that, `null`
  * when there is neither (or neither is fit to draw).
  *

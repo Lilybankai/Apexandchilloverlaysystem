@@ -525,5 +525,32 @@ function evenTrace(points, lapSec) {
   fs.rmSync(root, { recursive: true, force: true });
 }
 
+console.log('\nmapKeyForLap: a whole-metre length on a ten-metre boundary');
+{
+  // Watkins Glen, 2026-12-10: the map learned at 5454.9 m is `-5450`, the lap
+  // record keeps 5455 m, and trackKey(5455) is `-5460` — the map was never found.
+  const wg = { sim: 'lmu', track: 'Watkins Glen International', trackLengthM: 5455 };
+  const has = (...keys) => (k) => keys.includes(k);
+  check('the boundary: the bucket below wins when only it has a map',
+    D.mapKeyForLap(wg, has('watkins-glen-international-5450')) === 'watkins-glen-international-5450',
+    D.mapKeyForLap(wg, has('watkins-glen-international-5450')));
+  check('…the plain key when it has one',
+    D.mapKeyForLap(wg, has('watkins-glen-international-5460')) === 'watkins-glen-international-5460');
+  check('…the plain key when both do',
+    D.mapKeyForLap(wg, has('watkins-glen-international-5450', 'watkins-glen-international-5460')) === 'watkins-glen-international-5460');
+  check('…the plain key when neither does (as before)',
+    D.mapKeyForLap(wg, has()) === 'watkins-glen-international-5460');
+  let asked = 0;
+  const counting = () => { asked += 1; return false; };
+  D.mapKeyForLap({ track: 'Spa', trackLengthM: 6982 }, counting);
+  D.mapKeyForLap({ track: 'Spa', trackLengthM: 6985.4 }, counting);
+  check('off the boundary, no disk is consulted', asked === 0, asked);
+  check('a fractional length is its own bucket, off the boundary too',
+    D.mapKeyForLap({ track: 'Spa', trackLengthM: 6985.4 }, counting) === 'spa-6990');
+  check('the other sims take the same fallback',
+    D.mapKeyForLap({ sim: 'r3e', trackKey: 'r3e-1234', track: 'X', trackLengthM: 3605 }, has('r3e-1234-3600')) === 'r3e-1234-3600');
+  check('no length: no fallback', D.mapKeyForLap({ track: '', trackLengthM: 0 }, has('unknown-0')) === 'unknown-0');
+}
+
 console.log(`\ntest-lapdetail: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
