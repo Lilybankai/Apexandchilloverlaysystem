@@ -5,6 +5,46 @@
      app until it is renamed.
 -->
 
+## 1.3.25-beta.1 — 2026-12-11
+
+The beta moves above stable 1.3.24, which brings the Classic dash's fuel and
+energy gauges, the new tyre colours and the Watkins Glen map to everyone.
+Nothing changes for beta testers: RaceRoom, the iRacing work and everything
+from 1.3.24-beta.2 are still here.
+
+### Changed
+
+- **Built on stable 1.3.24**, so the beta stays ahead of it. Everything new
+  in 1.3.24 is listed under 1.3.24 below.
+
+## 1.3.24 — 2026-12-11
+
+Fuel and energy on the Classic dash, tyre colours that go green when the
+tyres are working, and Watkins Glen's map in Review.
+
+### Added
+
+- **Fuel and energy on the Classic dash.** Two small gauges sit either side
+  of the needle: fuel on the left, virtual energy on the right. Each shows
+  how full it is and how many laps it is good for, and turns red under two
+  laps. Cars with no virtual energy show the fuel gauge only.
+
+### Changed
+
+- **Tyre colours go green sooner.** A tyre now counts as in its window from
+  18 °C under the game's optimal temperature (74 °C on medium tyres), up to
+  8 °C over it. Before, green started 8 °C under, so tyres at normal racing
+  temperature showed as cold for whole stints. The Tyre temps widget, the
+  Classic dash, MFD Screens, the Team tab and the race engineer all use the
+  new window.
+
+### Fixed
+
+- **Watkins Glen has its map in Review, the lap compare and the race log.**
+  Laps at some circuits showed no map because the lap and the saved map
+  rounded the track length differently. That is fixed for every circuit.
+  Watkins Glen's map now also comes with the app.
+
 ## 1.3.24-beta.2 — 2026-12-11
 
 Fuel and energy on the Classic dash, tyre colours that go green when the
