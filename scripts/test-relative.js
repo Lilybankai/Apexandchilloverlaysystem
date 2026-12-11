@@ -88,6 +88,14 @@ function makeElement(tag) {
       c.parentNode = null;
       return c;
     },
+    /** Layout, faked: a table is 30px a visible row, the banner 24px. */
+    getBoundingClientRect() {
+      let height = 0;
+      if (tag === 'table') {
+        for (const body of this.children) for (const tr of body.children) if (!tr.hidden) height += 30;
+      } else if (/relative__alert/.test(this.className)) height = this.hidden ? 0 : 24;
+      return { height, width: 300 };
+    },
     setAttribute(k, v) {
       this.attrs[k] = String(v);
     },
@@ -207,6 +215,12 @@ function mount(search) {
     return out;
   };
   return {
+    root,
+    win: sandbox.window,
+    alertEl: () => all((e) => /relative__alert/.test(e.className))[0],
+    /** The table's rows as drawn: slot ids of the visible ones, in order. */
+    visibleRows: () =>
+      all((e) => e.tagName === 'tbody')[0].children.filter((tr) => !tr.hidden).length,
     push: (v) => onRelative && onRelative(v),
     update: (relative) =>
       widget.update({ relative, standings: relative, player: {}, session: {} }, ctx),
@@ -309,6 +323,57 @@ console.log('\nThe stylesheet');
   ]) {
     check(`.${cls}[hidden] collapses on the OBS pages`, css.includes(`.${cls}[hidden]`));
   }
+}
+
+/* -------------------------------------------------------------------------- */
+console.log('\nMaking room for the blue-flag line');
+{
+  // Car 5 (behind) is a faster class we owe a move to.
+  const blue = () => field({ 5: { yieldTo: true, carClass: 'HYP', relativeGapSec: -0.8 } });
+
+  const d = mount();
+  check('default: grows downwards (the original)', d.win.ApexRelative.alertMode() === 'down');
+  d.update(blue());
+  check('down: the banner shows and every row stays', !d.alertEl().hidden && d.visibleRows() === 5, d.visibleRows());
+  check('down: the panel is not lifted', !d.root.style.marginTop);
+
+  const r = mount();
+  r.push({ alert: 'row' });
+  r.update(field());
+  check('row: no banner, all five rows', r.alertEl().hidden && r.visibleRows() === 5);
+  r.update(blue());
+  check('row: the banner takes one row\'s place', !r.alertEl().hidden && r.visibleRows() === 4, r.visibleRows());
+  const dropped = r.win.ApexRelative.droppedRow();
+  check('…the furthest car from you, ahead on a tie (never the car behind it warns about)',
+    dropped && r.root && dropped === all0(r, 0), dropped && dropped.className);
+  check('…and the banner is exactly that row\'s height', r.alertEl().style.height === '30px', r.alertEl().style.height);
+  r.update(field({ 1: { yieldTo: true, carClass: 'HYP', relativeGapSec: 2.5 } }));
+  check('the car the banner is about keeps its row (the other end goes)',
+    r.win.ApexRelative.droppedRow() === all0(r, 4), r.visibleRows());
+  r.update(field());
+  r.update(field()); // hold expires only after ALERT_HOLD_MS; force it below
+  r.alertEl().hidden = true;
+  r.update(field());
+  check('banner gone: the row comes back', r.visibleRows() === 5 && !r.alertEl().style.height, r.visibleRows());
+
+  const u = mount();
+  u.push({ alert: 'up' });
+  u.update(blue());
+  check('up: lifted by the banner and its gap, so the bottom edge stays put', u.root.style.marginTop === '-26px', u.root.style.marginTop);
+  check('up: every row stays', u.visibleRows() === 5);
+
+  const pinned = mount('?relative=alert=row');
+  pinned.push({ alert: 'down' });
+  check('an OBS URL can pin it (?relative=alert=row), deaf to the app', pinned.win.ApexRelative.alertMode() === 'row');
+}
+
+function all0(w, i) {
+  const tbody = (function find(e) {
+    if (e.tagName === 'tbody') return e;
+    for (const c of e.children) { const f = find(c); if (f) return f; }
+    return null;
+  })(w.root);
+  return tbody.children[i];
 }
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

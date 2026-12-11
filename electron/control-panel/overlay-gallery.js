@@ -103,7 +103,7 @@
       search, // #ov-search
       chips, // #ov-cats
       none, // #ov-none
-      rows, // { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow }
+      rows, // { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow, speedoClassicRow }
       icon, // (name) => svg markup
       setObs, // async (id, on)
       setIngame, // async (id, on)
@@ -460,6 +460,8 @@
         s.body.appendChild(rows.designRow(o));
         // The MFD's Screens editor hides itself unless STYLE is Screens.
         if (o.mfdScreens && rows.mfdScreensRow) s.body.appendChild(rows.mfdScreensRow(o));
+        // The Classic speedo's Centre choice hides itself unless STYLE is Classic.
+        if (o.speedoClassic && rows.speedoClassicRow) s.body.appendChild(rows.speedoClassicRow(o));
         secs.appendChild(s.d);
       }
       if (o.view || o.relativeView) {

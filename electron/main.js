@@ -619,6 +619,11 @@ function defaultSettings() {
     // there (0 = never). Used only when the MFD's Style is Screens. Normalised
     // by server/mfdScreens, which also runs the page state machine.
     mfdScreens: { screens: ['relative', 'pit', 'tyres', 'energy', 'aids'], home: 'relative', returnSec: 8 },
+    // The Classic speedo's options. `centre` is what sits above the hub:
+    // 'rpm' (the printed ×1000 r/min legend), 'delta' (a live delta, green
+    // gaining / red losing, under the needle) or 'off'. Asked for by a
+    // streamer, 2026-12-11. Used only when the speedo's Style is Classic.
+    speedoClassic: { centre: 'rpm' },
     // Radar car-icon size, 30..150 (percent). This is the radar's ZOOM: it sets
     // the display range (100% = the classic 18 m, 50% = 36 m and therefore
     // half-size cars), because the icons are drawn at the cars' real footprint
@@ -788,6 +793,10 @@ function defaultSettings() {
       gap: 'on', // 'on' | 'off'
       pit: 'on', // 'on' | 'off'
       num: 'on', // 'on' | 'off'
+      // Making room for the blue-flag banner: 'down' grows the panel downwards
+      // (the original), 'up' grows it upwards (bottom edge stays put), 'row'
+      // does not grow — the banner takes the place of one row.
+      alert: 'down',
     },
     // Wheel/controller bindings:
     //   { [actionId]: { inc?: {device, button}, dec?: {device, button} } }
@@ -1061,6 +1070,7 @@ function loadSettings() {
     mfdAutoFade:
       typeof stored.mfdAutoFade === 'boolean' ? stored.mfdAutoFade : defaults.mfdAutoFade,
     mfdScreens: normalizeMfdScreens(stored.mfdScreens, defaults.mfdScreens),
+    speedoClassic: normalizeSpeedoClassic(stored.speedoClassic),
     radarIconScale: clamp(stored.radarIconScale, 30, 150, defaults.radarIconScale),
     audioCues: typeof stored.audioCues === 'boolean' ? stored.audioCues : defaults.audioCues,
     audioVolume: clamp(stored.audioVolume, 0, 100, defaults.audioVolume),
@@ -1172,6 +1182,7 @@ function normalizeRelative(stored) {
     gap: from.gap === 'off' ? 'off' : d.gap,
     pit: from.pit === 'off' ? 'off' : d.pit,
     num: from.num === 'off' ? 'off' : d.num,
+    alert: from.alert === 'row' || from.alert === 'up' ? from.alert : d.alert,
   };
 }
 
@@ -1188,6 +1199,13 @@ function normalizeMfdScreens(raw, fallback) {
     const d = fallback || defaultSettings().mfdScreens;
     return { ...d, screens: [...d.screens] };
   }
+}
+
+/** The Classic speedo's options, with anything unrecognised back to its default. */
+const SPEEDO_CLASSIC_CENTRES = ['rpm', 'delta', 'off'];
+function normalizeSpeedoClassic(raw) {
+  const centre = raw && SPEEDO_CLASSIC_CENTRES.includes(raw.centre) ? raw.centre : 'rpm';
+  return { centre };
 }
 
 /**
@@ -2265,6 +2283,7 @@ function appearancePayload(s) {
     changeGlow: s.changeGlow,
     mfdAutoFade: !!s.mfdAutoFade,
     mfdScreens: s.mfdScreens || defaultSettings().mfdScreens,
+    speedoClassic: normalizeSpeedoClassic(s.speedoClassic),
     // Deliberate demo mode is a preview with no session to key off, so it never
     // hides — the rule ingameShouldBeVisible applies to the in-game layer. The
     // FALLBACK to demo (LMU closed) is not exempt: the page sees connected:false
@@ -2314,6 +2333,7 @@ function applySettings(partial) {
     partial.widgetTextScale !== undefined ||
     partial.standings !== undefined ||
     partial.relative !== undefined ||
+    partial.speedoClassic !== undefined ||
     partial.speedUnit !== undefined ||
     partial.tempUnit !== undefined
   ) {
@@ -2810,6 +2830,8 @@ function overlaysForUi() {
     relativeView: o.id === 'relative' ? settings.relative : undefined,
     // The MFD's Screens list/order/return delay, for its card's Screens editor.
     mfdScreens: o.id === 'mfd' ? settings.mfdScreens : undefined,
+    // The Classic speedo's options, for its Centre dropdown.
+    speedoClassic: o.id === 'speedo' ? settings.speedoClassic : undefined,
     // The selected design for widgets that declare `designs` in the catalog —
     // absent from settings means the first (default) entry.
     design: o.designs ? settings.widgetModes[o.id] || o.designs[0].id : undefined,
@@ -4300,6 +4322,9 @@ function registerIpc() {
           relative: { ...current.relative, ...partial.relative },
         });
       }
+      if (partial.speedoClassic && typeof partial.speedoClassic === 'object') {
+        next.speedoClassic = normalizeSpeedoClassic({ ...current.speedoClassic, ...partial.speedoClassic });
+      }
       if (partial.speedUnit === 'kph' || partial.speedUnit === 'mph') {
         next.speedUnit = partial.speedUnit;
       }
@@ -4384,6 +4409,7 @@ function registerIpc() {
       JSON.stringify(next.widgetModes) !== JSON.stringify(current.widgetModes) ||
       JSON.stringify(next.standings) !== JSON.stringify(current.standings) ||
       JSON.stringify(next.relative) !== JSON.stringify(current.relative) ||
+      JSON.stringify(next.speedoClassic) !== JSON.stringify(current.speedoClassic) ||
       next.speedUnit !== current.speedUnit ||
       next.tempUnit !== current.tempUnit
     ) {

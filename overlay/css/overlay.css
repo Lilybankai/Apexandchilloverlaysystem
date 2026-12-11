@@ -1214,6 +1214,16 @@
   animation: relative-alert-pulse 1s steps(2, jump-none) infinite;
 }
 @keyframes relative-alert-pulse { 50% { opacity: 0.55; } }
+/* Standing in for a table row (relative.js fitAlert): exactly that row's
+   height, set inline, so the panel does not grow when the banner appears. */
+.relative__alert.is-slot {
+  box-sizing: border-box;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  display: flex;
+  align-items: center;
+}
 
 .relative__table {
   width: 100%;

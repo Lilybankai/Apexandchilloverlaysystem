@@ -134,7 +134,7 @@
       search: $('#ov-search'),
       chips: $('#ov-cats'),
       none: $('#ov-none'),
-      rows: { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow },
+      rows: { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow, speedoClassicRow },
       icon: (name) => (window.apexIcon ? window.apexIcon(name) : ''),
       setObs: (id, on) => toggleOverlay(id, on),
       setIngame: async (id, on) => {
@@ -1054,6 +1054,39 @@
     penHead.appendChild(penLabel);
     penHead.appendChild(pen);
     wrap.appendChild(penHead);
+    // Making room for the blue-flag banner (relative.js alertMode).
+    const alertSel = document.createElement('select');
+    alertSel.className = 'field__input field__input--inline';
+    alertSel.id = 'relative-alert';
+    for (const [value, text] of [
+      ['down', 'Grow downwards'],
+      ['up', 'Grow upwards'],
+      ['row', 'Take the place of a row'],
+    ]) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = text;
+      alertSel.appendChild(opt);
+    }
+    alertSel.value = v.alert === 'row' || v.alert === 'up' ? v.alert : 'down';
+    alertSel.title =
+      'When a faster car arrives a blue-flag line appears above the table. Grow ' +
+      'downwards or upwards to make room for it, or keep the panel the same size ' +
+      'and give up the row furthest from you while it shows. Growing upwards keeps ' +
+      'the bottom edge still; in OBS, leave room above the widget in the source';
+    alertSel.setAttribute('aria-label', 'Relative: making room for the blue-flag line');
+    alertSel.addEventListener('change', () => {
+      void window.apex.updateSettings({ relative: { alert: alertSel.value } });
+    });
+    const alertLabel = document.createElement('span');
+    alertLabel.className = 'ovcard__bg-label';
+    alertLabel.textContent = 'BLUE FLAG LINE';
+    const alertHead = document.createElement('div');
+    alertHead.className = 'ovcard__view-head';
+    alertHead.appendChild(alertLabel);
+    alertHead.appendChild(alertSel);
+    wrap.appendChild(alertHead);
+
     return wrap;
   }
 
@@ -1246,6 +1279,60 @@
     }
     mfdScreensRow.rows.set(o.id, wrap);
     return wrap;
+  }
+
+  /**
+   * The Classic speedo's Centre choice: what sits above the needle's hub —
+   * the printed ×1000 r/min, a live delta, or nothing. Shown only while the
+   * speedo's Style is Classic, following the STYLE dropdown live the way the
+   * MFD's Screens editor does.
+   */
+  function speedoClassicRow(o) {
+    const CHOICES = [
+      ['rpm', '×1000 r/min'],
+      ['delta', 'Delta (green gaining, red losing)'],
+      ['off', 'Nothing'],
+    ];
+    const row = document.createElement('div');
+    row.className = 'ovcard__bg';
+    const label = document.createElement('span');
+    label.className = 'ovcard__bg-label';
+    label.textContent = 'CENTRE';
+    const select = document.createElement('select');
+    select.className = 'field__input field__input--inline';
+    select.id = `speedo-centre-${o.id}`;
+    for (const [value, text] of CHOICES) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = text;
+      select.appendChild(opt);
+    }
+    const cur = o.speedoClassic && o.speedoClassic.centre;
+    select.value = CHOICES.some((c) => c[0] === cur) ? cur : 'rpm';
+    select.title = 'What the Classic dial shows above the needle — applies live, in OBS and in game';
+    select.setAttribute('aria-label', `${o.label} centre readout`);
+    select.addEventListener('change', () => {
+      void window.apex.updateSettings({ speedoClassic: { centre: select.value } });
+    });
+    row.appendChild(label);
+    row.appendChild(select);
+
+    // Every copy of the row follows the STYLE dropdown: the page holds more
+    // than one (the card list and the gallery's detail page), and tracking
+    // only the newest left the detail page's copy hidden after a re-render.
+    row.hidden = o.design !== 'classic';
+    row.dataset.speedoCentreFor = o.id;
+    if (!speedoClassicRow.listening) {
+      speedoClassicRow.listening = true;
+      document.addEventListener('change', (e) => {
+        const m = /^design-(.+)$/.exec((e.target && e.target.id) || '');
+        if (!m) return;
+        for (const r of document.querySelectorAll('[data-speedo-centre-for]')) {
+          if (r.dataset.speedoCentreFor === m[1]) r.hidden = e.target.value !== 'classic';
+        }
+      });
+    }
+    return row;
   }
 
   /**
@@ -1730,6 +1817,7 @@
     if (o.view) li.appendChild(standingsRow(o));
     if (o.relativeView) li.appendChild(relativeRow(o));
     if (o.mfdScreens) li.appendChild(mfdScreensRow(o));
+    if (o.speedoClassic) li.appendChild(speedoClassicRow(o));
     li.appendChild(foot);
     li.appendChild(resetBtn);
     return li;

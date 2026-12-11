@@ -47,6 +47,15 @@
  * car for that, like the scale. Under LOW_LAPS of range the gauge's bar and
  * figure turn red; a gauge whose budget runs out first is the one that turns.
  *
+ * ## The centre is the driver's choice
+ * Above the hub sits the printed `×1000 r/min` legend, a live DELTA, or
+ * nothing — the speedo's Centre setting (appearance `speedoClassic.centre`).
+ * The delta is the lap delta the Delta widget shows, as a signed number:
+ * green while gaining, red while losing, drawn UNDER the needle so the needle
+ * sweeps across it like a real pointer over a printed face. Asked for by a
+ * streamer who cropped the Delta bar over the legend and found the needle
+ * went behind it.
+ *
  * Built on the shared canvas kit in speedo-gt3.js. The BG slider fades the
  * bezel, face and LCD glass; the printed scale, needle and readouts stay.
  */
@@ -78,6 +87,9 @@
   var FLASH_MS = 110;
 
   var FD = "Bahnschrift, 'DIN Alternate', 'Segoe UI Semibold', Arial, sans-serif";
+
+  /** Baseline of the centre delta readout, between the shift lamp and the hub. */
+  var DELTA_Y = 256;
 
   var LCD = { x: 204, y: 346, w: 192, h: 76 };
   var LAMP = { x: CX, y: 172, r: 11 };
@@ -431,8 +443,34 @@
     g.restore();
   }
 
+  /** What sits above the hub: 'rpm' (the legend), 'delta' or 'off'. */
+  function centreChoice() {
+    var A = window.ApexAppearance;
+    var c = A && typeof A.speedoClassic === "function" ? (A.speedoClassic() || {}).centre : null;
+    return c === "delta" || c === "off" ? c : "rpm";
+  }
+
+  /**
+   * The centre delta as printed: a true minus or a plus, two decimals under
+   * ten seconds and one above, capped at 99.9. Null when there is no delta.
+   */
+  function deltaText(d) {
+    if (typeof d !== "number" || !isFinite(d)) return null;
+    var a = Math.abs(d);
+    var s = a >= 99.95 ? "99.9" : a >= 9.995 ? a.toFixed(1) : a.toFixed(2);
+    if (Number(s) === 0) return "0.00";
+    return (d < 0 ? "−" : "+") + s;
+  }
+
+  /** Green gaining, red losing, plain at zero — the Delta widget's colours. */
+  function deltaColour(d) {
+    var t = tok();
+    if (typeof d !== "number" || !isFinite(d) || Math.abs(d) < 0.005) return "#f4efe4";
+    return d < 0 ? t.gain : t.loss;
+  }
+
   /** The printed scale: ticks, red band, numerals, legend. Full strength. */
-  function bakeScale(g, sc) {
+  function bakeScale(g, sc, centre) {
     var step = sc.major / sc.sub;
     var n = Math.round(sc.top / step);
     var ink = "#f2efe8";
@@ -485,12 +523,14 @@
 
     condensed(g, false);
 
-    /* legend */
-    g.fillStyle = "rgba(242,239,232,.62)";
-    g.font = "500 17px " + FD;
-    g.fillText("×1000", CX, 234);
-    g.font = "500 14px " + FD;
-    g.fillText("r/min", CX, 254);
+    /* legend — only when the centre is not given over to the delta (or off) */
+    if (centre === "rpm") {
+      g.fillStyle = "rgba(242,239,232,.62)";
+      g.font = "500 17px " + FD;
+      g.fillText("×1000", CX, 234);
+      g.font = "500 14px " + FD;
+      g.fillText("r/min", CX, 254);
+    }
     g.textBaseline = "alphabetic";
   }
 
@@ -657,7 +697,7 @@
       for (i = 0; i < gs.length; i++) bakeSubWell(g, gs[i].side);
       g.restore();
     }
-    bakeScale(g, sc);
+    bakeScale(g, sc, centreChoice());
     for (i = 0; i < gs.length; i++) bakeSubScale(g, gs[i]);
   }
 
@@ -809,6 +849,28 @@
     }
   }
 
+  /** The centre delta, under the needle. */
+  function drawDelta(g, v, s) {
+    var text = deltaText(v.delta);
+    g.save();
+    g.textAlign = "center";
+    g.textBaseline = "alphabetic";
+    condensed(g, true);
+    g.font = "600 48px " + FD;
+    if (text === null) {
+      g.fillStyle = "rgba(242,239,232,.3)";
+      g.fillText("—", CX, DELTA_Y);
+    } else {
+      var col = deltaColour(v.delta);
+      g.fillStyle = col;
+      g.shadowColor = col;
+      g.shadowBlur = 6 * s;
+      g.fillText(text, CX, DELTA_Y);
+    }
+    condensed(g, false);
+    g.restore();
+  }
+
   /** The needle, pointing straight up in its own frame; tip at -R. */
   function pointerPath(g) {
     g.beginPath();
@@ -934,6 +996,7 @@
     drawLcd(g, v, s);
     drawTyres(g, v);
     drawGauges(g, v, s);
+    if (v.centre === "delta") drawDelta(g, v, s);
     drawNeedle(g, a, s);
     drawCap(g, s);
     drawGlass(g, K.pa);
@@ -978,6 +1041,9 @@
     lastT = t;
     v.needle = Math.round((shown / sc.top) * 4000) / 4000;
 
+    /* read here so a change of the Centre setting repaints the live layer */
+    v.centre = centreChoice();
+
     var lamp = lampLevel(v.revFrac || 0, t);
     v.lamp = lamp.level;
 
@@ -999,7 +1065,7 @@
 
   function bakeKey(v) {
     var sc = dialScale(v.maxRpm);
-    return sc.top + "|" + sc.major + "|" + sc.redFrom + "|" + gaugesFor(v).length;
+    return sc.top + "|" + sc.major + "|" + sc.redFrom + "|" + gaugesFor(v).length + "|" + centreChoice();
   }
 
   /* Pure surface for the headless test. */
@@ -1017,6 +1083,9 @@
     subAngle: subAngle,
     LOW_LAPS: LOW_LAPS,
     bakeKey: bakeKey,
+    deltaText: deltaText,
+    deltaColour: deltaColour,
+    centreChoice: centreChoice,
     /** Forget the needle's state (the test drives several cars in a row). */
     reset: function () {
       shown = null;

@@ -428,6 +428,96 @@ console.log('\nfuel and energy gauges');
   check('painted, no fuel feed at all: a dash and no caption', lastLive().includes('—') && !lastLive().includes('laps'), lastLive().join(' '));
 }
 
+/* ------------------------------ the centre ------------------------------ */
+
+console.log('\nthe centre: ×1000 r/min, a delta, or nothing');
+{
+  let CENTRE = 'rpm';
+  win.ApexAppearance = { speedoClassic: () => ({ centre: CENTRE }) };
+  const withDelta = (d) => {
+    const f = frame();
+    f.player.lap = { delta: d };
+    return f;
+  };
+  check('no setting yet = the legend (today\'s look)', (() => {
+    const save = win.ApexAppearance;
+    delete win.ApexAppearance;
+    const c = C.centreChoice();
+    win.ApexAppearance = save;
+    return c === 'rpm';
+  })());
+  CENTRE = 'nonsense';
+  check('an unknown choice falls back to the legend', C.centreChoice() === 'rpm');
+
+  CENTRE = 'rpm';
+  paint(withDelta(-0.42));
+  check('×1000 r/min: legend printed, no delta', texts().includes('×1000') && texts().includes('r/min') && !lastLive().includes('−0.42'));
+  CENTRE = 'delta';
+  paint(withDelta(-0.42));
+  {
+    // The plate is baked last of all on a choice change: its texts run from
+    // the scale's own '0' onward.
+    const t = texts();
+    const bake = t.slice(t.lastIndexOf('0'));
+    check('delta: the legend is not printed on the plate', !bake.includes('×1000') && !bake.includes('r/min'), bake.join(' '));
+  }
+  check('delta: gaining prints with a true minus, in the gain green', lastLive().includes('−0.42') && colourOf('−0.42') === '#35d07f', colourOf('−0.42'));
+  paint(withDelta(1.37));
+  check('delta: losing prints with a plus, in the loss red', lastLive().includes('+1.37') && colourOf('+1.37') === '#ff5470', colourOf('+1.37'));
+  paint(withDelta(undefined));
+  check('delta: none yet = a dim dash, not a zero', lastLive().includes('—') && !lastLive().includes('0.00'));
+  CENTRE = 'off';
+  paint(withDelta(-0.42));
+  check('nothing: neither the legend nor the delta', !lastLive().includes('−0.42') && !lastLive().includes('×1000'));
+
+  check('format: two decimals under ten seconds', C.deltaText(-0.4) === '−0.40' && C.deltaText(9.99) === '+9.99');
+  check('format: one decimal from ten', C.deltaText(12.345) === '+12.3' && C.deltaText(-10) === '−10.0');
+  check('format: capped at 99.9', C.deltaText(250) === '+99.9');
+  check('format: a rounding zero has no sign', C.deltaText(0.004) === '0.00' && C.deltaText(-0.004) === '0.00');
+  check('colour: plain at zero', C.deltaColour(0.001) === '#f4efe4');
+
+  CENTRE = 'rpm';
+  const k1 = C.bakeKey({ maxRpm: 8000 });
+  CENTRE = 'delta';
+  const k2 = C.bakeKey({ maxRpm: 8000 });
+  check('the plate is re-baked when the choice changes (the legend is printed)', k1 !== k2);
+  const src = read('overlay', 'js', 'widgets', 'speedo-classic.js');
+  const live = /function live\([^]*?\n  \}/.exec(src);
+  check('the delta is drawn BEFORE the needle, so the needle sweeps over it',
+    !!live && live[0].indexOf('drawDelta') > -1 && live[0].indexOf('drawDelta') < live[0].indexOf('drawNeedle'));
+  delete win.ApexAppearance;
+}
+
+console.log('\nthe centre setting reaches every surface');
+{
+  const main = read('electron', 'main.js');
+  check('main: default is the legend', /speedoClassic: \{ centre: 'rpm' \}/.test(main));
+  check('main: normalised on load', /speedoClassic: normalizeSpeedoClassic\(stored\.speedoClassic\)/.test(main));
+  check('main: on the appearance push', /speedoClassic: normalizeSpeedoClassic\(s\.speedoClassic\)/.test(main));
+  check('main: a panel update is merged, not dropped', /partial\.speedoClassic && typeof partial\.speedoClassic === 'object'/.test(main));
+  check('main: a change re-tells the overlays', /JSON\.stringify\(next\.speedoClassic\) !== JSON\.stringify\(current\.speedoClassic\)/.test(main));
+  check('main: the speedo card gets it', /speedoClassic: o\.id === 'speedo' \? settings\.speedoClassic : undefined/.test(main));
+  const app = read('overlay', 'js', 'appearance.js');
+  check('overlay: applied from the in-game push AND the OBS poll',
+    /applySpeedoClassic\(appearance\.speedoClassic\)/.test(app) && /applySpeedoClassic\(cfg\.speedoClassic\)/.test(app));
+  const cp = read('electron', 'control-panel', 'control-panel.js');
+  check('panel: a CENTRE row, shown only for Classic', /function speedoClassicRow/.test(cp) && /row\.hidden = o\.design !== 'classic'/.test(cp));
+  const gal = read('electron', 'control-panel', 'overlay-gallery.js');
+  check('gallery: the row sits under Style', /rows\.speedoClassicRow\(o\)/.test(gal));
+  let srv = null;
+  try {
+    srv = require(path.join(root, 'dist', 'server', 'index.js'));
+  } catch (e) {
+    check('dist/server/index.js loads (run npm run build first)', false, e.message);
+  }
+  if (srv) {
+    check('server: default is the legend', srv.getAppearance().speedoClassic.centre === 'rpm');
+    check('server: carries a choice to OBS', srv.setAppearance({ speedoClassic: { centre: 'delta' } }).speedoClassic.centre === 'delta');
+    check('server: ignores nonsense', srv.setAppearance({ speedoClassic: { centre: 'huge' } }).speedoClassic.centre === 'delta');
+    srv.setAppearance({ speedoClassic: { centre: 'rpm' } });
+  }
+}
+
 /* -------------------------------- wiring --------------------------------- */
 
 console.log('\nwiring');
