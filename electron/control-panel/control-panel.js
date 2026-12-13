@@ -417,6 +417,8 @@
     renderTrainingStatus(status);
     renderShellStatus(status, feed);
     if (overlayGallery) overlayGallery.status(status);
+    // The partner's skin designer previews real widgets: it needs the server.
+    window.ApexSkinDesigner?.status?.(status);
   }
 
   // --- VR headset panel ---------------------------------------------------
@@ -8111,6 +8113,12 @@
     // tour-driven visit to Setups in iRacing mode lands on Dashboard.
     const known = views.some((v) => v.dataset.view === name) && !viewHiddenForSim(name);
     const target = known ? name : 'dashboard';
+    // Leaving Settings while the partner's skin designer has unsaved changes:
+    // ask first (skin-designer.js leave), and finish this tab change only if
+    // they agree to drop them.
+    if (target !== 'settings' && window.ApexSkinDesigner?.isOpen?.()) {
+      if (!window.ApexSkinDesigner.leave(() => showView(name))) return;
+    }
     // Before anything moves: the tab being left is owed its seconds.
     closeUsageTab();
     noteUsage(CATALOG ? CATALOG.tabSlug(target) : `tab:${target}`);
