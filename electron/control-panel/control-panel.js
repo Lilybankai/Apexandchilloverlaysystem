@@ -58,16 +58,15 @@
   const ingameDockToggle = $('#ingame-dock-toggle');
   const vrToggle = $('#vr-toggle');
   const vrStatus = $('#vr-status');
-  const vrFields = $('#vr-fields');
   const vrResetBtn = $('#vr-reset-btn');
-  const vrWidgetList = $('#vr-widget-list');
-  const vrAdjust = $('#vr-adjust');
-  const vrGrid = $('#vr-grid');
-  const vrMfdCard = $('#vr-mfd-card');
+  // The VR tab is a gallery of panels and a page per panel (vr-gallery.js).
+  // The placement controls below are parked in #vr-parked and moved onto the
+  // open panel's page; their clicks are caught on the view, wherever they sit.
+  const vrView = $('[data-view="vr"]');
   const vrMfdOff = $('#vr-mfd-off');
   const vrMfdHide = $('#vr-mfd-hide');
   const vrBindingList = $('#vr-binding-list');
-  // Placement controls for the widget picked in `vrAdjust`. `scale` turns the
+  // Placement controls for the open panel (`vrAdjustId`). `scale` turns the
   // setting into the slider's unit: metres → cm, 0–1 opacity → %, degrees as
   // they are. Spelled out rather than built from the key, so test:panel-parity
   // can see every id.
@@ -157,6 +156,44 @@
         if (ingameToggle.checked) return;
         ingameToggle.checked = true;
         ingameToggle.dispatchEvent(new Event('change'));
+      },
+      scrollTop: () => {
+        const content = $('#content');
+        if (content) content.scrollTop = 0;
+      },
+      api: window.apex && window.apex.gallery,
+    })
+    : null;
+
+  // The VR tab, built the same way (vr-gallery.js): a status strip and a
+  // gallery of headset panels, then a page per panel. The settings it shows
+  // are written by this file's own VR handlers below (vrToggle, the sliders,
+  // the reset), so every one behaves exactly as it did before the redesign.
+  const vrGallery = window.ApexVrGallery && typeof window.ApexVrGallery.create === 'function'
+    ? window.ApexVrGallery.create({
+      grid: $('#vr-list'),
+      gallery: $('#vr-gallery'),
+      detail: $('#vr-detail'),
+      parked: $('#vr-parked'),
+      search: $('#vr-search'),
+      chips: $('#vr-cats'),
+      none: $('#vr-none'),
+      stateEl: $('#vr-state'),
+      stateLabel: $('#vr-state-label'),
+      countEl: $('#vr-count'),
+      icon: (name) => (window.apexIcon ? window.apexIcon(name) : ''),
+      labels: VR_LABELS,
+      setOn: (id, on) => setVrWidgetOn(id, on),
+      vrEnabled: () => !!(lastVr && lastVr.enabled),
+      turnOnVr: () => {
+        if (vrToggle.checked) return;
+        vrToggle.checked = true;
+        vrToggle.dispatchEvent(new Event('change'));
+      },
+      onOpen: (id) => {
+        vrAdjustId = id;
+        vrResetBtn.disabled = !id;
+        renderVrSliders();
       },
       scrollTop: () => {
         const content = $('#content');
@@ -350,6 +387,7 @@
     renderTrainingStatus(status);
     renderShellStatus(status, feed);
     if (overlayGallery) overlayGallery.status(status);
+    if (vrGallery) vrGallery.status(status);
   }
 
   // --- VR headset panel ---------------------------------------------------
@@ -361,7 +399,8 @@
     const vr = (status && status.vr) || { state: 'off' };
     let text;
     if (!lastVr || !lastVr.enabled) {
-      text = 'Off.';
+      // The pill beside this already says off; say what switching on does.
+      text = 'Switch it on and the panels go up as soon as SteamVR is running.';
     } else if (!status.running) {
       text = 'Press Start and the panel goes up as soon as SteamVR is running.';
     } else if (vr.state === 'connected') {
@@ -377,53 +416,33 @@
     vrStatus.textContent = text;
   }
 
-  /** The widget the placement controls are editing (null = none switched on). */
+  /** The panel the placement controls are editing: the one open on the VR tab (null = none). */
   let vrAdjustId = null;
 
-  const vrLabel = (id) => VR_LABELS[id] || id;
+  /** Every headset widget is offered on stable: it is LMU only. */
+  const vrOffered = () => true;
+
+  let lastVrSettings = null;
 
   function renderVrSettings(settings) {
     const vr = settings.vr || {};
     lastVr = vr;
     vrToggle.checked = !!vr.enabled;
-    vrFields.hidden = !vr.enabled;
+    // The strip's switch lights like the Overlays page's destinations.
+    const power = vrToggle.closest('.ovd__dest');
+    if (power) power.dataset.on = String(!!vr.enabled);
     const widgets = vr.widgets || {};
-    const ids = Object.keys(widgets);
-    const on = ids.filter((id) => widgets[id].on);
+    const ids = Object.keys(widgets).filter(vrOffered);
 
-    // One switch per widget. Rebuilt whole: fifteen checkboxes, and every
-    // change already comes back through here.
-    vrWidgetList.innerHTML = '';
-    for (const id of ids) {
-      const label = document.createElement('label');
-      label.className = 'vr-widget';
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.checked = !!widgets[id].on;
-      box.setAttribute('data-vr-widget', id);
-      const name = document.createElement('span');
-      name.textContent = vrLabel(id);
-      label.append(box, name);
-      vrWidgetList.append(label);
-    }
-
-    // The picker lists only what is in the headset — nothing else can be seen
-    // to be placed. Keep the current pick while it is still switched on.
-    if (!on.includes(vrAdjustId)) vrAdjustId = on[0] || null;
-    vrAdjust.innerHTML = '';
-    for (const id of on) {
-      const opt = document.createElement('option');
-      opt.value = id;
-      opt.textContent = vrLabel(id);
-      vrAdjust.append(opt);
-    }
-    vrAdjust.value = vrAdjustId || '';
-    vrAdjust.disabled = !vrAdjustId;
+    // One card per widget the headset can show in this sim, each opening its
+    // own page (vr-gallery.js). Rebuilt whole: every change comes back here.
+    if (vrGallery) vrGallery.render(vr, lastOverlays, vrOffered);
+    // The open panel can be one this sim no longer offers (vr-gallery.js
+    // closes it); the sliders then edit nothing.
+    if (vrAdjustId && !ids.includes(vrAdjustId)) vrAdjustId = null;
     vrResetBtn.disabled = !vrAdjustId;
-    vrGrid.hidden = !vrAdjustId;
     renderVrSliders();
 
-    vrMfdCard.hidden = !vr.enabled;
     vrMfdOff.hidden = !!(widgets.mfd && widgets.mfd.on);
     vrMfdHide.value = String(vr.mfdHideSec || 3);
   }
@@ -3649,25 +3668,15 @@
     renderStatus(state.status);
   });
 
-  // A widget switched on or off in the headset list.
-  vrWidgetList.addEventListener('change', async (e) => {
-    const box = e.target.closest('[data-vr-widget]');
-    if (!box) return;
-    const id = box.getAttribute('data-vr-widget');
-    // Switching one on is almost always followed by placing it.
-    if (box.checked) vrAdjustId = id;
-    const state = await window.apex.updateSettings({ vr: { widgets: { [id]: { on: box.checked } } } });
+  /** A widget switched in or out of the headset, from its panel page's big switch. */
+  async function setVrWidgetOn(id, on) {
+    const state = await window.apex.updateSettings({ vr: { widgets: { [id]: { on: !!on } } } });
     renderSettings(state.settings);
-  });
+  }
 
   vrMfdHide.addEventListener('change', async () => {
     const state = await window.apex.updateSettings({ vr: { mfdHideSec: parseInt(vrMfdHide.value, 10) } });
     renderSettings(state.settings);
-  });
-
-  vrAdjust.addEventListener('change', () => {
-    vrAdjustId = vrAdjust.value || null;
-    renderVrSliders();
   });
 
   // Placement goes live while dragging, so the driver can wear the headset and
@@ -3692,6 +3701,8 @@
     // the number just set rather than the one from the last full render.
     if (lastVr && lastVr.widgets && lastVr.widgets[vrAdjustId]) {
       lastVr.widgets[vrAdjustId] = { ...lastVr.widgets[vrAdjustId], [slider.key]: value };
+      // And the page's "80 cm ahead · …" line, without redrawing the gallery.
+      if (vrGallery) vrGallery.placed(vrAdjustId, lastVr.widgets[vrAdjustId]);
     }
     flushVrPlacement();
   }
@@ -3702,7 +3713,7 @@
 
   // −/+ beside every control: one step (1 cm, 1°, 5 %) per press, for the
   // adjustments too fine to hit by dragging — the tester's first complaint.
-  vrGrid.addEventListener('click', (e) => {
+  vrView.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-vr-nudge]');
     if (!btn) return;
     const slider = VR_SLIDERS.find((s) => s.key === btn.getAttribute('data-vr-nudge'));
@@ -5788,7 +5799,7 @@
             ? window.apex.admin.analytics({ days: 30 })
             : Promise.resolve(null),
           typeof window.apex.admin.referrals === 'function'
-            ? window.apex.admin.referrals()
+            ? loadAdminSkinCodes().then(() => window.apex.admin.referrals())
             : Promise.resolve(null),
           // Migration 0029. Absent on an older preload OR an older database,
           // and the Applications card hides itself in either case.
@@ -6502,7 +6513,27 @@
       await refreshReferrals();
     });
 
-    actions.append(copy, link, toggle);
+    /*
+     * The partner's overlay skin (partner-skins.js). Highlighted when this code
+     * already has one, so the pane says at a glance who is branded.
+     */
+    const skinBtn = document.createElement('button');
+    skinBtn.className = 'btn btn--ghost btn--sm ref-skin';
+    skinBtn.type = 'button';
+    skinBtn.textContent = 'Skin';
+    skinBtn.dataset.has = String(adminSkinCodes.has(row.code));
+    skinBtn.title = adminSkinCodes.has(row.code)
+      ? 'Edit this partner’s overlay skin'
+      : 'Give this partner an overlay skin of their own';
+    skinBtn.hidden = !window.ApexPartnerSkins;
+    skinBtn.addEventListener('click', () => {
+      window.ApexPartnerSkins.openEditor(row.code, row.ownerName || '', (what) => {
+        showToast(what === 'removed' ? `${row.code} is back on the Apex look` : `Skin saved for ${row.code}`);
+        void refreshReferrals();
+      });
+    });
+
+    actions.append(copy, link, skinBtn, toggle);
     li.append(
       who,
       usageNum(row.clicks),
@@ -6513,9 +6544,22 @@
     return li;
   }
 
+  /** Codes that have a partner skin (migration 0052) — empty on an older backend. */
+  let adminSkinCodes = new Set();
+  async function loadAdminSkinCodes() {
+    if (typeof window.apex.admin.skinList !== 'function') return;
+    try {
+      const res = await window.apex.admin.skinList();
+      adminSkinCodes = new Set(res && res.ok && Array.isArray(res.codes) ? res.codes : []);
+    } catch {
+      adminSkinCodes = new Set();
+    }
+  }
+
   /** Re-read just the Referrals pane, after issuing or toggling. */
   async function refreshReferrals() {
     if (typeof window.apex.admin.referrals !== 'function') return;
+    await loadAdminSkinCodes();
     const res = await window.apex.admin.referrals();
     renderAdminReferrals(res && res.ok ? res.data : null);
   }
@@ -7839,6 +7883,12 @@
       window.APEX_VR_GUIDE?.maybeAutoOpen();
     } else {
       window.APEX_VR_GUIDE?.cancelAutoOpen();
+    }
+    // The VR gallery, like the Overlays one: arriving goes back to the
+    // gallery and fetches the pictures; leaving drops the live preview.
+    if (vrGallery) {
+      if (target === 'vr') void vrGallery.shown();
+      else vrGallery.left();
     }
     try {
       localStorage.setItem(TAB_STORAGE_KEY, target);

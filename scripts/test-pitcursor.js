@@ -394,6 +394,138 @@ console.log('\n4) Live operations against a stub sim');
     rc.resetRaceControlRows();
   }
 
+  /* ---------------------------------------------------------------------- */
+  console.log('\n8) A rotary burst — every detent counts, once, in order');
+  {
+    // The real controller is a read-modify-write: read the menu, add delta,
+    // POST the whole menu back. This stub is the same, with the read and the
+    // write a beat apart — the window in which un-serialised presses (main.js
+    // fires each wheel edge without awaiting the last) all read the same
+    // value and all write value + 1.
+    setRaceControlRows(null);
+    setAidRows(null);
+    const beat = () => new Promise((r) => setTimeout(r, 2));
+    const rmw = (menu) => {
+      const state = { writes: [] };
+      return {
+        state,
+        getPitRows: async () => {
+          await beat();
+          return menu.map((r) => ({ ...r }));
+        },
+        setPitRow: async (target, opts) => {
+          const snapshot = menu.find((x) => x['PMC Value'] === target.pmcValue).currentSetting;
+          await beat();
+          const r = menu.find((x) => x['PMC Value'] === target.pmcValue);
+          const next = Math.max(0, Math.min(r.settings.length - 1, snapshot + opts.delta));
+          r.currentSetting = next;
+          state.writes.push({ name: r.name, delta: opts.delta });
+          return { ok: true, status: 200, applied: next, appliedText: r.settings[next].text };
+        },
+      };
+    };
+    const litres = Array.from({ length: 60 }, (_, i) => `${i} L`);
+    const menu = [row('FUEL:', 50, litres, 10), row('FL TIRE:', 51), row('R WING:', 52, ['1', '2', '3', '4', '5', '6'], 2)];
+    const c = rmw(menu);
+    selectRow({ key: 'pit:FUEL:' }, pitOnly(menu));
+
+    // Eight pulses, fired as main.js fires them: none awaited before the next.
+    const eight = await Promise.all(Array.from({ length: 8 }, () => stepSelected(1, c)));
+    check('8 detents of + move FUEL exactly 8 steps', menu[0].currentSetting === 18, menu[0].currentSetting);
+    check('…in fewer writes than presses (the burst is merged)', c.state.writes.length < 8, c.state.writes.length);
+    check('…every press answered ok, with the final value', eight.every((r) => r.ok && r.text === '18 L'), eight.map((r) => r.text).join());
+
+    // Pulses arriving while a write is in flight join the NEXT write.
+    c.state.writes.length = 0;
+    const first = stepSelected(1, c);
+    await beat();
+    const late = [stepSelected(1, c), stepSelected(1, c), stepSelected(1, c)];
+    await Promise.all([first, ...late]);
+    check('pulses behind a write in flight still all count (+4)', menu[0].currentSetting === 22, menu[0].currentSetting);
+    check('…as two writes: the one in flight, then the rest merged', c.state.writes.map((w) => w.delta).join() === '1,3', c.state.writes.map((w) => w.delta).join());
+
+    // Direction changes close a batch, so order is kept exactly.
+    c.state.writes.length = 0;
+    await Promise.all([1, 1, -1, 1, 1].map((d) => stepSelected(d, c)));
+    check('+ + − + + nets +3', menu[0].currentSetting === 25, menu[0].currentSetting);
+    check('…written in order as +2, −1, +2', c.state.writes.map((w) => w.delta).join() === '2,-1,2', c.state.writes.map((w) => w.delta).join());
+
+    // A clamped end: the burst stops at the last option, it does not wrap.
+    selectRow({ key: 'pit:R WING:' }, pitOnly(menu));
+    await Promise.all(Array.from({ length: 9 }, () => stepSelected(1, c)));
+    check('a burst past the end of a list clamps at its last option', menu[2].currentSetting === 5, menu[2].currentSetting);
+
+    // A tyre corner steps compound by compound — one write per detent.
+    c.state.writes.length = 0;
+    selectRow({ key: 'pit:FL TIRE:' }, pitOnly(menu));
+    await Promise.all([stepSelected(1, c), stepSelected(1, c)]);
+    check('a tyre corner takes a burst as single steps', c.state.writes.map((w) => w.delta).join() === '1,1', c.state.writes.map((w) => w.delta).join());
+    check('…and lands two compounds on', menu[1].currentSetting === 2, menu[1].currentSetting);
+
+    // A race row is a state machine whose `current` is a snapshot: a burst of
+    // two must land two options on, not the same option twice.
+    let serve = 0;
+    setRaceControlRows(() => [
+      { name: 'SERVE:', options: ['OFF', 'DRIVE-THRU', 'STOP/GO'], current: serve, apply: async (n) => { serve = n; return { ok: true, applied: n }; } },
+    ]);
+    selectRow({ key: 'race:SERVE:' }, composeRows(menu, null));
+    await Promise.all([stepSelected(1, c), stepSelected(1, c)]);
+    check('a burst of two on SERVE moves it two options', serve === 2, serve);
+    setRaceControlRows(null);
+
+    // A move between presses is honoured in order: + on FUEL, ▼, + on FL TIRE.
+    c.state.writes.length = 0;
+    selectRow({ key: 'pit:FUEL:' }, pitOnly(menu));
+    await Promise.all([stepSelected(-1, c), moveCursorLive(1, c), stepSelected(-1, c)]);
+    check('− ▼ − acts on FUEL, then on the row below it', c.state.writes.map((w) => w.name).join() === 'FUEL:,FL TIRE:', c.state.writes.map((w) => w.name).join());
+  }
+
+  /* ---------------------------------------------------------------------- */
+  console.log('\n9) Rows with nothing to set are not walked');
+  {
+    setRaceControlRows(null);
+    setAidRows(null);
+    const menu = [
+      row('DAMAGE:', 60, ['N/A']),
+      row('FUEL:', 61, ['0 L', '10 L']),
+      row('DRIVER:', 62, ['No change']),
+      row('FL TIRE:', 63, ['INVALID', 'Medium']),
+      row('FR TIRE:', 64),
+    ];
+    const walked = keys(composeRows(menu, null));
+    check('single-option rows (DAMAGE: N/A, one driver) are skipped', walked === 'pit:FUEL:,pit:FR TIRE:', walked);
+    check('…a tyre corner counts only real compounds (INVALID is not one)', !walked.includes('FL TIRE'));
+  }
+
+  /* ---------------------------------------------------------------------- */
+  console.log('\n10) A cursor that was never placed does not act');
+  {
+    // A fresh start: no ▲ ▼ yet, no row clicked. The index fallback is row 0,
+    // which is SERVE — and a + there strips the whole stop.
+    const modPath = require.resolve('../dist/server/pitCursor');
+    delete require.cache[modPath];
+    const fresh = require('../dist/server/pitCursor');
+    let served = 0;
+    fresh.setRaceControlRows(() => [
+      { name: 'SERVE:', options: ['OFF', 'DRIVE-THRU'], current: 0, apply: async (n) => { served++; return { ok: true, applied: n }; } },
+    ]);
+    const sim = [row('FUEL:', 70, ['0 L', '10 L'])];
+    const ctl = { getPitRows: async () => sim, setPitRow: async () => ({ ok: true, status: 200 }) };
+    check('fresh process: no cursor key', fresh.getCursor().key === null);
+    const spin = await Promise.all([1, 2, 3, 4].map(() => fresh.stepSelected(1, ctl)));
+    check('a whole spin of + is refused, none of it acted on', spin.every((r) => r.ok === false) && served === 0, spin[0].error);
+    check('…without placing the cursor (the next pulse must not act either)', fresh.getCursor().key === null, fresh.getCursor().key);
+    check('…and says how to choose a row', /▲ ▼/.test(spin[0].error || ''), spin[0].error);
+    await fresh.stepSelected(1, ctl);
+    check('a later + is refused too', served === 0);
+    await fresh.moveCursorLive(-1, ctl);
+    const placed = fresh.getCursor().key;
+    check('▲ places the cursor', placed !== null, placed);
+    fresh.selectRow({ key: 'race:SERVE:' }, fresh.composeRows(sim, null));
+    const again = await fresh.stepSelected(1, ctl);
+    check('once placed, + acts on the row the driver chose', again.ok === true && served === 1);
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed === 0 ? 0 : 1);
 })();

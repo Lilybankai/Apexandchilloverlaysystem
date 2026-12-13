@@ -262,6 +262,34 @@ function createActions(deps = {}) {
     });
   }
 
+  // The Classic dash's rev counter readouts: laps left + tyre temps, or % left
+  // (fuel, and energy on a car that has it) + tyre life. One setting, held in
+  // settings.speedoClassic.info and carried to every surface on the appearance
+  // channel (in-game layer, OBS, VR), so one wheel press flips every Classic
+  // dash at once and the choice survives a restart. Defined straight after
+  // the tyre readout so the two share the 'Widgets' heading in Bindings.
+  if (deps.loadSettings && deps.applySettings) {
+    define({
+      id: 'dash.infoToggle',
+      label: 'Classic dash: switch laps/temps ⇄ % left/tyre life',
+      group: 'Widgets',
+      kind: 'pulse',
+      run: async () => {
+        const s = deps.loadSettings() || {};
+        const cur = s.speedoClassic && typeof s.speedoClassic === 'object' ? s.speedoClassic : {};
+        const info = cur.info === 'pct' ? 'laps' : 'pct';
+        deps.applySettings({ speedoClassic: { ...cur, info } });
+        // The dash is its own feedback. Only say something when the app's
+        // speedo is not on the Classic style (an OBS source can still pin
+        // ?design=classic, so this switches anyway rather than refusing).
+        const classic = (s.widgetModes || {}).speedo === 'classic';
+        return classic
+          ? { ok: true, info }
+          : { ok: true, info, notice: `Classic dash: ${info === 'pct' ? '% left · tyre life' : 'laps left · tyre temps'}` };
+      },
+    });
+  }
+
   /* ---------------------------------------------------------------- */
   /*  Driving aids — deliberately NOT bindable actions                 */
   /* ---------------------------------------------------------------- */
@@ -478,37 +506,43 @@ function createActions(deps = {}) {
 
     // In the Screens style, a press while another page is up only brings the
     // pit page forward (LMU's own MFD does the same): the driver sees the row
-    // before the next press changes it. After a press that went through, the
-    // page follows the cursor — ▼ off the last pit row turns to the aids.
-    // Both are no-ops in the Classic style (server/mfdScreens).
-    const withController = (fn) => async () => {
+    // before the next press changes it — and for + and −, usually a rotary
+    // encoder, the whole spin is the reveal, not just its first pulse. After a
+    // MOVE that went through, the page follows the cursor (▼ off the last pit
+    // row turns to the aids); + and − never turn the page. All of it is a
+    // no-op in the Classic style (server/mfdScreens).
+    //
+    // The presses are not awaited by the caller (main.js fires each wheel
+    // edge on its own), so a fast spin arrives as overlapping calls;
+    // server/pitCursor queues them in order and merges a burst into one write.
+    const withController = (kind, fn) => async () => {
       const c = controller();
       if (!c) return { ok: false, error: 'pit control unavailable' };
-      if (screensMod && screensMod.revealForPress()) return { ok: true, revealed: true };
+      if (screensMod && screensMod.revealForPress(kind)) return { ok: true, revealed: true };
       const result = await fn(c);
-      if (screensMod) screensMod.followCursor();
+      if (screensMod && kind === 'move') screensMod.followCursor();
       return result;
     };
 
     cursorAction(
       'pit.rowUp',
       'Pit menu ▲ (previous row)',
-      withController((c) => cursorMod.moveCursorLive(-1, c)),
+      withController('move', (c) => cursorMod.moveCursorLive(-1, c)),
     );
     cursorAction(
       'pit.rowDown',
       'Pit menu ▼ (next row)',
-      withController((c) => cursorMod.moveCursorLive(1, c)),
+      withController('move', (c) => cursorMod.moveCursorLive(1, c)),
     );
     cursorAction(
       'pit.valueInc',
       'Pit menu + (raise selected value)',
-      withController((c) => cursorMod.stepSelected(1, c)),
+      withController('value', (c) => cursorMod.stepSelected(1, c)),
     );
     cursorAction(
       'pit.valueDec',
       'Pit menu − (lower selected value)',
-      withController((c) => cursorMod.stepSelected(-1, c)),
+      withController('value', (c) => cursorMod.stepSelected(-1, c)),
     );
   }
 

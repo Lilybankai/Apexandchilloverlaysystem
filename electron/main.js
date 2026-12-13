@@ -54,6 +54,8 @@ const lmuDailies = require('./lmu-dailies');
 const lmuTrackmaps = require('./lmu-trackmaps');
 const racelogOutlines = require('./racelog-outlines');
 const scheduleCloud = require('./schedule-cloud');
+// Partner skins (overlay/js/skin.js): which ones this account may use, cached.
+const partnerSkins = require('./partner-skins');
 const scheduleCore = require('./control-panel/schedule-core.js');
 const raceReminders = require('./race-reminders');
 const { overlayGeometryFrom, centredLayoutEntry } = require('./overlay-geometry');
@@ -623,7 +625,10 @@ function defaultSettings() {
     // 'rpm' (the printed ×1000 r/min legend), 'delta' (a live delta, green
     // gaining / red losing, under the needle) or 'off'. Asked for by a
     // streamer, 2026-12-11. Used only when the speedo's Style is Classic.
-    speedoClassic: { centre: 'rpm' },
+    // `info` is what the rev counter's readouts show: 'laps' (laps left + tyre
+    // temps) or 'pct' (% left + tyre life), flipped by the bindable
+    // `dash.infoToggle` (actions.js) and kept across restarts.
+    speedoClassic: { centre: 'rpm', info: 'laps' },
     // Radar car-icon size, 30..150 (percent). This is the radar's ZOOM: it sets
     // the display range (100% = the classic 18 m, 50% = 36 m and therefore
     // half-size cars), because the icons are drawn at the cars' real footprint
@@ -837,6 +842,11 @@ function defaultSettings() {
     // in our session). See electron/team-cloud.js resolveRelaySource and
     // src/telemetry/teammateRelay.ts. Linear THE-34.
     relaySource: 'auto',
+    // The overlay skin: 'apex', or a partner code whose skin this account may
+    // use (electron/partner-skins.js). A code that is no longer allowed is
+    // simply not applied — the overlays fall back to Apex — so the choice can
+    // be kept here without being re-checked on every load.
+    overlaySkin: 'apex',
     // Account: the operator picked "Continue offline" on the sign-in screen, so
     // don't show it again on launch (they can still sign in from the top bar).
     offlineMode: false,
@@ -971,6 +981,11 @@ function normalizeRelaySource(v) {
   return 'auto';
 }
 
+/** 'apex' or a partner code (A-Z0-9, 3..24); anything else is 'apex'. */
+function normalizeOverlaySkin(v) {
+  return typeof v === 'string' && /^[A-Z0-9]{3,24}$/.test(v) ? v : 'apex';
+}
+
 /** Load settings, merged over defaults so missing/old keys are filled in. */
 function loadSettings() {
   const defaults = defaultSettings();
@@ -1089,6 +1104,7 @@ function loadSettings() {
         : defaults.launchOnStartup,
     webRelay: typeof stored.webRelay === 'boolean' ? stored.webRelay : defaults.webRelay,
     relaySource: normalizeRelaySource(stored.relaySource),
+    overlaySkin: normalizeOverlaySkin(stored.overlaySkin),
     offlineMode: typeof stored.offlineMode === 'boolean' ? stored.offlineMode : defaults.offlineMode,
     lastAuthEmail:
       typeof stored.lastAuthEmail === 'string' ? stored.lastAuthEmail : defaults.lastAuthEmail,
@@ -1205,7 +1221,8 @@ function normalizeMfdScreens(raw, fallback) {
 const SPEEDO_CLASSIC_CENTRES = ['rpm', 'delta', 'off'];
 function normalizeSpeedoClassic(raw) {
   const centre = raw && SPEEDO_CLASSIC_CENTRES.includes(raw.centre) ? raw.centre : 'rpm';
-  return { centre };
+  const info = raw && raw.info === 'pct' ? 'pct' : 'laps';
+  return { centre, info };
 }
 
 /**
@@ -2249,6 +2266,26 @@ function cycleIngame() {
 }
 
 /**
+ * The Look picker's state: whether to show it at all, the options and the one
+ * in force — plus where the admin editor's live preview can load a widget from
+ * (empty while the overlays are stopped).
+ */
+function skinsState() {
+  const st = partnerSkins.picker(loadSettings().overlaySkin);
+  return { ...st, previewBase: status.running ? baseUrl() : '' };
+}
+
+/** Tell the panel the allowed skins (or the one in force) changed. */
+function pushSkins() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    mainWindow.webContents.send('skins:changed', skinsState());
+  } catch {
+    /* teardown */
+  }
+}
+
+/**
  * Applies the appearance settings — widget-background opacity, text scale and
  * the change glow — everywhere they are consumed, with no restart and no reload:
  *
@@ -2299,7 +2336,25 @@ function appearancePayload(s) {
     relative: s.relative || defaultSettings().relative,
     speedUnit: s.speedUnit === 'mph' ? 'mph' : 'kph',
     tempUnit: s.tempUnit === 'f' ? 'f' : 'c',
+    skin: overlaySkinPayload(s),
   };
+}
+
+/**
+ * The partner skin the overlays get, or null for Apex. Only a skin this account
+ * is currently allowed (partner-skins.js) is ever sent; its logo goes to the
+ * server's /skin/logo route and the skin carries that URL instead of the image.
+ */
+function overlaySkinPayload(s) {
+  const skin = partnerSkins.resolve(s.overlaySkin);
+  let logoUrl = '';
+  try {
+    logoUrl = requireServer().setSkinLogo(skin && skin.logo ? skin.logo.data : null) || '';
+  } catch {
+    // No server build yet — the skin still applies, without its logo, and the
+    // next applyAppearance after start hands the logo over.
+  }
+  return partnerSkins.forOverlay(skin, logoUrl);
 }
 
 // An applyTuning() sat here, the telemetry-side counterpart to applyAppearance():
@@ -6821,6 +6876,7 @@ function registerIpc() {
       void lapUpload.sync({ reason: 'sign-in' });
       teamCloud.onAuthChanged();
       discordCloud.onAuthChanged();
+      partnerSkins.onAuthChanged();
       resultsHarvest.onAuthChanged();
       scheduleCloud.onAuthChanged();
     }
@@ -6855,6 +6911,7 @@ function registerIpc() {
     teamCloud.onAuthChanged();
     discordCloud.onAuthChanged();
     resultsHarvest.onAuthChanged();
+    partnerSkins.onAuthChanged();
     loadPage('auth');
     return res;
   });
@@ -6895,6 +6952,7 @@ function registerIpc() {
     teamCloud.onAuthChanged();
     discordCloud.onAuthChanged();
     resultsHarvest.onAuthChanged();
+    partnerSkins.onAuthChanged();
     // The upload ledger belonged to the deleted account. A future sign-in on
     // this PC must not believe these laps were already submitted.
     try {
@@ -7164,6 +7222,88 @@ function registerIpc() {
     return res.body && res.body.ok
       ? { ok: true }
       : { ok: false, error: (res.body && res.body.error) || 'Could not update it.' };
+  });
+
+  /* ---- Partner skins (electron/partner-skins.js, migration 0052) ----
+   *
+   * The driver's half: which skins they may pick and which is in force. The
+   * Look picker only exists when the list is non-empty, so for almost everyone
+   * this is one cheap call that says "nothing to show". */
+
+  ipcMain.handle('skins:state', () => skinsState());
+
+  ipcMain.handle('skins:select', (_evt, id) => {
+    const want = normalizeOverlaySkin(id);
+    // Only a skin we were handed may be chosen; anything else is Apex.
+    const next = partnerSkins.resolve(want) ? want : 'apex';
+    const current = loadSettings();
+    if (current.overlaySkin !== next) {
+      const saved = { ...current, overlaySkin: next };
+      saveSettings(saved);
+      applyAppearance(saved);
+    }
+    return skinsState();
+  });
+
+  ipcMain.handle('skins:refresh', async () => {
+    await partnerSkins.refresh();
+    return skinsState();
+  });
+
+  /* The admin's half: one skin per partner code. Every call is checked again
+   * server-side (is_admin() inside each RPC); these handlers only shape input. */
+
+  ipcMain.handle('admin:skinList', async () => {
+    const res = await authService.rpc('admin_partner_skin_list', {});
+    if (!res.ok) return { ok: false, signedOut: !!res.signedOut, error: res.error || 'Unavailable.' };
+    return { ok: true, codes: Array.isArray(res.body) ? res.body.filter((c) => typeof c === 'string') : [] };
+  });
+
+  ipcMain.handle('admin:skinGet', async (_evt, code) => {
+    const c = typeof code === 'string' ? code.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{3,24}$/.test(c)) return { ok: false, error: 'bad arguments' };
+    const res = await authService.rpc('admin_partner_skin_get', { p_code: c });
+    if (!res.ok) return { ok: false, signedOut: !!res.signedOut, error: res.error || 'Unavailable.' };
+    const b = res.body || {};
+    return b.ok ? { ok: true, skin: b.skin || null, logo: b.logo || null, updatedAt: b.updatedAt || '' } : { ok: false, error: b.error || 'Unavailable.' };
+  });
+
+  ipcMain.handle('admin:skinSave', async (_evt, payload) => {
+    const p = payload || {};
+    const c = typeof p.code === 'string' ? p.code.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{3,24}$/.test(c)) return { ok: false, error: 'bad arguments' };
+    // Validated with the overlays' own normaliser before it leaves: what is
+    // stored is exactly what every overlay will draw.
+    const Skin = require('../overlay/js/skin.js');
+    const placement = (p.skin && p.skin.logo && p.skin.logo.placement) || 'header-right';
+    const logo = placement !== 'none' && typeof p.logo === 'string' && p.logo ? p.logo : null;
+    const skin = Skin.normalizeSkin({ ...(p.skin || {}), logo: logo ? { placement, data: logo } : null });
+    if (!skin) return { ok: false, error: 'That skin could not be read.' };
+    if (logo && !skin.logo) return { ok: false, error: 'The logo must be a PNG, JPEG or WebP under 150 KB.' };
+    const stored = { ...skin, logo: skin.logo ? { placement: skin.logo.placement } : { placement: 'none' } };
+    delete stored.id;
+    const res = await authService.rpc('admin_partner_skin_save', {
+      p_code: c,
+      p_skin: stored,
+      p_logo: skin.logo ? skin.logo.data : null,
+    });
+    if (!res.ok) return { ok: false, signedOut: !!res.signedOut, error: res.error || 'Could not save it.' };
+    const b = res.body || {};
+    if (!b.ok) return { ok: false, error: b.error || 'Could not save it.' };
+    // The admin may be a partner too — see their own edit straight away.
+    void partnerSkins.refresh();
+    return { ok: true };
+  });
+
+  ipcMain.handle('admin:skinDelete', async (_evt, code) => {
+    const c = typeof code === 'string' ? code.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{3,24}$/.test(c)) return { ok: false, error: 'bad arguments' };
+    const res = await authService.rpc('admin_partner_skin_delete', { p_code: c });
+    if (!res.ok) return { ok: false, signedOut: !!res.signedOut, error: res.error || 'Could not remove it.' };
+    const b = res.body || {};
+    if (!b.ok) return { ok: false, error: b.error || 'Could not remove it.' };
+    void partnerSkins.refresh();
+    return { ok: true };
   });
 
   /* ---- Streaming chat linking (see electron/chatLink.js) ----
@@ -8059,6 +8199,17 @@ app.whenReady().then(async () => {
       // first read wants a live token. It costs two RPCs at sign-in and
       // nothing at all after that — there is no polling here, only the reads
       // the settings panel asks for.
+      // Partner skins: the cached list first (an offline launch keeps its
+      // look), then the cloud's answer, then a slow refresh. Any change
+      // re-tells every overlay and the panel's Look picker.
+      partnerSkins.init({
+        auth: authService,
+        userDataDir: app.getPath('userData'),
+        onChange: () => {
+          applyAppearance();
+          pushSkins();
+        },
+      });
       discordCloud.init({
         auth: authService,
         onState: (state) => {

@@ -26,6 +26,8 @@
   <link rel="stylesheet" href="css/single.css" />
   <link rel="stylesheet" href="css/vr.css" />
 
+  <!-- Partner skin model (validator + CSS); appearance.js applies it. -->
+  <script src="js/skin.js"></script>
   <script src="js/appearance.js"></script>
   <script src="js/raster.js"></script>
 </head>
@@ -78,5 +80,28 @@
        buttons or the headset hotkey, gone again when idle. -->
   <script src="js/widgets/mfd.js" defer></script>
   <script src="js/vr-layout.js" defer></script>
+  <!-- The control panel's VR tab shows one panel live by loading this page in
+       an iframe with ?preview=1 and a single widget (vr-gallery.js). The
+       panel cannot read a cross-origin frame's size, so the page tells it:
+       the widget's box, in CSS px, whenever it changes. Never runs in the
+       headset, where the page is top-level and the app asks vr-layout.js. -->
+  <script>
+    (function () {
+      "use strict";
+      var params = new URLSearchParams(window.location.search);
+      if (params.get("preview") !== "1" || window.parent === window) return;
+      var last = "";
+      setInterval(function () {
+        var slot = document.querySelector(".vr-slot");
+        if (!slot) return;
+        var w = Math.ceil(slot.offsetWidth);
+        var h = Math.ceil(slot.offsetHeight);
+        var key = w + "x" + h;
+        if (!w || !h || key === last) return;
+        last = key;
+        window.parent.postMessage({ type: "apex:vr-preview-size", id: slot.getAttribute("data-id"), w: w, h: h }, "*");
+      }, 400);
+    })();
+  </script>
 </body>
 </html>

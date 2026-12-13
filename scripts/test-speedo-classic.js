@@ -491,7 +491,7 @@ console.log('\nthe centre: ×1000 r/min, a delta, or nothing');
 console.log('\nthe centre setting reaches every surface');
 {
   const main = read('electron', 'main.js');
-  check('main: default is the legend', /speedoClassic: \{ centre: 'rpm' \}/.test(main));
+  check('main: default is the legend', /speedoClassic: \{ centre: 'rpm', info: 'laps' \}/.test(main));
   check('main: normalised on load', /speedoClassic: normalizeSpeedoClassic\(stored\.speedoClassic\)/.test(main));
   check('main: on the appearance push', /speedoClassic: normalizeSpeedoClassic\(s\.speedoClassic\)/.test(main));
   check('main: a panel update is merged, not dropped', /partial\.speedoClassic && typeof partial\.speedoClassic === 'object'/.test(main));
@@ -518,6 +518,217 @@ console.log('\nthe centre setting reaches every surface');
   }
 }
 
+/* ------------------------- the two readout modes ------------------------- */
+
+console.log('\nreadout modes: LAPS · TEMP ⇄ % · LIFE');
+{
+  let INFO = 'laps';
+  win.ApexAppearance = { speedoClassic: () => ({ centre: 'rpm', info: INFO }) };
+  check('no setting yet = laps + temps (today\'s look)', (() => {
+    const save = win.ApexAppearance;
+    delete win.ApexAppearance;
+    const i = C.infoChoice();
+    win.ApexAppearance = save;
+    return i === 'laps';
+  })());
+  INFO = 'nonsense';
+  check('an unknown mode falls back to laps + temps', C.infoChoice() === 'laps');
+  INFO = 'pct';
+  check('pct is read', C.infoChoice() === 'pct');
+
+  check('percent: a fraction as whole percent', C.pctText(0.3208) === '32%' && C.pctText(1) === '100%' && C.pctText(0) === '0%');
+  check('percent: clamped to 0..100', C.pctText(1.2) === '100%' && C.pctText(-0.1) === '0%');
+  check('percent: nothing = a dash', C.pctText(null) === '—' && C.pctText(undefined) === '—' && C.pctText(NaN) === '—');
+  check('life: remaining tread as whole percent', C.lifePct(0.874) === 87 && C.lifePct(1) === 100 && C.lifePct(0) === 0);
+  check('life: over-range clamps, unknown (-1) / missing is null', C.lifePct(1.5) === 100 && C.lifePct(-1) === null && C.lifePct(undefined) === null && C.lifePct(NaN) === null);
+  const W = win.ApexTyres.wearBucket;
+  check('life buckets are the Tyre temps widget\'s own', typeof W === 'function' &&
+    [87, 41, 40, 30, 16, 15, 3].every((p) => C.lifeBucket(p) === W(p / 100)), [87, 30, 3].map(C.lifeBucket).join());
+  check('life buckets: good / low / crit / unknown', C.lifeBucket(87) === 'good' && C.lifeBucket(30) === 'low' && C.lifeBucket(10) === 'crit' && C.lifeBucket(null) === 'unknown');
+  check('life colours: plain while good, amber low, red crit, hollow unknown',
+    C.lifeColours('good')[1] === '#f3f0e8' && C.lifeColours('good')[0] === '#35d07f' &&
+    C.lifeColours('low')[1] === '#ffb020' && C.lifeColours('crit')[1] === '#ff5470' && C.lifeColours('unknown')[0] === null);
+
+  const GT = { fuelL: 38.5, fuelCap: 120, fuelLaps: 11.3 };
+  const g1 = C.gaugeReading('fuel', GT, 'pct');
+  check('fuel gauge in %: litres over capacity', g1.text === '32%' && g1.caption === 'left', g1.text + ' ' + g1.caption);
+  const g0 = C.gaugeReading('fuel', GT, 'laps');
+  check('fuel gauge in laps: unchanged', g0.text === '11.3' && g0.caption === 'laps');
+  const gNoCap = C.gaugeReading('fuel', { fuelL: 38.5, fuelLaps: 11.3 }, 'pct');
+  check('fuel gauge in %, no capacity published: a dash, no caption', gNoCap.text === '—' && gNoCap.caption === '');
+  check('fuel gauge in %, a no-fuel session stays OFF', C.gaugeReading('fuel', { fuelOff: true }, 'pct').text === 'OFF');
+  const gVe = C.gaugeReading('ve', { vePct: 64.4, veLaps: 7.4 }, 'pct');
+  check('energy gauge in %: its own percent', gVe.text === '64%' && gVe.caption === 'left', gVe.text);
+  const gLow = C.gaugeReading('fuel', { fuelL: 30, fuelCap: 120, fuelLaps: 1.4 }, 'pct');
+  check('low range still turns the gauge red in %', gLow.low === true && gLow.text === '25%');
+
+  const WORN = {
+    frontLeft: { tempC: 84, optimalTempC: 85, wear: 0.874 },
+    frontRight: { tempC: 96, optimalTempC: 85, wear: 0.33 },
+    rearLeft: { tempC: 71, optimalTempC: 85, wear: 0.12 },
+    rearRight: { tempC: 104, optimalTempC: 85, wear: -1 },
+  };
+  const HYF = { levelLiters: 61.4, capacityLiters: 95, lapsRemaining: 9.64, virtualEnergyPct: 47.2, virtualEnergyLapsRemaining: 7.41 };
+  INFO = 'laps';
+  paint(Object.assign(frame({ maxRpm: 9500 }, WORN), { fuel: HYF }));
+  let L = lastLive();
+  check('painted, laps: temps, laps and no mode label', L.includes('84°') && L.includes('9.6') && L.includes('7.4') &&
+    !L.includes('87%') && !L.includes(C.INFO_LABEL.laps) && !L.includes(C.INFO_LABEL.pct), L.join(' '));
+  INFO = 'pct';
+  paint(Object.assign(frame({ maxRpm: 9500 }, WORN), { fuel: HYF }));
+  L = lastLive();
+  check('painted, %: fuel and energy percent left', L.includes('65%') && L.includes('47%') && L.filter((t) => t === 'left').length === 2, L.join(' '));
+  check('painted, %: tyre life per corner, a dash where none is published', L.includes('87%') && L.includes('33%') && L.includes('12%') && L.includes('—') && !L.some((t) => /°$/.test(t)), L.join(' '));
+  check('painted, %: life coloured by bucket', colourOf('87%') === '#f3f0e8' && colourOf('33%') === '#ffb020' && colourOf('12%') === '#ff5470');
+  check('painted, %: the mode label is up', L.includes('% · LIFE'));
+  paint(frame({}, { frontLeft: { tempC: 84 }, frontRight: { tempC: 84 }, rearLeft: { tempC: 84 }, rearRight: { tempC: 84 } }));
+  L = lastLive();
+  check('painted, %, a car with no wear channel: four dashes', L.filter((t) => t === '—').length >= 4 && !L.includes('84°'), L.join(' '));
+  check('the mode does not re-bake the plate', (() => {
+    INFO = 'laps';
+    const a = C.bakeKey({ maxRpm: 8000 });
+    INFO = 'pct';
+    return a === C.bakeKey({ maxRpm: 8000 });
+  })());
+
+  check('switch animation: at rest with no clock', (() => { const a = C.infoAnim(null); return a.swap === 1 && a.flash === 0; })());
+  const src = read('overlay', 'js', 'widgets', 'speedo-classic.js');
+  check('the label is drawn under the needle', (() => {
+    const live = /function live\([^]*?\n  \}/.exec(src);
+    return !!live && live[0].indexOf('drawInfoLabel') > -1 && live[0].indexOf('drawInfoLabel') < live[0].indexOf('drawNeedle');
+  })());
+
+  // With a clock: a switch fades the readouts in and lights the label, then
+  // settles and stops asking for frames.
+  win.requestAnimationFrame = (fn) => {
+    RAF.push(fn);
+    return RAF.length;
+  };
+  win.cancelAnimationFrame = () => {};
+  win.performance = { now: () => NOW };
+  load('widgets/speedo-classic.js');
+  const C2 = win.ApexSpeedoClassic;
+  const d = win.ApexSpeedoDesigns.classic;
+  const pump = (ms) => {
+    NOW += ms;
+    const q = RAF;
+    RAF = [];
+    q.forEach((fn) => fn());
+  };
+  NOW = 5000;
+  INFO = 'laps';
+  C2.reset();
+  RAF = [];
+  d.init(rootEl, wctx);
+  d.update(frame({ rpm: 0 }, WORN), wctx);
+  for (let i = 0; i < 40 && RAF.length; i++) pump(16);
+  check('first frame: no flash for the mode it starts in', RAF.length === 0 && !lastLive().includes(C2.INFO_LABEL.laps));
+  INFO = 'pct';
+  NOW += 16;
+  TEXTS.length = 0;
+  d.update(frame({ rpm: 0 }, WORN), wctx);
+  check('a switch lights the label in the accent', lastLive().includes('% · LIFE') && colourOf('% · LIFE') === '#22d3ee', colourOf('% · LIFE'));
+  check('…and keeps drawing while it animates', RAF.length === 1);
+  for (let i = 0; i < 200 && RAF.length; i++) pump(16);
+  check('it settles: label back to the dim ink, no more frames', RAF.length === 0 && colourOf('% · LIFE') === '#f2efe8', colourOf('% · LIFE'));
+  INFO = 'laps';
+  NOW += 16;
+  TEXTS.length = 0;
+  d.update(frame({ rpm: 0 }, WORN), wctx);
+  check('switching back names LAPS · TEMP for a moment', lastLive().includes('LAPS · TEMP'));
+  for (let i = 0; i < 200 && RAF.length; i++) pump(16);
+  TEXTS.length = 0;
+  NOW += 16;
+  d.update(frame({ rpm: 10 }, WORN), wctx);
+  check('…then the default look has no label again', !lastLive().includes('LAPS · TEMP') && lastLive().includes('84°'), lastLive().join(' '));
+  const a0 = C2.infoAnim(NOW);
+  check('infoAnim at rest once settled', a0.swap === 1 && a0.flash === 0);
+  d.stop();
+  delete win.requestAnimationFrame;
+  delete win.performance;
+  delete win.ApexAppearance;
+}
+
+console.log('\nthe readout mode reaches every surface, and a wheel button flips it');
+{
+  const main = read('electron', 'main.js');
+  const fnSrc = /function normalizeSpeedoClassic\(raw\) \{[^]*?\n\}/.exec(main);
+  check('main: normalizeSpeedoClassic found', !!fnSrc);
+  if (fnSrc) {
+    const norm = vm.runInNewContext(`const SPEEDO_CLASSIC_CENTRES = ['rpm', 'delta', 'off'];\n${fnSrc[0]}\nnormalizeSpeedoClassic;`);
+    check('main: an old config (no info) loads as laps', norm({ centre: 'delta' }).info === 'laps' && norm({ centre: 'delta' }).centre === 'delta');
+    check('main: pct is kept', norm({ centre: 'rpm', info: 'pct' }).info === 'pct');
+    check('main: junk is laps', norm({ info: 'huge' }).info === 'laps' && norm(null).info === 'laps');
+  }
+  const app = read('overlay', 'js', 'appearance.js');
+  const sbx = { window: {} };
+  const applySrc = /var speedoClassic = [^]*?\n  function applySpeedoClassic\(next\) \{[^]*?\n  \}/.exec(app);
+  check('overlay: applySpeedoClassic found', !!applySrc);
+  if (applySrc) {
+    const api = vm.runInNewContext(`${applySrc[0]}\n({ apply: applySpeedoClassic, get: function () { return speedoClassic; } });`, sbx);
+    check('overlay: starts on laps', api.get().info === 'laps');
+    api.apply({ centre: 'delta', info: 'pct' });
+    check('overlay: takes both keys', api.get().centre === 'delta' && api.get().info === 'pct');
+    api.apply({ centre: 'off' });
+    check('overlay: an older payload with only centre keeps the mode', api.get().centre === 'off' && api.get().info === 'pct');
+    api.apply({ info: 'nope' });
+    check('overlay: junk changes nothing', api.get().info === 'pct' && api.get().centre === 'off');
+  }
+
+  let srv = null;
+  try {
+    srv = require(path.join(root, 'dist', 'server', 'index.js'));
+  } catch (e) {
+    srv = null;
+  }
+  if (srv) {
+    check('server: default is laps', srv.getAppearance().speedoClassic.info === 'laps');
+    check('server: carries pct to OBS', srv.setAppearance({ speedoClassic: { centre: 'rpm', info: 'pct' } }).speedoClassic.info === 'pct');
+    check('server: a centre-only payload keeps the mode', srv.setAppearance({ speedoClassic: { centre: 'delta' } }).speedoClassic.info === 'pct');
+    const after = srv.setAppearance({ speedoClassic: { info: 'huge' } }).speedoClassic;
+    check('server: nonsense changes nothing', after.info === 'pct' && after.centre === 'delta');
+    srv.setAppearance({ speedoClassic: { centre: 'rpm', info: 'laps' } });
+  }
+
+  // The action, against an in-memory settings store standing in for main.js.
+  const { createActions } = require(path.join(root, 'electron', 'actions.js'));
+  let store = { speedoClassic: { centre: 'delta' }, widgetModes: { speedo: 'classic' } };
+  const applied = [];
+  const acts = createActions({
+    loadSettings: () => store,
+    applySettings: (partial) => {
+      applied.push(partial);
+      store = { ...store, ...partial };
+      return store;
+    },
+    cycleWidgetMode: () => {},
+  });
+  const a = acts.list().find((x) => x.id === 'dash.infoToggle');
+  check('dash.infoToggle is registered as a pulse in Widgets', !!a && a.kind === 'pulse' && a.group === 'Widgets', a && a.group);
+  check('…bindable in every sim (no sims gate)', !!a && !a.sims);
+  check('…with a label naming both modes', !!a && /Classic dash/.test(a.label) && /laps/.test(a.label) && /tyre life/.test(a.label), a && a.label);
+  (async () => {
+    let r = await acts.run('dash.infoToggle');
+    check('press 1: laps → pct, persisted through applySettings', r.ok && r.info === 'pct' && store.speedoClassic.info === 'pct');
+    check('…the centre choice rides along untouched', store.speedoClassic.centre === 'delta');
+    check('…no in-game notice while the speedo is Classic (the dash is the feedback)', !r.notice);
+    r = await acts.run('dash.infoToggle');
+    check('press 2: back to laps', r.ok && r.info === 'laps' && store.speedoClassic.info === 'laps');
+    store = { ...store, widgetModes: {} };
+    r = await acts.run('dash.infoToggle');
+    check('speedo on another style: still switches, and says so', r.ok && r.info === 'pct' && /Classic dash/.test(r.notice || ''), r.notice);
+    store = {};
+    r = await acts.run('dash.infoToggle');
+    check('no speedoClassic stored at all: starts from laps → pct', r.ok && store.speedoClassic.info === 'pct');
+    const ids = acts.list().map((x) => x.id);
+    check('it sits right after the tyre readout (one Widgets heading in Bindings)',
+      ids.includes('widget.tyres.mode') && ids.indexOf('dash.infoToggle') === ids.indexOf('widget.tyres.mode') + 1);
+    const gal = read('electron', 'control-panel', 'overlay-gallery.js');
+    check('gallery: the Classic dash\'s Style section points at the binding', /bind “Classic dash: switch laps\/temps ⇄ % left\/tyre life” in Bindings/.test(gal) && /info\.dataset\.speedoCentreFor = o\.id/.test(gal));
+    finish();
+  })();
+}
+
 /* -------------------------------- wiring --------------------------------- */
 
 console.log('\nwiring');
@@ -541,5 +752,7 @@ console.log('\nwiring');
   });
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);
+function finish() {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}

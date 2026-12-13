@@ -461,7 +461,21 @@
         // The MFD's Screens editor hides itself unless STYLE is Screens.
         if (o.mfdScreens && rows.mfdScreensRow) s.body.appendChild(rows.mfdScreensRow(o));
         // The Classic speedo's Centre choice hides itself unless STYLE is Classic.
-        if (o.speedoClassic && rows.speedoClassicRow) s.body.appendChild(rows.speedoClassicRow(o));
+        if (o.speedoClassic && rows.speedoClassicRow) {
+          s.body.appendChild(rows.speedoClassicRow(o));
+          // The readout switch has no control here — it is a wheel button. The
+          // data attribute lets the Centre row's STYLE listener hide it with
+          // the row whenever the style is not Classic.
+          const info = el(
+            'p',
+            'ovd__hint',
+            'Wheel button: bind “Classic dash: switch laps/temps ⇄ % left/tyre life” in Bindings ' +
+              '(Widgets) to flip the rev counter between laps left + tyre temps and fuel/energy % left + tyre life.',
+          );
+          info.dataset.speedoCentreFor = o.id;
+          info.hidden = o.design !== 'classic';
+          s.body.appendChild(info);
+        }
         secs.appendChild(s.d);
       }
       if (o.view || o.relativeView) {
@@ -472,6 +486,10 @@
       }
       {
         const s = section('Look', !(o.designs && o.designs.length) && !o.view && !o.relativeView);
+        // The partner skin picker (partner-skins.js) — only when this account
+        // may use one; it applies to every widget at once.
+        const skinRow = window.ApexPartnerSkins && window.ApexPartnerSkins.pickerRow();
+        if (skinRow) s.body.appendChild(skinRow);
         s.body.appendChild(rows.opacityRow(o));
         if (o.textSizeApplies) s.body.appendChild(rows.textRow(o));
         const hint = el('p', 'ovd__hint', 'Auto follows the Widget background and Text size in Settings.');

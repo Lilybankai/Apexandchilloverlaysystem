@@ -20,9 +20,11 @@
  * Pages differ in natural height (seven relative rows, a 2×2 tyre grid, the
  * twenty-odd pit rows) and a panel that grew and shrank on every flick would
  * jump about — and on the in-game layer, push itself off the bottom of the
- * screen. So the viewport is a FIXED height that scales with the text size,
- * and the long pages (Pit stop, Aids) scroll inside it; the selected pit row
- * is scrolled into view by the widget. A height dragged on the in-game layer
+ * screen. So the viewport is a FIXED height that scales with the text size.
+ * The Pit stop page is drawn compact to fit it (see "the Pit stop page,
+ * compact" at the end); anything that still does not fit (a longer menu, the
+ * aids riding along) scrolls inside it, and the selected row is scrolled into
+ * view by the widget. A height dragged on the in-game layer
  * (data-sized-h) wins: the viewport then fills whatever the operator gave it.
  * ========================================================================= */
 
@@ -452,3 +454,97 @@
 }
 .mfds-en__value[data-tone="gain"] { color: var(--pos-gain); }
 .mfds-en__value[data-tone="loss"] { color: var(--pos-loss); }
+
+/* --- the Pit stop page, compact ------------------------------------------
+   The Classic pit list is a list of full-width ± rows under section titles —
+   right for a panel that shows everything at once, and two and a half
+   screens of scrolling in this fixed-height viewport (a Hypercar menu drew
+   ~610 px into 236). LMU's own MFD fits its pit page on one screen, so this
+   page does too, by four moves — all CSS over attributes widgets/mfd.js puts
+   on the rows, so the Classic style's DOM and look are untouched:
+
+     1. No section titles: the strip already says PIT, and the category
+        colours already mark the blocks. (DRIVING AIDS keeps its title when
+        the aids ride on this page — they are a different kind of thing.)
+     2. Pairs share a line. The four tyre corners and the four pressures are
+        2×2 (`data-half`, in the sim's FL FR RL RR order, so the grid reads
+        like the car); F/R pairs (brake ducts) and SERVE | PIT REQUEST sit
+        side by side.
+     3. Rows with nothing to do are not drawn (`data-quiet`): a single-option
+        row (`DAMAGE: N/A`, one driver) — which the cursor no longer walks
+        either (server/pitCursor) — and the brake change while it is off
+        (it is never walked, and ON is the only state worth a line). The
+        PENALTIES reading only shows when there is a penalty to read.
+     4. Tighter rows, label left and value right, and the ± buttons only on
+        the row under the pointer — the page is driven from the wheel, and on
+        a stream they are chrome.
+   Overflow still scrolls (a longer menu, or the aids riding along) and the
+   widget keeps the selected row in view. */
+.mfds__page[data-screen="pit"] .mfd__group:not([data-group="aids"]) > .mfd__group-title {
+  display: none;
+}
+.mfds__page[data-screen="pit"] .mfd__group + .mfd__group {
+  margin-top: calc(3px * var(--mfds-s));
+}
+.mfds__page[data-screen="pit"] .mfd__group[data-group="aids"] > .mfd__group-title {
+  margin: calc(3px * var(--mfds-s)) 0 calc(3px * var(--mfds-s));
+  padding-bottom: calc(2px * var(--mfds-s));
+  font-size: calc(9px * var(--mfds-s));
+}
+.mfds__page[data-screen="pit"] .mfd__rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(2px * var(--mfds-s)) calc(3px * var(--mfds-s));
+}
+.mfds__page[data-screen="pit"] .mfd__rows > .mfd__row {
+  grid-column: 1 / -1;
+  min-width: 0;
+  min-height: calc(19px * var(--mfds-s));
+  gap: calc(6px * var(--mfds-s));
+  padding: 0 calc(6px * var(--mfds-s)) 0 calc(6px * var(--mfds-s));
+  border-left-width: 3px;
+}
+.mfds__page[data-screen="pit"] .mfd__rows > .mfd__row[data-half="true"] {
+  grid-column: auto;
+}
+/* Colour blocks already separate the categories; a margin here would also
+   push one half of a pair below the other. */
+.mfds__page[data-screen="pit"] .mfd__rows > .mfd__row--group-start {
+  margin-top: 0;
+}
+.mfds__page[data-screen="pit"] .mfd__rows > .mfd__row[data-quiet] {
+  display: none;
+}
+.mfds__page[data-screen="pit"] .mfd__penalty[data-state="clean"] .mfd__row:not([data-key]),
+.mfds__page[data-screen="pit"] .mfd__penalty[data-state="nodata"] .mfd__row:not([data-key]) {
+  display: none;
+}
+.mfds__page[data-screen="pit"] .mfd__row[data-selected="true"] {
+  border-left-width: 5px;
+  padding-left: calc(6px * var(--mfds-s) - 2px);
+}
+.mfds__page[data-screen="pit"] .mfd__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 600 calc(10.5px * var(--mfds-s)) / 1 var(--mfds-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.mfds__page[data-screen="pit"] .mfd__value {
+  font: 600 calc(12.5px * var(--mfds-s)) / 1 var(--mfds-num);
+  white-space: nowrap;
+}
+.mfds__page[data-screen="pit"] .mfd__ctrls {
+  display: none;
+  margin-left: 0;
+}
+.mfds__page[data-screen="pit"] .mfd__row:hover .mfd__ctrls {
+  display: flex;
+}
+.mfds__page[data-screen="pit"] .mfd__step {
+  width: calc(16px * var(--mfds-s));
+  height: calc(15px * var(--mfds-s));
+}
+.mfds__page[data-screen="pit"] .mfd__penalty-note {
+  margin-top: calc(3px * var(--mfds-s));
+}

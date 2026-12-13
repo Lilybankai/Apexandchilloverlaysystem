@@ -56,6 +56,20 @@
  * streamer who cropped the Delta bar over the legend and found the needle
  * went behind it.
  *
+ * ## Two readout modes, one button
+ * The gauges' figures and the four tyre readouts have two meanings (appearance
+ * `speedoClassic.info`): LAPS · TEMP (the default — laps of range, tyre
+ * temperatures) or % · LIFE (fuel and energy as percent left, tyre life as
+ * percent of tread left), so the driver can check wear without a second
+ * widget. A wheel button bound to `dash.infoToggle` flips it; the choice is
+ * one setting carried to every surface on the appearance channel, so the
+ * in-game dash, an OBS source and the VR panel turn together. Life is
+ * coloured by the Tyre temps widget's own wear buckets (`ApexTyres.wearBucket`)
+ * so the two widgets agree. The gauge bars, and the red under LOW_LAPS of
+ * range, mean the same in both modes. A small label under the car plan
+ * names the mode — always while % · LIFE is up, briefly after switching back
+ * — and brightens for a moment on every switch, while the readouts fade in.
+ *
  * Built on the shared canvas kit in speedo-gt3.js. The BG slider fades the
  * bezel, face and LCD glass; the printed scale, needle and readouts stay.
  */
@@ -107,6 +121,13 @@
     { k: "fuel", side: -1 },
     { k: "ve", side: 1 },
   ];
+
+  /* The readout mode's label and its switch animation. */
+  var INFO_Y = 548; /* baseline of the mode label, under the car plan */
+  var SWAP_MS = 220; /* the new readouts fade in over this */
+  var FLASH_HOLD_MS = 1200; /* the label stays bright this long after a switch */
+  var FLASH_FADE_MS = 600; /* then settles over this */
+  var INFO_LABEL = { laps: "LAPS · TEMP", pct: "% · LIFE" };
 
   /* ---------------------------------------------------------------------- */
   /*  Pure helpers (exported for the test)                                   */
@@ -450,6 +471,51 @@
     return c === "delta" || c === "off" ? c : "rpm";
   }
 
+  /** What the readouts show: 'laps' (laps left + temps) or 'pct' (% left + tyre life). */
+  function infoChoice() {
+    var A = window.ApexAppearance;
+    var i = A && typeof A.speedoClassic === "function" ? (A.speedoClassic() || {}).info : null;
+    return i === "pct" ? "pct" : "laps";
+  }
+
+  /** A 0..1 fraction as whole percent text, "—" when there is none. */
+  function pctText(frac) {
+    if (typeof frac !== "number" || !isFinite(frac)) return "—";
+    return Math.round(Math.max(0, Math.min(1, frac)) * 100) + "%";
+  }
+
+  /**
+   * Remaining tread (the frame's `wear`, 1 fresh .. 0 gone) as whole percent,
+   * or null when the sim publishes none (absent, or the -1 "unknown").
+   */
+  function lifePct(wear) {
+    if (typeof wear !== "number" || !isFinite(wear) || wear < 0) return null;
+    return Math.round(Math.min(1, wear) * 100);
+  }
+
+  /** The Tyre temps widget's wear bucket for a life percent (its thresholds as a fallback). */
+  function lifeBucket(pct) {
+    if (typeof pct !== "number") return "unknown";
+    var T = window.ApexTyres;
+    if (T && typeof T.wearBucket === "function") return T.wearBucket(pct / 100);
+    return pct > 40 ? "good" : pct > 15 ? "low" : "crit";
+  }
+
+  /** [pill fill or null, number colour] for a wear bucket — plain while good, as temps are. */
+  function lifeColours(bucket) {
+    var t = tok();
+    switch (bucket) {
+      case "good":
+        return [t.gain, "#f3f0e8"];
+      case "low":
+        return [t.warn, t.warn];
+      case "crit":
+        return [t.loss, t.loss];
+      default:
+        return [null, "#f3f0e8"];
+    }
+  }
+
   /**
    * The centre delta as printed: a true minus or a plus, two decimals under
    * ten seconds and one above, capped at 99.9. Null when there is no delta.
@@ -663,7 +729,7 @@
    * What a gauge shows: its level as 0..1 (null = unknown, no bar), the laps
    * it is good for as printed, and whether it is in the red.
    */
-  function gaugeReading(k, v) {
+  function gaugeReading(k, v, info) {
     var frac = null,
       laps = null,
       text = "—";
@@ -678,7 +744,13 @@
       if (laps !== null) text = laps.toFixed(1);
     }
     if (frac !== null) frac = Math.max(0, Math.min(1, frac));
-    return { frac: frac, laps: laps, text: text, low: laps !== null && laps < LOW_LAPS };
+    var caption = laps === null ? "" : "laps";
+    // % · LIFE: the same tank as percent left. OFF stays OFF; no capacity = "—".
+    if (info === "pct" && !(k === "fuel" && v.fuelOff)) {
+      text = pctText(frac);
+      caption = frac === null ? "" : "left";
+    }
+    return { frac: frac, laps: laps, text: text, caption: caption, low: laps !== null && laps < LOW_LAPS };
   }
 
   function bake(g, K, v) {
@@ -781,10 +853,21 @@
 
   function drawTyres(g, v) {
     var lamps = v.tyreLamps || {};
+    var life = v.info === "pct" ? v.life || {} : null;
+    g.save();
+    g.globalAlpha *= swapAlpha(v);
     for (var i = 0; i < CORNERS.length; i++) {
       var c = CORNERS[i];
-      var t = v[c.k] ? v[c.k].t : null;
-      var col = v.tyreStale ? [null, "#8b9096"] : tyreColours(t === null ? "unknown" : lamps[c.k]);
+      var t, col, text;
+      if (life) {
+        t = typeof life[c.k] === "number" ? life[c.k] : null;
+        col = v.tyreStale ? [null, "#8b9096"] : lifeColours(lifeBucket(t));
+        text = t === null ? "—" : t + "%";
+      } else {
+        t = v[c.k] ? v[c.k].t : null;
+        col = v.tyreStale ? [null, "#8b9096"] : tyreColours(t === null ? "unknown" : lamps[c.k]);
+        text = t === null ? "—" : t + "°";
+      }
       /* the tyre, seen from above */
       rr(g, c.x, c.y, 12, 32, 4);
       if (col[0]) {
@@ -794,14 +877,40 @@
       g.strokeStyle = col[0] || "rgba(235,232,225,.38)";
       g.lineWidth = 1.4;
       g.stroke();
-      /* its temperature, outboard of it */
+      /* its reading (temperature, or life in % · LIFE), outboard of it */
       g.textAlign = c.side < 0 ? "right" : "left";
       g.fillStyle = col[1];
       g.font = "600 30px " + FD;
       condensed(g, true);
-      g.fillText(t === null ? "—" : t + "°", c.side < 0 ? c.x - 8 : c.x + 20, c.y + 27);
+      g.fillText(text, c.side < 0 ? c.x - 8 : c.x + 20, c.y + 27);
       condensed(g, false);
     }
+    g.restore();
+  }
+
+  /** The readouts' opacity while a mode switch fades them in (1 at rest). */
+  function swapAlpha(v) {
+    return typeof v.infoSwap === "number" ? 0.15 + 0.85 * v.infoSwap : 1;
+  }
+
+  /**
+   * The mode label under the car plan. At rest: dim while % · LIFE is up,
+   * absent for the default LAPS · TEMP (today's look). On a switch it lights
+   * in the accent and settles back over FLASH_FADE_MS.
+   */
+  function drawInfoLabel(g, v) {
+    var rest = v.info === "pct" ? 0.5 : 0;
+    var flash = typeof v.infoFlash === "number" ? v.infoFlash : 0;
+    var a = Math.max(rest, flash);
+    if (a <= 0.001) return;
+    g.save();
+    g.globalAlpha *= a;
+    g.textAlign = "center";
+    g.textBaseline = "alphabetic";
+    g.fillStyle = flash > rest ? tok().cyan : "#f2efe8";
+    g.font = "600 14px " + FD;
+    g.fillText(INFO_LABEL[v.info === "pct" ? "pct" : "laps"], CX, INFO_Y);
+    g.restore();
   }
 
   function drawGauges(g, v, s) {
@@ -809,7 +918,7 @@
     var gs = gaugesFor(v);
     for (var i = 0; i < gs.length; i++) {
       var gd = gs[i];
-      var r = gaugeReading(gd.k, v);
+      var r = gaugeReading(gd.k, v, v.info);
       var lit = r.low ? "#ff3b2e" : gd.k === "ve" ? t.cyan : "#f4e3bd";
       if (r.frac !== null && r.frac > 0.004) {
         g.save();
@@ -835,6 +944,7 @@
       }
       var c = subCentre(gd.side);
       g.save();
+      g.globalAlpha *= swapAlpha(v);
       g.textAlign = "center";
       g.textBaseline = "alphabetic";
       g.fillStyle = r.low ? "#ff3b2e" : "#f4efe4";
@@ -844,7 +954,7 @@
       condensed(g, false);
       g.fillStyle = "rgba(242,239,232,.55)";
       g.font = "500 13px " + FD;
-      g.fillText(r.laps === null ? "" : "laps", c.x, c.y + 28);
+      g.fillText(r.caption, c.x, c.y + 28);
       g.restore();
     }
   }
@@ -996,6 +1106,7 @@
     drawLcd(g, v, s);
     drawTyres(g, v);
     drawGauges(g, v, s);
+    drawInfoLabel(g, v);
     if (v.centre === "delta") drawDelta(g, v, s);
     drawNeedle(g, a, s);
     drawCap(g, s);
@@ -1024,6 +1135,21 @@
 
   var shown = null; /* the rpm the needle is drawn at */
   var lastT = null;
+  var lastInfo = null; /* the readout mode last drawn */
+  var infoAt = null; /* clock of the last switch, null = none to animate */
+
+  /**
+   * The switch animation at clock t: `swap` 0..1 as the new readouts fade in,
+   * `flash` 1..0 as the label settles. Both at rest (1, 0) with no clock or
+   * no switch. Quantised to twentieths so a settled dash stops repainting.
+   */
+  function infoAnim(t) {
+    if (t === null || infoAt === null || t < infoAt) return { swap: 1, flash: 0 };
+    var dt = t - infoAt;
+    var swap = Math.min(1, dt / SWAP_MS);
+    var flash = dt <= FLASH_HOLD_MS ? 1 : Math.max(0, 1 - (dt - FLASH_HOLD_MS) / FLASH_FADE_MS);
+    return { swap: Math.round(swap * 20) / 20, flash: Math.round(flash * 20) / 20 };
+  }
 
   function prep(v, t, frame, ctx) {
     var sc = dialScale(v.maxRpm);
@@ -1047,6 +1173,17 @@
     var lamp = lampLevel(v.revFrac || 0, t);
     v.lamp = lamp.level;
 
+    /* the readout mode; a change (not the first frame) starts the switch animation */
+    var info = infoChoice();
+    if (lastInfo !== null && info !== lastInfo) infoAt = t;
+    lastInfo = info;
+    v.info = info;
+    var anim = infoAnim(t);
+    v.infoSwap = anim.swap;
+    v.infoFlash = anim.flash;
+    var switching = anim.swap < 1 || anim.flash > 0;
+    if (!switching) infoAt = null;
+
     /* tyre verdicts, judged in Celsius by the tyres widget's own rule */
     var T = window.ApexTyres;
     var ty = frame && frame.player ? frame.player.tyres : null;
@@ -1060,7 +1197,15 @@
     }
     v.tyreLamps = lamps;
 
-    return settling || lamp.flashing;
+    /* tyre life (percent of tread left) for % · LIFE; null where none is published */
+    var life = {};
+    for (var w in keys) {
+      var cw = ty ? ty[keys[w]] : null;
+      life[w] = cw && (!has || has(cw.wear)) ? lifePct(cw.wear) : null;
+    }
+    v.life = life;
+
+    return settling || lamp.flashing || switching;
   }
 
   function bakeKey(v) {
@@ -1086,10 +1231,19 @@
     deltaText: deltaText,
     deltaColour: deltaColour,
     centreChoice: centreChoice,
-    /** Forget the needle's state (the test drives several cars in a row). */
+    infoChoice: infoChoice,
+    pctText: pctText,
+    lifePct: lifePct,
+    lifeBucket: lifeBucket,
+    lifeColours: lifeColours,
+    infoAnim: infoAnim,
+    INFO_LABEL: INFO_LABEL,
+    /** Forget the needle's (and the mode switch's) state (the test drives several cars in a row). */
     reset: function () {
       shown = null;
       lastT = null;
+      lastInfo = null;
+      infoAt = null;
     },
   };
 

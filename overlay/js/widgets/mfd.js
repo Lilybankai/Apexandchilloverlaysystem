@@ -53,8 +53,12 @@
  * in widgets/mfd-screens.js. Which page is up lives on the SERVER
  * (server/mfdScreens) and rides the cursor poll, so the in-game layer and every
  * OBS source show the same page. A pit button (▲ ▼ + −) pressed on another
- * page only reveals the Pit stop page; after the Return delay with no MFD
- * input the panel goes back to its home page. Both rules run on the server.
+ * page only reveals the Pit stop page — for + and −, usually a rotary, the
+ * whole spin is the reveal — and + − never turn the page themselves; after
+ * the Return delay with no MFD input the panel goes back to its home page.
+ * All of these rules run on the server. The Pit stop page is drawn compact
+ * there (pairs on one line, rows with nothing to do hidden — see
+ * markPitLayout and css/mfd-screens.css) so it fits the panel unscrolled.
  *
  * Auto-fade is OFF in the Screens style whatever the setting says: the home
  * page (the Relative, by default) is the reason to have the panel up, and a
@@ -488,26 +492,60 @@
    * whole state here doubled the time to confirm a pit change.
    *
    * Coalesced: several changes in quick succession collapse into one read rather
-   * than queueing a request per keypress.
+   * than queueing a request per keypress — but never into NO read: a change
+   * asked for while a read is already in flight may have landed after that
+   * read was answered, so it earns exactly one more read when the first
+   * returns. Dropping it (as this once did) left the last detent of a rotary
+   * spin showing the value before it until the next frame happened to agree.
    */
   var refreshPending = false;
+  var refreshAgain = false;
 
   function refreshNow() {
-    if (refreshPending) return;
+    if (refreshPending) {
+      refreshAgain = true;
+      return;
+    }
     refreshPending = true;
+    var done = function () {
+      refreshPending = false;
+      if (refreshAgain) {
+        refreshAgain = false;
+        refreshNow();
+      }
+    };
     fetch("/api/mfd/state?section=pit", { cache: "no-store" })
       .then(function (r) {
         return r.ok ? r.json() : null;
       })
       .then(function (res) {
-        refreshPending = false;
         if (res && res.ok !== false && Array.isArray(res.pit) && res.pit.length) {
+          holdPit();
           renderPit(res.pit);
         }
+        done();
       })
-      .catch(function () {
-        refreshPending = false;
-      });
+      .catch(done);
+  }
+
+  /**
+   * How long a value we read (or were told) straight after a change outranks
+   * the telemetry frame's copy of the pit menu, ms.
+   *
+   * The frame's pit menu is the provider's own poll of LMU, every 500 ms
+   * (PIT_MENU_REFRESH_INTERVAL_MS) — so for up to half a second after a change
+   * the frames still carry the menu from BEFORE it, thirty times a second.
+   * Rendering them put the old value straight back over the new one: every
+   * press made the number flick forward, back, and forward again, and a
+   * rotary spin made it stutter. Holding the fresher read for one provider
+   * poll plus its round trip lets the frames catch up before they are
+   * believed again.
+   */
+  var PIT_HOLD_MS = 900;
+  var pitHoldUntil = 0;
+
+  function holdPit() {
+    pitHoldUntil = Date.now() + PIT_HOLD_MS;
   }
 
   /**
@@ -522,7 +560,9 @@
   function showRowText(key, text) {
     if (typeof text !== "string") return;
     var row = rowByKey(key);
-    if (row) critText(row.querySelector(".mfd__value"), text);
+    if (!row) return;
+    holdPit();
+    critText(row.querySelector(".mfd__value"), text);
   }
 
   function pitRowId(r) {
@@ -658,10 +698,20 @@
     if (scroll && selected) scrollRowIntoView(selected);
   }
 
+  /**
+   * Scroll the NEAREST scrollable ancestor — and only it — so `el` is inside
+   * it. Not el.scrollIntoView: that scrolls every scroll container up the
+   * tree, overflow:hidden ones included, so on the in-game layer it could
+   * shift the whole widget inside its box (the Screens page strip sliding
+   * out of sight) to bring one row into view.
+   */
   function scrollRowIntoView(el) {
     for (var p = el.parentNode; p && p !== document.body; p = p.parentNode) {
       if (p.scrollHeight > p.clientHeight + 1) {
-        el.scrollIntoView({ block: "nearest" });
+        var box = p.getBoundingClientRect();
+        var row = el.getBoundingClientRect();
+        if (row.top < box.top) p.scrollTop -= box.top - row.top;
+        else if (row.bottom > box.bottom) p.scrollTop += row.bottom - box.bottom;
         return;
       }
     }
@@ -716,7 +766,7 @@
         return pitCategory(r.name);
       },
       function (r) {
-        return prettyPit(r.name);
+        return style === "screens" ? screensPitLabel(r.name) : prettyPit(r.name);
       },
       function (r) {
         return r.currentText || "—";
@@ -748,8 +798,64 @@
       pitRowKey,
     );
     lastPitRows = rows;
+    markPitLayout(rows);
     markZeroedFuel();
     highlightCursor(false);
+  }
+
+  /** Set or clear an attribute, touching the DOM only when it changes. */
+  function setAttr(el, name, value) {
+    if (value == null) {
+      if (el.hasAttribute(name)) el.removeAttribute(name);
+    } else if (el.getAttribute(name) !== value) {
+      el.setAttribute(name, value);
+    }
+  }
+
+  /** A pit row's name, upper-cased and without the sim's trailing colon. */
+  function bareName(name) {
+    return String(name || "").toUpperCase().replace(/:\s*$/, "").trim();
+  }
+
+  /** Same loose match as the server's isBrakeChangeRow (telemetry/mfdControl). */
+  function isBrakeChangeRow(name) {
+    var n = bareName(name);
+    return n.indexOf("BRAKE") >= 0 && n.indexOf("DUCT") < 0;
+  }
+
+  /**
+   * Layout hints for the Screens style's compact Pit stop page
+   * (css/mfd-screens.css, "the Pit stop page, compact"). Only attributes —
+   * nothing in the Classic stylesheet reads them, so Classic is unchanged.
+   *
+   *   data-half   the row shares its line with a neighbour: the four tyre
+   *               corners and the four pressures (2×2, FL FR / RL RR), and an
+   *               `F …` row followed by its `R …` twin (the brake ducts).
+   *   data-quiet  the row has nothing to do and is not drawn there: one
+   *               option only (`DAMAGE: N/A`, a single driver — the cursor
+   *               skips these too, see server/pitCursor), or the brake change
+   *               while it is off (never walked; ON is the state that matters).
+   */
+  function markPitLayout(rows) {
+    var half = {};
+    for (var i = 0; i < rows.length; i++) {
+      var n = bareName(rows[i].name);
+      if (/^(FL|FR|RL|RR)\b/.test(n)) half[pitRowId(rows[i])] = true;
+      var f = n.match(/^(?:F|FRONT)\s+(.+)$/);
+      var r = rows[i + 1] && bareName(rows[i + 1].name).match(/^(?:R|REAR)\s+(.+)$/);
+      if (f && r && f[1] === r[1]) {
+        half[pitRowId(rows[i])] = true;
+        half[pitRowId(rows[i + 1])] = true;
+      }
+    }
+    rows.forEach(function (row) {
+      var refs = pit.rows[pitRowId(row)];
+      if (!refs) return;
+      setAttr(refs.root, "data-half", half[pitRowId(row)] ? "true" : null);
+      var fixed = typeof row.settingCount === "number" && row.settingCount <= 1;
+      var parked = isBrakeChangeRow(row.name) && !(row.currentSetting > 0);
+      setAttr(refs.root, "data-quiet", fixed ? "fixed" : parked ? "parked" : null);
+    });
   }
 
   function renderAids(list) {
@@ -821,8 +927,8 @@
       // the whole panel with a placeholder.
       if (!wrapEl || mountEl.getAttribute("data-nodata") === "true") buildBody();
       if (pit.container) {
-        if (state) renderPit(state.pit || []);
-        else markEmpty(pit);
+        if (!state) markEmpty(pit);
+        else if (Date.now() >= pitHoldUntil || !pit.sig) renderPit(state.pit || []);
       }
       if (aids.container) {
         if (state) renderAids(state.aids || []);
@@ -836,7 +942,8 @@
       return;
     }
     if (!wrapEl || mountEl.getAttribute("data-nodata") === "true") buildBody();
-    if (showPit) renderPit(state.pit || []);
+    // See PIT_HOLD_MS: a frame from before the last change must not overwrite it.
+    if (showPit && (Date.now() >= pitHoldUntil || !pit.sig)) renderPit(state.pit || []);
     if (showAids) renderAids(state.aids || []);
     if (headerMeta) headerMeta.textContent = "LIVE";
   }
@@ -886,6 +993,19 @@
   /** Tidy the sim's raw labels a touch: drop the trailing colon. */
   function prettyPit(name) {
     return String(name || "").replace(/:\s*$/, "");
+  }
+
+  /**
+   * The label on the Screens style's compact Pit stop page. A tyre corner is
+   * one cell of a 2×2 directly under the all-four TIRES row, with a compound
+   * for a value, so the corner alone says it ("FL  New Medium") — the full
+   * "FL TIRE" truncated to "FL TI…" in a half-width cell at the larger text
+   * sizes. Every other row keeps its sim label.
+   */
+  function screensPitLabel(name) {
+    var p = prettyPit(name).trim();
+    var m = /^(FL|FR|RL|RR)\s+(TIRE|TYRE)S?$/i.exec(p);
+    return m ? m[1].toUpperCase() : p;
   }
 
   /* ------------------------------- structure ------------------------------ */
@@ -984,6 +1104,8 @@
         });
         refs.root.setAttribute('data-cat', 'service');
         refs.root.setAttribute('data-key', key);
+        // SERVE | PIT REQUEST share a line on the compact Pit stop page.
+        refs.root.setAttribute('data-half', 'true');
         if (i === 0) refs.root.classList.add('mfd__row--group-start');
         setText(refs.label, prettyPit(r.name));
         rcRows.rowsEl.appendChild(refs.root);
