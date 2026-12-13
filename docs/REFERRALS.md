@@ -376,6 +376,27 @@ the discount on their Stripe subscription by hand. Think hard first.
 
 ---
 
+## Partner skins
+
+"One overlay, a skin per streamer." A partner code can carry a **skin**: a
+small versioned file of colours, font, corners and a logo (`overlay/js/skin.js`
+documents the format). **Admin → Referrals → Skin** on the code's row opens the
+editor, with a live preview of the real Relative/Standings OBS page (the
+overlays must be started for the preview).
+
+Who can pick it in **Look** (Settings → Display → Appearance, and the Look
+section of every widget page): the account the code is **linked** to, and every
+driver who **redeemed** it — only while the code is on. Everyone else sees no
+skin control at all. `my_partner_skins()` decides; the app only applies a skin
+that function handed it, caches the list per account for offline starts, and
+falls back to Apex for anything it cannot read.
+
+The logo is stored as a capped base64 data URL beside the skin (no Storage
+bucket) and served to the overlays by the app at `/skin/logo?v=<hash>`.
+`?skin=apex` on an OBS source pins that source to the Apex look.
+
+---
+
 ## Rules worth knowing
 
 - **One code per driver.** Changeable until they are paying, fixed afterwards —
@@ -409,6 +430,10 @@ the discount on their Stripe subscription by hand. Think hard first.
 | `/r/<code>` and the click count | `apexandchillwebsite/app/r/[code]/route.ts` |
 | The landing-page banner | `apexandchillwebsite/components/overlay/ReferralBanner.tsx` |
 | Shared lookup/normalise | `apexandchillwebsite/lib/referral.ts` |
+| Partner skins: table + RPCs | `supabase/migrations/0052_partner_skins.sql` |
+| Skin format, validator, CSS | `overlay/js/skin.js` (applied by `overlay/js/appearance.js`) |
+| Who may use which skin (app) | `electron/partner-skins.js` |
+| Look picker + admin skin editor | `electron/control-panel/partner-skins.{js,css}` |
 
 The download link itself needed no work: `/api/aio/download` already redirects
 to the newest GitHub release, so a partner's link keeps handing out the current
