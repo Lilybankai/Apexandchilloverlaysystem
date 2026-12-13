@@ -2278,72 +2278,132 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
 .app *::-webkit-scrollbar-corner { background: transparent; }
 
 /* ------------------------------ VR headset tab ------------------------------ */
-/* Everything under the master switch only means something while VR is on, so
-   it collapses with it — the card then reads as one switch and a sentence. */
+/* vr-gallery.js: the Overlays tab's gallery + page, so it borrows .ovg / .ovtile
+   / .ovd wholesale and adds only what is VR's own — the status strip on top,
+   the "where it sits" line under the preview, and the placement fields that
+   are moved onto a panel's page from #vr-parked. */
 
 [data-view="vr"] .view__title .chip { margin-left: 8px; vertical-align: middle; }
 
-.card--vr #vr-status { margin: 8px 0 0; }
-
-.card--vr .ingame-switch { margin-top: 12px; }
-
-.card--vr .vr-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 16px;
-}
-
-.card--vr .vr-fields[hidden],
-.card--vr .vr-grid[hidden] { display: none; }
-
-/* The widget switches: a wrapping row of chips, on ones lit. */
-.card--vr .vr-widget-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.card--vr .vr-widget {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 999px;
-  color: var(--text-2);
-  font-size: 12px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.card--vr .vr-widget:has(input:checked) {
-  color: var(--text);
-  border-color: rgba(38, 187, 244, 0.55);
-  background: rgba(38, 187, 244, 0.1);
-}
-
-.card--vr .vr-widget input { accent-color: var(--cyan); margin: 0; }
-
-.card--vr .vr-adjust {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+/* The status strip: the master switch as a big destination tile, SteamVR's
+   state as a lit pill with the full sentence under it, and the panel count. */
+.vrg__strip {
+  display: grid;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr) auto;
+  align-items: stretch;
   gap: 10px;
 }
-
-.card--vr .vr-adjust .field__input { min-width: 180px; width: auto; }
-
-.card--vr .vr-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px 24px;
+@media (max-width: 900px) {
+  .vrg__strip { grid-template-columns: minmax(0, 1fr); }
 }
+.vrg__power { min-height: 72px; }
+
+.vrg__steam {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.vrg__steam #vr-status { margin: 0; line-height: 1.45; }
+
+.vrg__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 3px 11px 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--text-2);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.vrg__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.vrg__state[data-state="connected"] {
+  color: var(--ok);
+  border-color: rgba(53, 208, 127, 0.45);
+  background: rgba(53, 208, 127, 0.1);
+}
+.vrg__state[data-state="connected"] .vrg__dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(53, 208, 127, 0.18);
+}
+.vrg__state[data-state="waiting"],
+.vrg__state[data-state="stopped"] {
+  color: var(--cyan);
+  border-color: rgba(38, 187, 244, 0.45);
+  background: rgba(38, 187, 244, 0.1);
+}
+.vrg__state[data-state="waiting"] .vrg__dot,
+.vrg__state[data-state="stopped"] .vrg__dot { background: var(--cyan); }
+.vrg__state[data-state="unavailable"],
+.vrg__state[data-state="error"] {
+  color: var(--warn);
+  border-color: rgba(255, 176, 32, 0.45);
+  background: rgba(255, 176, 32, 0.08);
+}
+.vrg__state[data-state="unavailable"] .vrg__dot,
+.vrg__state[data-state="error"] .vrg__dot { background: var(--warn); }
+
+.vrg__count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.vrg__count .icon { width: 22px; height: 22px; color: var(--cyan); flex: none; }
+#vr-count { font-family: var(--font-display); font-weight: 700; font-size: 14px; color: var(--text); }
+
+.vrg__needs { margin: -4px 2px 0; font-size: 12.5px; line-height: 1.55; color: var(--text-3); }
+.vrg__needs strong { color: var(--text-2); }
+
+.vrg__body { display: flex; flex-direction: column; gap: 16px; }
+
+/* VR off: the cards stay browsable (and switchable) but read as not live. */
+.vrg[data-vr="off"] .vrtile .ovtile__stage { filter: saturate(0.55) brightness(0.8); }
+
+/* A card in the headset gets the lit edge a destination tile has. */
+.vrtile[data-on="true"] .ovtile__hit { border-color: rgba(38, 187, 244, 0.4); }
+.vrpill { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0; }
+
+/* The panel page. */
+.vrd__steam { cursor: default; }
+.vrd__steam .vrg__state { margin-top: 2px; }
+.vrd__where {
+  margin: 4px 2px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* The placement fields, moved onto the page from #vr-parked. */
+.vr-extra { display: flex; flex-direction: column; gap: 12px; }
+.vr-field .rate-row { gap: 8px; }
+.vr-field .field__range { max-width: none; }
+.vr-field .rate-value { min-width: 78px; }
 
 /* −/+ either side of a slider: one step per press, for the adjustments too
    small to hit by dragging. */
-.card--vr .vr-nudge {
+.vr-nudge {
   flex: 0 0 auto;
   width: 26px;
   height: 26px;
@@ -2357,17 +2417,20 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
   line-height: 1;
   cursor: pointer;
 }
+.vr-nudge:hover { border-color: rgba(38, 187, 244, 0.55); }
+.vr-nudge:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
-.card--vr .vr-nudge:hover { border-color: rgba(38, 187, 244, 0.55); }
+.vr-adjust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.vr-adjust .field__input { min-width: 180px; width: auto; }
 
-.card--vr .vr-field .rate-row { gap: 8px; }
-
-/* The headset MFD's card: only while VR is on (the switch lives in the card
-   above), with the hide time and its five bindings. */
-.card--vr-mfd[hidden] { display: none; }
-.card--vr-mfd .vr-adjust { margin-top: 12px; }
-.card--vr-mfd #vr-mfd-off { margin: 8px 0 0; color: var(--warn); }
-.card--vr-mfd .binding-list { margin-top: 12px; }
+/* The headset MFD's section: its hide time and its five bindings. */
+.card--vr-mfd #vr-mfd-off { margin: 0; color: var(--warn); }
+.card--vr-mfd .binding-list { margin: 0; }
 
 /* ===================== Overlays: gallery + widget page ==================
  * overlay-gallery.js. The gallery is pictures and nothing else; every setting

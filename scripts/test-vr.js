@@ -17,6 +17,12 @@
  *    is pinned to. A name dropped or added shifts every slot after it, and the
  *    app then calls the wrong function — crash or worse — at the first use.
  *
+ * 4. Only the sim's widgets reach the headset.
+ *
+ * 5. The VR tab (vr-gallery.js, built like the Overlays tab): its words and
+ *    preview URL, the renderer run in a vm — gallery, a panel's page, the
+ *    parked controls borrowed and returned in order — and the wiring around it.
+ *
  * Run: node scripts/test-vr.js
  */
 
@@ -289,5 +295,313 @@ console.log('\nOpenVR function tables match their pinned versions');
   check('the VR tab names iRacing in its waiting line', /start iRacing in VR/.test(panel));
 }
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed ? 1 : 0);
+// --- 5. The VR tab: a gallery of panels, then a page per panel ------------
+// vr-gallery.js, built like the Overlays tab (2026-12-13). The pure helpers
+// first, then the renderer run in a vm against a stub DOM — a text test cannot
+// see a render that throws part-way — then the wiring around it.
+const fs = require('node:fs');
+const path = require('node:path');
+const vrGalleryLib = require('../electron/control-panel/vr-gallery.js');
+
+console.log('\nVR tab — the words and the URL');
+{
+  const { vrState, whereLine, sizeLine, previewUrl, baseFrom, panelsFor, CHIPS, VR_PAGE_WIDTH } = vrGalleryLib;
+  check('switch off: VR is off, whatever SteamVR says', vrState(false, { running: true, vr: { state: 'connected' } }).key === 'off');
+  check('on, overlays stopped: says so', vrState(true, { running: false, vr: { state: 'off' } }).key === 'stopped');
+  check('on and connected: in your headset', vrState(true, { running: true, vr: { state: 'connected' } }).label === 'In your headset');
+  check('on, no SteamVR on this PC: not installed', vrState(true, { running: true, vr: { state: 'unavailable' } }).key === 'unavailable');
+  check('on, SteamVR error: a problem', vrState(true, { running: true, vr: { state: 'error' } }).key === 'error');
+  check('on, anything else: waiting for SteamVR', vrState(true, { running: true, vr: { state: 'waiting' } }).key === 'waiting'
+    && vrState(true, { running: true }).key === 'waiting');
+  const d = widgetDefaults('speedo');
+  check('where: the speedo as it ships', whereLine(d) === '80 cm ahead · 32 cm below your eyes · centred', whereLine(d));
+  check('where: above and left read as such', whereLine({ distance: 1.2, height: 0.05, side: -0.55 }) === '120 cm ahead · 5 cm above your eyes · 55 cm left');
+  check('where: zero height is eye level', /at eye level/.test(whereLine({ distance: 1, height: 0, side: 0.3 })));
+  check('size: width in cm', sizeLine(d) === '50 cm wide', sizeLine(d));
+  check('size: a faded panel says how faded', sizeLine({ ...d, opacity: 0.45 }) === '50 cm wide · 45%', sizeLine({ ...d, opacity: 0.45 }));
+  const url = previewUrl('http://127.0.0.1:17080', 'mfd');
+  check('the preview is the headset page itself, one widget', url.startsWith('http://127.0.0.1:17080/vr.html?widgets=mfd&'));
+  check('the preview keeps the MFD up (fade off)', /[?&]fade=off(&|$)/.test(url));
+  check('the preview is not counted as overlay use, and is silent', /[?&]preview=1(&|$)/.test(url) && /[?&]audio=off(&|$)/.test(url));
+  check('the server origin comes from a catalog link', baseFrom([{ id: 'x' }, { url: 'http://127.0.0.1:18000/widget.html?w=speedo' }]) === 'http://127.0.0.1:18000');
+  check('no links yet: no origin', baseFrom([]) === '');
+  for (const id of VR_WIDGET_IDS) {
+    check(`the preview knows ${id}'s headset width`, VR_PAGE_WIDTH[id] > 0);
+  }
+  // The widths mirror overlay/css/vr.css (the speedo states its own 900).
+  const vrCss = fs.readFileSync(path.join(__dirname, '..', 'overlay', 'css', 'vr.css'), 'utf8');
+  for (const [, id, w] of vrCss.matchAll(/#widget-(\w+) \{ width: (\d+)px; \}/g)) {
+    check(`preview width for ${id} matches vr.css`, VR_PAGE_WIDTH[id] === Number(w), `${VR_PAGE_WIDTH[id]} vs ${w}`);
+  }
+  check('the chips: All, In the headset, then the Overlays categories', CHIPS.map((c) => c.id).join() === 'all,on,race,car,timing,pit,flags');
+  const vr = normalizeVr({ enabled: true, widgets: { mfd: { on: true } } });
+  const rows = panelsFor(vr, [{ id: 'speedo', label: 'Speedo Cluster', tagline: 'Speed, revs', category: 'car' }],
+    (id) => id !== 'damage', { relative: 'Relative' });
+  check('one row per offered headset widget, in placement order', rows.map((r) => r.id).join() === VR_WIDGET_IDS.filter((id) => id !== 'damage').join());
+  check('the catalog names a row', rows[0].label === 'Speedo Cluster' && rows[0].category === 'car');
+  check('no catalog entry: the VR label, then the id', rows.find((r) => r.id === 'relative').label === 'Relative' && rows.find((r) => r.id === 'fuel').label === 'fuel');
+  check('rows carry the switch', rows.find((r) => r.id === 'mfd').on === true && rows.find((r) => r.id === 'fuel').on === false);
+  check('the MFD page does not tell a headset user to click', !/click/i.test(panelsFor(vr, [{ id: 'mfd', description: 'open in a browser to click' }], () => true)
+    .find((r) => r.id === 'mfd').description));
+}
+
+/** A DOM element that accepts anything; tracks children, attributes and dataset. */
+function makeEl(tag) {
+  const el = {
+    tagName: String(tag).toUpperCase(),
+    children: [],
+    dataset: {},
+    style: {},
+    attrs: {},
+    hidden: false,
+    listeners: {},
+    className: '',
+    textContent: '',
+    parentNode: null,
+    appendChild(c) {
+      if (c && c.parentNode && c.parentNode.children) {
+        const i = c.parentNode.children.indexOf(c);
+        if (i >= 0) c.parentNode.children.splice(i, 1);
+      }
+      if (c) c.parentNode = el;
+      el.children.push(c);
+      return c;
+    },
+    setAttribute(k, v) { el.attrs[k] = String(v); },
+    getAttribute(k) { return el.attrs[k]; },
+    addEventListener(t, fn) { (el.listeners[t] = el.listeners[t] || []).push(fn); },
+    fire(t) { for (const fn of el.listeners[t] || []) fn({ target: el }); },
+    getBoundingClientRect() { return { width: 640, height: 480, left: 0, top: 0 }; },
+    querySelectorAll(sel) {
+      const cls = sel.startsWith('.') ? sel.slice(1) : null;
+      const attr = /^\[([\w-]+)\]$/.exec(sel);
+      const out = [];
+      const walk = (n) => {
+        for (const c of n.children || []) {
+          if (cls && String(c.className).split(/\s+/).includes(cls)) out.push(c);
+          if (attr && c.attrs && c.attrs[attr[1]] !== undefined) out.push(c);
+          walk(c);
+        }
+      };
+      walk(el);
+      return out;
+    },
+    querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+    focus() {},
+  };
+  Object.defineProperty(el, 'innerHTML', {
+    get() { return ''; },
+    set(v) { if (v === '') { for (const c of el.children) c.parentNode = null; el.children = []; } },
+  });
+  return el;
+}
+
+async function testVrPanel() {
+  console.log('\nVR tab — vr-gallery.js renders');
+  const vm = require('node:vm');
+  const document = { createElement: (t) => makeEl(t), createTextNode: (t) => ({ text: t }) };
+  const messages = [];
+  const window = { APEX_WIDGET_ICONS: {}, addEventListener: (t, fn) => { if (t === 'message') messages.push(fn); } };
+  let thumbCb = null;
+  const api = {
+    state: async () => ({
+      thumbs: { speedo: { src: 'data:image/png;base64,AA', empty: false, w: 914, h: 437 } },
+      backdrops: { speedo: 'data:image/jpeg;base64,AA', relative: null },
+    }),
+    onThumb: (fn) => { thumbCb = fn; },
+    onBackdrop: () => {},
+  };
+  const ctx = vm.createContext({
+    window, document, console, setTimeout, clearTimeout, Promise,
+    requestAnimationFrame: (fn) => setTimeout(fn, 0),
+    ResizeObserver: function () { return { observe() {}, unobserve() {} }; },
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'electron', 'control-panel', 'vr-gallery.js'), 'utf8'), ctx, { filename: 'vr-gallery.js' });
+  check('exposes ApexVrGallery.create', typeof window.ApexVrGallery?.create === 'function');
+
+  const grid = makeEl('ul');
+  const gallery = makeEl('div');
+  const detail = makeEl('div');
+  detail.hidden = true;
+  const parked = makeEl('div');
+  const group = (title, forIds, open) => {
+    const g = makeEl('div');
+    g.className = 'vr-extra';
+    g.dataset.vrTitle = title;
+    g.dataset.vrFor = forIds;
+    if (open) g.dataset.vrOpen = 'true';
+    parked.appendChild(g);
+    return g;
+  };
+  const size = group('Size & distance', '*', true);
+  const angle = group('Angle', '*');
+  const mfdOnly = group('Showing and hiding', 'mfd', true);
+  const reset = group('Reset', '*');
+  const chips = makeEl('div');
+  const search = makeEl('input');
+  const none = makeEl('p');
+  const stateEl = makeEl('span');
+  const stateLabel = makeEl('span');
+  const countEl = makeEl('span');
+  const sets = [];
+  const opened = [];
+  let vrOn = true;
+  let turnedOn = 0;
+  const overlays = VR_WIDGET_IDS.map((id) => ({ id, label: id.toUpperCase(), tagline: `${id} line`, category: id === 'fuel' || id === 'mfd' ? 'pit' : 'race',
+    url: `http://127.0.0.1:17080/widget.html?w=${id}` }));
+  const errors = [];
+  let gal;
+  let vr = normalizeVr({ enabled: true, widgets: { mfd: { on: true } } });
+  try {
+    gal = window.ApexVrGallery.create({
+      grid, gallery, detail, parked, search, chips, none, stateEl, stateLabel, countEl,
+      icon: () => '<svg></svg>',
+      labels: {},
+      setOn: async (id, on) => { sets.push(`${id}:${on}`); },
+      vrEnabled: () => vrOn,
+      turnOnVr: () => { turnedOn++; },
+      onOpen: (id) => opened.push(id),
+      scrollTop: () => {},
+      api,
+    });
+    gal.status({ running: true, feed: 'demo', vr: { state: 'connected' } });
+    gal.render(vr, overlays, (id) => id !== 'damage');
+  } catch (e) {
+    errors.push(e);
+  }
+  check('gallery renders without throwing', errors.length === 0, errors.map(String).join(' | '));
+  check('one card per offered headset widget', grid.children.length === VR_WIDGET_IDS.length - 1, grid.children.length);
+  check('seven chips', chips.children.length === 7, chips.children.length);
+  check('the strip pill says where SteamVR is', stateEl.dataset.state === 'connected' && stateLabel.textContent === 'In your headset');
+  check('the strip counts the panels in the headset', countEl.textContent === '3 panels in the headset', countEl.textContent);
+  const tile = (id) => grid.children.find((li) => li.dataset.id === id);
+  check('a card in the headset says so and how big', tile('speedo').dataset.on === 'true'
+    && JSON.stringify(tile('speedo').children[0].children[1].children[2].children.map((c) => c.textContent)) === '["In the headset","50 cm wide"]');
+  check('a card out of it says Off', tile('fuel').children[0].children[1].children[2].children[0].textContent === 'Off');
+  check('nothing is borrowed for the gallery', parked.children.length === 4);
+
+  await gal.shown();
+  const stage = (id) => tile(id).children[0].children[0];
+  check('the Overlays capture shows on the card', stage('speedo').dataset.state === 'ready' && stage('speedo').dataset.art === 'lmu');
+  check('no capture yet: a placeholder', stage('fuel').dataset.state === 'waiting');
+  thumbCb({ id: 'fuel', src: 'data:image/png;base64,BB', empty: false, w: 400, h: 420 });
+  check('a pushed capture lands on its card', stage('fuel').dataset.state === 'ready');
+
+  const visible = () => grid.children.filter((li) => !li.hidden).map((li) => li.dataset.id).join();
+  chips.children.find((c) => c.dataset.cat === 'on').fire('click');
+  check('In the headset chip: only the switched-on panels', visible() === 'speedo,relative,mfd', visible());
+  chips.children.find((c) => c.dataset.cat === 'pit').fire('click');
+  check('a category chip filters like the Overlays one', visible() === 'fuel,mfd', visible());
+  chips.children.find((c) => c.dataset.cat === 'all').fire('click');
+  search.value = 'zzz';
+  search.fire('input');
+  check('nothing matches: the empty line shows', none.hidden === false);
+  search.value = '';
+  search.fire('input');
+
+  // A panel's page.
+  tile('relative').children[0].fire('click');
+  await new Promise((r) => setTimeout(r, 5));
+  check('a card opens its page', gallery.hidden === true && detail.hidden === false);
+  check('the controls are told which panel they edit', opened[opened.length - 1] === 'relative');
+  const frame = detail.querySelector('.ovd__frame');
+  check('the page previews the headset page with that one widget',
+    !!frame && frame.src === 'http://127.0.0.1:17080/vr.html?widgets=relative&fade=off&preview=1&autohide=0&audio=off', frame && frame.src);
+  check('it borrows every all-panels group, in order, and not the MFD\'s',
+    size.parentNode !== parked && angle.parentNode !== parked && reset.parentNode !== parked && mfdOnly.parentNode === parked);
+  const titles = detail.querySelectorAll('.ovd__sec-title').map((t) => t.textContent).join();
+  check('the sections are the groups\' titles', titles === 'Size & distance,Angle,Reset', titles);
+  const sw = detail.querySelector('[data-vr-widget]');
+  check('the big switch shows the panel is in the headset', sw && sw.checked === true && sw.getAttribute('data-vr-widget') === 'relative');
+  sw.checked = false;
+  sw.fire('change');
+  check('flipping it writes through setOn', sets[sets.length - 1] === 'relative:false', sets.join());
+  check('VR on: no "switched off" note', detail.querySelector('.ovd__ignote').hidden === true);
+  check('the page says where the panel sits', /80 cm ahead · 12 cm below your eyes · 42 cm right · 26 cm wide/.test(detail.querySelector('.vrd__where').textContent));
+  gal.placed('relative', { ...vr.widgets.relative, distance: 1.1 });
+  check('a slider move updates that line in place', /^110 cm ahead/.test(detail.querySelector('.vrd__where').textContent));
+  check('before the page reports: the vr.css width', frame.style.width === '400px', frame.style.width);
+  for (const fn of messages) fn({ data: { type: 'apex:vr-preview-size', id: 'relative', w: 400, h: 333 }, origin: 'http://127.0.0.1:17080', source: frame.contentWindow });
+  check('the headset page\'s own size is taken', frame.style.height === '349px', frame.style.height);
+  for (const fn of messages) fn({ data: { type: 'apex:vr-preview-size', id: 'relative', w: 999, h: 999 }, origin: 'https://example.com', source: frame.contentWindow });
+  check('a size from anywhere else is ignored', frame.style.height === '349px');
+
+  // The settings come back (as they do after every write) — the page updates in place.
+  vr = mergeVr(vr, { widgets: { relative: { on: false } } });
+  gal.render(vr, overlays, (id) => id !== 'damage');
+  check('a re-render keeps the page open and the same frame', detail.hidden === false && detail.querySelector('.ovd__frame') === frame);
+  check('and shows the new switch state', detail.querySelector('[data-vr-widget]').checked === false);
+  check('the strip count follows', countEl.textContent === '2 panels in the headset', countEl.textContent);
+
+  vrOn = false;
+  gal.render(normalizeVr({ ...vr, enabled: false }), overlays, (id) => id !== 'damage');
+  check('VR off: the page says so, with a way to turn it on', detail.querySelector('.ovd__ignote').hidden === false);
+  detail.querySelector('.ovd__ignote').children[1].fire('click');
+  check('that button flips the master switch', turnedOn === 1);
+  check('VR off: the pill says so', stateEl.dataset.state === 'off');
+  vrOn = true;
+  gal.render(vr, overlays, (id) => id !== 'damage');
+
+  detail.querySelector('.ovd__back').fire('click');
+  check('back returns to the gallery', gallery.hidden === false && detail.hidden === true);
+  check('and the controls edit nothing', opened[opened.length - 1] === null);
+  check('every group goes back to #vr-parked, in its first order',
+    parked.children.map((c) => c.dataset.vrTitle).join() === 'Size & distance,Angle,Showing and hiding,Reset', parked.children.map((c) => c.dataset.vrTitle).join());
+
+  gal.open('mfd');
+  const mfdTitles = detail.querySelectorAll('.ovd__sec-title').map((t) => t.textContent).join();
+  check('the MFD page has its show/hide section where the markup puts it', mfdTitles === 'Size & distance,Angle,Showing and hiding,Reset', mfdTitles);
+  gal.status({ running: false, feed: 'stopped', vr: { state: 'off' } });
+  check('stopped: no live page, a note instead', detail.querySelector('.ovd__frame').src === 'about:blank' && detail.querySelector('.ovd__off').hidden === false);
+  check('stopped: the pill says so', stateEl.dataset.state === 'stopped');
+  gal.status({ running: true, feed: 'live', vr: { state: 'waiting' } });
+  check('started again: the preview loads', /vr\.html\?widgets=mfd/.test(detail.querySelector('.ovd__frame').src));
+  gal.render(vr, overlays, (id) => id !== 'mfd' && id !== 'damage');
+  check('a sim switch that removes the open panel returns to the gallery', detail.hidden === true && gallery.hidden === false);
+  gal.open('speedo');
+  gal.left();
+  check('leaving the tab closes the page and drops the preview', detail.hidden === true && parked.children.length === 4);
+  check('no throws anywhere', errors.length === 0, errors.map(String).join(' | '));
+}
+
+function testVrWiring() {
+  console.log('\nVR tab — wiring');
+  const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+  const html = read('electron', 'control-panel', 'index.html');
+  const cp = read('electron', 'control-panel', 'control-panel.js');
+  check('vr-gallery.js loads before control-panel.js',
+    html.indexOf('src="vr-gallery.js"') > 0 && html.indexOf('src="vr-gallery.js"') < html.indexOf('src="control-panel.js"'));
+  const csp = /Content-Security-Policy"\s+content="([^"]+)"/.exec(html);
+  check('the CSP lets the live preview frame in', csp && /frame-src http:\/\/127\.0\.0\.1:\*/.test(csp[1]));
+  const vrView = html.slice(html.indexOf('data-view="vr"'), html.indexOf('<!-- =========================== WHEEL'));
+  const parkedHtml = vrView.slice(vrView.indexOf('id="vr-parked"'), vrView.indexOf('HOW IT WORKS'));
+  for (const id of ['vr-distance', 'vr-height', 'vr-side', 'vr-width', 'vr-tilt', 'vr-turn', 'vr-roll', 'vr-opacity', 'vr-reset-btn', 'vr-mfd-hide', 'vr-binding-list']) {
+    check(`${id} is parked for the panel page, once`, parkedHtml.includes(`id="${id}"`) && html.split(`id="${id}"`).length === 2);
+  }
+  check('every slider keeps its −/+ pair', ['distance', 'height', 'side', 'width', 'tilt', 'turn', 'roll', 'opacity']
+    .every((k) => parkedHtml.includes(`data-vr-nudge="${k}" data-dir="-1"`) && parkedHtml.includes(`data-vr-nudge="${k}" data-dir="1"`)));
+  check('the MFD section belongs to the MFD page only', /id="vr-mfd-card"[^>]*data-vr-for="mfd"/.test(parkedHtml));
+  check('the master switch is in the strip, once', /id="vr-strip"[\s\S]*id="vr-toggle"/.test(vrView) && html.split('id="vr-toggle"').length === 2);
+  check('the −/+ buttons are caught on the view (they move with the page)', /vrView\.addEventListener\('click'/.test(cp));
+  check('the open panel is what the sliders edit', /onOpen: \(id\) => \{\s*vrAdjustId = id;/.test(cp));
+  check('server status reaches the VR gallery', /vrGallery\.status\(status\)/.test(cp));
+  check('tab arrival fetches pictures, leaving drops the preview', /target === 'vr'\) void vrGallery\.shown\(\)/.test(cp) && /vrGallery\.left\(\)/.test(cp));
+  check('a slider move updates the page line without a redraw', /vrGallery\.placed\(vrAdjustId/.test(cp));
+  const vrHtml = read('overlay', 'vr.html');
+  check('vr.html reports its widget size to the preview only', /params\.get\("preview"\) !== "1" \|\| window\.parent === window\) return;/.test(vrHtml)
+    && /type: "apex:vr-preview-size"/.test(vrHtml));
+  const guideText = require('../electron/control-panel/vr-guide.js').STEPS.map((s) => [s.lead, ...s.points].join(' ')).join(' ');
+  check('the walkthrough no longer sends drivers to chips or an Adjust list', !/chip|under Adjust|MFD card/.test(guideText));
+  check('the walkthrough names the panel page\'s switch and reset', /In the headset/.test(guideText) && /Reset this panel/.test(guideText));
+}
+
+(async () => {
+  try {
+    await testVrPanel();
+    testVrWiring();
+  } catch (e) {
+    check('no unexpected throw', false, e && e.stack);
+  }
+  console.log(`\n${passed} passed, ${failed} failed\n`);
+  process.exit(failed ? 1 : 0);
+})();

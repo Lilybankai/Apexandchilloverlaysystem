@@ -331,7 +331,6 @@ const PANEL_CONTRACT = {
   // VR headset panel
   'vr-toggle': 'input:checkbox',
   'vr-status': 'p',
-  'vr-fields': 'div',
   'vr-distance': 'input:range',
   'vr-distance-echo': 'span',
   'vr-height': 'input:range',
@@ -341,9 +340,23 @@ const PANEL_CONTRACT = {
   'vr-width': 'input:range',
   'vr-width-echo': 'span',
   'vr-reset-btn': 'button',
-  'vr-widget-list': 'div',
-  'vr-adjust': 'select',
-  'vr-grid': 'div',
+  // The VR tab's gallery + panel page (vr-gallery.js, 2026-12-13): the strip's
+  // state pill and count, the gallery's grid and filters, the page, and the
+  // parked placement controls the page borrows. A lost one here is a gallery
+  // that draws nothing or a page with no sliders on it.
+  'vr-gallery': 'div',
+  'vr-detail': 'div',
+  'vr-parked': 'div',
+  'vr-list': 'ul',
+  'vr-search': 'input:search',
+  'vr-cats': 'div',
+  'vr-none': 'p',
+  'vr-state': 'span',
+  'vr-state-label': 'span',
+  'vr-count': 'span',
+  'vr-mfd-off': 'p',
+  'vr-mfd-hide': 'select',
+  'vr-binding-list': 'ul',
   'vr-tilt': 'input:range',
   'vr-tilt-echo': 'span',
   'vr-turn': 'input:range',

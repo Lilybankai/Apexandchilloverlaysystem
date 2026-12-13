@@ -767,32 +767,59 @@
          Its own tab since 2026-09-30 (Carl): on the Dashboard it was the
          tallest card on a page most drivers never need it on, and a setup
          that takes a headset, SteamVR and a launch option wants the room to
-         explain itself — hence the walkthrough (vr-guide.js). -->
+         explain itself — hence the walkthrough (vr-guide.js).
+
+         Since 2026-12-13 it is built like the Overlays tab (vr-gallery.js): a
+         status strip and a gallery of panels, then one page per panel with
+         the panel live beside its settings. -->
     <section class="view" data-view="vr">
       <div class="wrap">
-        <div class="view__head">
-          <div>
-            <h1 class="view__title">VR headset</h1>
-            <p class="view__sub">
-              Your widgets on panels inside the headset, each one fixed where you
-              put it — the way fpsVR draws its panels, from outside the game.
-            </p>
+        <div class="ovg vrg" id="vr-gallery">
+          <div class="view__head">
+            <div>
+              <h1 class="view__title">VR headset</h1>
+              <p class="view__sub">
+                Your widgets on panels inside the headset, each one fixed where you
+                put it — the way fpsVR draws its panels, from outside the game.
+              </p>
+            </div>
+            <div class="view__head-actions">
+              <!-- The walkthrough opens by itself the first time this tab is
+                   used; this is how it comes back afterwards. -->
+              <button class="btn btn--ghost btn--sm" id="vr-guide-open" type="button"
+                      title="A short walkthrough: what you need, switching it on, and placing the panels">
+                <svg class="icon"><use href="#i-graduation-cap" /></svg><span>How it works</span>
+              </button>
+            </div>
           </div>
-          <div class="view__head-actions">
-            <!-- The walkthrough opens by itself the first time this tab is
-                 used; this is how it comes back afterwards. -->
-            <button class="btn btn--ghost btn--sm" id="vr-guide-open" type="button"
-                    title="A short walkthrough: what you need, switching it on, and placing the panels">
-              <svg class="icon"><use href="#i-graduation-cap" /></svg><span>How it works</span>
-            </button>
-          </div>
-        </div>
 
-        <section class="card card--vr">
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-vr-headset" /></svg>Headset panels
-          </h2>
-          <p class="card__desc">
+          <!-- The status strip: the master switch, where SteamVR is up to, and
+               how many panels are in the headset. The pill is vr-gallery.js's
+               (vrState); the sentence under it is control-panel.js's
+               renderVrStatus, which knows the sim's launch option. -->
+          <div class="vrg__strip" id="vr-strip">
+            <label class="ovd__dest vrg__power" for="vr-toggle">
+              <span class="ovd__dest-text">
+                <span class="ovd__dest-title">Show in VR headset</span>
+                <span class="ovd__dest-hint">Panels drawn by SteamVR, from outside the game</span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="vr-toggle" />
+                <span class="switch__track"><span class="switch__thumb"></span></span>
+              </span>
+            </label>
+            <div class="vrg__steam">
+              <span class="vrg__state" id="vr-state" data-state="off">
+                <span class="vrg__dot"></span><span id="vr-state-label">VR is off</span>
+              </span>
+              <p class="field__hint" id="vr-status" aria-live="polite">Switch it on and the panels go up as soon as SteamVR is running.</p>
+            </div>
+            <div class="vrg__count">
+              <svg class="icon"><use href="#i-vr-headset" /></svg>
+              <span id="vr-count">0 panels in the headset</span>
+            </div>
+          </div>
+          <p class="vrg__needs">
             Needs <strong>SteamVR</strong> —
             <span data-sims="lmu">start LMU with the <strong>SteamVR</strong>
             launch option.</span><span data-sims="iracing">start iRacing in VR
@@ -802,25 +829,32 @@
             recentre, and recentring in the sim brings the panels with you. Panels always draw over the game, hands included,
             so keep them clear of the wheel or turn their opacity down.
           </p>
-          <label class="ingame-switch" for="vr-toggle">
-            <span class="switch">
-              <input type="checkbox" id="vr-toggle" />
-              <span class="switch__track"><span class="switch__thumb"></span></span>
-            </span>
-            <span class="ingame-switch__label">Show in VR headset</span>
-          </label>
-          <p class="field__hint" id="vr-status" aria-live="polite">Off.</p>
-          <div class="vr-fields" id="vr-fields">
-            <div class="vr-widgets">
-              <span class="field__label">Widgets in the headset</span>
-              <div class="vr-widget-list" id="vr-widget-list"></div>
+
+          <div class="vrg__body">
+            <div class="ovg__tools">
+              <label class="ovg__search">
+                <svg class="icon"><use href="#i-search" /></svg>
+                <input class="ovg__search-input" id="vr-search" type="search" placeholder="Search panels"
+                       aria-label="Search VR panels" autocomplete="off" spellcheck="false" />
+              </label>
+              <div class="ovg__chips" id="vr-cats" role="group" aria-label="Show panels for"><!-- chips by JS --></div>
             </div>
-            <div class="vr-adjust">
-              <label class="field__label" for="vr-adjust">Adjust</label>
-              <select class="field__input" id="vr-adjust"></select>
-              <button class="btn btn--ghost" id="vr-reset-btn" type="button">Reset this widget</button>
-            </div>
-            <div class="vr-grid" id="vr-grid">
+            <ul class="overlay-list ovg__grid" id="vr-list"><!-- picture cards injected by vr-gallery.js --></ul>
+            <p class="ovg__none" id="vr-none" hidden>No panels match that. Try another word, or pick All.</p>
+          </div>
+        </div>
+
+        <!-- One panel's page: built by vr-gallery.js on a card click. -->
+        <div class="ovd vrd" id="vr-detail" hidden></div>
+
+        <!-- The panel page's settings, kept here and MOVED onto the open
+             panel's page (moved, not copied: the listeners in control-panel.js
+             stay on these very elements, and the ids stay unique). They edit
+             whichever panel is open (vrAdjustId). `data-vr-for` is the panels
+             a group belongs to (`*` = every panel), `data-vr-title` the
+             section it opens under, `data-vr-open` whether it starts open. -->
+        <div class="vr-parked" id="vr-parked" hidden>
+          <div class="vr-extra" data-vr-for="*" data-vr-title="Size &amp; distance" data-vr-open="true">
             <div class="field vr-field">
               <label class="field__label" for="vr-distance">Distance</label>
               <div class="rate-row">
@@ -829,7 +863,20 @@
                 <button class="vr-nudge" type="button" data-vr-nudge="distance" data-dir="1" aria-label="Distance up">+</button>
                 <span class="rate-value"><span id="vr-distance-echo">0</span> cm</span>
               </div>
+              <span class="field__hint">How far in front of your eyes it sits.</span>
             </div>
+            <div class="field vr-field">
+              <label class="field__label" for="vr-width">Size</label>
+              <div class="rate-row">
+                <button class="vr-nudge" type="button" data-vr-nudge="width" data-dir="-1" aria-label="Size down">&minus;</button>
+                <input class="field__range" id="vr-width" type="range" min="5" max="200" step="1" />
+                <button class="vr-nudge" type="button" data-vr-nudge="width" data-dir="1" aria-label="Size up">+</button>
+                <span class="rate-value"><span id="vr-width-echo">0</span> cm wide</span>
+              </div>
+              <span class="field__hint">Its height follows the widget's own shape. Text soft? Make it bigger or bring it closer.</span>
+            </div>
+          </div>
+          <div class="vr-extra" data-vr-for="*" data-vr-title="Position" data-vr-open="true">
             <div class="field vr-field">
               <label class="field__label" for="vr-height">Height</label>
               <div class="rate-row">
@@ -848,16 +895,15 @@
                 <button class="vr-nudge" type="button" data-vr-nudge="side" data-dir="1" aria-label="Left / right up">+</button>
                 <span class="rate-value"><span id="vr-side-echo">0</span> cm</span>
               </div>
+              <span class="field__hint">Below zero is to your left.</span>
             </div>
-            <div class="field vr-field">
-              <label class="field__label" for="vr-width">Size</label>
-              <div class="rate-row">
-                <button class="vr-nudge" type="button" data-vr-nudge="width" data-dir="-1" aria-label="Size down">&minus;</button>
-                <input class="field__range" id="vr-width" type="range" min="5" max="200" step="1" />
-                <button class="vr-nudge" type="button" data-vr-nudge="width" data-dir="1" aria-label="Size up">+</button>
-                <span class="rate-value"><span id="vr-width-echo">0</span> cm wide</span>
-              </div>
-            </div>
+            <p class="ovd__hint">
+              Measured from where your head was at the last recentre. Recentre in
+              the sim and the panels move with the cockpit, so they stay where you
+              put them.
+            </p>
+          </div>
+          <div class="vr-extra" data-vr-for="*" data-vr-title="Angle">
             <div class="field vr-field">
               <label class="field__label" for="vr-tilt">Tilt</label>
               <div class="rate-row">
@@ -886,7 +932,11 @@
                 <button class="vr-nudge" type="button" data-vr-nudge="roll" data-dir="1" aria-label="Roll up">+</button>
                 <span class="rate-value"><span id="vr-roll-echo">0</span> °</span>
               </div>
+              <span class="field__hint">Turns it clockwise in its own plane.</span>
             </div>
+            <p class="ovd__hint">At zero the panel turns to face you wherever you put it.</p>
+          </div>
+          <div class="vr-extra" data-vr-for="*" data-vr-title="Look">
             <div class="field vr-field">
               <label class="field__label" for="vr-opacity">Opacity</label>
               <div class="rate-row">
@@ -897,41 +947,46 @@
               </div>
               <span class="field__hint">Lower it for a panel that has to sit over the wheel.</span>
             </div>
+            <p class="ovd__hint">
+              Panels always draw over the game, hands included — every SteamVR
+              overlay does. The style and background follow the widget's own
+              settings on the Overlays tab.
+            </p>
+          </div>
+          <!-- The MFD in the headset: the one panel that comes and goes —
+               hidden when idle, summoned by the wheel's MFD buttons or this
+               hotkey. -->
+          <div class="vr-extra card--vr-mfd" id="vr-mfd-card" data-vr-for="mfd" data-vr-title="Showing and hiding" data-vr-open="true">
+            <p class="ov-extra__desc">
+              The pit menu and driving aids get a panel of their own. It hides
+              itself when you are not using it, like the MFD on screen with
+              auto-fade on. The pit menu buttons you already use (▲ ▼ + −) bring
+              it back and drive it exactly as they do on screen, and the first
+              row below is a button of its own to show or hide it. These are the
+              same bindings as <strong>Settings → Controls</strong>: bind one
+              here and it is bound there.
+            </p>
+            <p class="field__hint" id="vr-mfd-off" hidden>
+              The MFD is not in the headset yet — switch on <strong>In the headset</strong> above.
+            </p>
+            <div class="vr-adjust">
+              <label class="field__label" for="vr-mfd-hide">Hide after</label>
+              <select class="field__input" id="vr-mfd-hide">
+                <option value="3">3 seconds (same as on screen)</option>
+                <option value="5">5 seconds</option>
+                <option value="10">10 seconds</option>
+                <option value="20">20 seconds</option>
+              </select>
             </div>
+            <ul class="binding-list" id="vr-binding-list"><!-- rows injected by JS --></ul>
           </div>
-        </section>
-
-        <!-- The MFD in the headset. Its own card because it is the one panel
-             that comes and goes: hidden when idle, summoned by the wheel's MFD
-             buttons or this hotkey. Shown only while VR is on. -->
-        <section class="card card--vr card--vr-mfd" id="vr-mfd-card" hidden>
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-sliders-horizontal" /></svg>MFD in the headset
-          </h2>
-          <p class="card__desc">
-            Switch <strong>MFD</strong> on in the list above and the pit menu
-            and driving aids get a panel of their own. It hides itself when you
-            are not using it, like the MFD on screen with auto-fade on. The
-            pit menu buttons you already use (▲ ▼ + −) bring it back and drive
-            it exactly as they do on screen, and the first row below is a
-            button of its own to show or hide it. These are the same bindings
-            as <strong>Settings → Controls</strong>: bind one here and it is
-            bound there.
-          </p>
-          <p class="field__hint" id="vr-mfd-off" hidden>
-            The MFD is not switched on in the list above yet.
-          </p>
-          <div class="vr-adjust">
-            <label class="field__label" for="vr-mfd-hide">Hide after</label>
-            <select class="field__input" id="vr-mfd-hide">
-              <option value="3">3 seconds (same as on screen)</option>
-              <option value="5">5 seconds</option>
-              <option value="10">10 seconds</option>
-              <option value="20">20 seconds</option>
-            </select>
+          <div class="vr-extra" data-vr-for="*" data-vr-title="Reset">
+            <p class="ovd__hint">Puts this panel back where it started. The others stay where they are.</p>
+            <button class="btn btn--ghost btn--sm ovd__reset" id="vr-reset-btn" type="button">
+              <svg class="icon"><use href="#i-rotate-ccw" /></svg>Reset this panel
+            </button>
           </div>
-          <ul class="binding-list" id="vr-binding-list"><!-- rows injected by JS --></ul>
-        </section>
+        </div>
 
         <!-- ================== HOW IT WORKS ========================== -->
         <!-- First-run walkthrough. Steps are built by vr-guide.js — only the
@@ -5137,6 +5192,7 @@
 <!-- The Overlays gallery and its widget pages. Before control-panel.js,
      which creates it with its card-row builders. -->
 <script src="overlay-gallery.js"></script>
+<script src="vr-gallery.js"></script>
 <script src="control-panel.js"></script>
 <!-- Setup editor: three data files (pure lookup tables), then the editor.
      After control-panel.js so the tab router exists before apexSetup does —
