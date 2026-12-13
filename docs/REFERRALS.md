@@ -380,9 +380,19 @@ the discount on their Stripe subscription by hand. Think hard first.
 
 "One overlay, a skin per streamer." A partner code can carry a **skin**: a
 small versioned file of colours, font, corners and a logo (`overlay/js/skin.js`
-documents the format). **Admin → Referrals → Skin** on the code's row opens the
-editor, with a live preview of the real Relative/Standings OBS page (the
-overlays must be started for the preview).
+documents the format).
+
+**The partner designs it themselves** in **Settings → Display & audio → Your
+overlay skin** (only shown to the account that owns an active code): presets,
+five friendly colours with the rest derived (an Advanced fold for every
+colour), fonts, corners, header and your-row styles, a logo, a live preview of
+the real widgets over a track, and "Show on my overlays while I edit" to try the
+draft on their own stream before publishing. `my_partner_skin_get` /
+`my_partner_skin_save` check ownership server-side.
+
+**Admins** can still override or delete any code's skin from **Admin →
+Referrals → Skin** on the code's row (the overlays must be started for the
+preview).
 
 Who can pick it in **Look** (Settings → Display → Appearance, and the Look
 section of every widget page): the account the code is **linked** to, and every
@@ -434,6 +444,7 @@ bucket) and served to the overlays by the app at `/skin/logo?v=<hash>`.
 | Skin format, validator, CSS | `overlay/js/skin.js` (applied by `overlay/js/appearance.js`) |
 | Who may use which skin (app) | `electron/partner-skins.js` |
 | Look picker + admin skin editor | `electron/control-panel/partner-skins.{js,css}` |
+| The partner's own designer (Settings) | `electron/control-panel/skin-designer.{js,css}` |
 
 The download link itself needed no work: `/api/aio/download` already redirects
 to the newest GitHub release, so a partner's link keeps handing out the current

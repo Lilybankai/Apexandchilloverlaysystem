@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="tour.css" />
   <!-- Partner skins: the Look picker and the admin skin editor. -->
   <link rel="stylesheet" href="partner-skins.css" />
+  <link rel="stylesheet" href="skin-designer.css" />
 </head>
 <body>
 <!-- The icon sprite must be in the DOM before any <use> below is parsed. -->
@@ -4228,6 +4229,11 @@
     <!-- ========================= SETTINGS ============================= -->
     <section class="view" data-view="settings">
       <div class="wrap">
+        <!-- Settings ▸ Your overlay skin (skin-designer.js): the partner's own
+             skin designer, a full page in place of the settings while open
+             (data-designing on the view hides the rest). Partners only; for
+             everyone else it is never built. -->
+        <div class="ovd skd" id="skin-designer" hidden></div>
         <div class="view__head">
           <div>
             <h1 class="view__title">Settings</h1>
@@ -4456,6 +4462,9 @@
 
         <!-- ==================== DISPLAY & AUDIO ==================== -->
         <div class="settings-pane" data-settingspane="display">
+        <!-- "Your overlay skin" card (skin-designer.js). Stays empty — no trace —
+             unless this account is a partner (owns an active partner code). -->
+        <div id="skin-design-slot"></div>
         <div class="two-col">
           <!-- -------------------- APPEARANCE -------------------- -->
           <section class="card">
@@ -5203,6 +5212,7 @@
      every overlay page), then the Look picker + admin editor built on it. -->
 <script src="../../overlay/js/skin.js"></script>
 <script src="partner-skins.js"></script>
+<script src="skin-designer.js"></script>
 <script src="control-panel.js"></script>
 <!-- Setup editor: three data files (pure lookup tables), then the editor.
      After control-panel.js so the tab router exists before apexSetup does —
