@@ -205,6 +205,30 @@
   // the map wearing the league's colours and can never be mistaken for a class
   // dot, whatever class the player is in.
   var EGO_GRAD = ["#22d3ee", "#8b5cf6", "#ec4899"];
+  /**
+   * The stops actually painted: EGO_GRAD, or a partner skin's accent (with a
+   * lighter middle so the marker still reads as a lit disc) — the player's dot
+   * wears the skin's colour the way it wears the league's. See watchSkin.
+   */
+  var egoGrad = EGO_GRAD;
+  var skinWatched = false;
+  function watchSkin() {
+    var A = window.ApexAppearance;
+    if (skinWatched || !A || typeof A.onSkin !== "function") return;
+    skinWatched = true;
+    A.onSkin(function () {
+      var a = A.skinRgb("accent");
+      if (!a) {
+        egoGrad = EGO_GRAD;
+        return;
+      }
+      var mid = [0, 1, 2].map(function (i) {
+        return Math.round(a[i] + (255 - a[i]) * 0.45);
+      });
+      var c = "rgb(" + a.join(",") + ")";
+      egoGrad = [c, "rgb(" + mid.join(",") + ")", c];
+    });
+  }
 
   /* ------------------------------ flat design ------------------------------ */
 
@@ -1181,9 +1205,9 @@
       // change would move it in the pack; the brand gradient makes it the only
       // multi-colour dot, which is what "which one is me" actually needs.
       var grad = gctx.createLinearGradient(pos.x - r, pos.y - r, pos.x + r, pos.y + r);
-      grad.addColorStop(0, EGO_GRAD[0]);
-      grad.addColorStop(0.5, EGO_GRAD[1]);
-      grad.addColorStop(1, EGO_GRAD[2]);
+      grad.addColorStop(0, egoGrad[0]);
+      grad.addColorStop(0.5, egoGrad[1]);
+      grad.addColorStop(1, egoGrad[2]);
       gctx.fillStyle = grad;
     } else {
       gctx.fillStyle = classColor(info && info.carClass);
@@ -1477,6 +1501,7 @@
   /* ---------------------------------- init --------------------------------- */
 
   function init(root) {
+    watchSkin();
     headerMeta = root.querySelector('[data-role="meta"]');
     var mount = root.querySelector('[data-role="mount"]');
     mount.innerHTML = "";
