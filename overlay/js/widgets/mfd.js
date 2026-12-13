@@ -53,8 +53,12 @@
  * in widgets/mfd-screens.js. Which page is up lives on the SERVER
  * (server/mfdScreens) and rides the cursor poll, so the in-game layer and every
  * OBS source show the same page. A pit button (▲ ▼ + −) pressed on another
- * page only reveals the Pit stop page; after the Return delay with no MFD
- * input the panel goes back to its home page. Both rules run on the server.
+ * page only reveals the Pit stop page — for + and −, usually a rotary, the
+ * whole spin is the reveal — and + − never turn the page themselves; after
+ * the Return delay with no MFD input the panel goes back to its home page.
+ * All of these rules run on the server. The Pit stop page is drawn compact
+ * there (pairs on one line, rows with nothing to do hidden — see
+ * markPitLayout and css/mfd-screens.css) so it fits the panel unscrolled.
  *
  * Auto-fade is OFF in the Screens style whatever the setting says: the home
  * page (the Relative, by default) is the reason to have the panel up, and a
@@ -762,7 +766,7 @@
         return pitCategory(r.name);
       },
       function (r) {
-        return prettyPit(r.name);
+        return style === "screens" ? screensPitLabel(r.name) : prettyPit(r.name);
       },
       function (r) {
         return r.currentText || "—";
@@ -794,8 +798,64 @@
       pitRowKey,
     );
     lastPitRows = rows;
+    markPitLayout(rows);
     markZeroedFuel();
     highlightCursor(false);
+  }
+
+  /** Set or clear an attribute, touching the DOM only when it changes. */
+  function setAttr(el, name, value) {
+    if (value == null) {
+      if (el.hasAttribute(name)) el.removeAttribute(name);
+    } else if (el.getAttribute(name) !== value) {
+      el.setAttribute(name, value);
+    }
+  }
+
+  /** A pit row's name, upper-cased and without the sim's trailing colon. */
+  function bareName(name) {
+    return String(name || "").toUpperCase().replace(/:\s*$/, "").trim();
+  }
+
+  /** Same loose match as the server's isBrakeChangeRow (telemetry/mfdControl). */
+  function isBrakeChangeRow(name) {
+    var n = bareName(name);
+    return n.indexOf("BRAKE") >= 0 && n.indexOf("DUCT") < 0;
+  }
+
+  /**
+   * Layout hints for the Screens style's compact Pit stop page
+   * (css/mfd-screens.css, "the Pit stop page, compact"). Only attributes —
+   * nothing in the Classic stylesheet reads them, so Classic is unchanged.
+   *
+   *   data-half   the row shares its line with a neighbour: the four tyre
+   *               corners and the four pressures (2×2, FL FR / RL RR), and an
+   *               `F …` row followed by its `R …` twin (the brake ducts).
+   *   data-quiet  the row has nothing to do and is not drawn there: one
+   *               option only (`DAMAGE: N/A`, a single driver — the cursor
+   *               skips these too, see server/pitCursor), or the brake change
+   *               while it is off (never walked; ON is the state that matters).
+   */
+  function markPitLayout(rows) {
+    var half = {};
+    for (var i = 0; i < rows.length; i++) {
+      var n = bareName(rows[i].name);
+      if (/^(FL|FR|RL|RR)\b/.test(n)) half[pitRowId(rows[i])] = true;
+      var f = n.match(/^(?:F|FRONT)\s+(.+)$/);
+      var r = rows[i + 1] && bareName(rows[i + 1].name).match(/^(?:R|REAR)\s+(.+)$/);
+      if (f && r && f[1] === r[1]) {
+        half[pitRowId(rows[i])] = true;
+        half[pitRowId(rows[i + 1])] = true;
+      }
+    }
+    rows.forEach(function (row) {
+      var refs = pit.rows[pitRowId(row)];
+      if (!refs) return;
+      setAttr(refs.root, "data-half", half[pitRowId(row)] ? "true" : null);
+      var fixed = typeof row.settingCount === "number" && row.settingCount <= 1;
+      var parked = isBrakeChangeRow(row.name) && !(row.currentSetting > 0);
+      setAttr(refs.root, "data-quiet", fixed ? "fixed" : parked ? "parked" : null);
+    });
   }
 
   function renderAids(list) {
@@ -935,6 +995,19 @@
     return String(name || "").replace(/:\s*$/, "");
   }
 
+  /**
+   * The label on the Screens style's compact Pit stop page. A tyre corner is
+   * one cell of a 2×2 directly under the all-four TIRES row, with a compound
+   * for a value, so the corner alone says it ("FL  New Medium") — the full
+   * "FL TIRE" truncated to "FL TI…" in a half-width cell at the larger text
+   * sizes. Every other row keeps its sim label.
+   */
+  function screensPitLabel(name) {
+    var p = prettyPit(name).trim();
+    var m = /^(FL|FR|RL|RR)\s+(TIRE|TYRE)S?$/i.exec(p);
+    return m ? m[1].toUpperCase() : p;
+  }
+
   /* ------------------------------- structure ------------------------------ */
 
   function makeGroup(title, group, id) {
@@ -1031,6 +1104,8 @@
         });
         refs.root.setAttribute('data-cat', 'service');
         refs.root.setAttribute('data-key', key);
+        // SERVE | PIT REQUEST share a line on the compact Pit stop page.
+        refs.root.setAttribute('data-half', 'true');
         if (i === 0) refs.root.classList.add('mfd__row--group-start');
         setText(refs.label, prettyPit(r.name));
         rcRows.rowsEl.appendChild(refs.root);
