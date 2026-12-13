@@ -29,9 +29,10 @@
  *   aid  →  the driving aids LMU has bound to a key          DRIVING AIDS
  *
  * A control that cannot be reached by ▲ ▼ is a control a driver cannot use, so
- * "adjustable but not walked" is a bug, not a design choice — with two
+ * "adjustable but not walked" is a bug, not a design choice — with three
  * deliberate exceptions. The PENALTIES readout is a reading and has nothing to
- * set. The BRAKE CHANGE row is left out because one stray + on it costs about
+ * set, and neither has a sim row with a single option (`DAMAGE: N/A`). The
+ * BRAKE CHANGE row is left out because one stray + on it costs about
  * two minutes in the box: a cursor left parked there turns any press of a
  * wheel button the game also uses into a brake change nobody asked for. It
  * stays settable with the mouse on the widget, and in the game's own MFD.
@@ -57,7 +58,9 @@
 import {
   isAllFourTyreRow,
   isBrakeChangeRow,
+  isTyreRow,
   projectTyreControl,
+  tyreOptionSet,
   type MfdController,
 } from '../telemetry/mfdControl';
 
@@ -93,6 +96,15 @@ export interface MfdRow {
   text: string | null;
   /** Change it by one step. `dir` is ±1. */
   step: (dir: number) => Promise<{ ok: boolean; text?: string | null; error?: string }>;
+  /**
+   * Change it by `delta` steps in ONE write, for rows whose write takes a
+   * count (a plain pit row: `current + delta`, clamped by the sim's list).
+   * Absent on rows where several steps must be several acts — a tyre corner
+   * steps compound by compound, an aid is one keystroke per step, a race row
+   * is a small state machine — and {@link stepSelected} then loops
+   * {@link step} instead. Either way the row moves exactly `delta` steps.
+   */
+  stepBy?: (delta: number) => Promise<{ ok: boolean; text?: string | null; error?: string }>;
 }
 
 /* ------------------------- the overlay's own rows ------------------------- */
@@ -198,27 +210,41 @@ function raceRow(v: VirtualRow): MfdRow {
 
 function pitRow(r: PitMenuRow, controller: MfdController | null, text: string | null): MfdRow {
   const name = r.name ?? '';
-  return {
+  const write = async (delta: number) => {
+    if (!controller) return { ok: false, error: 'pit control unavailable' };
+    // Targeted by `PMC Value` — the sim's own stable id — so the write cannot
+    // land on a neighbouring row even if the menu re-ordered between the
+    // cursor moving and the ± being pressed.
+    const res = await controller.setPitRow({ pmcValue: r['PMC Value'], name }, { delta });
+    if (!res.ok) return { ok: false, error: res.error ?? `HTTP ${res.status}` };
+    // The controller reports the text, rather than this reading it back out of
+    // the row's own settings: on a tyre row the applied index is into the
+    // compounds that are actually selectable, which is not that list.
+    return { ok: true, text: res.appliedText ?? null };
+  };
+  const row: MfdRow = {
     key: `pit:${name}`,
     name,
     section: 'pit',
     text,
-    step: async (dir) => {
-      if (!controller) return { ok: false, error: 'pit control unavailable' };
-      // Targeted by `PMC Value` — the sim's own stable id — so the write cannot
-      // land on a neighbouring row even if the menu re-ordered between the
-      // cursor moving and the ± being pressed.
-      const res = await controller.setPitRow(
-        { pmcValue: r['PMC Value'], name },
-        { delta: dir < 0 ? -1 : 1 },
-      );
-      if (!res.ok) return { ok: false, error: res.error ?? `HTTP ${res.status}` };
-      // The controller reports the text, rather than this reading it back out of
-      // the row's own settings: on a tyre row the applied index is into the
-      // compounds that are actually selectable, which is not that list.
-      return { ok: true, text: res.appliedText ?? null };
-    },
+    step: (dir) => write(dir < 0 ? -1 : 1),
   };
+  // A tyre row steps compound by compound (nextTyreOption takes the sign
+  // only), so a burst on one is a loop of single steps; every other pit row
+  // is `current + delta`, clamped, and takes the whole burst in one write.
+  if (!isTyreRow(name)) row.stepBy = (delta) => write(Math.round(delta));
+  return row;
+}
+
+/**
+ * How many options a sim row offers — counted the way the widget's frame
+ * counts them (telemetry/mfdControl projectPitMenu), so the walk and the
+ * drawing agree: a tyre row counts only the compounds its ± can stop on.
+ */
+function optionCount(r: PitMenuRow, tyres: ReturnType<typeof projectTyreControl>): number {
+  if (tyres && isAllFourTyreRow(r.name)) return tyres.options.length;
+  if (isTyreRow(r.name)) return tyreOptionSet(r).options.length;
+  return Array.isArray(r.settings) ? r.settings.length : 0;
 }
 
 /** A pit row's value as the widget shows it. */
@@ -257,9 +283,14 @@ export function composeRows(
   if (Array.isArray(simRows)) {
     const tyres = projectTyreControl(simRows);
     for (const r of simRows) {
-      if (r && typeof r.name === 'string' && r.name && !isBrakeChangeRow(r.name)) {
-        rows.push(pitRow(r, controller, pitRowText(r, tyres)));
-      }
+      if (!r || typeof r.name !== 'string' || !r.name || isBrakeChangeRow(r.name)) continue;
+      // A row with one option (`DAMAGE: N/A`, a fuel row on a car that takes
+      // none here) has nothing to set — the PENALTIES rule: ▲ ▼ walk past it
+      // rather than stopping where + and − would do nothing. The Screens
+      // style hides these rows outright, and a cursor parked on a hidden row
+      // would leave the panel with no highlight at all.
+      if (optionCount(r, tyres) <= 1) continue;
+      rows.push(pitRow(r, controller, pitRowText(r, tyres)));
     }
   }
   for (const a of getAidRows()) rows.push(aidRow(a));
@@ -385,7 +416,46 @@ export function selectRow(
 /* The two things the bindable controls actually do. They live here rather than
  * in either caller because the HTTP route and the Electron action registry must
  * behave identically — a wheel button and a click on the widget are meant to be
- * the same act, and the surest way to keep them so is one implementation.      */
+ * the same act, and the surest way to keep them so is one implementation.
+ *
+ * ## One at a time, and a burst is one write
+ * Every live operation is a read-modify-write against the sim: read the menu,
+ * work out the new value, POST the WHOLE menu back (loadPitMenu takes the full
+ * array). The callers do not wait for each other — main.js fires each wheel
+ * press without awaiting the last (`void runAction`), the widget's clicks are
+ * independent fetches — and a rotary encoder sends a pulse every 20–40 ms,
+ * well inside one REST round trip. Run concurrently, three pulses all read
+ * `FUEL 40 L`, all write `41 L`, and two detents vanish; a ▼ landing between
+ * a read and its write moves the cursor under a write already aimed. That
+ * was the rotary feeling "inconsistent": the number of steps a spin made
+ * depended on how fast LMU answered.
+ *
+ * So the operations run strictly in arrival order ({@link serially}), and
+ * value presses that pile up behind a write in flight are merged: consecutive
+ * same-direction presses on the queue's tail become ONE operation of N steps
+ * ({@link stepSelected}). A spin of eight detents is therefore exactly eight
+ * steps, applied in one or two writes rather than eight racing ones, and
+ * never more latency than the write already in flight. A press in the other
+ * direction, or a move, closes the batch, so order is never rearranged.      */
+
+/** The tail of the operation queue. Never rejects (see {@link serially}). */
+let queueTail: Promise<unknown> = Promise.resolve();
+
+/** Run `op` after every operation queued before it has finished. */
+function serially<T>(op: () => Promise<T>): Promise<T> {
+  const run = queueTail.then(op, op);
+  queueTail = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * Value presses waiting at the tail of the queue, not yet started — the batch
+ * a new press in the same direction joins. Cleared the moment it starts, and
+ * by anything else that queues behind it.
+ */
+let openBatch: { sign: 1 | -1; count: number; controller: MfdController; result: Promise<PitCursorResult> } | null =
+  null;
+
 
 /** What a live cursor operation reports back. */
 export interface PitCursorResult extends PitCursorState {
@@ -397,38 +467,63 @@ export interface PitCursorResult extends PitCursorState {
 const NO_ROWS = 'MFD unavailable (not in a session?)';
 
 /** Moves the cursor by `delta` rows against the CURRENT list. */
-export async function moveCursorLive(
-  delta: number,
-  controller: MfdController,
-): Promise<PitCursorResult> {
-  const rows = await buildRows(controller);
-  if (rows.length === 0) return { ...getCursor(), ok: false, error: NO_ROWS };
-  moveCursor(delta, rows);
-  return { ...getCursor(), ok: true };
+export function moveCursorLive(delta: number, controller: MfdController): Promise<PitCursorResult> {
+  openBatch = null;
+  return serially(async () => {
+    const rows = await buildRows(controller);
+    if (rows.length === 0) return { ...getCursor(), ok: false, error: NO_ROWS };
+    moveCursor(delta, rows);
+    return { ...getCursor(), ok: true };
+  });
 }
 
 /** Points the cursor at a named row against the CURRENT list. */
-export async function selectRowLive(
+export function selectRowLive(
   target: { key?: string; name?: string; index?: number },
   controller: MfdController,
 ): Promise<PitCursorResult> {
-  const rows = await buildRows(controller);
-  if (rows.length === 0) return { ...getCursor(), ok: false, error: NO_ROWS };
-  selectRow(target, rows);
-  return { ...getCursor(), ok: true };
+  openBatch = null;
+  return serially(async () => {
+    const rows = await buildRows(controller);
+    if (rows.length === 0) return { ...getCursor(), ok: false, error: NO_ROWS };
+    selectRow(target, rows);
+    return { ...getCursor(), ok: true };
+  });
 }
 
 /**
- * Steps the SELECTED row's value by `delta`, whatever kind of row it is.
+ * Steps the SELECTED row's value one step in the direction of `delta`,
+ * whatever kind of row it is. One call is one press: the magnitude of
+ * `delta` is ignored, as it always was.
+ *
+ * Queued behind every operation before it (see "One at a time" above); a
+ * press that arrives while an earlier same-direction press is still waiting
+ * joins it, and both resolve with the result of the merged step.
+ */
+export function stepSelected(delta: number, controller: MfdController): Promise<PitCursorResult> {
+  const sign: 1 | -1 = delta < 0 ? -1 : 1;
+  const open = openBatch;
+  if (open && open.sign === sign && open.controller === controller) {
+    open.count++;
+    return open.result;
+  }
+  const batch = { sign, count: 1, controller, result: null as unknown as Promise<PitCursorResult> };
+  batch.result = serially(() => {
+    if (openBatch === batch) openBatch = null;
+    return applyStep(batch.sign * batch.count, controller);
+  });
+  openBatch = batch;
+  return batch.result;
+}
+
+/**
+ * The step itself: `steps` (signed, never 0) on the selected row.
  *
  * Re-anchors before writing: if the remembered row has gone, the cursor is now
  * sitting on whatever the index landed on, and the driver should be told which
  * row it actually changed rather than the one they last aimed at.
  */
-export async function stepSelected(
-  delta: number,
-  controller: MfdController,
-): Promise<PitCursorResult> {
+async function applyStep(steps: number, controller: MfdController): Promise<PitCursorResult> {
   const rows = await buildRows(controller);
   if (rows.length === 0) return { ...getCursor(), ok: false, error: NO_ROWS };
   const at = resolveIndex(rows);
@@ -449,9 +544,34 @@ export async function stepSelected(
       error: `that row is no longer in the menu — now on ${row.name}`,
     };
   }
+  // The same rule for a cursor that has never been placed (a fresh start, no
+  // ▲ ▼ yet, no row clicked): the index fallback is row 0, which is SERVE —
+  // and a + on SERVE strips the whole pit stop. Nobody aimed there, and on
+  // the panel nothing is highlighted. Refuse WITHOUT landing: landing would
+  // make the next pulse of the same rotary spin act on SERVE after all. + and
+  // − only ever change a row that ▲ ▼ or a click put the cursor on.
+  if (!key) {
+    return { ...getCursor(), ok: false, error: 'no row selected — choose one with ▲ ▼ first' };
+  }
   land(rows, at);
 
-  const res = await row.step(delta);
+  let res: { ok: boolean; text?: string | null; error?: string };
+  if (row.stepBy) {
+    res = await row.stepBy(steps);
+  } else {
+    // One act per step, in order, stopping at the first that fails — a
+    // second keystroke after a refused one would only be refused again. Each
+    // step after the first is taken on the row as it reads NOW: a race row's
+    // `current` is a snapshot, and stepping the same snapshot twice would
+    // land on the same option twice.
+    const sign = steps < 0 ? -1 : 1;
+    res = await row.step(sign);
+    for (let i = 1; i < Math.abs(steps) && res.ok; i++) {
+      const again = (await buildRows(controller)).find((r) => r.key === row.key);
+      if (!again) break;
+      res = await again.step(sign);
+    }
+  }
   if (!res.ok) return { ...getCursor(), ok: false, error: res.error ?? 'row action failed' };
   // Record what it now reads, so the overlay's next cursor poll carries the new
   // value rather than the one it had before the press.
