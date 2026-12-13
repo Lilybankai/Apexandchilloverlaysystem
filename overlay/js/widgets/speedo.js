@@ -560,6 +560,35 @@
   /** Signature of the last frame actually drawn — see {@link draw}. */
   var lastFrameKey = "";
 
+  /**
+   * A partner skin's panel and accent colours for the shell ([r,g,b], or null
+   * for the Apex teal-black), from ApexAppearance.onSkin. Part of staticKey,
+   * so a skin change re-bakes the two static layers once.
+   */
+  var skinPanel = null, skinAccent = null, skinRow = null, skinKey = "", skinWatched = false;
+  function watchSkin() {
+    var A = window.ApexAppearance;
+    if (skinWatched || !A || typeof A.onSkin !== "function") return;
+    skinWatched = true;
+    A.onSkin(function () {
+      skinPanel = A.skinRgb("panelBg");
+      skinAccent = A.skinRgb("accent");
+      // The readout wells take the skin's cell colour: the readouts are drawn
+      // in the skin's text colour, which on a light skin is dark — on the
+      // Apex black wells it would vanish.
+      skinRow = A.skinRgb("rowBg");
+      skinKey = skinPanel && skinAccent ? skinPanel.join(",") + "/" + skinAccent.join(",") + "/" + skinRow.join(",") : "";
+      lastFrameKey = "";
+    });
+  }
+  /** The shell fill / bezel colour at alpha `a`, skinned or Apex. */
+  function shellRgba(fallback, a) {
+    return "rgba(" + (skinPanel ? skinPanel.join(",") : fallback) + "," + a + ")";
+  }
+  function edgeRgba(fallback, a) {
+    return "rgba(" + (skinAccent ? skinAccent.join(",") : fallback) + "," + a + ")";
+  }
+
   var elSpeed, elUnit, elGear, elRpm;
   var elFuel, elFuelSub, elVeWrap, elVe, elVeSub;
   var elProj, elProjDelta, elBattWrap, elBattFill, elBattVal, elBattFlow;
@@ -716,7 +745,7 @@
     g.save();
     g.shadowBlur = 46;
     g.shadowColor = "rgba(0,0,0," + 0.95 * pa + ")";
-    g.fillStyle = "rgba(11,17,17," + pa + ")";
+    g.fillStyle = shellRgba("11,17,17", pa);
     shellPath(g);
     g.fill();
     g.restore();
@@ -724,9 +753,9 @@
     /* the bezel edge — brightest along the top, where a real one catches light */
     g.save();
     var edge = g.createLinearGradient(0, 0, 0, DH);
-    edge.addColorStop(0, "rgba(205,245,245," + 0.8 * pa + ")");
-    edge.addColorStop(0.4, "rgba(130,185,185," + 0.3 * pa + ")");
-    edge.addColorStop(1, "rgba(100,155,155," + 0.16 * pa + ")");
+    edge.addColorStop(0, edgeRgba("205,245,245", 0.8 * pa));
+    edge.addColorStop(0.4, edgeRgba("130,185,185", 0.3 * pa));
+    edge.addColorStop(1, edgeRgba("100,155,155", 0.16 * pa));
     g.strokeStyle = edge;
     g.lineWidth = 2;
     shellPath(g);
@@ -800,9 +829,9 @@
       // through and the readouts went green with the panel. Faded by the BG
       // slider like every other surface — the four budgets keep their own
       // text-shadow, so they stay readable once their well has gone.
-      g.fillStyle = "rgba(0,0,0," + 0.86 * pa + ")";
+      g.fillStyle = "rgba(" + (skinRow ? skinRow.join(",") : "0,0,0") + "," + 0.86 * pa + ")";
       g.fill();
-      g.strokeStyle = "rgba(140,200,200," + 0.13 * pa + ")";
+      g.strokeStyle = edgeRgba("140,200,200", 0.13 * pa);
       g.lineWidth = 1;
       g.stroke();
     }
@@ -989,7 +1018,7 @@
   function buildStatic() {
     // The background alpha is an input to both layers, so it belongs in the key
     // — a boolean dirty flag is exactly what this pattern exists to avoid.
-    var key = cssW + "x" + cssH + "|" + dpr + "|" + panelAlpha;
+    var key = cssW + "x" + cssH + "|" + dpr + "|" + panelAlpha + "|" + skinKey;
     if (staticKey === key && layerBelow && layerAbove) return;
     staticKey = key;
 
@@ -1166,6 +1195,7 @@
     if (!stage || !mount) return;
     stageEl = stage;
     canvas = stage.querySelector(".speedo__bg");
+    watchSkin();
     mount.innerHTML = "";
     cache = {};
     placed = [];

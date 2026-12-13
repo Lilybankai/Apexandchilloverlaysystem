@@ -6113,7 +6113,7 @@
             ? window.apex.admin.analytics({ days: 30 })
             : Promise.resolve(null),
           typeof window.apex.admin.referrals === 'function'
-            ? window.apex.admin.referrals()
+            ? loadAdminSkinCodes().then(() => window.apex.admin.referrals())
             : Promise.resolve(null),
           // Migration 0029. Absent on an older preload OR an older database,
           // and the Applications card hides itself in either case.
@@ -6827,7 +6827,27 @@
       await refreshReferrals();
     });
 
-    actions.append(copy, link, toggle);
+    /*
+     * The partner's overlay skin (partner-skins.js). Highlighted when this code
+     * already has one, so the pane says at a glance who is branded.
+     */
+    const skinBtn = document.createElement('button');
+    skinBtn.className = 'btn btn--ghost btn--sm ref-skin';
+    skinBtn.type = 'button';
+    skinBtn.textContent = 'Skin';
+    skinBtn.dataset.has = String(adminSkinCodes.has(row.code));
+    skinBtn.title = adminSkinCodes.has(row.code)
+      ? 'Edit this partner’s overlay skin'
+      : 'Give this partner an overlay skin of their own';
+    skinBtn.hidden = !window.ApexPartnerSkins;
+    skinBtn.addEventListener('click', () => {
+      window.ApexPartnerSkins.openEditor(row.code, row.ownerName || '', (what) => {
+        showToast(what === 'removed' ? `${row.code} is back on the Apex look` : `Skin saved for ${row.code}`);
+        void refreshReferrals();
+      });
+    });
+
+    actions.append(copy, link, skinBtn, toggle);
     li.append(
       who,
       usageNum(row.clicks),
@@ -6838,9 +6858,22 @@
     return li;
   }
 
+  /** Codes that have a partner skin (migration 0052) — empty on an older backend. */
+  let adminSkinCodes = new Set();
+  async function loadAdminSkinCodes() {
+    if (typeof window.apex.admin.skinList !== 'function') return;
+    try {
+      const res = await window.apex.admin.skinList();
+      adminSkinCodes = new Set(res && res.ok && Array.isArray(res.codes) ? res.codes : []);
+    } catch {
+      adminSkinCodes = new Set();
+    }
+  }
+
   /** Re-read just the Referrals pane, after issuing or toggling. */
   async function refreshReferrals() {
     if (typeof window.apex.admin.referrals !== 'function') return;
+    await loadAdminSkinCodes();
     const res = await window.apex.admin.referrals();
     renderAdminReferrals(res && res.ok ? res.data : null);
   }

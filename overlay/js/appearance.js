@@ -665,6 +665,96 @@
     }
   })();
 
+
+  /* ------------------------------ partner skin ------------------------------ */
+
+  /**
+   * A partner skin (js/skin.js): colours, font, corners and a logo, applied by
+   * writing ONE <style> element and a few switches on <html>. Null = the Apex
+   * look, which is theme.css untouched — no style element, no attributes, so
+   * the default overlay pays nothing for the feature.
+   *
+   * Validated again here even though the app already did: a skin is the one
+   * appearance value that turns into CSS, and this page must not trust that
+   * what reached it is what the app meant to send. A bad skin is Apex.
+   *
+   * Canvas widgets cannot read a stylesheet, so they subscribe (onSkin) and
+   * read the colours they need through ApexAppearance.skinRgb(key).
+   */
+  var skinSig = "null";
+  var skinNow = null;
+  var skinAttrs = [];
+  var skinListeners = [];
+
+  function applySkin(raw) {
+    var sig;
+    try {
+      sig = JSON.stringify(raw === undefined ? null : raw);
+    } catch (e) {
+      sig = "null";
+    }
+    if (sig === skinSig) return;
+    skinSig = sig;
+    var lib = window.ApexSkin;
+    var skin = lib && raw ? lib.normalizeSkin(raw) : null;
+    var root = document.documentElement;
+    for (var i = 0; i < skinAttrs.length; i++) root.removeAttribute(skinAttrs[i]);
+    skinAttrs = [];
+    var el = document.getElementById("apex-skin");
+    var css = skin ? lib.skinCss(skin) : "";
+    if (!css) {
+      skin = null;
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    } else {
+      if (!el) {
+        el = document.createElement("style");
+        el.id = "apex-skin";
+        (document.head || root).appendChild(el);
+      }
+      el.textContent = css;
+      var attrs = lib.rootAttrs(skin);
+      for (var k in attrs) {
+        if (!Object.prototype.hasOwnProperty.call(attrs, k)) continue;
+        root.setAttribute(k, attrs[k]);
+        skinAttrs.push(k);
+      }
+    }
+    skinNow = skin;
+    for (var j = 0; j < skinListeners.length; j++) {
+      try {
+        skinListeners[j](skinNow);
+      } catch (e) {
+        /* one bad subscriber must not stop the rest */
+      }
+    }
+    try {
+      window.dispatchEvent(new CustomEvent("apex:skin", { detail: skinNow }));
+    } catch (e) {
+      /* no CustomEvent constructor — subscribers above already know */
+    }
+  }
+
+  // `?skin=apex` pins one source to the Apex look whatever the app picks — the
+  // same escape hatch as ?bg= and friends. `?skinpreview=1` is the admin skin
+  // editor's live preview: the page ignores the app's skin and shows whatever
+  // its parent frame posts to it instead.
+  var skinPinned = false;
+  (function () {
+    try {
+      var q = new URLSearchParams(window.location.search);
+      if ((q.get("skin") || "").toLowerCase() === "apex") skinPinned = true;
+      if (q.get("skinpreview") === "1") {
+        skinPinned = true;
+        window.addEventListener("message", function (e) {
+          if (e.source !== window.parent || !e.data || e.data.type !== "apex:skin-preview") return;
+          applySkin(e.data.skin || null);
+        });
+      }
+    } catch (e) {
+      /* no URLSearchParams / no location — follow the app */
+    }
+  })();
+
   /**
    * The control surface other overlay code has over appearance.
    *
@@ -750,6 +840,19 @@
     onRadarIcons: function (cb) {
       iconListeners.push(cb);
       if (iconScale !== null) cb(iconScale);
+    },
+    /** The partner skin in force (normalised, js/skin.js), or null for Apex. */
+    skin: function () {
+      return skinNow;
+    },
+    /** One skin colour as [r, g, b], or null under the Apex look. For canvases. */
+    skinRgb: function (key) {
+      return skinNow && skinNow.colors[key] && window.ApexSkin ? window.ApexSkin.rgb(skinNow.colors[key]) : null;
+    },
+    /** Subscribe to skin changes; called immediately with the current skin. */
+    onSkin: function (cb) {
+      skinListeners.push(cb);
+      cb(skinNow);
     },
   };
 
@@ -851,6 +954,7 @@
       if (!unitPinned) applySpeedUnit(appearance.speedUnit);
       if (!tempPinned) applyTempUnit(appearance.tempUnit);
       applyMfdFade(appearance.mfdAutoFade);
+      if (!skinPinned) applySkin(appearance.skin);
     });
     return; // the app pushes changes — nothing to poll
   }
@@ -880,6 +984,7 @@
         if (!unitPinned) applySpeedUnit(cfg.speedUnit);
         if (!tempPinned) applyTempUnit(cfg.tempUnit);
         applyMfdFade(cfg.mfdAutoFade);
+        if (!skinPinned) applySkin(cfg.skin);
         if (!autoHidePinned) applyAutoHide(cfg.obsAutoHide === true);
       })
       .catch(function () {
