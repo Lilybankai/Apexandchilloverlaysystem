@@ -5,6 +5,52 @@
      app until it is renamed.
 -->
 
+## 1.3.26 — 2026-12-14
+
+A new VR tab, partner skins for streamers, a second readout on the Classic
+dash, and a steadier, shorter MFD Screens pit page.
+
+### Added
+
+- **The VR tab works like the Overlays tab.** Each headset panel is a
+  picture card. Click one to open its page, where the panel runs live beside
+  its settings (size and distance, position, angle, look). A strip at the
+  top shows the VR switch, what SteamVR is doing and how many panels are in
+  the headset. Every setting from the old tab is still there.
+- **Partner skins.** Streamers in the partner programme can have their own
+  skin: their colours, font, corners and logo on the overlays. Partners
+  design it themselves under Settings → Display & audio → Your overlay
+  skin: start from a preset, pick a few colours, a font and a logo, and
+  watch the real widgets change as you go. A switch puts the draft on your
+  own overlays (in game and in OBS) while you edit. Publish it and you, and
+  drivers who joined with your code, can pick it under Look. Everyone else
+  keeps the Apex look and sees nothing new.
+- **Switch the Classic dash's readouts from your wheel.** Bind "Classic
+  dash: switch laps/temps ⇄ % left/tyre life" under Bindings → Widgets. One
+  press swaps laps left and tyre temperatures for fuel and energy % left
+  and tyre life %, so you can check your tyres without another widget.
+  Press again to switch back. Every Classic dash switches together: in
+  game, in OBS and in VR.
+
+### Changed
+
+- **The MFD Screens pit page is shorter.** The four tyres and the four
+  pressures sit in 2×2 grids, Serve and Pit request share a line, and rows
+  you cannot change (one option only, or a penalties row with no penalty)
+  are hidden. The page now fits the panel without scrolling.
+
+### Fixed
+
+- **Turning a rotary on the MFD changes the value one step per click.**
+  Fast turns used to lose steps or jump the value back and forth, and could
+  turn the page. Now every click counts, + and − never turn the page, and
+  the panel does not go back to its home page while you are still turning.
+  If the Pit stop page is not showing, the first turn only brings it up, so
+  you see the row before it changes.
+- **+ and − do nothing until a row is chosen.** Right after the app starts,
+  the first + used to land on Serve and could remove the whole pit stop.
+  Pick a row with ▲ ▼ (or click it) first.
+
 ## 1.3.25 — 2026-12-11
 
 Two layout choices for streamers: what sits in the middle of the Classic
