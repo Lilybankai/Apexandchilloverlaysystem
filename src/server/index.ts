@@ -156,8 +156,10 @@ export interface Appearance {
   /**
    * The Classic speedo design's own options. `centre` is what sits above the
    * needle's hub: the printed `×1000 r/min` legend, a live delta (green when
-   * gaining, red when losing), or nothing. Optional so an older app's payload
-   * leaves it alone.
+   * gaining, red when losing), or nothing. `info` is what the rev counter's
+   * readouts show — laps left + tyre temps, or % left + tyre life — flipped by
+   * the bindable `dash.infoToggle`. Optional so an older app's payload leaves
+   * it alone.
    */
   speedoClassic?: SpeedoClassicOptions;
   /**
@@ -394,8 +396,11 @@ function onOffFrom<K extends string>(
 /** The Classic speedo design's options — see {@link Appearance.speedoClassic}. */
 export interface SpeedoClassicOptions {
   centre: 'rpm' | 'delta' | 'off';
+  /** 'laps' = laps left + tyre temps (default); 'pct' = % left + tyre life. */
+  info: 'laps' | 'pct';
 }
 const SPEEDO_CLASSIC_CENTRES = ['rpm', 'delta', 'off'] as const;
+const SPEEDO_CLASSIC_INFOS = ['laps', 'pct'] as const;
 
 /** URL the overlays read their appearance from. */
 const APPEARANCE_PATH = '/appearance.json';
@@ -413,7 +418,7 @@ const appearance: Appearance = {
   changeGlow: true,
   mfdAutoFade: false,
   mfdScreens: normalizeMfdScreens(undefined),
-  speedoClassic: { centre: 'rpm' },
+  speedoClassic: { centre: 'rpm', info: 'laps' },
   obsAutoHide: false,
   radarIconScale: 50,
   audioCues: true,
@@ -495,11 +500,14 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
     appearance.mfdScreens = configureMfdScreens(next.mfdScreens);
   }
   // Named for the same reason: OBS reads it only from here.
+  // Each key on its own, so an older payload naming only `centre` keeps the info mode.
   if (next?.speedoClassic && typeof next.speedoClassic === 'object') {
-    const c = (next.speedoClassic as { centre?: unknown }).centre;
-    if ((SPEEDO_CLASSIC_CENTRES as readonly unknown[]).includes(c)) {
-      appearance.speedoClassic = { centre: c as SpeedoClassicOptions['centre'] };
-    }
+    const { centre: c, info: i } = next.speedoClassic as { centre?: unknown; info?: unknown };
+    const cur = appearance.speedoClassic ?? { centre: 'rpm', info: 'laps' };
+    appearance.speedoClassic = {
+      centre: (SPEEDO_CLASSIC_CENTRES as readonly unknown[]).includes(c) ? (c as SpeedoClassicOptions['centre']) : cur.centre,
+      info: (SPEEDO_CLASSIC_INFOS as readonly unknown[]).includes(i) ? (i as SpeedoClassicOptions['info']) : cur.info,
+    };
   }
   if (typeof next?.obsAutoHide === 'boolean') {
     appearance.obsAutoHide = next.obsAutoHide;

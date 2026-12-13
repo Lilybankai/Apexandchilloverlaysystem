@@ -776,7 +776,10 @@ function defaultSettings() {
     // 'rpm' (the printed ×1000 r/min legend), 'delta' (a live delta, green
     // gaining / red losing, under the needle) or 'off'. Asked for by a
     // streamer, 2026-12-11. Used only when the speedo's Style is Classic.
-    speedoClassic: { centre: 'rpm' },
+    // `info` is what the rev counter's readouts show: 'laps' (laps left + tyre
+    // temps) or 'pct' (% left + tyre life), flipped by the bindable
+    // `dash.infoToggle` (actions.js) and kept across restarts.
+    speedoClassic: { centre: 'rpm', info: 'laps' },
     // iRacing pit commands (beta): lets the iRacing Pit panel and the pit
     // bindings send iRacing's own pit commands (server/irPitControl.ts). OFF by
     // default — a command sent at the wrong moment costs a real pit stop.
@@ -1388,7 +1391,8 @@ function normalizeMfdScreens(raw, fallback) {
 const SPEEDO_CLASSIC_CENTRES = ['rpm', 'delta', 'off'];
 function normalizeSpeedoClassic(raw) {
   const centre = raw && SPEEDO_CLASSIC_CENTRES.includes(raw.centre) ? raw.centre : 'rpm';
-  return { centre };
+  const info = raw && raw.info === 'pct' ? 'pct' : 'laps';
+  return { centre, info };
 }
 
 /**

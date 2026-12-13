@@ -469,6 +469,8 @@
      either was tuned. */
   window.ApexTyres = {
     tempLamp: tempLamp,
+    /* shared with the Classic dash's tyre-life readout, so the two agree */
+    wearBucket: wearBucket,
     tyresAge: tyresAge,
     WINDOW_BELOW_C: WINDOW_BELOW_C,
     WINDOW_ABOVE_C: WINDOW_ABOVE_C,

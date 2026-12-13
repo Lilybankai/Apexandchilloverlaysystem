@@ -543,11 +543,16 @@
    * not a subscription: the dial already re-reads its plate key per frame),
    * so this only has to remember the latest.
    */
-  var speedoClassic = { centre: "rpm" };
+  var speedoClassic = { centre: "rpm", info: "laps" };
   function applySpeedoClassic(next) {
     if (!next || typeof next !== "object") return;
     var c = next.centre;
-    if (c === "rpm" || c === "delta" || c === "off") speedoClassic = { centre: c };
+    var i = next.info;
+    speedoClassic = {
+      centre: c === "rpm" || c === "delta" || c === "off" ? c : speedoClassic.centre,
+      /* what the readouts show: laps left + temps, or % left + tyre life */
+      info: i === "laps" || i === "pct" ? i : speedoClassic.info,
+    };
   }
 
   function applyRelative(next) {

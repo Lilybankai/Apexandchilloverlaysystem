@@ -311,6 +311,34 @@ function createActions(deps = {}) {
     });
   }
 
+  // The Classic dash's rev counter readouts: laps left + tyre temps, or % left
+  // (fuel, and energy on a car that has it) + tyre life. One setting, held in
+  // settings.speedoClassic.info and carried to every surface on the appearance
+  // channel (in-game layer, OBS, VR), so one wheel press flips every Classic
+  // dash at once and the choice survives a restart. Defined straight after
+  // the tyre readout so the two share the 'Widgets' heading in Bindings.
+  if (deps.loadSettings && deps.applySettings) {
+    define({
+      id: 'dash.infoToggle',
+      label: 'Classic dash: switch laps/temps ⇄ % left/tyre life',
+      group: 'Widgets',
+      kind: 'pulse',
+      run: async () => {
+        const s = deps.loadSettings() || {};
+        const cur = s.speedoClassic && typeof s.speedoClassic === 'object' ? s.speedoClassic : {};
+        const info = cur.info === 'pct' ? 'laps' : 'pct';
+        deps.applySettings({ speedoClassic: { ...cur, info } });
+        // The dash is its own feedback. Only say something when the app's
+        // speedo is not on the Classic style (an OBS source can still pin
+        // ?design=classic, so this switches anyway rather than refusing).
+        const classic = (s.widgetModes || {}).speedo === 'classic';
+        return classic
+          ? { ok: true, info }
+          : { ok: true, info, notice: `Classic dash: ${info === 'pct' ? '% left · tyre life' : 'laps left · tyre temps'}` };
+      },
+    });
+  }
+
   /* ---------------------------------------------------------------- */
   /*  Driving aids — deliberately NOT bindable actions                 */
   /* ---------------------------------------------------------------- */
