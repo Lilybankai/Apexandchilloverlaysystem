@@ -2492,7 +2492,14 @@ function cycleIngame() {
  */
 function skinsState() {
   const st = partnerSkins.picker(loadSettings().overlaySkin);
-  return { ...st, previewBase: status.running ? baseUrl() : '' };
+  return {
+    ...st,
+    previewBase: status.running ? baseUrl() : '',
+    // The partner's own design (Settings ▸ Your overlay skin): { partner:false }
+    // for everyone who is not one, and the panel then shows no trace of it.
+    design: partnerSkins.designState(),
+    drafting: partnerSkins.hasDraft(),
+  };
 }
 
 /** Tell the panel the allowed skins (or the one in force) changed. */
@@ -2566,7 +2573,9 @@ function appearancePayload(s) {
  * server's /skin/logo route and the skin carries that URL instead of the image.
  */
 function overlaySkinPayload(s) {
-  const skin = partnerSkins.resolve(s.overlaySkin);
+  // effective(): a partner's draft while they design with "Show on my overlays
+  // while I edit" on, else the chosen skin if still allowed, else Apex.
+  const skin = partnerSkins.effective(s.overlaySkin);
   let logoUrl = '';
   try {
     logoUrl = requireServer().setSkinLogo(skin && skin.logo ? skin.logo.data : null) || '';
@@ -7785,6 +7794,39 @@ function registerIpc() {
     return skinsState();
   });
 
+  /* The partner's half (Settings ▸ Your overlay skin). partner-skins.js refuses
+   * a draft or a save from an account that is not a partner, and the cloud
+   * checks ownership again on save (my_partner_skin_save). */
+
+  // A draft on this partner's own live overlays (in game, OBS, VR), or null to
+  // go back to the chosen skin.
+  ipcMain.handle('skins:draft', (_evt, payload) => {
+    if (!payload) {
+      if (partnerSkins.clearDraft()) applyAppearance();
+      return { ok: true, drafting: false };
+    }
+    const p = payload || {};
+    const placement = typeof p.placement === 'string' ? p.placement : 'header-right';
+    const logo = placement !== 'none' && typeof p.logo === 'string' && p.logo ? { placement, data: p.logo } : null;
+    if (!partnerSkins.setDraft({ ...(p.skin || {}), logo })) return { ok: false, drafting: partnerSkins.hasDraft() };
+    applyAppearance();
+    return { ok: true, drafting: true };
+  });
+
+  // Publish, then wear it: saving selects the partner's skin for themselves.
+  ipcMain.handle('skins:saveMine', async (_evt, payload) => {
+    const res = await partnerSkins.saveMine(payload);
+    if (!res.ok) return res;
+    partnerSkins.clearDraft();
+    const current = loadSettings();
+    const want = partnerSkins.resolve(res.code) ? res.code : current.overlaySkin;
+    const saved = { ...current, overlaySkin: want };
+    if (current.overlaySkin !== want) saveSettings(saved);
+    applyAppearance(saved);
+    pushSkins();
+    return { ok: true, state: skinsState() };
+  });
+
   /* The admin's half: one skin per partner code. Every call is checked again
    * server-side (is_admin() inside each RPC); these handlers only shape input. */
 
@@ -8482,8 +8524,16 @@ function createWindow() {
   // weird, not as a minimised app. Minimise now does what it does everywhere
   // else — the window sits in the taskbar until it is clicked.
 
+  // A partner's skin draft belongs to the designer page that sent it: a reload
+  // or a different page (sign-out → auth) puts their overlays back on the
+  // chosen skin rather than leaving an unsaved look on stream.
+  mainWindow.webContents.on('did-navigate', () => {
+    if (partnerSkins.clearDraft()) applyAppearance();
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
+    if (partnerSkins.clearDraft()) applyAppearance();
     // The in-game layer must not outlive the control panel (it would also keep
     // 'window-all-closed' from firing, leaving a ghost process).
     destroyOverlayWindow();
