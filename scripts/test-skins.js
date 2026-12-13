@@ -204,6 +204,33 @@ check('canvasRgb gives [r,g,b] or null', JSON.stringify(Skin.canvasRgb(Skin.SAMP
 
 check('contrast warnings: the samples are readable', Skin.warnings(Skin.SAMPLES.bold).length === 0 && Skin.warnings(Skin.SAMPLES.clean).length === 0, JSON.stringify([Skin.warnings(Skin.SAMPLES.bold), Skin.warnings(Skin.SAMPLES.clean)]));
 check('contrast warnings: grey on grey is flagged', Skin.warnings({ colors: { text: '#777777', panelBg: '#666666' } }).length >= 1);
+check('contrast warnings are plain words (no "contrast", no ratios)', Skin.warnings({ colors: { text: '#777777', panelBg: '#666666', playerRowBg: '#888888', playerRowText: '#999999' } }).every((w) => !/contrast|ratio|\d:\d/i.test(w)));
+
+/* -- the partner designer: five friendly colours, the rest derived -- */
+check('five friendly colours, all real colour keys', Skin.FRIENDLY_COLORS.length === 5 && Skin.FRIENDLY_COLORS.every((f) => Skin.COLOR_KEYS.includes(f.key) && f.label));
+check('bestTextOn: dark text on yellow, white on purple', Skin.bestTextOn('#ffd400') === '#0a0a0a' && Skin.bestTextOn('#7c4dff') === '#ffffff');
+check('bestTextOn: keeps the preferred colour when it reads', Skin.bestTextOn('#000000', '#ffd400') === '#ffd400');
+check('mixHex: halfway between black and white', Skin.mixHex('#000000', '#ffffff', 0.5) === '#808080');
+for (const k of ['bold', 'clean']) {
+  const p = Skin.SAMPLES[k];
+  const d = Skin.deriveColors(p.colors, p.headers.style);
+  const close = Skin.COLOR_KEYS.every((c) => Skin.contrast(d[c], p.colors[c]) < 1.35);
+  check(`deriveColors gives back the ${k} sample (within a shade)`, close, JSON.stringify(d));
+  check(`${k}: nothing in it reads as "set by hand"`, Skin.manualColors(p.colors, p.headers.style).length === 0);
+}
+{
+  const bar = Skin.deriveColors({ accent: '#ff2d87', panelBg: '#0a0a0a', rowBg: '#161616', text: '#ffffff', playerRowBg: '#ffd400' }, 'bar');
+  check('bar header: the accent with readable text on it', bar.headerBg === '#ff2d87' && Skin.contrast(bar.headerText, bar.headerBg) >= 4.5);
+  check('your row: readable text chosen for it', Skin.contrast(bar.playerRowText, bar.playerRowBg) >= 4.5);
+  const lab = Skin.deriveColors({ accent: '#ff2d87', panelBg: '#ffffff', rowBg: '#f0f0f0', text: '#222222', playerRowBg: '#ff2d87' }, 'label');
+  check('label header: on the background, in the quiet text colour', lab.headerBg === '#ffffff' && lab.headerText === lab.textDim);
+  check('derived colours are all hex', Skin.COLOR_KEYS.every((c) => /^#[0-9a-f]{6}$/.test(bar[c]) && /^#[0-9a-f]{6}$/.test(lab[c])));
+  check('garbage friendly colours fall back to Apex', Skin.deriveColors({ accent: 'red', panelBg: 5 }).accent === Skin.APEX.accent);
+  const kept = Skin.rederive({ ...Skin.SAMPLES.bold.colors, text: '#00ff00', headerText: '#123456' }, 'bar', ['headerText']);
+  check('rederive keeps hand-set colours, re-derives the rest', kept.headerText === '#123456' && kept.textDim !== Skin.SAMPLES.bold.colors.textDim);
+  check('manualColors spots a clearly hand-set colour', Skin.manualColors({ ...Skin.SAMPLES.bold.colors, headerText: '#ff0000' }, 'bar').includes('headerText'));
+}
+check('presets: apex, bold and clean', ['apex', 'bold', 'clean'].every((k) => Skin.normalizeSkin(Skin.PRESETS[k])) && Skin.normalizeSkin(Skin.PRESETS.apex).colors.accent === Skin.APEX.accent);
 
 /* ------------------------------ 4. appearance.js ------------------------- */
 
