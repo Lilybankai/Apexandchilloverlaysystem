@@ -488,26 +488,60 @@
    * whole state here doubled the time to confirm a pit change.
    *
    * Coalesced: several changes in quick succession collapse into one read rather
-   * than queueing a request per keypress.
+   * than queueing a request per keypress — but never into NO read: a change
+   * asked for while a read is already in flight may have landed after that
+   * read was answered, so it earns exactly one more read when the first
+   * returns. Dropping it (as this once did) left the last detent of a rotary
+   * spin showing the value before it until the next frame happened to agree.
    */
   var refreshPending = false;
+  var refreshAgain = false;
 
   function refreshNow() {
-    if (refreshPending) return;
+    if (refreshPending) {
+      refreshAgain = true;
+      return;
+    }
     refreshPending = true;
+    var done = function () {
+      refreshPending = false;
+      if (refreshAgain) {
+        refreshAgain = false;
+        refreshNow();
+      }
+    };
     fetch("/api/mfd/state?section=pit", { cache: "no-store" })
       .then(function (r) {
         return r.ok ? r.json() : null;
       })
       .then(function (res) {
-        refreshPending = false;
         if (res && res.ok !== false && Array.isArray(res.pit) && res.pit.length) {
+          holdPit();
           renderPit(res.pit);
         }
+        done();
       })
-      .catch(function () {
-        refreshPending = false;
-      });
+      .catch(done);
+  }
+
+  /**
+   * How long a value we read (or were told) straight after a change outranks
+   * the telemetry frame's copy of the pit menu, ms.
+   *
+   * The frame's pit menu is the provider's own poll of LMU, every 500 ms
+   * (PIT_MENU_REFRESH_INTERVAL_MS) — so for up to half a second after a change
+   * the frames still carry the menu from BEFORE it, thirty times a second.
+   * Rendering them put the old value straight back over the new one: every
+   * press made the number flick forward, back, and forward again, and a
+   * rotary spin made it stutter. Holding the fresher read for one provider
+   * poll plus its round trip lets the frames catch up before they are
+   * believed again.
+   */
+  var PIT_HOLD_MS = 900;
+  var pitHoldUntil = 0;
+
+  function holdPit() {
+    pitHoldUntil = Date.now() + PIT_HOLD_MS;
   }
 
   /**
@@ -522,7 +556,9 @@
   function showRowText(key, text) {
     if (typeof text !== "string") return;
     var row = rowByKey(key);
-    if (row) critText(row.querySelector(".mfd__value"), text);
+    if (!row) return;
+    holdPit();
+    critText(row.querySelector(".mfd__value"), text);
   }
 
   function pitRowId(r) {
@@ -658,10 +694,20 @@
     if (scroll && selected) scrollRowIntoView(selected);
   }
 
+  /**
+   * Scroll the NEAREST scrollable ancestor — and only it — so `el` is inside
+   * it. Not el.scrollIntoView: that scrolls every scroll container up the
+   * tree, overflow:hidden ones included, so on the in-game layer it could
+   * shift the whole widget inside its box (the Screens page strip sliding
+   * out of sight) to bring one row into view.
+   */
   function scrollRowIntoView(el) {
     for (var p = el.parentNode; p && p !== document.body; p = p.parentNode) {
       if (p.scrollHeight > p.clientHeight + 1) {
-        el.scrollIntoView({ block: "nearest" });
+        var box = p.getBoundingClientRect();
+        var row = el.getBoundingClientRect();
+        if (row.top < box.top) p.scrollTop -= box.top - row.top;
+        else if (row.bottom > box.bottom) p.scrollTop += row.bottom - box.bottom;
         return;
       }
     }
@@ -821,8 +867,8 @@
       // the whole panel with a placeholder.
       if (!wrapEl || mountEl.getAttribute("data-nodata") === "true") buildBody();
       if (pit.container) {
-        if (state) renderPit(state.pit || []);
-        else markEmpty(pit);
+        if (!state) markEmpty(pit);
+        else if (Date.now() >= pitHoldUntil || !pit.sig) renderPit(state.pit || []);
       }
       if (aids.container) {
         if (state) renderAids(state.aids || []);
@@ -836,7 +882,8 @@
       return;
     }
     if (!wrapEl || mountEl.getAttribute("data-nodata") === "true") buildBody();
-    if (showPit) renderPit(state.pit || []);
+    // See PIT_HOLD_MS: a frame from before the last change must not overwrite it.
+    if (showPit && (Date.now() >= pitHoldUntil || !pit.sig)) renderPit(state.pit || []);
     if (showAids) renderAids(state.aids || []);
     if (headerMeta) headerMeta.textContent = "LIVE";
   }
