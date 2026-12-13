@@ -800,6 +800,16 @@ contextBridge.exposeInMainWorld('apex', {
      */
     referralRequests: () => ipcRenderer.invoke('admin:referralRequests'),
     /**
+     * Partner skins (migration 0052), one per code. `skinList` → `{ ok, codes[] }`
+     * (the codes that have a skin); `skinGet(code)` → `{ ok, skin, logo }`;
+     * `skinSave({ code, skin, logo })` validates with overlay/js/skin.js first;
+     * `skinDelete(code)` puts that partner back on the Apex look.
+     */
+    skinList: () => ipcRenderer.invoke('admin:skinList'),
+    skinGet: (code) => ipcRenderer.invoke('admin:skinGet', code),
+    skinSave: (payload) => ipcRenderer.invoke('admin:skinSave', payload),
+    skinDelete: (code) => ipcRenderer.invoke('admin:skinDelete', code),
+    /**
      * Approve one: `{ id, code?, note? }` → `{ ok, code, url, overlayUrl, email }`.
      *
      * One call issues the code, links it to the applicant's account, marks the
@@ -991,6 +1001,23 @@ contextBridge.exposeInMainWorld('apex', {
    * admin-issued, so the card in Settings → Account only exists for partners.
    */
   referralMine: () => ipcRenderer.invoke('referral:mine'),
+
+  /**
+   * Partner skins this driver may pick (electron/partner-skins.js):
+   * `{ show, selected, options: [{ id, name, accent, own }], previewBase }`.
+   * `show` is false for everyone without one — the picker then does not exist.
+   */
+  skins: {
+    state: () => ipcRenderer.invoke('skins:state'),
+    select: (id) => ipcRenderer.invoke('skins:select', id),
+    refresh: () => ipcRenderer.invoke('skins:refresh'),
+    /** Pushes when the allowed list changes. Returns unsubscribe. */
+    onChange: (callback) => {
+      const listener = (_evt, payload) => callback(payload);
+      ipcRenderer.on('skins:changed', listener);
+      return () => ipcRenderer.removeListener('skins:changed', listener);
+    },
+  },
 
   /**
    * Becoming a partner (migration 0029). Codes are still admin-issued — this is

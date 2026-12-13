@@ -38,6 +38,8 @@
   <link rel="stylesheet" href="onboarding.css" />
   <!-- The guided walkthrough's spotlight, which sits over all of it. -->
   <link rel="stylesheet" href="tour.css" />
+  <!-- Partner skins: the Look picker and the admin skin editor. -->
+  <link rel="stylesheet" href="partner-skins.css" />
 </head>
 <body>
 <!-- The icon sprite must be in the DOM before any <use> below is parsed. -->
@@ -4429,6 +4431,10 @@
                 </span>
               </label>
 
+              <!-- Partner skin picker (partner-skins.js). Stays empty — no UI at
+                   all — unless this account may use a partner's skin. -->
+              <div id="skin-pick-slot"></div>
+
               <label class="field">
                 <span class="field__label">Widget background</span>
                 <div class="rate-row">
@@ -5137,6 +5143,10 @@
 <!-- The Overlays gallery and its widget pages. Before control-panel.js,
      which creates it with its card-row builders. -->
 <script src="overlay-gallery.js"></script>
+<!-- Partner skins: the overlays' own skin model (one validator for the app and
+     every overlay page), then the Look picker + admin editor built on it. -->
+<script src="../../overlay/js/skin.js"></script>
+<script src="partner-skins.js"></script>
 <script src="control-panel.js"></script>
 <!-- Setup editor: three data files (pure lookup tables), then the editor.
      After control-panel.js so the tab router exists before apexSetup does —

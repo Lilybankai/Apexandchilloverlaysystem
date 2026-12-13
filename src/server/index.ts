@@ -18,6 +18,7 @@
 
 import { createServer, get as httpGet, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createReadStream, promises as fs } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { extname, normalize, resolve, sep } from 'node:path';
 import { frameIntervalMs, loadConfig, type ServerConfig } from './config';
 import { TelemetryWsServer } from './wsServer';
@@ -256,6 +257,14 @@ export interface Appearance {
    * on judging in Celsius against the sim's own published optimum.
    */
   tempUnit: 'c' | 'f';
+  /**
+   * The partner skin in force (overlay/js/skin.js), or null for the Apex look.
+   * Opaque here: the pages validate it themselves (it is the one appearance
+   * value that becomes CSS) and the app validated it before sending. This side
+   * only bounds its size and refuses an inline logo — the logo is served from
+   * {@link SKIN_LOGO_PATH} so a 1 Hz poll does not re-send an image.
+   */
+  skin?: Record<string, unknown> | null;
 }
 
 /** @see Appearance.standings */
@@ -452,6 +461,7 @@ const appearance: Appearance = {
   relative: { pen: 'on', ir: 'on', lic: 'on', ve: 'on', gap: 'on', pit: 'on', num: 'on', alert: 'down' },
   speedUnit: 'kph',
   tempUnit: 'c',
+  skin: null,
 };
 
 /** Current appearance (a deep-enough copy — callers must not mutate the state). */
@@ -611,7 +621,80 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
       r.alert === 'down' || r.alert === 'up' || r.alert === 'row' ? r.alert : appearance.relative.alert || 'down';
     appearance.relative = { ...onOffFrom(r, appearance.relative, RELATIVE_SWITCHES), alert };
   }
+  // The same trap as every key above: a key not copied here is a key every OBS
+  // source ignores. Absent = unchanged; null (or anything unusable) = Apex.
+  if (next && Object.prototype.hasOwnProperty.call(next, 'skin')) {
+    appearance.skin = boundedSkin(next.skin);
+  }
   return getAppearance();
+}
+
+/** Biggest skin (as JSON) the appearance channel will carry — colours, not images. */
+const SKIN_MAX_JSON = 8192;
+
+/** A skin small enough to poll every second, with no inline image; else null. */
+function boundedSkin(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const skin = { ...(raw as Record<string, unknown>) };
+  const logo = skin.logo as Record<string, unknown> | null | undefined;
+  if (logo && typeof logo === 'object' && 'data' in logo) delete skin.logo;
+  try {
+    return JSON.stringify(skin).length <= SKIN_MAX_JSON ? skin : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------ skin logo -------------------------------- */
+
+/** Where the overlays fetch the partner skin's logo from. */
+const SKIN_LOGO_PATH = '/skin/logo';
+/** Same cap and shape as overlay/js/skin.js MAX_LOGO_CHARS / LOGO_DATA_RE. */
+const SKIN_LOGO_MAX_CHARS = 200000;
+const SKIN_LOGO_RE = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+
+let skinLogo: { type: string; bytes: Buffer } | null = null;
+
+/**
+ * Sets (or clears, with null) the partner skin's logo and returns the URL the
+ * overlays should use for it — `/skin/logo?v=<hash>`, the hash so a changed
+ * logo is a new URL rather than a cached old picture — or '' for none. Held in
+ * memory, like the appearance itself: the app hands it over at every start.
+ */
+export function setSkinLogo(dataUrl: string | null): string {
+  if (typeof dataUrl !== 'string' || dataUrl.length > SKIN_LOGO_MAX_CHARS) {
+    skinLogo = null;
+    return '';
+  }
+  const m = SKIN_LOGO_RE.exec(dataUrl);
+  if (!m) {
+    skinLogo = null;
+    return '';
+  }
+  const bytes = Buffer.from(m[2] ?? '', 'base64');
+  if (!bytes.length) {
+    skinLogo = null;
+    return '';
+  }
+  skinLogo = { type: `image/${m[1]}`, bytes };
+  return `${SKIN_LOGO_PATH}?v=${createHash('sha1').update(bytes).digest('hex').slice(0, 12)}`;
+}
+
+/** Serves the skin logo, or 404 when there is none. */
+function serveSkinLogo(res: ServerResponse): void {
+  if (!skinLogo) {
+    res.writeHead(404, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    res.end('Not found');
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': skinLogo.type,
+    'Content-Length': skinLogo.bytes.length,
+    // The URL carries a content hash, so a cached copy is never a stale one.
+    'Cache-Control': 'max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(skinLogo.bytes);
 }
 
 // There was a live TELEMETRY TUNING channel here, alongside the appearance one:
@@ -1162,6 +1245,11 @@ async function serveStatic(
   // Likewise the ghost's line — it lives in the running provider too.
   if (relPath === GHOST_PATH) {
     serveGhost(res);
+    return;
+  }
+  // And the partner skin's logo, handed over by the app (setSkinLogo).
+  if (relPath === SKIN_LOGO_PATH) {
+    serveSkinLogo(res);
     return;
   }
 

@@ -472,6 +472,10 @@
       }
       {
         const s = section('Look', !(o.designs && o.designs.length) && !o.view && !o.relativeView);
+        // The partner skin picker (partner-skins.js) — only when this account
+        // may use one; it applies to every widget at once.
+        const skinRow = window.ApexPartnerSkins && window.ApexPartnerSkins.pickerRow();
+        if (skinRow) s.body.appendChild(skinRow);
         s.body.appendChild(rows.opacityRow(o));
         if (o.textSizeApplies) s.body.appendChild(rows.textRow(o));
         const hint = el('p', 'ovd__hint', 'Auto follows the Widget background and Text size in Settings.');
