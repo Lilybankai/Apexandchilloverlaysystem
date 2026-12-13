@@ -239,13 +239,16 @@ export function handleMfdCommand(
         // pit page forward — see revealForPress. Same rule as the bound
         // actions (electron/actions.js), so a Stream Deck posting here and a
         // wheel button behave alike.
-        if ((b.value != null || b.move != null) && revealForPress()) {
+        if (
+          (b.value != null || b.move != null) &&
+          revealForPress(b.value != null ? 'value' : 'move')
+        ) {
           sendJson(res, 200, { ok: true, ...getCursor(), revealed: true, screen: getMfdScreen() });
           return;
         }
         if (b.value != null) {
+          // No followCursor: a value step never turns the page (mfdScreens).
           const result = await stepSelected(b.value, controller);
-          followCursor();
           sendJson(res, result.ok ? 200 : 502, result);
           return;
         }

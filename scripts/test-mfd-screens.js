@@ -13,6 +13,11 @@
  *   press routing   a pit button pressed on another page REVEALS the pit page
  *                   and changes nothing — through the bound actions
  *                   (electron/actions.js) AND the HTTP route, which must agree;
+ *   the rotary      a burst of + pulses 20–40 ms apart: a spin started on
+ *                   another page is ONE reveal (none of it acts), a spin with
+ *                   the page up acts on every detent, + − never turn the page,
+ *                   and the idle return never fires mid-adjustment;
+
  *   the widget      Classic ↔ Screens switches live and back without a reload,
  *                   with auto-fade off in Screens;
  *   the chain       the STYLE dropdown, settings, appearance and panel wiring.
@@ -196,6 +201,87 @@ console.log('\nreveal / follow (server/mfdScreens)');
   check('no menu page at all: presses pass straight through', scr.revealForPress() === false);
 }
 
+/* ------------------------------ the rotary ------------------------------- */
+
+// A wheel's rotary encoder sends + (or −) as a burst of short pulses, one per
+// detent, 20–40 ms apart — which is what the reveal rule used to get wrong:
+// it swallowed the first pulse of a burst and let the rest through, so the
+// same spin changed the value by N−1 on one page and by N on another.
+console.log('\nthe rotary — a burst of + pulses (server/mfdScreens, fake clock)');
+{
+  scr._reset();
+  scr.configureMfdScreens({ screens: ['relative', 'pit', 'tyres', 'energy', 'aids'], home: 'relative', returnSec: 8 });
+  poll();
+  aimAt('pit:FUEL:');
+  /** One spin: `n` value pulses `gap` ms apart, polling as the widget does. Returns how many went through. */
+  const spin = (n, gap) => {
+    let through = 0;
+    for (let i = 0; i < n; i++) {
+      if (i) advance(gap);
+      poll();
+      if (!scr.revealForPress('value')) through++;
+    }
+    return through;
+  };
+
+  check('a spin started on the Relative changes nothing (8 pulses @25 ms)', spin(8, 25) === 0);
+  check('…and brings the Pit stop page up', poll().current === 'pit');
+  check('…the encoder still for less than the gesture window: still the same spin', (advance(scr.REVEAL_GESTURE_MS - 50), spin(3, 25)) === 0);
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  check('the next spin, page already up: every detent goes through (8 @25 ms)', spin(8, 25) === 8);
+  check('…at 40 ms spacing too (12 detents)', (advance(100), spin(12, 40)) === 12);
+  check('…a slow turn (150 ms per detent) is not mistaken for a reveal', (advance(100), spin(5, 150)) === 5);
+  check('…and it never turned the page', poll().current === 'pit');
+
+  // The idle return must not fire in the middle of an adjustment: every
+  // press, swallowed or not, restarts the clock.
+  let left = 12000;
+  let flipped = false;
+  while (left > 0) {
+    advance(100);
+    left -= 100;
+    if (poll().current !== 'pit') flipped = true;
+    scr.revealForPress('value');
+  }
+  check('12 s of continuous adjustment with an 8 s return: never sent home', !flipped);
+  idle(8000);
+  check('…and home 8 s after the last detent', poll().current === 'relative');
+
+  // A flick in the middle of a reveal gesture is honoured, and ends it.
+  aimAt('pit:FUEL:');
+  spin(3, 25);
+  check('reveal gesture open on Pit', poll().current === 'pit');
+  scr.stepMfdScreen(1);
+  check('a page flick mid-gesture turns the page', poll().current === 'tyres');
+  advance(25);
+  check('…and the next pulse is a new reveal (back to Pit), not a pass-through', scr.revealForPress('value') === true && poll().current === 'pit');
+
+  // ▲ ▼ are one press = one reveal: a move straight after a move reveal acts.
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  scr.selectMfdScreen('energy');
+  check('▼ on Energy reveals', scr.revealForPress('move') === true && poll().current === 'pit');
+  advance(20);
+  check('…and the very next ▼ walks (no gesture for moves)', scr.revealForPress('move') === false);
+
+  // Aids page: a cursor on an aid with Pit up — the spin reveals Aids, and a
+  // pulse never flips between Pit and Aids on its own.
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  aimAt('aid:tc');
+  scr.selectMfdScreen('pit');
+  check('cursor on an aid, Pit up: the spin reveals Aids and acts on nothing', spin(6, 30) === 0 && poll().current === 'aids');
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  check('…the next spin acts on every detent, page stays Aids', spin(6, 30) === 6 && poll().current === 'aids');
+
+  // Classic (nobody polling with ?screens=1): never swallowed, never a gesture.
+  advance(scr.VIEWER_TTL_MS + 1);
+  let classic = 0;
+  for (let i = 0; i < 6; i++) {
+    advance(25);
+    if (!scr.revealForPress('value')) classic++;
+  }
+  check('Classic style: all 6 pulses go through', classic === 6);
+}
+
 // Swap the live cursor operations for recorders, so nothing reaches LMU.
 const calls = [];
 const realMove = cursor.moveCursorLive;
@@ -241,6 +327,9 @@ async function actionsRouting() {
   check('pit + on the Relative: revealed, not acted on', r.ok && r.revealed === true && calls.length === 0, JSON.stringify(calls));
   check('…the pit page is up', poll().current === 'pit');
   check('…and the cursor did not move', cursor.getCursor().key === 'pit:FL TIRE:');
+  // A + straight after the reveal is still the same gesture (an encoder's next
+  // detent) — see the rotary section. A deliberate second press comes later.
+  advance(scr.REVEAL_GESTURE_MS + 1);
   r = await acts.run('pit.valueInc');
   check('the second + changes the value', calls.length === 1 && calls[0][0] === 'value' && calls[0][1] === 1, JSON.stringify(calls));
 
@@ -250,6 +339,58 @@ async function actionsRouting() {
   check('pit ▼ on Energy: revealed, cursor not walked', calls.length === 0 && poll().current === 'pit');
   await acts.run('pit.rowDown');
   check('the second ▼ walks', calls.length === 1 && calls[0][0] === 'move' && calls[0][1] === 1);
+
+  // The rotary through the bound actions, the way main.js fires it: every
+  // pulse its own un-awaited call.
+  scr.selectMfdScreen('relative');
+  aimAt('pit:FUEL:');
+  calls.length = 0;
+  let follows = 0;
+  const realFollow = scr.followCursor;
+  scr.followCursor = () => {
+    follows++;
+    realFollow();
+  };
+  const burst = async (n, gap, id) => {
+    const pending = [];
+    for (let i = 0; i < n; i++) {
+      if (i) advance(gap);
+      poll();
+      pending.push(acts.run(id));
+    }
+    return Promise.all(pending);
+  };
+  let res = await burst(8, 25, 'pit.valueInc');
+  check('bound +: a spin on the Relative reveals and acts on nothing', calls.length === 0 && res.every((x) => x.revealed === true), JSON.stringify(calls));
+  check('…Pit stop up', poll().current === 'pit');
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  res = await burst(8, 25, 'pit.valueInc');
+  check('bound +: the next spin is exactly 8 steps of +1', calls.length === 8 && calls.every((c) => c[0] === 'value' && c[1] === 1), JSON.stringify(calls));
+  calls.length = 0;
+  advance(100);
+  res = await burst(5, 30, 'pit.valueDec');
+  check('bound −: 5 detents back = 5 steps of −1', calls.length === 5 && calls.every((c) => c[0] === 'value' && c[1] === -1), JSON.stringify(calls));
+  check('+ and − never ask the page to follow the cursor', follows === 0, follows);
+  // A step whose write lands after the driver flicked away must not drag the
+  // page back: simulate the cursor ending up on an aid row during the write.
+  cursor.stepSelected = async (d) => {
+    calls.push(['value', d]);
+    aimAt('aid:tc');
+    return { ok: true, ...cursor.getCursor() };
+  };
+  scr.selectMfdScreen('pit');
+  aimAt('pit:FUEL:');
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  await acts.run('pit.valueInc');
+  check('a value step leaves the page where it was', poll().current === 'pit', poll().current);
+  cursor.stepSelected = async (d) => {
+    calls.push(['value', d]);
+    return { ok: true, ...cursor.getCursor() };
+  };
+  aimAt('pit:FUEL:');
+  await acts.run('pit.rowDown');
+  check('…while a move that goes through asks the page to follow', follows === 1, follows);
+  scr.followCursor = realFollow;
 
   // Classic: nobody polling with ?screens=1 → every press acts.
   advance(scr.VIEWER_TTL_MS + 1);
@@ -299,6 +440,8 @@ async function routeRouting() {
   r = await call(handleMfdCommand, 'POST', '/api/mfd/cursor', { value: 1 });
   check('POST value on the Relative: revealed, not acted on', r.body.revealed === true && calls.length === 0);
   check('…and the reply says the pit page is up', r.body.screen && r.body.screen.current === 'pit');
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  await call(handleMfdCommand, 'GET', '/api/mfd/cursor?screens=1');
   r = await call(handleMfdCommand, 'POST', '/api/mfd/cursor', { value: -1 });
   check('the second POST acts', calls.length === 1 && calls[0][0] === 'value' && calls[0][1] === -1);
 
