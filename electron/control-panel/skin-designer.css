@@ -1,0 +1,251 @@
+/* skin-designer.css — Settings ▸ Your overlay skin (skin-designer.js).
+ *
+ * The page reuses the Overlays widget page's layout (.ovd*, hub.css): back
+ * link, title, live preview left, accordion sections right. Only what that page
+ * does not have lives here: the card, the preset swatches, colour rows, the
+ * font list, choice buttons, the logo drop zone and the publish bar. */
+
+/* While designing, the page stands in for the whole Settings view. */
+.view[data-view="settings"][data-designing="true"] .wrap > :not(#skin-designer) {
+  display: none !important;
+}
+
+/* ------------------------------- the card ------------------------------- */
+
+.skd-card__row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.skd-card__mockslot { flex: 0 0 auto; display: flex; }
+.skd-card__text { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.skd-card__line { margin: 0; font-size: 13.5px; color: var(--text); }
+.skd-card__who { margin: 0; font-size: 12.5px; color: var(--text-3); }
+.skd-card__btn { flex: 0 0 auto; }
+
+/* A tiny drawing of a Relative, coloured from a skin. */
+.skd-mock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 96px;
+  padding: 0 0 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+.skd-mock__head { display: flex; align-items: center; height: 14px; padding: 0 6px; }
+.skd-mock__title { display: block; width: 34%; height: 4px; border-radius: 2px; opacity: 0.9; }
+.skd-mock__row { display: flex; align-items: center; height: 9px; margin: 0 5px; padding: 0 5px; border-radius: 2px; }
+.skd-mock__text { display: block; width: 58%; height: 3px; border-radius: 2px; opacity: 0.85; }
+.skd-mock--big { width: 100%; }
+.skd-mock--big .skd-mock__head { height: 18px; }
+.skd-mock--big .skd-mock__row { height: 12px; }
+
+/* ------------------------------- the page ------------------------------- */
+
+.skd__chips { margin-bottom: 10px; }
+.skd__live { margin-top: 12px; }
+
+.skd__label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.skd__label--row { display: flex; justify-content: space-between; align-items: baseline; }
+.skd__echo { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text); }
+.skd__field { display: flex; flex-direction: column; gap: 7px; }
+
+/* Presets: three swatch cards. */
+.skd__presets { display: flex; flex-direction: column; gap: 8px; }
+.skd__pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.skd__preset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.skd__preset:hover { border-color: rgba(38, 187, 244, 0.55); transform: translateY(-1px); }
+.skd__preset:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.skd__preset[aria-pressed="true"] { border-color: var(--cyan); background: rgba(38, 187, 244, 0.08); }
+.skd__preset-text { display: flex; flex-direction: column; gap: 1px; }
+.skd__preset-name { font-family: var(--font-display); font-weight: 700; font-size: 14px; color: var(--text); }
+.skd__preset-hint { font-size: 11.5px; color: var(--text-3); }
+
+/* Colour rows: the swatch is the picker. */
+.skd__color {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.skd__color:hover { background: var(--panel-2); }
+.skd__color input[type="color"] {
+  width: 38px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+.skd__color input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+.skd__color input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 6px; }
+.skd__color-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.skd__color-name { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.skd__color-hint { font-size: 11.5px; color: var(--text-3); }
+.skd__color-hex { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-2); }
+.skd__color-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 176, 32, 0.45);
+  color: var(--warn);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.skd__adv { border-top: 1px solid var(--line); padding-top: 8px; }
+.skd__adv-head {
+  cursor: pointer;
+  padding: 4px 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cyan);
+}
+.skd__adv-body { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; }
+.skd__auto { align-self: flex-start; margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Fonts: each drawn in itself. */
+.skd__fonts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.skd__font {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  min-width: 0;
+}
+.skd__font:hover { border-color: var(--text-3); }
+.skd__font:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.skd__font[aria-checked="true"] { border-color: var(--cyan); background: rgba(38, 187, 244, 0.1); }
+.skd__font-name { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skd__font-sample { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.skd__flags { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.skd__switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px;
+  font-size: 13.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* Mutually exclusive buttons. */
+.skd__choice { display: flex; flex-wrap: wrap; gap: 6px; }
+.skd__opt {
+  flex: 1 1 0;
+  min-width: 110px;
+  padding: 8px 12px;
+  color: var(--text-2);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.skd__opt:hover { color: var(--text); border-color: var(--text-3); }
+.skd__opt:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.skd__opt[aria-checked="true"] { color: #fff; border-color: var(--cyan); background: rgba(38, 187, 244, 0.14); }
+
+/* Logo drop zone. */
+.skd__drop {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 84px;
+  padding: 14px;
+  border: 1.5px dashed var(--line-2);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+.skd__drop:hover,
+.skd__drop[data-over="true"] { border-color: var(--cyan); color: var(--text); background: rgba(38, 187, 244, 0.06); }
+.skd__drop:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.skd__thumb {
+  max-width: 140px;
+  max-height: 56px;
+  object-fit: contain;
+  padding: 6px;
+  border-radius: 6px;
+  /* A checkerboard, so a transparent logo reads as transparent. */
+  background:
+    conic-gradient(#2a3448 25%, #1d2536 0 50%, #2a3448 0 75%, #1d2536 0) 0 0 / 12px 12px;
+}
+.skd__logomsg { margin: 0; font-size: 12px; color: var(--bad); }
+.skd__logomsg:empty { display: none; }
+.skd__rmlogo { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Readability, in plain words. */
+.skd__warn {
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 176, 32, 0.4);
+  border-radius: var(--radius);
+  background: rgba(255, 176, 32, 0.08);
+}
+.skd__warn-title { font-size: 12.5px; font-weight: 700; color: var(--warn); }
+.skd__warn-list { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; color: var(--text); }
+
+/* The publish bar stays at the bottom of the view while the sections scroll. */
+.skd__bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: rgba(12, 17, 28, 0.97);
+  box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.35);
+}
+.skd__who { margin: 0; font-size: 12.5px; color: var(--text-2); }
+.skd__btns { display: flex; gap: 8px; align-items: center; }
+.skd__publish { margin-left: auto; }
+.skd__msg { margin: 0; font-size: 12.5px; color: var(--text-2); }
+.skd__msg:empty { display: none; }
+.skd[data-dirty="true"] .skd__who::before {
+  content: "Unpublished changes. ";
+  color: var(--warn);
+  font-weight: 600;
+}
+
+@media (max-width: 1040px) {
+  .skd__pgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .skd__pgrid { grid-template-columns: 1fr; }
+  .skd__fonts { grid-template-columns: 1fr; }
+}

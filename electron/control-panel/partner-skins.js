@@ -17,7 +17,10 @@
  *            every change — the same page OBS loads, so what you see is what
  *            the partner gets.
  *
- * Exposes window.ApexPartnerSkins = { mountPicker, pickerRow, openEditor }.
+ * The PARTNER's own designer (Settings ▸ Your overlay skin) is skin-designer.js.
+ *
+ * Exposes window.ApexPartnerSkins = { mountPicker, pickerRow, openEditor,
+ * refresh, readLogo }.
  */
 (function () {
   'use strict';
@@ -588,5 +591,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  window.ApexPartnerSkins = { mountPicker, pickerRow, openEditor, refresh: loadState };
+  // readLogo is shared with the partner's own designer (skin-designer.js), so a
+  // logo is downscaled the same way whoever uploads it.
+  window.ApexPartnerSkins = { mountPicker, pickerRow, openEditor, refresh: loadState, readLogo };
 })();

@@ -941,6 +941,10 @@ contextBridge.exposeInMainWorld('apex', {
     state: () => ipcRenderer.invoke('skins:state'),
     select: (id) => ipcRenderer.invoke('skins:select', id),
     refresh: () => ipcRenderer.invoke('skins:refresh'),
+    /** Partner only: a draft on their own overlays ({ skin, logo, placement }), or null to drop it. */
+    draft: (payload) => ipcRenderer.invoke('skins:draft', payload || null),
+    /** Partner only: publish their skin ({ skin, logo, placement, code? }) and wear it. */
+    saveMine: (payload) => ipcRenderer.invoke('skins:saveMine', payload),
     /** Pushes when the allowed list changes. Returns unsubscribe. */
     onChange: (callback) => {
       const listener = (_evt, payload) => callback(payload);

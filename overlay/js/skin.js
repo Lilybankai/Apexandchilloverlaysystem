@@ -275,12 +275,119 @@
     if (!s) return ["This skin cannot be read; overlays will use the Apex look."];
     var c = s.colors;
     var out = [];
-    if (contrast(c.text, c.panelBg) < 4.5) out.push("Text is hard to read on the panel colour.");
-    if (contrast(c.playerRowText, c.playerRowBg) < 4.5) out.push("Your-row text is hard to read on its background.");
+    // Plain words: the partner designer shows these to streamers, not designers.
+    if (contrast(c.text, c.panelBg) < 4.5) out.push("Names and times will be hard to read on this background. Try a lighter text or a darker background (or the other way round).");
+    if (contrast(c.text, c.rowBg) < 4.5 && c.rowBg !== c.panelBg) out.push("Text is hard to read on the row colour.");
+    if (contrast(c.playerRowText, c.playerRowBg) < 4.5) out.push("Your own row will be hard to read: its text and its colour are too alike.");
     if (s.headers.style === "bar" && contrast(c.headerText, c.headerBg) < 4.5) {
-      out.push("Header text is hard to read on the header bar.");
+      out.push("The widget titles will be hard to read on the header bar.");
     }
-    if (contrast(c.accentText, c.accent) < 3) out.push("Text on the accent colour is hard to read.");
+    if (contrast(c.accentText, c.accent) < 3) out.push("Text drawn on your accent colour will be hard to read.");
+    return out;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  The partner designer: five friendly colours, the rest derived     */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * The colours a streamer is asked for. Everything else in `colors` follows
+   * from these (deriveColors) unless they open Advanced and set it by hand.
+   */
+  var FRIENDLY_COLORS = [
+    { key: "accent", label: "Accent", hint: "Your brand colour: header bar, highlights" },
+    { key: "panelBg", label: "Background", hint: "The card behind every widget" },
+    { key: "rowBg", label: "Rows", hint: "Table rows and tiles" },
+    { key: "text", label: "Text", hint: "Names, times, numbers" },
+    { key: "playerRowBg", label: "Your row", hint: "Where you are in Relative and Standings" },
+  ];
+
+  /** Mix two hex colours, t = 0 → a, 1 → b. Returns hex. */
+  function mixHex(a, b, t) {
+    var m = mixTriplet(a, b, t).split(", ");
+    var h = "#";
+    for (var i = 0; i < 3; i++) h += ("0" + parseInt(m[i], 10).toString(16)).slice(-2);
+    return h;
+  }
+
+  /**
+   * The text colour that reads best on `bg`: `prefer` when it is readable
+   * (contrast ≥ 4.5), else near-black or white, whichever is stronger.
+   */
+  function bestTextOn(bg, prefer) {
+    var b = hex(bg) || APEX.panelBg;
+    var p = hex(prefer);
+    if (p && contrast(p, b) >= 4.5) return p;
+    return contrast("#0a0a0a", b) >= contrast("#ffffff", b) ? "#0a0a0a" : "#ffffff";
+  }
+
+  /**
+   * Every colour of a skin from the five friendly ones (FRIENDLY_COLORS).
+   * `headerStyle` decides the header: a "bar" is the accent with readable text
+   * on it; a "label" sits on the background in the dim text colour. Tuned so
+   * the Bold and Clean samples come back as themselves.
+   */
+  function deriveColors(friendly, headerStyle) {
+    var f = friendly || {};
+    var accent = hex(f.accent) || APEX.accent;
+    var panelBg = hex(f.panelBg) || APEX.panelBg;
+    var rowBg = hex(f.rowBg) || APEX.rowBg;
+    var text = hex(f.text) || APEX.text;
+    var playerRowBg = hex(f.playerRowBg) || APEX.playerRowBg;
+    var accentText = bestTextOn(accent);
+    var textDim = mixHex(text, panelBg, 0.25);
+    var bar = headerStyle === "bar";
+    return {
+      accent: accent,
+      accentText: accentText,
+      panelBg: panelBg,
+      rowBg: rowBg,
+      rowAltBg: mixHex(rowBg, panelBg, 0.5),
+      text: text,
+      textDim: textDim,
+      playerRowBg: playerRowBg,
+      playerRowText: bestTextOn(playerRowBg, text),
+      headerBg: bar ? accent : panelBg,
+      headerText: bar ? accentText : textDim,
+    };
+  }
+
+  /** Largest per-channel gap (0..255) between two hex colours. */
+  function colorGap(a, b) {
+    var x = rgb(a);
+    var y = rgb(b);
+    return Math.max(Math.abs(x[0] - y[0]), Math.abs(x[1] - y[1]), Math.abs(x[2] - y[2]));
+  }
+
+  /**
+   * Which colours of a SAVED skin look set by hand — clearly differ (more than
+   * 24 of 255 on a channel) from what its five friendly colours would derive.
+   * The designer keeps these when a friendly colour changes and re-derives the
+   * rest; a near-miss (a preset's hand-tuned dim text) counts as automatic.
+   */
+  function manualColors(colors, headerStyle) {
+    var c = colors || {};
+    var d = deriveColors(c, headerStyle);
+    var out = [];
+    for (var i = 0; i < COLOR_KEYS.length; i++) {
+      var k = COLOR_KEYS[i];
+      if (colorGap(hex(c[k]) || APEX[k], d[k]) > 24) out.push(k);
+    }
+    return out;
+  }
+
+  /**
+   * A friendly colour (or the header style) changed: re-derive every colour
+   * that is not in `manual`, keep the ones that are.
+   */
+  function rederive(colors, headerStyle, manual) {
+    var d = deriveColors(colors, headerStyle);
+    var keep = manual || [];
+    var out = {};
+    for (var i = 0; i < COLOR_KEYS.length; i++) {
+      var k = COLOR_KEYS[i];
+      out[k] = keep.indexOf(k) >= 0 ? hex(colors[k]) || d[k] : d[k];
+    }
     return out;
   }
 
@@ -612,8 +719,34 @@
     },
   };
 
+  /**
+   * The designer's starting points, as full skins: the Apex look itself plus
+   * the two board samples.
+   */
+  var PRESETS = {
+    apex: {
+      v: 1,
+      name: "Apex",
+      colors: APEX,
+      font: DEFAULT_FONT,
+      names: { italic: false, upper: false },
+      headers: { italic: false, upper: true, style: "label" },
+      radius: 16,
+      playerRow: "bar",
+    },
+    bold: SAMPLES.bold,
+    clean: SAMPLES.clean,
+  };
+
   return {
     VERSION: VERSION,
+    PRESETS: PRESETS,
+    FRIENDLY_COLORS: FRIENDLY_COLORS,
+    mixHex: mixHex,
+    bestTextOn: bestTextOn,
+    deriveColors: deriveColors,
+    manualColors: manualColors,
+    rederive: rederive,
     MAX_LOGO_CHARS: MAX_LOGO_CHARS,
     MAX_NAME: MAX_NAME,
     RADIUS_MIN: RADIUS_MIN,
