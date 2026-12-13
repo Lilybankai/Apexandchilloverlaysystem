@@ -13,6 +13,14 @@
  *   press routing   a pit button pressed on another page REVEALS the pit page
  *                   and changes nothing — through the bound actions
  *                   (electron/actions.js) AND the HTTP route, which must agree;
+ *   the rotary      a burst of + pulses 20–40 ms apart: a spin started on
+ *                   another page is ONE reveal (none of it acts), a spin with
+ *                   the page up acts on every detent, + − never turn the page,
+ *                   and the idle return never fires mid-adjustment;
+ *   compact page    the Screens Pit stop page's pairs (2×2 corners, F/R
+ *                   twins, SERVE | PIT REQUEST) and hidden do-nothing rows,
+ *                   scoped so Classic is untouched; and a wheel change is not
+ *                   overwritten by a frame carrying the menu from before it;
  *   the widget      Classic ↔ Screens switches live and back without a reload,
  *                   with auto-fade off in Screens;
  *   the chain       the STYLE dropdown, settings, appearance and panel wiring.
@@ -196,6 +204,87 @@ console.log('\nreveal / follow (server/mfdScreens)');
   check('no menu page at all: presses pass straight through', scr.revealForPress() === false);
 }
 
+/* ------------------------------ the rotary ------------------------------- */
+
+// A wheel's rotary encoder sends + (or −) as a burst of short pulses, one per
+// detent, 20–40 ms apart — which is what the reveal rule used to get wrong:
+// it swallowed the first pulse of a burst and let the rest through, so the
+// same spin changed the value by N−1 on one page and by N on another.
+console.log('\nthe rotary — a burst of + pulses (server/mfdScreens, fake clock)');
+{
+  scr._reset();
+  scr.configureMfdScreens({ screens: ['relative', 'pit', 'tyres', 'energy', 'aids'], home: 'relative', returnSec: 8 });
+  poll();
+  aimAt('pit:FUEL:');
+  /** One spin: `n` value pulses `gap` ms apart, polling as the widget does. Returns how many went through. */
+  const spin = (n, gap) => {
+    let through = 0;
+    for (let i = 0; i < n; i++) {
+      if (i) advance(gap);
+      poll();
+      if (!scr.revealForPress('value')) through++;
+    }
+    return through;
+  };
+
+  check('a spin started on the Relative changes nothing (8 pulses @25 ms)', spin(8, 25) === 0);
+  check('…and brings the Pit stop page up', poll().current === 'pit');
+  check('…the encoder still for less than the gesture window: still the same spin', (advance(scr.REVEAL_GESTURE_MS - 50), spin(3, 25)) === 0);
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  check('the next spin, page already up: every detent goes through (8 @25 ms)', spin(8, 25) === 8);
+  check('…at 40 ms spacing too (12 detents)', (advance(100), spin(12, 40)) === 12);
+  check('…a slow turn (150 ms per detent) is not mistaken for a reveal', (advance(100), spin(5, 150)) === 5);
+  check('…and it never turned the page', poll().current === 'pit');
+
+  // The idle return must not fire in the middle of an adjustment: every
+  // press, swallowed or not, restarts the clock.
+  let left = 12000;
+  let flipped = false;
+  while (left > 0) {
+    advance(100);
+    left -= 100;
+    if (poll().current !== 'pit') flipped = true;
+    scr.revealForPress('value');
+  }
+  check('12 s of continuous adjustment with an 8 s return: never sent home', !flipped);
+  idle(8000);
+  check('…and home 8 s after the last detent', poll().current === 'relative');
+
+  // A flick in the middle of a reveal gesture is honoured, and ends it.
+  aimAt('pit:FUEL:');
+  spin(3, 25);
+  check('reveal gesture open on Pit', poll().current === 'pit');
+  scr.stepMfdScreen(1);
+  check('a page flick mid-gesture turns the page', poll().current === 'tyres');
+  advance(25);
+  check('…and the next pulse is a new reveal (back to Pit), not a pass-through', scr.revealForPress('value') === true && poll().current === 'pit');
+
+  // ▲ ▼ are one press = one reveal: a move straight after a move reveal acts.
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  scr.selectMfdScreen('energy');
+  check('▼ on Energy reveals', scr.revealForPress('move') === true && poll().current === 'pit');
+  advance(20);
+  check('…and the very next ▼ walks (no gesture for moves)', scr.revealForPress('move') === false);
+
+  // Aids page: a cursor on an aid with Pit up — the spin reveals Aids, and a
+  // pulse never flips between Pit and Aids on its own.
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  aimAt('aid:tc');
+  scr.selectMfdScreen('pit');
+  check('cursor on an aid, Pit up: the spin reveals Aids and acts on nothing', spin(6, 30) === 0 && poll().current === 'aids');
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  check('…the next spin acts on every detent, page stays Aids', spin(6, 30) === 6 && poll().current === 'aids');
+
+  // Classic (nobody polling with ?screens=1): never swallowed, never a gesture.
+  advance(scr.VIEWER_TTL_MS + 1);
+  let classic = 0;
+  for (let i = 0; i < 6; i++) {
+    advance(25);
+    if (!scr.revealForPress('value')) classic++;
+  }
+  check('Classic style: all 6 pulses go through', classic === 6);
+}
+
 // Swap the live cursor operations for recorders, so nothing reaches LMU.
 const calls = [];
 const realMove = cursor.moveCursorLive;
@@ -241,6 +330,9 @@ async function actionsRouting() {
   check('pit + on the Relative: revealed, not acted on', r.ok && r.revealed === true && calls.length === 0, JSON.stringify(calls));
   check('…the pit page is up', poll().current === 'pit');
   check('…and the cursor did not move', cursor.getCursor().key === 'pit:FL TIRE:');
+  // A + straight after the reveal is still the same gesture (an encoder's next
+  // detent) — see the rotary section. A deliberate second press comes later.
+  advance(scr.REVEAL_GESTURE_MS + 1);
   r = await acts.run('pit.valueInc');
   check('the second + changes the value', calls.length === 1 && calls[0][0] === 'value' && calls[0][1] === 1, JSON.stringify(calls));
 
@@ -250,6 +342,58 @@ async function actionsRouting() {
   check('pit ▼ on Energy: revealed, cursor not walked', calls.length === 0 && poll().current === 'pit');
   await acts.run('pit.rowDown');
   check('the second ▼ walks', calls.length === 1 && calls[0][0] === 'move' && calls[0][1] === 1);
+
+  // The rotary through the bound actions, the way main.js fires it: every
+  // pulse its own un-awaited call.
+  scr.selectMfdScreen('relative');
+  aimAt('pit:FUEL:');
+  calls.length = 0;
+  let follows = 0;
+  const realFollow = scr.followCursor;
+  scr.followCursor = () => {
+    follows++;
+    realFollow();
+  };
+  const burst = async (n, gap, id) => {
+    const pending = [];
+    for (let i = 0; i < n; i++) {
+      if (i) advance(gap);
+      poll();
+      pending.push(acts.run(id));
+    }
+    return Promise.all(pending);
+  };
+  let res = await burst(8, 25, 'pit.valueInc');
+  check('bound +: a spin on the Relative reveals and acts on nothing', calls.length === 0 && res.every((x) => x.revealed === true), JSON.stringify(calls));
+  check('…Pit stop up', poll().current === 'pit');
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  res = await burst(8, 25, 'pit.valueInc');
+  check('bound +: the next spin is exactly 8 steps of +1', calls.length === 8 && calls.every((c) => c[0] === 'value' && c[1] === 1), JSON.stringify(calls));
+  calls.length = 0;
+  advance(100);
+  res = await burst(5, 30, 'pit.valueDec');
+  check('bound −: 5 detents back = 5 steps of −1', calls.length === 5 && calls.every((c) => c[0] === 'value' && c[1] === -1), JSON.stringify(calls));
+  check('+ and − never ask the page to follow the cursor', follows === 0, follows);
+  // A step whose write lands after the driver flicked away must not drag the
+  // page back: simulate the cursor ending up on an aid row during the write.
+  cursor.stepSelected = async (d) => {
+    calls.push(['value', d]);
+    aimAt('aid:tc');
+    return { ok: true, ...cursor.getCursor() };
+  };
+  scr.selectMfdScreen('pit');
+  aimAt('pit:FUEL:');
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  await acts.run('pit.valueInc');
+  check('a value step leaves the page where it was', poll().current === 'pit', poll().current);
+  cursor.stepSelected = async (d) => {
+    calls.push(['value', d]);
+    return { ok: true, ...cursor.getCursor() };
+  };
+  aimAt('pit:FUEL:');
+  await acts.run('pit.rowDown');
+  check('…while a move that goes through asks the page to follow', follows === 1, follows);
+  scr.followCursor = realFollow;
 
   // Classic: nobody polling with ?screens=1 → every press acts.
   advance(scr.VIEWER_TTL_MS + 1);
@@ -299,6 +443,8 @@ async function routeRouting() {
   r = await call(handleMfdCommand, 'POST', '/api/mfd/cursor', { value: 1 });
   check('POST value on the Relative: revealed, not acted on', r.body.revealed === true && calls.length === 0);
   check('…and the reply says the pit page is up', r.body.screen && r.body.screen.current === 'pit');
+  advance(scr.REVEAL_GESTURE_MS + 1);
+  await call(handleMfdCommand, 'GET', '/api/mfd/cursor?screens=1');
   r = await call(handleMfdCommand, 'POST', '/api/mfd/cursor', { value: -1 });
   check('the second POST acts', calls.length === 1 && calls[0][0] === 'value' && calls[0][1] === -1);
 
@@ -406,18 +552,22 @@ function matcher(sel) {
     attrs.every(([k, v]) => (v === undefined ? e.hasAttribute(k) : e.getAttribute(k) === v));
 }
 
-function widgetHarness(search) {
+function widgetHarness(search, opts = {}) {
   let widget = null;
   let onModes = null;
   let onFade = null;
   const intervals = [];
   const fetches = [];
   let cursorReply = { ok: true, key: null, name: null, updatedAt: 0, race: [] };
+  const harnessOpts = opts;
   const respond = (body) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
   const body = makeElement('body');
+  // `opts.now` drives the widget's Date.now (the stale-frame hold).
+  const FakeDate = class extends Date {};
+  FakeDate.now = () => (opts.now ? opts.now() : Date.now());
   const sandbox = {
     console,
-    Date,
+    Date: FakeDate,
     Math,
     JSON,
     isFinite,
@@ -439,6 +589,7 @@ function widgetHarness(search) {
       fetches.push([url, opts && opts.body ? JSON.parse(opts.body) : null]);
       if (String(url).indexOf('/api/mfd/cursor') === 0 && !(opts && opts.method === 'POST')) return respond(cursorReply);
       if (String(url) === '/api/mfd/screen') return respond({ ok: true, ...cursorReply.screen, current: JSON.parse(opts.body).select || cursorReply.screen.current });
+      if (harnessOpts.state && String(url).indexOf('/api/mfd/state') === 0) return harnessOpts.state(url);
       return respond({ ok: true, aids: [] });
     },
     document: { createElement: makeElement, body },
@@ -612,6 +763,110 @@ async function widgetRoundTrip() {
   check('?style=classic pins Classic against the dropdown', pinned.find('.mfds').length === 0);
 }
 
+/* --------------------------- the compact Pit page -------------------------- */
+
+const PIT = [
+  { pmcValue: 1, name: 'DAMAGE:', currentText: 'N/A', settingCount: 1, currentSetting: 0 },
+  { pmcValue: 2, name: 'VIRTUAL ENERGY:', currentText: '78%', settingCount: 101, currentSetting: 78 },
+  { pmcValue: 3, name: 'TIRES:', currentText: 'New Medium', settingCount: 4, currentSetting: 1 },
+  { pmcValue: 4, name: 'FL TIRE:', currentText: 'New Medium', settingCount: 4, currentSetting: 1 },
+  { pmcValue: 5, name: 'FR TIRE:', currentText: 'New Medium', settingCount: 4, currentSetting: 1 },
+  { pmcValue: 6, name: 'RL TIRE:', currentText: 'New Medium', settingCount: 4, currentSetting: 1 },
+  { pmcValue: 7, name: 'RR TIRE:', currentText: 'New Medium', settingCount: 4, currentSetting: 1 },
+  { pmcValue: 8, name: 'FL PRESS:', currentText: '138 kPa', settingCount: 30, currentSetting: 8 },
+  { pmcValue: 9, name: 'FR PRESS:', currentText: '138 kPa', settingCount: 30, currentSetting: 8 },
+  { pmcValue: 10, name: 'REPLACE BRAKES:', currentText: 'No', settingCount: 2, currentSetting: 0 },
+  { pmcValue: 11, name: 'F BRAKE DUCT:', currentText: '2', settingCount: 5, currentSetting: 2 },
+  { pmcValue: 12, name: 'R BRAKE DUCT:', currentText: '2', settingCount: 5, currentSetting: 2 },
+  { pmcValue: 13, name: 'R WING:', currentText: 'P4', settingCount: 9, currentSetting: 4 },
+];
+const withPit = (pit) => ({ ...FRAME, mfd: { pit, aids: [] } });
+const SCREENS_PIT = { screens: ['relative', 'pit', 'tyres', 'energy', 'aids'], home: 'relative', current: 'pit', returnSec: 8, updatedAt: 1, active: true };
+
+async function compactPitPage() {
+  console.log('\nthe compact Pit stop page (Screens)');
+  let t = 1e12;
+  const h = widgetHarness('?style=screens', { now: () => t });
+  h.update(withPit(PIT));
+  h.setCursorReply({ ok: true, key: 'pit:FL PRESS:', name: 'FL PRESS:', updatedAt: 1, text: '138 kPa',
+    race: [{ name: 'SERVE:', text: 'OFF' }, { name: 'PIT REQUEST:', text: 'NO' }], screen: SCREENS_PIT });
+  await h.pollCursor();
+  const rowOf = (key) => h.find(`.mfd__row[data-key="${key}"]`)[0];
+  const attr = (key, a) => rowOf(key) && rowOf(key).getAttribute(a);
+  check('the Pit stop page is up', h.rootEl.getAttribute('data-screen') === 'pit');
+  check('a single-option row (DAMAGE: N/A) is marked quiet (not drawn)', attr('pit:DAMAGE:', 'data-quiet') === 'fixed');
+  check('the brake change, off, is marked quiet', attr('pit:REPLACE BRAKES:', 'data-quiet') === 'parked');
+  check('an adjustable row is drawn', attr('pit:VIRTUAL ENERGY:', 'data-quiet') === null && attr('pit:VIRTUAL ENERGY:', 'data-half') === null);
+  check('the all-four TIRES row is a full line', attr('pit:TIRES:', 'data-half') === null);
+  check('the four tyre corners are a 2×2',
+    ['FL', 'FR', 'RL', 'RR'].every((c) => attr(`pit:${c} TIRE:`, 'data-half') === 'true'));
+  check('…in the sim\'s FL FR RL RR order (the grid reads like the car)',
+    h.find('.mfd__row[data-half="true"]').map((r) => r.getAttribute('data-key')).filter((k) => /TIRE/.test(k)).join() ===
+      'pit:FL TIRE:,pit:FR TIRE:,pit:RL TIRE:,pit:RR TIRE:');
+  check('pressures pair up too', attr('pit:FL PRESS:', 'data-half') === 'true' && attr('pit:FR PRESS:', 'data-half') === 'true');
+  check('an F/R twin pairs (brake ducts)', attr('pit:F BRAKE DUCT:', 'data-half') === 'true' && attr('pit:R BRAKE DUCT:', 'data-half') === 'true');
+  check('a lone R row does not', attr('pit:R WING:', 'data-half') === null);
+  check('SERVE | PIT REQUEST share a line', attr('race:SERVE:', 'data-half') === 'true' && attr('race:PIT REQUEST:', 'data-half') === 'true');
+  const label = (key) => rowOf(key).querySelector('.mfd__label').textContent;
+  check('a tyre corner is labelled by its corner alone', label('pit:FL TIRE:') === 'FL', label('pit:FL TIRE:'));
+  check('…other rows keep the sim label', label('pit:FL PRESS:') === 'FL PRESS' && label('pit:TIRES:') === 'TIRES');
+  check('the cursor row is highlighted', attr('pit:FL PRESS:', 'data-selected') === 'true');
+
+  const on = PIT.map((r) => (r.name === 'REPLACE BRAKES:' ? { ...r, currentSetting: 1, currentText: 'Yes' } : r));
+  t += 5000;
+  h.update(withPit(on));
+  check('the brake change switched ON is drawn (the state worth a line)', attr('pit:REPLACE BRAKES:', 'data-quiet') === null);
+
+  const classic = widgetHarness('?style=classic');
+  classic.update(withPit(PIT));
+  const cRow = classic.find('.mfd__row[data-key="pit:FL TIRE:"]')[0];
+  check('Classic keeps the full label', cRow.querySelector('.mfd__label').textContent === 'FL TIRE');
+
+  const css = read('overlay', 'css', 'mfd-screens.css');
+  const overlayCss = read('overlay', 'css', 'overlay.css');
+  const hintRules = css.split('}').filter((r) => /data-half|data-quiet/.test(r));
+  check('every compact-page rule is scoped to the Screens Pit page',
+    hintRules.length >= 3 && hintRules.every((r) => /\.mfds__page\[data-screen="pit"\]/.test(r)), hintRules.length);
+  check('the Classic stylesheet never reads the hints', !/data-half|data-quiet/.test(overlayCss));
+  check('the pit page still scrolls as a fallback (a long menu)', /\.mfds__page\[data-screen="pit"\],\s*\.mfds__page\[data-screen="aids"\]\s*\{\s*overflow-y: auto/.test(css));
+
+  // A value changed from the wheel must not be overwritten by a telemetry
+  // frame carrying the menu from before the change (the provider polls LMU
+  // every 500 ms): the number used to flick forward, back, forward.
+  t += 5000;
+  h.setCursorReply({ ok: true, key: 'pit:VIRTUAL ENERGY:', name: 'VIRTUAL ENERGY:', updatedAt: 2, text: '79%', race: [], screen: SCREENS_PIT });
+  await h.pollCursor();
+  const ve = () => rowOf('pit:VIRTUAL ENERGY:').querySelector('.mfd__value').textContent;
+  check('a + from the wheel shows at once (from the cursor poll)', ve() === '79%', ve());
+  t += 100;
+  h.update(withPit(PIT));
+  check('…and a stale frame does not put the old value back', ve() === '79%', ve());
+  t += 1000;
+  h.update(withPit(PIT));
+  check('…the frame is believed again once the hold has passed', ve() === '78%', ve());
+
+  // Coalesced refreshes never drop the last one.
+  let pending = [];
+  const r2 = widgetHarness('?style=screens', {
+    now: () => t,
+    state: () => new Promise((resolve) => pending.push(resolve)),
+  });
+  r2.update(withPit(PIT));
+  r2.setCursorReply({ ok: true, key: 'pit:VIRTUAL ENERGY:', name: 'VIRTUAL ENERGY:', updatedAt: 1, race: [], screen: SCREENS_PIT });
+  await r2.pollCursor();
+  r2.setCursorReply({ ok: true, key: 'pit:VIRTUAL ENERGY:', name: 'VIRTUAL ENERGY:', updatedAt: 2, text: '79%', race: [], screen: SCREENS_PIT });
+  await r2.pollCursor();
+  r2.setCursorReply({ ok: true, key: 'pit:VIRTUAL ENERGY:', name: 'VIRTUAL ENERGY:', updatedAt: 3, text: '80%', race: [], screen: SCREENS_PIT });
+  await r2.pollCursor();
+  const reads = () => r2.fetches.filter(([u]) => String(u).indexOf('/api/mfd/state') === 0).length;
+  check('two changes during one read: one read in flight', reads() === 1, reads());
+  const fresh = PIT.map((r) => (r.name === 'VIRTUAL ENERGY:' ? { ...r, currentText: '80%' } : r));
+  pending.shift()({ ok: true, json: () => Promise.resolve({ ok: true, pit: fresh }) });
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  check('…and exactly one more when it returns (the last change is read back)', reads() === 2, reads());
+}
+
 /* ------------------------------ pure helpers ----------------------------- */
 
 function pureHelpers() {
@@ -732,6 +987,7 @@ function panelEditor() {
   await actionsRouting();
   await routeRouting();
   await widgetRoundTrip();
+  await compactPitPage();
   settingsChain();
   cursor.moveCursorLive = realMove;
   cursor.stepSelected = realStep;

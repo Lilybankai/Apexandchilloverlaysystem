@@ -26,9 +26,34 @@
  *     sees what the next press will change before it changes it. Once that page
  *     is up, presses pass straight through — and a ▼ that walks the cursor from
  *     the last pit row into the aids turns the page with it.
+ *   - **A reveal by + or − is a whole gesture, not one pulse.** The + and −
+ *     actions are usually on a rotary encoder, which sends a burst of short
+ *     pulses — one per detent, 20–40 ms apart. Swallowing only the first pulse
+ *     made a spin started on the Relative change the value by "the spin minus
+ *     one", and by the whole spin when the Pit page happened to be up already:
+ *     the same movement of the hand did different things depending on the
+ *     page. So once + or − has revealed a page, every further + or − is also
+ *     swallowed until the encoder has been still for {@link REVEAL_GESTURE_MS}.
+ *     A spin that starts on another page brings the row up and changes
+ *     NOTHING; the next spin changes it by exactly one step per detent. A
+ *     single button press behaves as before (the reveal), and the next press
+ *     after a short pause acts.
+ *
+ *     Why reveal at all, rather than let + and − act blind and turn the page
+ *     to show what they did: the cursor can be parked on SERVE (any + strips
+ *     the whole stop) or PIT REQUEST, and the panel's resting page does not
+ *     show it. A blind + is an unrecoverable mistake made from the wheel; a
+ *     reveal costs one flick of the wrist. ▲ and ▼ only move the highlight,
+ *     so they stay one press = one reveal.
+ *   - **+ and − never turn the page themselves.** Only a move (▲ ▼, a click
+ *     on a row) makes the page follow the cursor ({@link followCursor}); a
+ *     value step leaves the page where it is, so a burst still being written
+ *     when the driver flicks to Tyres cannot drag the panel back to Pit.
  *   - After `returnSec` seconds with no MFD input the panel goes back to the
- *     home page (default Relative). 0 = never. Evaluated lazily on read, so
- *     there is no timer to leak and the tests can drive it with a fake clock.
+ *     home page (default Relative). 0 = never. Every pit-menu press, including
+ *     a swallowed one, restarts that clock, so the panel never goes home in
+ *     the middle of an adjustment. Evaluated lazily on read, so there is no
+ *     timer to leak and the tests can drive it with a fake clock.
  *
  * ## Only while somebody is looking
  * The first-press reveal swallows a press. That is only acceptable when the
@@ -79,6 +104,17 @@ export const MFD_RETURN_CHOICES = [0, 5, 8, 10, 15, 20, 30] as const;
 /** How long a Screens-style poll keeps the state machine live, ms. */
 export const VIEWER_TTL_MS = 2000;
 
+/**
+ * After + or − reveals a page, how long the encoder must be still before the
+ * next + or − acts, ms. Longer than the gap between two detents of a spin
+ * (20–40 ms fast, ~150 ms turned slowly), shorter than a deliberate second
+ * press after looking at the panel.
+ */
+export const REVEAL_GESTURE_MS = 300;
+
+/** Which pit-menu button a press is: a move (▲ ▼) or a value step (+ −). */
+export type MfdPressKind = 'move' | 'value';
+
 const isScreenId = (v: unknown): v is MfdScreenId =>
   typeof v === 'string' && (MFD_SCREEN_IDS as readonly string[]).includes(v);
 
@@ -114,6 +150,8 @@ let current: MfdScreenId = config.home;
 let updatedAt = 0;
 let lastInputAt = 0;
 let lastViewerAt = -Infinity;
+/** + and − presses before this time are part of a reveal gesture (swallowed). */
+let gestureUntil = -Infinity;
 let clock: () => number = () => Date.now();
 
 /** Test seam: drive the module from a fake clock. `null` restores Date.now. */
@@ -128,6 +166,7 @@ export function _reset(): void {
   updatedAt = 0;
   lastInputAt = 0;
   lastViewerAt = -Infinity;
+  gestureUntil = -Infinity;
 }
 
 function setCurrent(id: MfdScreenId, t: number): void {
@@ -193,6 +232,7 @@ export function stepMfdScreen(dir: number): MfdScreenState {
   const t = clock();
   settle(t);
   lastInputAt = t;
+  gestureUntil = -Infinity;
   const list = config.screens;
   const at = Math.max(0, list.indexOf(current));
   const step = dir < 0 ? -1 : 1;
@@ -205,6 +245,7 @@ export function selectMfdScreen(id: unknown): MfdScreenState {
   const t = clock();
   settle(t);
   lastInputAt = t;
+  gestureUntil = -Infinity;
   if (isScreenId(id) && config.screens.includes(id)) setCurrent(id, t);
   return getMfdScreen();
 }
@@ -230,23 +271,40 @@ export function screenForCursor(section: string | null | undefined, key?: string
  * press was spent revealing the page the cursor is on and must NOT be acted
  * on; `false` when it should go through as normal (Classic style, nobody
  * looking, or the right page is already up).
+ *
+ * `kind` says which button: a `value` press (+ −) that reveals opens a
+ * gesture, and further value presses inside it are swallowed too — see "A
+ * reveal by + or − is a whole gesture" in the module comment. Defaults to
+ * `move`, the one-press reveal.
  */
-export function revealForPress(): boolean {
+export function revealForPress(kind: MfdPressKind = 'move'): boolean {
   const t = clock();
   if (!screensActive(t)) return false;
   settle(t);
   lastInputAt = t;
   const c = getCursor();
   const target = screenForCursor(c.section, c.key);
+  if (kind === 'value' && t < gestureUntil) {
+    // Still the spin that did the revealing. Keep its page up (a flick in the
+    // middle of it is honoured by stepMfdScreen clearing the gesture) and
+    // stretch the window: the gesture ends when the encoder goes still.
+    gestureUntil = t + REVEAL_GESTURE_MS;
+    if (target && target !== current) setCurrent(target, t);
+    return true;
+  }
   if (!target || target === current) return false;
   setCurrent(target, t);
+  gestureUntil = kind === 'value' ? t + REVEAL_GESTURE_MS : -Infinity;
   return true;
 }
 
 /**
- * Call AFTER a pit-menu button went through: if the cursor walked onto a row
- * another page draws (▼ off the last pit row into the aids), turn the page
- * with it, so the highlight never disappears off the panel.
+ * Call AFTER a cursor MOVE went through (▲ ▼, a row aimed at): if the cursor
+ * walked onto a row another page draws (▼ off the last pit row into the
+ * aids), turn the page with it, so the highlight never disappears off the
+ * panel. Not after + or −: a value step does not move the cursor, and
+ * following it would let a write that finishes late drag the panel back to
+ * the menu after the driver had flicked away.
  */
 export function followCursor(): void {
   const t = clock();
