@@ -5,6 +5,28 @@
      app until it is renamed.
 -->
 
+## 1.3.27-beta.5 — 2026-12-14
+
+Pedal haptics: feel ABS, lock-ups and traction control through your pedals.
+
+### Added
+
+- **Pedal haptics (Peripherals tab, beta).** Fit a small shaker to your
+  brake and throttle pedals, plug them into a spare sound card or amp, and
+  Apex drives them from the car: the brake pulses when ABS is working and
+  judders when the fronts lock, and the throttle buzzes when traction
+  control cuts in, flutters on wheelspin, taps on the rev limiter and gives
+  one tap per gear change. Each effect has its own switch, strength and
+  Feel it button, with live meters while you drive. By default the brake
+  plays on the left channel and the throttle on the right, so one stereo
+  amp drives both; one shaker can play everything instead. Like the bass
+  shakers, it never plays on the Windows default output and goes quiet in
+  menus, replays and (unless you change it) the pit lane.
+- **Motorised pedals are named, not driven.** If you have a MOZA mBooster,
+  Simucube ActivePedal, Simagic haptic pedal or Fanatec ClubSport V3
+  plugged in, the pedal page says so and that its own app runs its motor.
+  Keep those effects on; pedal shakers set up in Apex play alongside them.
+
 ## 1.3.27-beta.4 — 2026-12-14
 
 Two iRacing changes: the damage widget now shows what a hit is costing you
