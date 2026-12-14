@@ -1514,11 +1514,18 @@ export class IRacingProvider implements TelemetryProvider {
       steer: fin(steerRad) && fin(maxRad) && maxRad > 0 ? round3(clamp(-steerRad / (maxRad / 2), -1, 1)) : 0,
     };
     if (fin(maxRad) && maxRad > 0) pedals.steerRangeDeg = Math.round(maxRad * DEG);
-    // ABS: iRacing publishes only an on/off flag. Held for 150 ms so a flicker
-    // is visible; there is no TC channel, so `tc` is omitted.
+    // ABS: iRacing publishes only an on/off flag (BrakeABScutPct exists in the
+    // SDK but most cars do not carry it, and Brake equals BrakeRaw with ABS
+    // active — checked live 2026-12-14). `abs` means "what ABS took off the
+    // pedal", so reporting the flag as 1 drew a full-height ABS line from
+    // 0 to 100 every time it engaged, however lightly the driver was braking.
+    // With no amount to read, ABS is reported at the brake pedal's own height
+    // while it is active: the trace shades the part of the braking ABS worked
+    // on, sized to the braking, and the chip lights as before. Held for 150 ms
+    // so a one-frame flicker is still visible. No TC channel, so no `tc`.
     if (f.has('BrakeABSactive')) {
       if (f.bool('BrakeABSactive')) this.absUntilMs = nowMs + 150;
-      pedals.abs = nowMs < this.absUntilMs ? 1 : 0;
+      pedals.abs = nowMs < this.absUntilMs ? pedals.brake : 0;
     }
     return pedals;
   }

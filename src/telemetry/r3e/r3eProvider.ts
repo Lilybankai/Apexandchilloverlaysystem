@@ -1247,8 +1247,13 @@ export class R3eProvider implements TelemetryProvider {
     const tc = r3eNum(buf, 'aid_settings.tc');
     if (abs === 5) this.absUntilMs = nowMs + 150;
     if (tc === 5) this.tcUntilMs = nowMs + 150;
-    if (fin(abs) && abs >= 0) pedals.abs = nowMs < this.absUntilMs ? 1 : 0;
-    if (fin(tc) && tc >= 0) pedals.tc = nowMs < this.tcUntilMs ? 1 : 0;
+    // 5 = "active now" is all RaceRoom says — no amount. `abs`/`tc` mean what
+    // the aid took off the pedal, so a bare 1 drew a full-height line from 0
+    // to 100 on every intervention. Report each at its own pedal's height
+    // instead (the iRacing rule, 2026-12-14): the trace shades where the aid
+    // worked, sized to the pedal, and the chips light as before.
+    if (fin(abs) && abs >= 0) pedals.abs = nowMs < this.absUntilMs ? pedals.brake : 0;
+    if (fin(tc) && tc >= 0) pedals.tc = nowMs < this.tcUntilMs ? pedals.throttle : 0;
     return pedals;
   }
 

@@ -407,6 +407,24 @@ console.log('\n6) Lap log');
     const parsesBefore = p2.sessionInfoStats().parses;
     check('reconnect -> live again with a new epoch', p2.isConnected() && p2.snapshot().epoch === epoch0 + 1, `${epoch0} -> ${p2.snapshot() && p2.snapshot().epoch}`);
     check('reconnect -> session info parsed from scratch', parsesBefore >= 2, parsesBefore);
+
+    // ABS is an on/off flag in iRacing: shown at the brake pedal's height, never
+    // a full 0 -> 100 jump (Carl, 2026-12-14, live race).
+    const absAt = (patch, ms = 16) => {
+      now += ms;
+      cur = Object.assign({}, base, { _tick: tick++, IsOnTrack: true, IsReplayPlaying: false, OnPitRoad: false, PlayerCarInPitStall: false, PlayerTrackSurface: 3, CamCarIdx: base.PlayerCarIdx }, state, patch);
+      return p2.poll(now, ms).player.pedals;
+    };
+    const light = absAt({ Brake: 0.22, BrakeABSactive: true });
+    check('ABS on light braking reads at the pedal, not 100%', light.abs === 0.22 && light.abs <= light.brake, JSON.stringify(light));
+    const hard = absAt({ Brake: 0.86, BrakeABSactive: true });
+    check('ABS on hard braking reads at the pedal', hard.abs === 0.86, JSON.stringify(hard));
+    const held = absAt({ Brake: 0.5, BrakeABSactive: false }, 50);
+    check('a flicker is held for 150 ms, at the pedal', held.abs === 0.5, JSON.stringify(held));
+    const gone = absAt({ Brake: 0.5, BrakeABSactive: false }, 200);
+    check('ABS off after the hold', gone.abs === 0, JSON.stringify(gone));
+    const never = absAt({ Brake: 0.9, BrakeABSactive: true });
+    check('ABS never draws above the brake trace', never.abs <= never.brake, JSON.stringify(never));
   }
 }
 
