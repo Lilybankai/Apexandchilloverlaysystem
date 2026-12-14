@@ -5,6 +5,20 @@
      app until it is renamed.
 -->
 
+## 1.3.27-beta.9 — 2026-12-14
+
+Rev lights clear the instant you change up.
+
+### Changed
+
+- **Rev lights go dark the moment you change up (Peripherals tab, beta).**
+  The lights used to follow the revs down after an upshift, so they faded
+  out one by one and seemed to hang for a moment. Now the bar goes dark as
+  soon as the gear changes and lights again as the revs climb in the new
+  gear. Flags and the pit limiter still show. Prefer the old behaviour?
+  Turn off "Lights off the moment you change up" in the Shift flash
+  section. The lights also react a little faster to the car in general.
+
 ## 1.3.27-beta.8 — 2026-12-14
 
 SimHub-compatible light bars stay connected.
