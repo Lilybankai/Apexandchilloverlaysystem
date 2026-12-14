@@ -32,6 +32,12 @@ console.log('\n1) status words');
   check('busy: Pit House banner with how to quit it', busy.chip.tone === 'warn' && /Pit House/.test(busy.banner) && /Exit/.test(busy.banner));
   check('switched off names the device', /MOZA R12 Base found/.test(L.statusView(st({ enabled: false })).line));
   check('no device', L.statusView(st({ target: null })).chip.text === 'No device');
+  check('no device but a board to try points at Find lights', /Find lights/.test(L.statusView(st({ target: null, canProbe: true })).line));
+  const shBusy = L.statusView(st({ connection: { state: 'busy', driver: 'simhub', name: 'DIY bar' } }));
+  check('SimHub holding a bar says SimHub', shBusy.chip.text === 'SimHub open' && /quit SimHub/.test(shBusy.banner) && !/Pit House/.test(shBusy.banner));
+  const two = L.statusView(st({ connection: { state: 'connected', name: 'MOZA wheel' }, connections: [{ state: 'connected', name: 'MOZA wheel' }, { state: 'connected', name: 'DIY bar' }], reason: 'rpm' }));
+  check('two devices driven are both named', /MOZA wheel and DIY bar/.test(two.line));
+  check('a maybe-board is listed with the known ones', L.groupDevices([{ support: 'probe' }, { support: 'unknown' }]).known.length === 1 && L.SUPPORT_TEXT.probe === 'Maybe');
   check('silent wheel says so', /didn’t answer/.test(L.statusView(st({ connection: { state: 'idle', detail: 'no reply from the wheel' } })).line));
 }
 
@@ -176,9 +182,11 @@ function fakeBridge(state, profile) {
     const p = api && api.peripherals;
     check('preload exposes apex.peripherals', !err && !!p, err && err.message);
     if (p) {
-      check('exact method list', JSON.stringify(Object.keys(p).sort()) === JSON.stringify(['getProfile', 'getState', 'onState', 'preview', 'rescan', 'resetProfile', 'saveProfile', 'setEnabled']));
+      check('exact method list', JSON.stringify(Object.keys(p).sort()) === JSON.stringify(['forget', 'getProfile', 'getState', 'onState', 'preview', 'probe', 'rescan', 'resetProfile', 'saveProfile', 'setEnabled']));
       p.preview('rev', { a: 1 }, 2); p.setEnabled(true); p.saveProfile({ b: 1 });
       check('channels', invoked.some((a) => a[0] === 'peripherals:preview' && a[1] === 'rev' && a[3] === 2) && invoked.some((a) => a[0] === 'peripherals:setEnabled') && invoked.some((a) => a[0] === 'peripherals:saveProfile'));
+      p.probe(); p.forget('COM7');
+      check('probe + forget channels', invoked.some((a) => a[0] === 'peripherals:probe') && invoked.some((a) => a[0] === 'peripherals:forget' && a[1] === 'COM7'));
       p.onState(() => {});
       check('state push channel', on.includes('peripherals:state'));
     }

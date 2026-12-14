@@ -1352,7 +1352,8 @@
             </div>
             <p class="card__desc">
               Click a light to change its colour and the point it comes on, as a percentage of the car's
-              maximum RPM. The same bar fits every car.
+              maximum RPM. The same bar fits every car, and bars with more or fewer lights get the same
+              pattern stretched to fit.
             </p>
             <div class="pr-leds" id="pr-leds" role="group" aria-label="Rev lights"></div>
             <div class="pr-sim">
@@ -1423,11 +1424,13 @@
           <section class="card pr-devices" id="pr-devices">
             <div class="pr-card-head">
               <h2 class="card__title"><svg class="icon"><use href="#i-steering-wheel" /></svg>Detected devices</h2>
+              <button class="btn btn--sm" id="pr-find" type="button" hidden>Find lights</button>
               <button class="btn btn--ghost btn--sm" id="pr-copy" type="button">Copy list</button>
             </div>
             <p class="card__desc">
-              Apex only reads device names here; it never talks to a device it doesn't support.
-              Got something that isn't supported yet? Copy the list and send it to us on Discord.
+              MOZA wheels are picked up on their own. For a SimHub-compatible light bar (most Arduino
+              rev bars), close SimHub and press Find lights once: Apex asks the board what it is and
+              remembers it. Apex never talks to anything else on this list.
             </p>
             <ul class="pr-dev-list" id="pr-dev-list"></ul>
             <details class="pr-other" id="pr-other">

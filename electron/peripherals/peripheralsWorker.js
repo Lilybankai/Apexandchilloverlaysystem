@@ -4,28 +4,31 @@
  *  - listing USB devices (SetupAPI only, names Windows already cached, so no
  *    USB control transfer and nothing a wedged device can block on; see the
  *    2026-08-28 TONOR-mic stall)
- *  - the MOZA serial port (open, write LED frames, read replies, restore)
- *
- *  - the 30 Hz light loop, fed by its own client of the app's telemetry WS
- *    (like the engineer's), so main never parses frames at 30 Hz (main's
- *    status feed deliberately parses at ~4 Hz)
+ *  - serial ports, one session per connected device, each run by a driver
+ *    (drivers/: MOZA, SimHub-compatible bars)
+ *  - one 30 Hz light loop per device, fed by this worker's own client of the
+ *    app's telemetry WS (like the engineer's), so main never parses frames at
+ *    30 Hz (main's status feed deliberately parses at ~4 Hz)
  *
  * Messages in (from main):
  *   { cmd: 'scan' }
- *   { cmd: 'connect', port }            open + save telemetry-mode + set mode 1
- *   { cmd: 'disconnect', exit? }        blank, restore saved mode, close
- *   { cmd: 'profile', profile }         light profile to run
+ *   { cmd: 'connect', port, driver }    open the port, run the driver's start()
+ *   { cmd: 'disconnect', port?, exit? } driver stop() (restore), close; no port = all
+ *   { cmd: 'profile', profile }         light profile to run (fitted to each device)
  *   { cmd: 'telemetry', url }           ws://127.0.0.1:<port>/ws, or null to drop
  *   { cmd: 'preview', kind, profile?, led? }
  * Messages out:
  *   { ev: 'devices', devices }          [{ vid, pid, name, instanceId, port }]
- *   { ev: 'status', state, detail }     state: idle|connecting|connected|busy|error
- *   { ev: 'reason', reason }            what the lights show (rpm, shift, blue, preview...)
+ *   { ev: 'status', port, driver, state, detail, name?, ledCount? }
+ *                                       state: idle|connecting|connected|busy|error
+ *   { ev: 'reason', port, reason }      what a device's lights show (rpm, shift, blue, preview...)
  *   { ev: 'telemetry', live }           whether the WS feed is up
- *   { ev: 'log', text }                 firmware log lines from the wheel
+ *   { ev: 'log', port, text }           firmware log lines (MOZA)
+ *   { ev: 'closed' }                    after disconnect { exit: true }
  */
 const { parentPort } = require('worker_threads');
-const moza = require('./mozaProtocol');
+const serial = require('./serialPort');
+const drivers = require('./drivers');
 const { createLedLoop } = require('./ledLoop');
 
 let koffi = null;
@@ -35,33 +38,17 @@ function loadApi() {
   if (api) return api;
   koffi = require('koffi');
   const setupapi = koffi.load('setupapi.dll');
-  const k32 = koffi.load('kernel32.dll');
   const GUID = koffi.struct({ Data1: 'uint32', Data2: 'uint16', Data3: 'uint16', Data4: koffi.array('uint8', 8) });
   const DEVINFO = koffi.struct({ cbSize: 'uint32', ClassGuid: GUID, DevInst: 'uint32', Reserved: 'uintptr' });
   const PROPKEY = koffi.struct({ fmtid: GUID, pid: 'uint32' });
-  const DCB = koffi.struct({
-    DCBlength: 'uint32', BaudRate: 'uint32', flags: 'uint32', wReserved: 'uint16', XonLim: 'uint16', XoffLim: 'uint16',
-    ByteSize: 'uint8', Parity: 'uint8', StopBits: 'uint8', XonChar: 'int8', XoffChar: 'int8', ErrorChar: 'int8',
-    EofChar: 'int8', EvtChar: 'int8', wReserved1: 'uint16',
-  });
-  const TIMEOUTS = koffi.struct({ ReadInterval: 'uint32', ReadMult: 'uint32', ReadConst: 'uint32', WriteMult: 'uint32', WriteConst: 'uint32' });
   api = {
-    GUID, DEVINFO, PROPKEY, DCB, TIMEOUTS,
+    PROPKEY, DEVINFO,
     GetClassDevs: setupapi.func('void *SetupDiGetClassDevsW(void *g, str16 enumerator, void *hwnd, uint32 flags)'),
     EnumDeviceInfo: setupapi.func('bool SetupDiEnumDeviceInfo(void *set, uint32 idx, void *d)'),
     GetInstanceId: setupapi.func('bool SetupDiGetDeviceInstanceIdW(void *set, void *d, _Out_ uint8_t *buf, uint32 size, _Out_ uint32 *req)'),
     GetProperty: setupapi.func('bool SetupDiGetDevicePropertyW(void *set, void *d, void *key, _Out_ uint32 *type, _Out_ uint8_t *buf, uint32 size, _Out_ uint32 *req, uint32 flags)'),
     GetRegProp: setupapi.func('bool SetupDiGetDeviceRegistryPropertyW(void *set, void *d, uint32 prop, _Out_ uint32 *type, _Out_ uint8_t *buf, uint32 size, _Out_ uint32 *req)'),
     Destroy: setupapi.func('bool SetupDiDestroyDeviceInfoList(void *set)'),
-    CreateFileW: k32.func('void *CreateFileW(str16 path, uint32 access, uint32 share, void *sa, uint32 disp, uint32 flags, void *tmpl)'),
-    CloseHandle: k32.func('bool CloseHandle(void *h)'),
-    WriteFile: k32.func('bool WriteFile(void *h, uint8_t *buf, uint32 n, _Out_ uint32 *written, void *ov)'),
-    ReadFile: k32.func('bool ReadFile(void *h, _Out_ uint8_t *buf, uint32 n, _Out_ uint32 *read, void *ov)'),
-    GetCommState: k32.func('bool GetCommState(void *h, _Inout_ void *dcb)'),
-    SetCommState: k32.func('bool SetCommState(void *h, void *dcb)'),
-    SetCommTimeouts: k32.func('bool SetCommTimeouts(void *h, void *t)'),
-    PurgeComm: k32.func('bool PurgeComm(void *h, uint32 flags)'),
-    GetLastError: k32.func('uint32 GetLastError()'),
   };
   return api;
 }
@@ -111,142 +98,113 @@ function scanUsb() {
   return out;
 }
 
-// ---- serial session --------------------------------------------------------
-
-let port = null;        // { h, name }
-let savedMode = null;   // telemetry-mode before we took over
-let lastColorsKey = '';
-let readTimer = null;
-const parser = new moza.FrameParser();
-let pendingModeRead = null;
+// ---- device sessions --------------------------------------------------------
 
 const post = (m) => { if (parentPort) parentPort.postMessage(m); };
-const status = (state, detail = '') => post({ ev: 'status', state, detail, port: port ? port.name : '' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function openPort(name) {
-  const a = loadApi();
-  const h = a.CreateFileW(`\\\\.\\${name}`, 0xc0000000, 0, null, 3, 0, null); // RW, exclusive, OPEN_EXISTING
-  if (isBad(h)) {
-    const err = a.GetLastError();
-    return { err: err === 5 ? 'busy' : `open failed (${err})` };
-  }
-  const dcb = Buffer.alloc(koffi.sizeof(a.DCB));
-  dcb.writeUInt32LE(dcb.length, 0);
-  a.GetCommState(h, dcb);
-  dcb.writeUInt32LE(115200, 4);
-  // fBinary=1, fDtrControl=ENABLE(1<<4), fRtsControl=ENABLE(1<<12)
-  dcb.writeUInt32LE(0x1 | (1 << 4) | (1 << 12), 8);
-  const o = koffi.offsetof(a.DCB, 'ByteSize');
-  dcb.writeUInt8(8, o); dcb.writeUInt8(0, o + 1); dcb.writeUInt8(0, o + 2);
-  if (!a.SetCommState(h, dcb)) { a.CloseHandle(h); return { err: `port setup failed (${a.GetLastError()})` }; }
-  const t = Buffer.alloc(20);
-  t.writeUInt32LE(0xffffffff, 0); // reads return at once with whatever is there
-  t.writeUInt32LE(0, 4); t.writeUInt32LE(0, 8);
-  t.writeUInt32LE(0, 12); t.writeUInt32LE(100, 16); // writes give up after 100 ms
-  a.SetCommTimeouts(h, t);
-  a.PurgeComm(h, 0x0f);
-  return { h };
+/** port name -> { port, driver, session, loop, state } */
+const live = new Map();
+let profile = null;
+
+function status(portName, driverId, state, detail = '', extra = {}) {
+  post({ ev: 'status', port: portName, driver: driverId, state, detail, ...extra });
 }
 
-function write(buf) {
-  if (!port) return false;
-  const a = loadApi();
-  const n = [0];
-  const ok = a.WriteFile(port.h, buf, buf.length, n, null);
-  if (!ok || n[0] !== buf.length) { lost(`write failed (${a.GetLastError()})`); return false; }
-  return true;
-}
-
-function pump() {
-  if (!port) return;
-  const a = loadApi();
-  const buf = Buffer.alloc(512);
-  const n = [0];
-  if (!a.ReadFile(port.h, buf, buf.length, n, null)) { lost(`read failed (${a.GetLastError()})`); return; }
-  if (!n[0]) return;
-  for (const f of parser.push(buf.subarray(0, n[0]))) {
-    if (f.log) { post({ ev: 'log', text: f.log }); continue; }
-    const mode = moza.parseTelemetryModeReply(f);
-    if (mode != null && pendingModeRead) { const r = pendingModeRead; pendingModeRead = null; r(mode); }
+let pumpTimer = null;
+function pumpAll() {
+  const now = Date.now();
+  for (const [name, s] of live) {
+    const buf = s.port.read();
+    if (buf === null) { drop(name, s.port.lastError || 'device unplugged'); continue; }
+    if (buf.length) s.session.onData(buf);
+    if (s.session.tick) s.session.tick(now);
+    if (s.session.failed) drop(name, s.session.failed);
   }
 }
-
-function lost(why) {
-  if (!port) return;
-  try { loadApi().CloseHandle(port.h); } catch { /* ignore */ }
-  port = null;
-  stopLoop();
-  clearInterval(readTimer); readTimer = null;
-  status('error', why);
+let loopTimer = null;
+function tickAll() {
+  for (const s of live.values()) if (s.state === 'connected') s.loop.tick();
+}
+function ensureTimers() {
+  if (live.size && !pumpTimer) { pumpTimer = setInterval(pumpAll, 20); loopTimer = setInterval(tickAll, 33); }
+  if (!live.size && pumpTimer) { clearInterval(pumpTimer); clearInterval(loopTimer); pumpTimer = loopTimer = null; }
 }
 
-function readMode(timeoutMs) {
-  return new Promise((resolve) => {
-    pendingModeRead = resolve;
-    write(moza.readTelemetryMode());
-    setTimeout(() => { if (pendingModeRead === resolve) { pendingModeRead = null; resolve(null); } }, timeoutMs);
-  });
+/** Lost without a clean stop (unplugged, write failed). */
+function drop(name, why) {
+  const s = live.get(name);
+  if (!s) return;
+  live.delete(name);
+  s.port.close();
+  ensureTimers();
+  status(name, s.driver.id, 'error', why);
 }
 
-async function connect(name) {
-  if (port && port.name === name) { status('connected'); return; }
-  if (port) await disconnect();
-  status('connecting');
-  const r = openPort(name);
-  if (r.err) { status(r.err === 'busy' ? 'busy' : 'error', r.err); return; }
-  port = { h: r.h, name };
-  readTimer = setInterval(pump, 20);
-  const mode = await readMode(400);
-  if (!port) return;
-  if (mode == null) {
-    // No reply: not a wheel we know how to drive, or no rim attached.
-    await disconnect('no reply from the wheel');
+async function connect(portName, driverId) {
+  const driver = drivers.byId(driverId);
+  if (!driver) { status(portName, driverId, 'error', 'unknown driver'); return; }
+  const have = live.get(portName);
+  if (have && have.driver.id === driverId && have.state !== 'stopping') { if (have.state === 'connected') status(portName, driverId, 'connected', '', { name: have.name, ledCount: have.loop.ledCount }); return; }
+  if (have) await disconnect(portName);
+  status(portName, driverId, 'connecting');
+  const r = serial.open(portName, driver.serial);
+  if (r.err) { status(portName, driverId, r.err === 'busy' ? 'busy' : 'error', r.err); return; }
+  const port = r.port;
+  const io = {
+    write: (b) => port.write(b),
+    log: (text) => post({ ev: 'log', port: portName, text }),
+    sleep,
+    now: () => Date.now(),
+  };
+  const s = { port, driver, session: driver.createSession(io), loop: null, state: 'starting', name: '' };
+  live.set(portName, s);
+  ensureTimers();
+  let res;
+  try { res = await s.session.start(); } catch (e) { res = { ok: false, detail: String(e && e.message || e) }; }
+  if (live.get(portName) !== s) return; // dropped while starting
+  if (!res.ok) {
+    live.delete(portName);
+    port.close();
+    ensureTimers();
+    status(portName, driverId, 'idle', res.detail || 'no reply');
     return;
   }
-  savedMode = mode;
-  lastColorsKey = '';
-  write(moza.writeTelemetryMode(1));
-  status('connected', `mode was ${mode}`);
+  s.name = res.name || driver.label;
+  s.loop = createLedLoop({
+    ledCount: res.ledCount,
+    send: (colors, lit) => s.session.frame(colors, lit),
+    onReason: (reason) => post({ ev: 'reason', port: portName, reason }),
+  });
+  if (profile) s.loop.setProfile(profile);
+  if (lastFrame && Date.now() - lastFrameAt < 1000) s.loop.setFrame(lastFrame);
+  s.state = 'connected';
+  status(portName, driverId, 'connected', res.detail || '', { name: s.name, ledCount: s.loop.ledCount });
 }
 
-function frame(colors, mask) {
-  if (!port) return;
-  const key = colors.map((c) => `${c.r},${c.g},${c.b}`).join(';');
-  if (key !== lastColorsKey) {
-    for (const f of moza.writeColors(colors)) if (!write(f)) return;
-    lastColorsKey = key;
-  }
-  write(moza.writeMask(mask));
+async function disconnect(portName) {
+  const names = portName ? [portName] : [...live.keys()];
+  await Promise.all(names.map(async (name) => {
+    const s = live.get(name);
+    if (!s) return;
+    s.state = 'stopping';
+    try { await s.session.stop(); } catch { /* restore is best effort */ }
+    pumpAll(); // drain replies (MOZA logs the restore)
+    if (live.get(name) === s) { live.delete(name); s.port.close(); }
+    status(name, s.driver.id, 'idle');
+  }));
+  ensureTimers();
 }
 
-async function disconnect(reason = '') {
-  if (!port) { status('idle', reason); return; }
-  write(moza.writeMask(0));
-  if (savedMode != null && port) write(moza.writeTelemetryMode(savedMode));
-  await new Promise((r) => setTimeout(r, 60));
-  pump();
-  if (port) {
-    clearInterval(readTimer); readTimer = null;
-    try { loadApi().CloseHandle(port.h); } catch { /* ignore */ }
-    port = null;
-  }
-  savedMode = null;
-  status('idle', reason);
-}
+// ---- telemetry feed ----------------------------------------------------------
 
-// ---- light loop + telemetry feed -------------------------------------------
-
-const loop = createLedLoop({
-  send: (colors, mask) => frame(colors, mask),
-  onReason: (reason) => post({ ev: 'reason', reason }),
-});
-let loopTimer = null;
-function startLoop() {
-  if (loopTimer) return;
-  loop.resync();
-  loopTimer = setInterval(() => { if (port) loop.tick(); }, 33);
+let lastFrame = null;
+let lastFrameAt = 0;
+function setFrame(f) {
+  lastFrame = f;
+  lastFrameAt = Date.now();
+  for (const s of live.values()) if (s.loop) s.loop.setFrame(f);
 }
-function stopLoop() { clearInterval(loopTimer); loopTimer = null; }
 
 let ws = null, wsUrl = null, wsRetry = null;
 function setTelemetry(url) {
@@ -254,27 +212,27 @@ function setTelemetry(url) {
   wsUrl = url;
   clearTimeout(wsRetry); wsRetry = null;
   if (ws) { try { ws.removeAllListeners(); ws.terminate(); } catch { /* ignore */ } ws = null; }
-  loop.setFrame(null);
+  setFrame(null);
   if (url) dialTelemetry();
 }
 function dialTelemetry() {
   if (!wsUrl) return;
   let WebSocket;
-  try { WebSocket = require('ws'); } catch (e) { post({ ev: 'status', state: 'error', detail: 'ws module missing' }); return; }
+  try { WebSocket = require('ws'); } catch (e) { post({ ev: 'log', port: '', text: 'ws module missing' }); return; }
   const sock = new WebSocket(wsUrl);
   ws = sock;
   sock.on('open', () => post({ ev: 'telemetry', live: true }));
   sock.on('message', (data) => {
-    if (!port) return; // nothing to drive: don't spend the parse
+    if (!live.size) return; // nothing to drive: don't spend the parse
     let f = null;
     try { f = JSON.parse(String(data)); } catch { return; }
-    if (f && f.player) loop.setFrame(f);
+    if (f && f.player) setFrame(f);
   });
   sock.on('error', () => { /* close follows */ });
   sock.on('close', () => {
     if (ws !== sock) return;
     ws = null;
-    loop.setFrame(null);
+    setFrame(null);
     post({ ev: 'telemetry', live: false });
     if (wsUrl) wsRetry = setTimeout(dialTelemetry, 3000);
   });
@@ -283,13 +241,13 @@ function dialTelemetry() {
 if (parentPort) parentPort.on('message', async (m) => {
   try {
     if (m.cmd === 'scan') post({ ev: 'devices', devices: scanUsb() });
-    else if (m.cmd === 'connect') { await connect(m.port); if (port) startLoop(); }
-    else if (m.cmd === 'disconnect') { stopLoop(); await disconnect(); if (m.exit) { setTelemetry(null); post({ ev: 'closed' }); } }
-    else if (m.cmd === 'profile') loop.setProfile(m.profile);
+    else if (m.cmd === 'connect') await connect(String(m.port || ''), String(m.driver || ''));
+    else if (m.cmd === 'disconnect') { await disconnect(m.port || null); if (m.exit) { setTelemetry(null); post({ ev: 'closed' }); } }
+    else if (m.cmd === 'profile') { profile = m.profile; for (const s of live.values()) if (s.loop) s.loop.setProfile(profile); }
     else if (m.cmd === 'telemetry') setTelemetry(m.url || null);
-    else if (m.cmd === 'preview') loop.preview(m.kind, m.profile || null, m.led);
+    else if (m.cmd === 'preview') { for (const s of live.values()) if (s.loop) s.loop.preview(m.kind, m.profile || null, m.led); }
   } catch (e) {
-    post({ ev: 'status', state: 'error', detail: String(e && e.message || e) });
+    post({ ev: 'log', port: m && m.port || '', text: `worker: ${String(e && e.message || e)}` });
   }
 });
 

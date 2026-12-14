@@ -130,6 +130,7 @@
     { slug: 'action:peripherals.on', tab: 'peripherals', label: 'Switched wheel lights on' },
     { slug: 'action:peripherals.edit', tab: 'peripherals', label: 'Edited the wheel light profile' },
     { slug: 'action:peripherals.preview', tab: 'peripherals', label: 'Previewed lights on the wheel' },
+    { slug: 'action:peripherals.find', tab: 'peripherals', label: 'Looked for SimHub light bars' },
 
     // Race engineer.
     { slug: 'action:engineer.ask', tab: 'engineer', label: 'Asked the engineer a question' },

@@ -291,6 +291,8 @@ contextBridge.exposeInMainWorld('apex', {
     getState: () => ipcRenderer.invoke('peripherals:getState'),
     setEnabled: (on) => ipcRenderer.invoke('peripherals:setEnabled', on),
     rescan: () => ipcRenderer.invoke('peripherals:rescan'),
+    probe: () => ipcRenderer.invoke('peripherals:probe'),
+    forget: (port) => ipcRenderer.invoke('peripherals:forget', port),
     getProfile: () => ipcRenderer.invoke('peripherals:getProfile'),
     saveProfile: (profile) => ipcRenderer.invoke('peripherals:saveProfile', profile),
     resetProfile: () => ipcRenderer.invoke('peripherals:resetProfile'),

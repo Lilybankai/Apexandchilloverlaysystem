@@ -168,7 +168,7 @@ t('snapshot: chequered timestamp set once when we finish, cleared after', () => 
 t('loop: sends on change, keep-alive only every 500 ms, dark when the feed goes stale', () => {
   let now = 1000;
   const sent = [];
-  const loop = createLedLoop({ send: (c, m) => sent.push(m), now: () => now });
+  const loop = createLedLoop({ send: (c, l, m) => sent.push(m), now: () => now });
   loop.setFrame(frameOf({ player: { rpm: 7400 } }));
   loop.tick(); assert.deepStrictEqual(sent, [0b11111]);
   now += 33; loop.tick(); assert.strictEqual(sent.length, 1, 'unchanged frame not resent');
@@ -179,7 +179,7 @@ t('loop: preview overrides live, identify lights one LED, then live resumes', ()
   let now = 0;
   const sent = [];
   const reasons = [];
-  const loop = createLedLoop({ send: (c, m) => sent.push({ c, m }), now: () => now, onReason: (r) => reasons.push(r) });
+  const loop = createLedLoop({ send: (c, l, m) => sent.push({ c, m }), now: () => now, onReason: (r) => reasons.push(r) });
   loop.setFrame(frameOf({ player: { rpm: 7400 } }));
   assert.strictEqual(loop.preview('nope'), false);
   loop.preview('identify', null, 3);

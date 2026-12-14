@@ -28,7 +28,7 @@
     yellowOn: $('pr-yellow-on'), yellowColor: $('pr-yellow-color'),
     pitOn: $('pr-pit-on'), pitStyle: $('pr-pit-style'), pitColor: $('pr-pit-color'),
     cheqOn: $('pr-cheq-on'), cheqColor: $('pr-cheq-color'),
-    previews: $('pr-previews'), copy: $('pr-copy'),
+    previews: $('pr-previews'), copy: $('pr-copy'), find: $('pr-find'),
     devList: $('pr-dev-list'), otherList: $('pr-other-list'), otherSummary: $('pr-other-summary'), other: $('pr-other'),
   };
 
@@ -65,6 +65,11 @@
     els.line.textContent = v.line;
     els.banner.hidden = !v.banner;
     els.bannerText.textContent = v.banner;
+    if (els.find) {
+      els.find.hidden = !(state && (state.canProbe || state.probing));
+      els.find.disabled = !!(state && state.probing);
+      els.find.textContent = state && state.probing ? 'Looking…' : 'Find lights';
+    }
     renderDevices();
   }
 
@@ -85,12 +90,21 @@
     noteEl.className = 'pr-dev__note';
     noteEl.textContent = d.note || '';
     li.append(name, chip, meta, noteEl);
+    if (d.driver === 'simhub' && d.support === 'supported' && d.port) {
+      const stop = document.createElement('button');
+      stop.type = 'button';
+      stop.className = 'btn btn--ghost btn--sm pr-dev__forget';
+      stop.textContent = 'Stop using';
+      stop.title = 'Apex stops driving this board and won’t connect to it again';
+      stop.addEventListener('click', () => { api.forget(d.port).then(onState, () => {}); });
+      li.append(stop);
+    }
     return li;
   }
 
   function renderDevices() {
     const devices = (state && state.devices) || [];
-    const key = JSON.stringify(devices.map((d) => [d.key, d.support, d.port]));
+    const key = JSON.stringify(devices.map((d) => [d.key, d.support, d.port, d.note, d.driver]));
     if (key === devicesKey) return;
     devicesKey = key;
     const g = L.groupDevices(devices);
@@ -206,6 +220,7 @@
     if (on) note('action:peripherals.on');
   });
   bind(els.rescan, 'click', () => { api.rescan().then(onState, () => {}); });
+  bind(els.find, 'click', () => { api.probe().then(onState, () => {}); note('action:peripherals.find'); });
   bind(els.copy, 'click', () => {
     const text = L.devicesText((state && state.devices) || []);
     const done = () => { els.copy.textContent = 'Copied'; setTimeout(() => { els.copy.textContent = 'Copy list'; }, 1500); };

@@ -63,7 +63,7 @@ function classify(devices) {
       if (d.port) { support = 'supported'; note = 'Rim RPM lights, live from Apex while Pit House is closed'; }
       else { note = 'MOZA accessory (wheel lights go through the base)'; }
     } else if (b.kind === 'diy') {
-      note = 'Arduino-style board. SimHub-firmware light bars are next on the list';
+      note = d.port ? 'Arduino-style board' : 'Arduino-style board with no serial port (a button box or controller)';
     } else {
       note = `${b.brand} lights are not supported yet`;
     }

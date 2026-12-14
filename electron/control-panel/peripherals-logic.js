@@ -39,26 +39,33 @@
       };
     }
     const conn = s.connection || {};
-    const target = s.target;
+    const target = s.target || (conn.port ? { name: conn.name || 'Your device', port: conn.port } : null);
+    const driving = (Array.isArray(s.connections) ? s.connections : []).filter((c) => c.state === 'connected');
     if (!s.enabled) {
       return { unavailable: '', chip: { text: 'Off', tone: 'muted' }, line: target ? `${target.name} found. Switch on to let Apex drive its lights.` : 'Switched off.', banner: '' };
     }
     if (!target) {
-      return { unavailable: '', chip: { text: 'No device', tone: 'muted' }, line: 'No supported device found. Plug in your wheelbase and we’ll pick it up.', banner: '' };
+      const hint = s.canProbe ? ' Got a SimHub light bar plugged in? Press Find lights below.' : '';
+      return { unavailable: '', chip: { text: 'No device', tone: 'muted' }, line: `No supported device found. Plug in your wheelbase and we’ll pick it up.${hint}`, banner: '' };
     }
     switch (conn.state) {
       case 'connected': {
         const what = REASONS[s.reason] || REASONS.idle;
         const feed = s.telemetry ? '' : ' Start the overlays to feed it telemetry.';
-        return { unavailable: '', chip: { text: 'Driving', tone: 'ok' }, line: `${target.name}: ${what}.${feed}`, banner: '' };
+        const who = driving.length > 1 ? driving.map((c) => c.name).join(' and ') : (conn.name || target.name);
+        return { unavailable: '', chip: { text: 'Driving', tone: 'ok' }, line: `${who}: ${what}.${feed}`, banner: '' };
       }
-      case 'busy':
+      case 'busy': {
+        const simhub = conn.driver === 'simhub';
         return {
           unavailable: '',
-          chip: { text: 'Pit House open', tone: 'warn' },
-          line: `${target.name} found, but another app has it.`,
-          banner: 'MOZA Pit House (or SimHub) is holding the wheel. Fully quit it (right-click its icon by the clock, then Exit) and Apex takes over the lights within a few seconds.',
+          chip: { text: simhub ? 'SimHub open' : 'Pit House open', tone: 'warn' },
+          line: `${conn.name || target.name} found, but another app has it.`,
+          banner: simhub
+            ? 'SimHub is holding the light bar. Fully quit SimHub (right-click its icon by the clock, then Exit) and Apex takes over the lights within a few seconds.'
+            : 'MOZA Pit House (or SimHub) is holding the wheel. Fully quit it (right-click its icon by the clock, then Exit) and Apex takes over the lights within a few seconds.',
         };
+      }
       case 'connecting':
         return { unavailable: '', chip: { text: 'Connecting', tone: 'muted' }, line: `Connecting to ${target.name}…`, banner: '' };
       case 'error':
@@ -79,13 +86,13 @@
     return m;
   }
 
-  const SUPPORT_TEXT = { supported: 'Supported', planned: 'Not yet', unknown: 'Unknown' };
-  const SUPPORT_TONE = { supported: 'ok', planned: 'muted', unknown: 'muted' };
+  const SUPPORT_TEXT = { supported: 'Supported', probe: 'Maybe', planned: 'Not yet', unknown: 'Unknown' };
+  const SUPPORT_TONE = { supported: 'ok', probe: 'warn', planned: 'muted', unknown: 'muted' };
 
   function groupDevices(devices) {
     const list = Array.isArray(devices) ? devices : [];
     return {
-      known: list.filter((d) => d.support === 'supported' || d.support === 'planned'),
+      known: list.filter((d) => d.support === 'supported' || d.support === 'probe' || d.support === 'planned'),
       other: list.filter((d) => d.support === 'unknown'),
     };
   }

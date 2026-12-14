@@ -4,9 +4,13 @@
  * LEDs should show right now. Device-agnostic: a driver (Moza, later others)
  * turns the result into bytes.
  *
- * Output: { colors: [{r,g,b} x N], mask: number, reason: string }
+ * Output: { colors: [{r,g,b} x N], lit: [bool x N], mask: number, reason: string }
  *   colors[i] is LED i's colour (LED 0 = first, left on a Moza KS);
- *   mask bit i = LED i lit.
+ *   lit[i] = LED i on; mask is the same as bits (only meaningful for N <= 31).
+ *
+ * The profile is written for a 10-light bar (what the editor shows). Devices
+ * with another count get it stretched to fit (fitBar): colours by nearest
+ * light, switch-on points interpolated, so one profile drives every device.
  *
  * Priority (highest first): blue flag, yellow flag, pit limiter, shift flash,
  * RPM bar. Chequered flag shows for a few seconds after we finish.
@@ -69,55 +73,70 @@ function normalizeProfile(p) {
   };
 }
 
-const ALL = (1 << LED_COUNT) - 1;
-const solid = (hex) => new Array(LED_COUNT).fill(null).map(() => hexToRgb(hex));
+const MAX_LEDS = 256;
 const on = (hz, t) => Math.floor(t * hz * 2) % 2 === 0;
+const clampCount = (n) => (Number.isInteger(n) && n > 0 ? Math.min(MAX_LEDS, n) : LED_COUNT);
+
+/** The profile's 10-light bar stretched (or squeezed) to n lights. */
+function fitBar(profile, n) {
+  const count = clampCount(n);
+  const src = profile.rpm;
+  if (count === LED_COUNT) return { colors: src.colors.slice(), thresholds: src.thresholds.slice() };
+  const colors = [], thresholds = [];
+  for (let i = 0; i < count; i++) {
+    const pos = count === 1 ? LED_COUNT - 1 : (i * (LED_COUNT - 1)) / (count - 1);
+    const lo = Math.floor(pos), hi = Math.min(LED_COUNT - 1, lo + 1), f = pos - lo;
+    colors.push(src.colors[Math.round(pos)]);
+    thresholds.push(Math.round((src.thresholds[lo] + (src.thresholds[hi] - src.thresholds[lo]) * f) * 10) / 10);
+  }
+  return { colors, thresholds };
+}
+
+function result(colors, lit, reason) {
+  let mask = 0;
+  if (lit.length <= 31) lit.forEach((v, i) => { if (v) mask |= 1 << i; });
+  return { colors, lit, mask, reason };
+}
 
 /**
  * snap: { onTrack, rpm, maxRpm, pitLimiter, blueFlag, yellowFlag, finishedAt }
  *   (finishedAt = ms timestamp when we took the chequer, or 0)
  * t: seconds (monotonic) for animations; nowMs for the chequer timer.
  */
-function compute(profile, snap, t, nowMs) {
+function compute(profile, snap, t, nowMs, n = LED_COUNT) {
   const p = profile;
-  const barColors = p.rpm.colors.map(hexToRgb);
-  if (!snap || !snap.onTrack) return { colors: barColors, mask: 0, reason: 'idle' };
+  const count = clampCount(n);
+  const bar = fitBar(p, count);
+  const barColors = bar.colors.map(hexToRgb);
+  const solid = (hex) => { const c = hexToRgb(hex); return new Array(count).fill(null).map(() => ({ ...c })); };
+  const all = (v) => new Array(count).fill(!!v);
+  if (!snap || !snap.onTrack) return result(barColors, all(false), 'idle');
 
   if (p.chequered.enabled && snap.finishedAt && nowMs - snap.finishedAt < p.chequered.seconds * 1000) {
-    // alternate halves like a chequered flag
+    // alternate lights like a chequered flag
     const phase = Math.floor(t * 4) % 2;
-    let mask = 0;
-    for (let i = 0; i < LED_COUNT; i++) if ((i % 2) === phase) mask |= 1 << i;
-    return { colors: solid(p.chequered.color), mask, reason: 'chequered' };
+    return result(solid(p.chequered.color), all(false).map((_, i) => i % 2 === phase), 'chequered');
   }
-  if (p.blueFlag.enabled && snap.blueFlag) {
-    return { colors: solid(p.blueFlag.color), mask: on(p.blueFlag.hz, t) ? ALL : 0, reason: 'blue' };
-  }
-  if (p.yellowFlag.enabled && snap.yellowFlag) {
-    return { colors: solid(p.yellowFlag.color), mask: on(p.yellowFlag.hz, t) ? ALL : 0, reason: 'yellow' };
-  }
+  if (p.blueFlag.enabled && snap.blueFlag) return result(solid(p.blueFlag.color), all(on(p.blueFlag.hz, t)), 'blue');
+  if (p.yellowFlag.enabled && snap.yellowFlag) return result(solid(p.yellowFlag.color), all(on(p.yellowFlag.hz, t)), 'yellow');
   if (p.pitLimiter.enabled && snap.pitLimiter) {
     const colors = solid(p.pitLimiter.color);
-    if (p.pitLimiter.style === 'solid') return { colors, mask: ALL, reason: 'pitLimiter' };
-    if (p.pitLimiter.style === 'flash') return { colors, mask: on(2, t) ? ALL : 0, reason: 'pitLimiter' };
-    // chase: two LEDs bouncing from the outside in
-    const step = Math.floor(t * 10) % LED_COUNT;
-    const a = step < LED_COUNT / 2 ? step : LED_COUNT - 1 - step;
-    const mask = (1 << a) | (1 << (LED_COUNT - 1 - a));
-    return { colors, mask, reason: 'pitLimiter' };
+    if (p.pitLimiter.style === 'solid') return result(colors, all(true), 'pitLimiter');
+    if (p.pitLimiter.style === 'flash') return result(colors, all(on(2, t)), 'pitLimiter');
+    // chase: two lights bouncing from the outside in
+    const step = Math.floor(t * 10) % count;
+    const a = step < count / 2 ? step : count - 1 - step;
+    return result(colors, all(false).map((_, i) => i === a || i === count - 1 - a), 'pitLimiter');
   }
 
   const maxRpm = snap.maxRpm > 0 ? snap.maxRpm : 0;
-  if (!maxRpm) return { colors: barColors, mask: 0, reason: 'noMaxRpm' };
+  if (!maxRpm) return result(barColors, all(false), 'noMaxRpm');
   const pct = (snap.rpm / maxRpm) * 100;
 
   if (p.shift.enabled && pct >= p.shift.atPct) {
-    const colors = p.shift.color ? solid(p.shift.color) : barColors;
-    return { colors, mask: on(p.shift.hz, t) ? ALL : 0, reason: 'shift' };
+    return result(p.shift.color ? solid(p.shift.color) : barColors, all(on(p.shift.hz, t)), 'shift');
   }
-  let mask = 0;
-  for (let i = 0; i < LED_COUNT; i++) if (pct >= p.rpm.thresholds[i]) mask |= 1 << i;
-  return { colors: barColors, mask, reason: 'rpm' };
+  return result(barColors, bar.thresholds.map((th) => pct >= th), 'rpm');
 }
 
-module.exports = { LED_COUNT, DEFAULT_PROFILE, normalizeProfile, compute, hexToRgb };
+module.exports = { LED_COUNT, MAX_LEDS, DEFAULT_PROFILE, normalizeProfile, compute, fitBar, hexToRgb };
