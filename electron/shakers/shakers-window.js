@@ -6,10 +6,14 @@
  * sound card the driver picked (AudioContext.setSinkId). Never the default
  * device: no output picked, no sound.
  *
+ * One window per rig: shakers.html is the seat shakers (shakerEngine.js),
+ * shakers.html?rig=pedals the pedal haptics (pedalEngine.js). Both engines
+ * describe their own voices (CONTINUOUS, VOICES) and channels (routes()).
+ *
  * Graph:  voice osc ─ am ─ level ┬─ left bus ─┐
  *                                └─ right bus ─┴─ merger ─ limiter ─ out
- * Kerbs go to their own side when the layout is 'split' (a shaker under
- * each side of the seat); everything else goes to both.
+ * Seat: kerbs go to their own side when the layout is 'split'. Pedals:
+ * brake on the left, throttle on the right when 'split'.
  *
  * Commands from main (shakerService.js), via preload.js:
  *   { type: 'config', settings, wsUrl, play }   play = shakers switched on
@@ -22,7 +26,8 @@
  * ========================================================================= */
 (function () {
   'use strict';
-  const S = window.APEX_SHAKERS;
+  const RIG = new URLSearchParams(location.search).get('rig') === 'pedals' ? 'pedals' : 'shakers';
+  const S = RIG === 'pedals' ? window.APEX_PEDALS : window.APEX_SHAKERS;
   const host = window.apexShakerHost;
   if (!S || !host) return;
 
@@ -92,36 +97,32 @@
       osc.connect(amp); amp.connect(level); osc.start();
       return { osc, level };
     };
-    const V = S.VOICES;
-    const g = {
-      L, R,
-      engine: voice(30, 0),
-      kerbL: voice(V.kerbs.hz, 0),
-      kerbR: voice(V.kerbs.hz, 0),
-      abs: voice(V.abs.hz, V.abs.am),
-      lockup: voice(V.lockup.hz, V.lockup.am),
-      spin: voice(V.spin.hz, V.spin.am),
-    };
-    for (const k of ['engine', 'abs', 'lockup', 'spin']) { g[k].level.connect(L); g[k].level.connect(R); }
+    const g = { L, R, voices: {} };
+    for (const c of S.CONTINUOUS) {
+      const v = S.VOICES[c.voice] || {};
+      g.voices[c.key] = { ...voice(v.hz || 30, v.am || 0), follow: c.follow || '' };
+    }
     graph = g;
     route();
   }
 
-  /** Kerbs: own side when split, both sides otherwise. */
+  /** Each continuous voice to the channel(s) its engine says, for this layout. */
   function route() {
     if (!graph) return;
-    for (const k of ['kerbL', 'kerbR']) { try { graph[k].level.disconnect(); } catch { /* not connected */ } }
-    if (settings.layout === 'split') { graph.kerbL.level.connect(graph.L); graph.kerbR.level.connect(graph.R); }
-    else for (const k of ['kerbL', 'kerbR']) { graph[k].level.connect(graph.L); graph[k].level.connect(graph.R); }
+    const r = S.routes(settings.layout);
+    for (const [k, v] of Object.entries(graph.voices)) {
+      try { v.level.disconnect(); } catch { /* not connected */ }
+      for (const side of r[k] || ['L', 'R']) v.level.connect(graph[side]);
+    }
   }
 
   function setLevels(m) {
     if (!graph) return;
     const t = ctx.currentTime;
-    for (const k of ['engine', 'kerbL', 'kerbR', 'abs', 'lockup', 'spin']) {
-      graph[k].level.gain.setTargetAtTime((m[k] || 0) * VOICE_GAIN, t, 0.02);
+    for (const [k, v] of Object.entries(graph.voices)) {
+      v.level.gain.setTargetAtTime((m[k] || 0) * VOICE_GAIN, t, 0.02);
+      if (v.follow && m[v.follow] > 0) v.osc.frequency.setTargetAtTime(m[v.follow], t, 0.03);
     }
-    if (m.engineHz > 0) graph.engine.osc.frequency.setTargetAtTime(m.engineHz, t, 0.03);
   }
 
   function thump(id, gain) {
@@ -132,13 +133,14 @@
     const env = ctx.createGain();
     env.gain.setValueAtTime(gain * EVENT_GAIN, t);
     env.gain.exponentialRampToValueAtTime(0.001, t + v.ms / 1000);
-    osc.connect(env); env.connect(graph.L); env.connect(graph.R);
+    osc.connect(env);
+    for (const side of S.routes(settings.layout)[id] || ['L', 'R']) env.connect(graph[side]);
     osc.start(t); osc.stop(t + v.ms / 1000 + 0.03);
   }
 
   async function openOutput() {
     const want = S.resolveOutput(outputs, settings.deviceId, settings.deviceLabel);
-    if (!want) { closeAudio(); output = null; setStatus('no-output', settings.deviceId || settings.deviceLabel ? 'The sound output you picked isn’t plugged in.' : 'Pick the sound output your shaker amp is on.'); return false; }
+    if (!want) { closeAudio(); output = null; setStatus('no-output', settings.deviceId || settings.deviceLabel ? 'The sound output you picked isn’t plugged in.' : S.TEXT.pick); return false; }
     if (!ctx) buildGraph();
     if (!output || output.deviceId !== want.deviceId) {
       try { await ctx.setSinkId(want.deviceId); output = want; } catch (e) {
@@ -231,11 +233,10 @@
     const e = settings.effects[id];
     if (!e) return;
     const k = (e.strength / 100) * (settings.master / 100);
-    if (id === 'shift' || id === 'impact') { thump(id, k); return; }
+    const m = S.feelLevels(id, k);
+    if (!m) { thump(id, k); return; }
     feelId = id;
     feelUntil = Date.now() + FEEL_MS;
-    const m = {};
-    if (id === 'kerbs') { m.kerbL = k; m.kerbR = k; } else if (id === 'engine') { m.engine = k; m.engineHz = 40; } else m[id] = k;
     setLevels(m);
     setTimeout(() => {
       if (feelId !== id || Date.now() < feelUntil - 5) return;

@@ -128,7 +128,6 @@
   const editorIndex = (k, n) => (n === LED_COUNT ? k : n <= 1 ? LED_COUNT - 1 : Math.round((k * (LED_COUNT - 1)) / (n - 1)));
 
   const COMING = [
-    { id: 'pedals', category: 'pedals', icon: 'move-vertical', name: 'Active pedals', line: 'ABS pulse, lock-up and wheelspin in your feet.' },
     { id: 'screens', category: 'screens', icon: 'monitor', name: 'Wheel screens', line: 'Dash pages on wheels with a display, from the same widgets as the overlays.' },
   ];
   const CATEGORIES = [
@@ -207,9 +206,49 @@
     replay: 'Quiet during replays.',
     'in the pits': 'Quiet in the pit lane (you can change that below).',
   };
-  function shakerView(sh) {
+  /**
+   * The words that differ between the two haptic rigs' pages (one page in
+   * index.html, #pr-fx-page, filled from here).
+   */
+  const RIG_TEXT = {
+    shakers: {
+      name: 'Bass shakers', icon: 'audio-waveform', category: 'haptics',
+      desc: 'Every effect is one thing the car is doing, turned into something you feel. Pick the ones you like, set how strong, and press Feel it to try one.',
+      power: 'Shakers on', live: 'Live: what the shakers are getting now',
+      output: 'Sound output (your shaker amp)',
+      hint: 'Pick the sound card your amplifier is plugged into, not your speakers or headset. Apex never plays shaker effects on the Windows default.',
+      layout: 'Shakers',
+      layouts: [['both', 'One shaker, or both play everything'], ['split', 'Left and right of the seat (kerbs on their side)']],
+      blurb: 'Gear shifts, kerbs, ABS and impacts you feel through the seat.',
+      pickBanner: 'Pick the sound output your shaker amplifier is plugged into.',
+      off: 'Shakers are off. Feel it still plays an effect, so you can set them up first.',
+    },
+    pedals: {
+      name: 'Pedal haptics', icon: 'move-vertical', category: 'pedals',
+      desc: 'A small shaker on each pedal, driven from the car: the brake pulses when ABS works and judders when the fronts lock, the throttle buzzes when traction control cuts in. Press Feel it to try one.',
+      power: 'Pedal haptics on', live: 'Live: what the pedals are getting now',
+      output: 'Sound output (your pedal shakers’ amp)',
+      hint: 'Pick the sound card your pedal amplifier is plugged into, not your speakers or headset. Apex never plays pedal effects on the Windows default.',
+      layout: 'Pedals',
+      layouts: [['split', 'Brake on the left channel, throttle on the right'], ['both', 'One shaker: everything on both channels']],
+      blurb: 'ABS, lock-up, traction control and wheelspin in your feet.',
+      pickBanner: 'Pick the sound output your pedal shakers’ amplifier is plugged into.',
+      off: 'Pedal haptics are off. Feel it still plays an effect, so you can set them up first.',
+    },
+  };
+
+  /**
+   * A haptic rig's gallery card and page status, from its service's state
+   * (electron/peripherals/shakerService.js status()).
+   *   chip  { text, tone }   card pill and page chip
+   *   line  card line
+   *   banner                 page banner ('' = none)
+   *   caption                under the live meters
+   */
+  function hapticView(sh, rig) {
+    const T = RIG_TEXT[rig] || RIG_TEXT.shakers;
     const s = sh && sh.settings;
-    if (!sh || !s) return { chip: { text: 'Off', tone: 'muted' }, line: 'Gear shifts, kerbs, ABS and impacts you feel through the seat.', banner: '', caption: '', on: false };
+    if (!sh || !s) return { chip: { text: 'Off', tone: 'muted' }, line: T.blurb, banner: '', caption: '', on: false };
     const outputName = sh.output ? sh.output.label : '';
     const synth = sh.synth || {};
     let chip, banner = '', caption = '';
@@ -218,17 +257,44 @@
       chip = { text: 'Pick an output', tone: 'warn' };
       banner = s.deviceId || s.deviceLabel
         ? `The sound output you picked${s.deviceLabel ? ` (${s.deviceLabel})` : ''} isn’t plugged in. Plug it back in, or pick another below.`
-        : 'Pick the sound output your shaker amplifier is plugged into.';
+        : T.pickBanner;
     } else if (synth.state === 'error') { chip = { text: 'Can’t play', tone: 'bad' }; banner = synth.detail || 'Couldn’t open that sound output.'; }
     else if (sh.live) chip = { text: 'Playing', tone: 'ok' };
     else chip = { text: 'Ready', tone: 'ok' };
     if (s.enabled && sh.output) caption = sh.live ? `Playing on ${outputName}.` : (WHY[sh.why] || 'Waiting for the game.');
-    else if (!s.enabled) caption = 'Shakers are off. Feel it still plays an effect, so you can set them up first.';
+    else if (!s.enabled) caption = T.off;
     const on = Object.values(s.effects || {}).filter((e) => e && e.on).length;
     const line = s.enabled
       ? (sh.output ? `${on} effects · on ${outputName}` : 'Pick the sound output your amp is on')
-      : 'Gear shifts, kerbs, ABS and impacts you feel through the seat.';
+      : T.blurb;
     return { chip, line, banner, caption, on: s.enabled };
+  }
+  const shakerView = (sh) => hapticView(sh, 'shakers');
+  const pedalView = (sh) => hapticView(sh, 'pedals');
+
+  /**
+   * Motorised and haptic pedals found on USB, named on the pedals page so the
+   * driver knows Apex saw them and what drives them. Apex sends them nothing:
+   * each maker's own app runs their motors, and there's no confirmed set of
+   * commands to send a force device. Matched by name (the makers' USB ids
+   * for pedals aren't published), so a pedal can go unnamed; that's fine.
+   */
+  function pedalHardware(devices) {
+    const out = [];
+    for (const d of Array.isArray(devices) ? devices : []) {
+      if (!d) continue;
+      const n = d.name || '';
+      let note = '';
+      if (/booster/i.test(n)) note = 'MOZA mBooster: its motor effects come from Pit House. Leave them on there; Apex can’t drive it yet.';
+      else if (/active ?pedal/i.test(n) || (d.vid === '16d0' && /pedal/i.test(n))) note = 'Simucube ActivePedal: effects come from Simucube Tuner. Apex will use Simucube’s API once it’s out of alpha.';
+      else if (/p-?hpr|haptic/i.test(n)) {
+        note = d.vid === '346e' ? 'MOZA pedal haptics (PHF): driven by Pit House. Apex can’t drive them yet.'
+          : /simagic|hpr/i.test(n) ? 'Simagic haptic pedal (P-HPR): driven by SimPro Manager. Apex can’t drive it yet.'
+            : 'Its own app drives it. Apex can’t drive it yet.';
+      } else if (d.vid === '0eb7' && /pedals? v3/i.test(n)) note = 'Fanatec ClubSport V3: its rumble motors are driven by the Fanatec driver. Apex can’t drive them yet.';
+      if (note) out.push({ name: n, note });
+    }
+    return out;
   }
 
   function telemetryText(state) {
@@ -238,5 +304,6 @@
   return {
     LED_COUNT, REASONS, statusView, litMask, groupDevices, devicesText, SUPPORT_TEXT, SUPPORT_TONE,
     fitBar, editorIndex, deviceCards, deviceView, deviceFacts, telemetryText, COMING, CATEGORIES, shakerView,
+    pedalView, hapticView, RIG_TEXT, pedalHardware,
   };
 });

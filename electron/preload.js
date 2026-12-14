@@ -315,6 +315,19 @@ contextBridge.exposeInMainWorld('apex', {
         return () => ipcRenderer.removeListener('shakers:state', listener);
       },
     },
+    /** Pedal haptics: the same service (shakerService.js) with pedalEngine.js. */
+    pedals: {
+      getState: () => ipcRenderer.invoke('pedals:getState'),
+      setConfig: (patch) => ipcRenderer.invoke('pedals:setConfig', patch),
+      page: (open) => ipcRenderer.invoke('pedals:page', !!open),
+      outputs: () => ipcRenderer.invoke('pedals:outputs'),
+      feel: (id) => ipcRenderer.invoke('pedals:feel', id),
+      onState: (callback) => {
+        const listener = (_evt, payload) => callback(payload);
+        ipcRenderer.on('pedals:state', listener);
+        return () => ipcRenderer.removeListener('pedals:state', listener);
+      },
+    },
   },
 
   /* ---- In-game overlay layer ---- */

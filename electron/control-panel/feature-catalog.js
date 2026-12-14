@@ -133,7 +133,9 @@
     { slug: 'action:peripherals.find', tab: 'peripherals', label: 'Looked for SimHub light bars' },
     { slug: 'action:peripherals.shakers', tab: 'peripherals', label: 'Opened the bass shakers page' },
     { slug: 'action:peripherals.shakers-on', tab: 'peripherals', label: 'Switched bass shakers on' },
-    { slug: 'action:peripherals.feel', tab: 'peripherals', label: 'Tried a shaker effect (Feel it)' },
+    { slug: 'action:peripherals.feel', tab: 'peripherals', label: 'Tried a shaker or pedal effect (Feel it)' },
+    { slug: 'action:peripherals.pedals', tab: 'peripherals', label: 'Opened the pedal haptics page' },
+    { slug: 'action:peripherals.pedals-on', tab: 'peripherals', label: 'Switched pedal haptics on' },
 
     // Race engineer.
     { slug: 'action:engineer.ask', tab: 'engineer', label: 'Asked the engineer a question' },

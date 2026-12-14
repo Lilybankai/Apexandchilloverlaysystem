@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * Bass shakers: the effect rules (electron/peripherals/shakerEngine.js) and
- * the main-process service (shakerService.js) with a fake hidden window.
- * No sound card, no Electron.
+ * Bass shakers and pedal haptics: the effect rules
+ * (electron/peripherals/shakerEngine.js, pedalEngine.js) and the
+ * main-process service (shakerService.js, run once per rig) with a fake
+ * hidden window. No sound card, no Electron.
  */
 'use strict';
 const S = require('../electron/peripherals/shakerEngine');
+const P = require('../electron/peripherals/pedalEngine');
 const { createShakerService } = require('../electron/peripherals/shakerService');
 
 let pass = 0, fail = 0;
@@ -23,8 +25,8 @@ function frame(o = {}) {
       gear: o.gear !== undefined ? o.gear : 3,
       speedKph: o.speed !== undefined ? o.speed : 150,
       rpm: o.rpm !== undefined ? o.rpm : 6000,
-      maxRpm: 8000,
-      pedals: { throttle: o.throttle || 0, brake: o.brake || 0, abs: o.abs || 0 },
+      maxRpm: o.maxRpm !== undefined ? o.maxRpm : 8000,
+      pedals: { throttle: o.throttle || 0, brake: o.brake || 0, abs: o.abs || 0, tc: o.tc || 0 },
       pit: o.pit || { phase: 'none', limiterOn: false },
       chassis: o.noChassis ? undefined : {
         frontLeft: c.FL || corner(), frontRight: c.FR || corner(), rearLeft: c.RL || corner(), rearRight: c.RR || corner(),
@@ -202,6 +204,97 @@ function frame(o = {}) {
     svc.close();
     check('close() destroys it (main window closed)', windows[1].destroyed);
     check('state pushed to the panel', states.length > 0 && states[states.length - 1].effects.length === S.EFFECTS.length);
+  }
+
+  console.log('\n6) pedal haptics: settings and effects');
+  {
+    const d = P.normalizeSettings(null);
+    check('pedals: off, no output, brake left / throttle right by default', d.enabled === false && d.deviceId === '' && d.layout === 'split' && P.LAYOUTS.join() === 'split,both');
+    check('pedals: every effect belongs to a pedal and has a default', P.EFFECTS.every((e) => (e.pedal === 'brake' || e.pedal === 'throttle') && d.effects[e.id].strength > 0));
+    check('pedals: junk layout falls back to split', P.normalizeSettings({ layout: 'weird' }).layout === 'split');
+    check('pedals: a patch changes only what it names', P.applyPatch(d, { effects: { tc: { strength: 9 } } }).effects.tc.strength === 9 && P.applyPatch(d, { effects: { tc: { strength: 9 } } }).effects.abs.strength === d.effects.abs.strength);
+    check('pedals: settings shapes stay apart', !('tc' in S.normalizeSettings(null).effects) && !('kerbs' in d.effects));
+    const sp = P.routes('split'), both = P.routes('both');
+    check('split: ABS and lock-up on the left (brake), the rest on the right (throttle)', sp.abs.join() === 'L' && sp.lockup.join() === 'L' && ['tc', 'spin', 'limiter', 'shift'].every((k) => sp[k].join() === 'R'));
+    check('both: everything on both channels', P.IDS.every((k) => both[k].join() === 'L,R'));
+    check('every continuous voice has a sound and a route', P.CONTINUOUS.every((c) => P.VOICES[c.voice] && P.VOICES[c.voice].hz > 0 && sp[c.key]));
+    check('Feel it: shift is a one-off tap, the rest hold', P.feelLevels('shift', 0.5) === null && P.feelLevels('abs', 0.5).abs === 0.5);
+    check('seat shakers still route kerbs by side', S.routes('split').kerbL.join() === 'L' && S.routes('split').kerbR.join() === 'R' && S.routes('both').kerbL.join() === 'L,R' && S.feelLevels('kerbs', 1).kerbR === 1);
+
+    const e = P.createEngine();
+    let r = e.update(frame({}), 0);
+    check('on track, cruising: live and quiet', r.live && Object.values(r.levels).every((v) => v === 0) && r.events.length === 0);
+    r = e.update(frame({ brake: 0.9, abs: 0.6, chassis: { FL: corner(30, 0.3), FR: corner(30, 0.3) } }), 33);
+    check('ABS working: brake pulses, no lock-up judder on top', r.levels.abs > 0.5 && r.levels.lockup === 0);
+    r = e.update(frame({ brake: 0.9, chassis: { FL: corner(30, 0.4), FR: corner(30, 0.5) } }), 66);
+    check('fronts sliding with no ABS: lock-up', r.levels.lockup > 0.9 && r.levels.abs === 0);
+    r = e.update(frame({ throttle: 1, tc: 0.4 }), 99);
+    check('TC cutting: throttle buzz', r.levels.tc > 0.45 && r.levels.tc <= 1);
+    r = e.update(frame({ throttle: 1, tc: 0.02 }), 132);
+    check('a TC flicker under 5 % is ignored', r.levels.tc === 0);
+    r = e.update(frame({ throttle: 1, chassis: { RL: corner(30, 0.5), RR: corner(30, 0.6) } }), 165);
+    check('rears sliding under power: wheelspin', r.levels.spin > 0.6);
+    r = e.update(frame({ throttle: 0.9, rpm: 7920 }), 198);
+    check('at the limiter, foot down: limiter taps', r.levels.limiter === 1);
+    r = e.update(frame({ throttle: 0.2, rpm: 7920 }), 231);
+    check('high revs off the throttle (a downshift blip) is not the limiter', r.levels.limiter === 0);
+    r = e.update(frame({ throttle: 1, rpm: 9000, maxRpm: 0 }), 264);
+    check('no max RPM from the sim: no limiter', r.levels.limiter === 0);
+    e.update(frame({ gear: 3 }), 297);
+    r = e.update(frame({ gear: 4, g: [0, 0, 6] }), 330);
+    check('upshift: one throttle tap; impacts are the seat\u2019s, not the pedals\u2019', r.events.length === 1 && r.events[0].id === 'shift');
+    r = e.update(frame({ abs: 1, brake: 1, pit: { phase: 'entering', limiterOn: true } }), 363);
+    check('pit lane: quiet', !r.live && r.why === 'in the pits' && r.levels.abs === 0);
+    r = e.update(frame({ abs: 1, brake: 1, replay: true }), 396);
+    check('replay: quiet', !r.live && r.why === 'replay');
+    r = e.update(null, 429);
+    check('no telemetry: quiet', !r.live && r.why === 'no telemetry');
+
+    const set = P.applyPatch(P.normalizeSettings(null), { master: 50, effects: { abs: { strength: 80 }, tc: { on: false } } });
+    const m = P.mix({ abs: 1, lockup: 0, tc: 1, spin: 0, limiter: 0 }, set);
+    check('mix: strength × overall, off = silent', Math.abs(m.abs - 0.4) < 1e-9 && m.tc === 0);
+    check('mix: no levels = silence', Object.values(P.mix(null, set)).every((v) => v === 0));
+    check('event gain follows the shift strength', Math.abs(P.eventGain({ id: 'shift', amp: 1 }, set) - (set.effects.shift.strength / 100) * 0.5) < 1e-9);
+    const mt = P.meters({ abs: 0.3, lockup: 0, tc: 0, spin: 0.2, limiter: 1 }, ['shift']);
+    check('meters: one per effect, shift lights when it fired', P.IDS.every((id) => id in mt) && mt.shift === 1 && mt.limiter === 1 && mt.abs === 0.3);
+  }
+
+  console.log('\n7) pedal service (same service, own key, channels and window)');
+  {
+    const windows = [];
+    const fakeWindow = () => {
+      const w = { sent: [], destroyed: false, webContents: { send: (ch, msg) => w.sent.push([ch, msg]) }, on() {}, isDestroyed: () => w.destroyed, destroy: () => { w.destroyed = true; } };
+      windows.push(w);
+      return w;
+    };
+    let saved = null;
+    const logs = [];
+    const svc = createShakerService({
+      engine: P, key: 'pedals', channel: 'pedals',
+      createWindow: fakeWindow, getSettings: () => saved, saveSettings: (s) => { saved = s; }, log: (l) => logs.push(l),
+    });
+    svc.sync({ shakers: { enabled: true }, pedals: null });
+    check('reads its own key (shakers on does not open the pedals window)', windows.length === 0);
+    svc.sync({ pedals: { enabled: true } });
+    check('pedals on: its window opens', windows.length === 1);
+    const w = windows[0];
+    svc.onReport({ type: 'ready' });
+    svc.onReport({ type: 'outputs', list: [{ deviceId: 'p1', label: 'Pedal amp' }] });
+    let st = svc.status();
+    check('status names the rig and lists the pedal effects', st.rig === 'pedals' && st.effects.map((e) => e.id).join() === P.IDS.join() && st.settings.layout === 'split');
+    svc.setConfig({ deviceId: 'p1', effects: { limiter: { on: false } } });
+    check('saved to its own slice, label kept', saved.deviceLabel === 'Pedal amp' && saved.effects.limiter.on === false && !('kerbs' in saved.effects));
+    svc.feel('tc'); svc.feel('kerbs');
+    check('Feel it: pedal effects only', w.sent.filter(([, m]) => m.type === 'feel').map(([, m]) => m.id).join() === 'tc');
+    svc.onReport({ type: 'levels', live: true, meters: { tc: 0.7, kerbs: 1 } });
+    st = svc.status();
+    check('meters are the pedal effects', st.meters.tc === 0.7 && !('kerbs' in st.meters) && 'limiter' in st.meters);
+    svc.onReport({ type: 'status', state: 'playing', output: { label: 'Pedal amp' } });
+    check('logs under its own tag', logs.some((l) => l.startsWith('[pedals] playing')));
+    const handles = [], ons = [];
+    svc.registerIpc({ handle: (ch) => handles.push(ch), on: (ch) => ons.push(ch) });
+    check('IPC on pedals: channels, reports on the shared shakers:report', handles.sort().join() === 'pedals:feel,pedals:getState,pedals:outputs,pedals:page,pedals:setConfig' && ons.join() === 'shakers:report');
+    check('a report from another window is not ours', svc.isOurs({}) === false && svc.isOurs(w.webContents) === true);
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

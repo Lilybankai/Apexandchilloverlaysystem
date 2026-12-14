@@ -53,40 +53,45 @@
   const pct = (v, d) => Math.round(Math.max(0, Math.min(100, num(v, d))));
 
   /**
-   * The saved shaker settings, always whole. Off until the driver turns them
-   * on, and no output until they pick one: a 40 Hz sine at full scale through
-   * desk speakers or a headset is not something to do by default.
+   * Settings for one haptic rig (shakers here, pedals in pedalEngine.js),
+   * always whole. Off until the driver turns them on, and no output until
+   * they pick one: a 40 Hz sine at full scale through desk speakers or a
+   * headset is not something to do by default.
    */
-  function normalizeSettings(s) {
-    const src = s && typeof s === 'object' ? s : {};
-    const fx = src.effects && typeof src.effects === 'object' ? src.effects : {};
-    const effects = {};
-    for (const e of EFFECTS) {
-      const v = fx[e.id] && typeof fx[e.id] === 'object' ? fx[e.id] : {};
-      effects[e.id] = { on: typeof v.on === 'boolean' ? v.on : e.on, strength: pct(v.strength, e.strength) };
+  function makeSettings(effectList, layouts, defaultLayout) {
+    const ids = effectList.map((e) => e.id);
+    function normalize(s) {
+      const src = s && typeof s === 'object' ? s : {};
+      const fx = src.effects && typeof src.effects === 'object' ? src.effects : {};
+      const effects = {};
+      for (const e of effectList) {
+        const v = fx[e.id] && typeof fx[e.id] === 'object' ? fx[e.id] : {};
+        effects[e.id] = { on: typeof v.on === 'boolean' ? v.on : e.on, strength: pct(v.strength, e.strength) };
+      }
+      const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+      return {
+        enabled: src.enabled === true,
+        deviceId: str(src.deviceId, MAX_ID),
+        deviceLabel: str(src.deviceLabel, MAX_LABEL),
+        master: pct(src.master, 50),
+        layout: layouts.includes(src.layout) ? src.layout : defaultLayout,
+        offInPits: typeof src.offInPits === 'boolean' ? src.offInPits : true,
+        effects,
+      };
     }
-    const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
-    return {
-      enabled: src.enabled === true,
-      deviceId: str(src.deviceId, MAX_ID),
-      deviceLabel: str(src.deviceLabel, MAX_LABEL),
-      master: pct(src.master, 50),
-      layout: LAYOUTS.includes(src.layout) ? src.layout : 'both',
-      offInPits: typeof src.offInPits === 'boolean' ? src.offInPits : true,
-      effects,
-    };
-  }
-
-  /** Merge a partial change from the panel into whole settings. */
-  function applyPatch(cur, patch) {
-    const base = normalizeSettings(cur);
-    if (!patch || typeof patch !== 'object') return base;
-    const next = { ...base, ...patch, effects: { ...base.effects } };
-    if (patch.effects && typeof patch.effects === 'object') {
-      for (const id of IDS) if (patch.effects[id]) next.effects[id] = { ...base.effects[id], ...patch.effects[id] };
+    /** Merge a partial change from the panel into whole settings. */
+    function applyPatch(cur, patch) {
+      const base = normalize(cur);
+      if (!patch || typeof patch !== 'object') return base;
+      const next = { ...base, ...patch, effects: { ...base.effects } };
+      if (patch.effects && typeof patch.effects === 'object') {
+        for (const id of ids) if (patch.effects[id]) next.effects[id] = { ...base.effects[id], ...patch.effects[id] };
+      }
+      return normalize(next);
     }
-    return normalizeSettings(next);
+    return { normalizeSettings: normalize, applyPatch };
   }
+  const { normalizeSettings, applyPatch } = makeSettings(EFFECTS, LAYOUTS, 'both');
 
   /**
    * Pick the output to play on from what the sound system lists now. The id
@@ -273,5 +278,40 @@
     impact: { hz: 30, ms: 180 },
   };
 
-  return { EFFECTS, IDS, LAYOUTS, VOICES, normalizeSettings, applyPatch, resolveOutput, createEngine, mix, eventGain, meters };
+  /**
+   * What the synth window builds (shakers-window.js is shared with the
+   * pedals): one looping voice per continuous level, and which channel each
+   * level and event plays on for a layout. follow = a level key whose value
+   * sets the voice's pitch.
+   */
+  const CONTINUOUS = [
+    { key: 'engine', voice: 'engine', follow: 'engineHz' },
+    { key: 'kerbL', voice: 'kerbs' },
+    { key: 'kerbR', voice: 'kerbs' },
+    { key: 'abs', voice: 'abs' },
+    { key: 'lockup', voice: 'lockup' },
+    { key: 'spin', voice: 'spin' },
+  ];
+  const BOTH = ['L', 'R'];
+  /** Kerbs go to their own side when split (a shaker under each side of the seat). */
+  function routes(layout) {
+    const split = layout === 'split';
+    return {
+      engine: BOTH, abs: BOTH, lockup: BOTH, spin: BOTH, shift: BOTH, impact: BOTH,
+      kerbL: split ? ['L'] : BOTH, kerbR: split ? ['R'] : BOTH,
+    };
+  }
+  /** Feel it: the levels to hold for a moment, or null for a one-off event. */
+  function feelLevels(id, k) {
+    if (id === 'shift' || id === 'impact') return null;
+    if (id === 'kerbs') return { kerbL: k, kerbR: k };
+    if (id === 'engine') return { engine: k, engineHz: 40 };
+    return { [id]: k };
+  }
+  const TEXT = { pick: 'Pick the sound output your shaker amp is on.' };
+
+  return {
+    EFFECTS, IDS, LAYOUTS, VOICES, CONTINUOUS, TEXT,
+    normalizeSettings, applyPatch, makeSettings, resolveOutput, createEngine, mix, eventGain, meters, routes, feelLevels,
+  };
 });

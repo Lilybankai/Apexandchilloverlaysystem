@@ -2,9 +2,10 @@
  * peripherals-panel.js — the Peripherals tab (beta)
  * -------------------------------------------------------------------------
  * Built like the Overlays and VR tabs: a GALLERY of the devices on the rig
- * (light devices Apex drives, plus what is coming: shakers, pedals, screens),
- * then one DEVICE PAGE per device with its lights live on the left and the
- * settings folded on the right.
+ * (light devices Apex drives, bass shakers, pedal haptics, and wheel screens
+ * still to come), then one DEVICE PAGE per device with its lights live on
+ * the left and the settings folded on the right. Shakers and pedals share
+ * one effects page (#pr-fx-page), filled for whichever rig is open.
  *
  * Talks to main through window.apex.peripherals (preload.js); main runs
  * electron/peripherals/service.js, which keeps the hardware and the 30 Hz
@@ -45,8 +46,11 @@
     sumShift: $('pr-sum-shift'), sumFlags: $('pr-sum-flags'), sumPit: $('pr-sum-pit'), sumDevice: $('pr-sum-device'),
     facts: $('pr-d-facts'), dHint: $('pr-d-hint'), forget: $('pr-forget'),
   };
-  // Bass shakers page (electron/peripherals/shakerService.js behind it).
+  // Effects page for bass shakers and pedal haptics (shakerService.js behind both).
   const fx = {
+    title: $('pr-fx-title'), desc: $('pr-fx-desc'), power: $('pr-fx-power'), live: $('pr-fx-live'),
+    outputLabel: $('pr-fx-output-label'), hint: $('pr-fx-hint'), layoutLabel: $('pr-fx-layout-label'),
+    found: $('pr-fx-found'), foundList: $('pr-fx-found-list'),
     page: $('pr-fx-page'), back: $('pr-fx-back'), chip: $('pr-fx-chip'), banner: $('pr-fx-banner'), bannerText: $('pr-fx-banner-text'),
     on: $('pr-fx-on'), tele: $('pr-fx-tele'), teleText: $('pr-fx-tele-text'), meters: $('pr-fx-meters'), line: $('pr-fx-line'),
     output: $('pr-fx-output'), relist: $('pr-fx-relist'), layout: $('pr-fx-layout'), master: $('pr-fx-master'), masterValue: $('pr-fx-master-value'),
@@ -76,14 +80,17 @@
   let savedTimer = null;
   let devicesKey = '';
   let gridKey = '';
-  const sh = api.shakers || null;      // absent on an older preload: no shakers card
-  const SX = window.APEX_SHAKERS || null;
-  let shState = null;
-  let shUnsub = null;
-  let fxOpen = false;
-  let fxSendTimer = null;
+  // The haptic rigs. A rig whose bridge or engine is missing (an older
+  // preload) gets no card.
+  const rigs = {
+    shakers: { api: api.shakers || null, X: window.APEX_SHAKERS || null, view: L.shakerView },
+    pedals: { api: api.pedals || null, X: window.APEX_PEDALS || null, view: L.pedalView },
+  };
+  for (const r of Object.values(rigs)) Object.assign(r, { state: null, unsub: null, pending: {}, sendTimer: null });
+  const RIG_IDS = Object.keys(rigs).filter((id) => rigs[id].api && rigs[id].X);
+  let fxRig = '';        // the rig whose effects page is open ('' = none)
+  let fxBuilt = '';      // the rig the page's rows were built for
   let fxSavedTimer = null;
-  let fxPending = {};    // changes not yet answered by main (only what changed)
   let fxOutputsKey = '';
 
   const pct = () => { const v = Number(els.simRpm && els.simRpm.value); return Number.isFinite(v) ? v : 92; };
@@ -114,6 +121,7 @@
     renderGrid();
     renderDevices();
     if (openPort) renderDetail();
+    if (fxRig) renderFx();
   }
 
   // ---------------------------------------------------------------- gallery
@@ -182,8 +190,8 @@
     if (!els.grid) return;
     renderChips();
     const cards = L.deviceCards(state);
-    const shv = L.shakerView(shState);
-    const key = JSON.stringify([filter, cards, pct(), profile && profile.rpm, !!(state && state.canProbe), shv.chip, shv.line]);
+    const rigViews = RIG_IDS.map((id) => [id, rigs[id].view(rigs[id].state)]);
+    const key = JSON.stringify([filter, cards, pct(), profile && profile.rpm, !!(state && state.canProbe), rigViews.map(([id, v]) => [id, v.chip, v.line])]);
     if (key === gridKey) return;
     gridKey = key;
     const items = [];
@@ -200,16 +208,17 @@
         }));
       }
     }
-    if (sh && SX && (filter === 'all' || filter === 'haptics')) {
-      const v = L.shakerView(shState);
+    for (const [id, v] of rigViews) {
+      const T = L.RIG_TEXT[id];
+      if (filter !== 'all' && filter !== T.category) continue;
       items.push(tile({
-        cls: 'prg__device prg__fx',
-        label: `Bass shakers: ${v.chip.text}. Open their settings`,
-        stage: glyph('audio-waveform'),
-        name: 'Bass shakers',
+        cls: `prg__device prg__fx prg__${id}`,
+        label: `${T.name}: ${v.chip.text}. Open their settings`,
+        stage: glyph(T.icon),
+        name: T.name,
         line: v.line,
         pills: [{ text: v.chip.text, on: v.chip.tone === 'ok', tone: v.chip.tone }],
-        onClick: openFx,
+        onClick: () => openFx(id),
       }));
     }
     for (const s of L.COMING) {
@@ -275,7 +284,7 @@
   }
   function close() {
     openPort = '';
-    if (fxOpen) { fxOpen = false; if (sh) sh.page(false).then(onSh, () => {}); }
+    if (fxRig) { const id = fxRig; fxRig = ''; rigs[id].api.page(false).then((st) => onRig(id, st), () => {}); }
     if (fx.page) fx.page.hidden = true;
     els.detail.hidden = true;
     els.gallery.hidden = false;
@@ -457,27 +466,32 @@
     try { navigator.clipboard.writeText(text).then(done, () => {}); } catch { /* no clipboard */ }
   });
 
-  // ------------------------------------------------------------ shakers page
+  // ------------------------------------------------ shakers + pedals page
 
-  function openFx() {
-    if (!sh || !fx.page) return;
+  function openFx(id) {
+    const rig = rigs[id || 'shakers'];
+    if (!rig || !RIG_IDS.includes(id || 'shakers') || !fx.page) return;
+    const prev = fxRig;
+    fxRig = id || 'shakers';
+    if (prev && prev !== fxRig) rigs[prev].api.page(false).then((st) => onRig(prev, st), () => {});
     openPort = '';
-    fxOpen = true;
     els.gallery.hidden = true;
     els.detail.hidden = true;
     fx.page.hidden = false;
-    sh.page(true).then(onSh, () => {});
+    fx.page.setAttribute('data-rig', fxRig);
+    rig.api.page(true).then((st) => onRig(fxRig, st), () => {});
     renderFx();
-    note('action:peripherals.shakers');
+    note(`action:peripherals.${fxRig}`);
   }
 
-  function onSh(next) {
-    if (!next) return;
-    shState = next;
+  function onRig(id, next) {
+    const rig = rigs[id];
+    if (!next || !rig) return;
+    rig.state = next;
     // a change still on its way to main wins over an older echo
-    if (Object.keys(fxPending).length && SX) shState = { ...shState, settings: SX.applyPatch(shState.settings, fxPending) };
+    if (Object.keys(rig.pending).length) rig.state = { ...rig.state, settings: rig.X.applyPatch(rig.state.settings, rig.pending) };
     renderGrid();
-    if (fxOpen) renderFx();
+    if (fxRig === id) renderFx();
   }
 
   function mergePatch(a, b) {
@@ -490,32 +504,34 @@
   }
 
   function fxChange(patch, now) {
-    if (!sh || !shState || !SX) return;
-    fxPending = mergePatch(fxPending, patch);
-    shState = { ...shState, settings: SX.applyPatch(shState.settings, patch) };
+    const id = fxRig;
+    const rig = rigs[id];
+    if (!rig || !rig.state) return;
+    rig.pending = mergePatch(rig.pending, patch);
+    rig.state = { ...rig.state, settings: rig.X.applyPatch(rig.state.settings, patch) };
     renderFx();
     renderGrid();
-    clearTimeout(fxSendTimer);
+    clearTimeout(rig.sendTimer);
     const send = () => {
-      const p = fxPending;
-      fxPending = {};
-      sh.setConfig(p).then((st) => {
-        onSh(st);
-        if (fx.saved) {
+      const p = rig.pending;
+      rig.pending = {};
+      rig.api.setConfig(p).then((st) => {
+        onRig(id, st);
+        if (fx.saved && fxRig === id) {
           fx.saved.textContent = 'Saved';
           clearTimeout(fxSavedTimer);
           fxSavedTimer = setTimeout(() => { fx.saved.textContent = ''; }, 1500);
         }
       }, () => { if (fx.saved) fx.saved.textContent = 'Couldn’t save'; });
     };
-    if (now) send(); else fxSendTimer = setTimeout(send, 200);
+    if (now) send(); else rig.sendTimer = setTimeout(send, 200);
   }
 
   function renderFxOutputs(st) {
     const s = st.settings;
     const outs = st.outputs || [];
     const missing = !st.output && (s.deviceId || s.deviceLabel) ? (s.deviceLabel || 'The output you picked') : '';
-    const key = JSON.stringify([outs, missing]);
+    const key = JSON.stringify([fxRig, outs, missing]);
     if (key !== fxOutputsKey) {
       fxOutputsKey = key;
       const opts = [];
@@ -529,8 +545,23 @@
     fx.output.value = st.output ? st.output.deviceId : (missing ? '__missing' : '');
   }
 
+  /** The words and layout choices that differ between the rigs. */
+  function fillFxText(T) {
+    const set = (node, text) => { if (node) node.textContent = text; };
+    set(fx.title, T.name);
+    set(fx.desc, T.desc);
+    set(fx.power, T.power);
+    set(fx.live, T.live);
+    set(fx.outputLabel, T.output);
+    set(fx.hint, T.hint);
+    set(fx.layoutLabel, T.layout);
+    fx.layout.replaceChildren(...T.layouts.map(([value, text]) => { const o = el('option', '', text); o.value = value; return o; }));
+  }
+
   function buildFxRows(st) {
-    if (fx.list.children.length === st.effects.length) return;
+    if (fxBuilt === fxRig && fx.list.children.length === st.effects.length) return;
+    fxBuilt = fxRig;
+    fillFxText(L.RIG_TEXT[fxRig]);
     const rows = st.effects.map((e) => {
       const li = el('li', 'prfx__fx');
       li.dataset.id = e.id;
@@ -551,7 +582,7 @@
       range.addEventListener('input', () => { val.textContent = `${range.value}%`; fxChange({ effects: { [e.id]: { strength: Number(range.value) } } }); });
       const btn = el('button', 'btn btn--sm prfx__feel', 'Feel it');
       btn.type = 'button';
-      btn.addEventListener('click', () => { sh.feel(e.id); note('action:peripherals.feel'); });
+      btn.addEventListener('click', () => { if (fxRig) rigs[fxRig].api.feel(e.id); note('action:peripherals.feel'); });
       li.append(sw, text, range, val, btn);
       return li;
     });
@@ -568,11 +599,26 @@
     fx.meters.replaceChildren(...meters);
   }
 
+  /** Pedals page only: motorised pedals seen on USB, left to their own app. */
+  function renderFound() {
+    if (!fx.found) return;
+    const found = fxRig === 'pedals' ? L.pedalHardware((state && state.devices) || []) : [];
+    fx.found.hidden = !found.length;
+    if (!found.length) { fx.foundList.replaceChildren(); return; }
+    fx.foundList.replaceChildren(...found.map((f) => {
+      const li = el('li', 'prfx__found-item');
+      li.append(el('span', 'prfx__found-name', f.name), el('span', 'prfx__found-note', f.note));
+      return li;
+    }));
+  }
+
   function renderFx() {
-    if (!fx.page || !shState || !shState.settings) return;
-    const st = shState;
+    const rig = rigs[fxRig];
+    if (!fx.page || !rig || !rig.state || !rig.state.settings) return;
+    const st = rig.state;
     const s = st.settings;
-    const v = L.shakerView(st);
+    const v = rig.view(st);
+    buildFxRows(st);
     fx.chip.textContent = v.chip.text;
     fx.chip.setAttribute('data-tone', v.chip.tone);
     fx.banner.hidden = !v.banner;
@@ -586,7 +632,6 @@
     if (document.activeElement !== fx.master) fx.master.value = String(s.master);
     fx.masterValue.textContent = `${s.master}%`;
     fx.pits.checked = s.offInPits;
-    buildFxRows(st);
     let on = 0;
     Array.from(fx.list.children).forEach((li) => {
       const e = s.effects[li.dataset.id];
@@ -606,12 +651,13 @@
       row.children[1].children[0].style.setProperty('--level', String(lvl));
       row.setAttribute('data-on', s.effects[row.dataset.id] && s.effects[row.dataset.id].on ? 'true' : 'false');
     });
+    renderFound();
   }
 
   bind(fx.back, 'click', close);
-  bind(fx.on, 'change', () => { fxChange({ enabled: fx.on.checked }, true); if (fx.on.checked) note('action:peripherals.shakers-on'); });
+  bind(fx.on, 'change', () => { fxChange({ enabled: fx.on.checked }, true); if (fx.on.checked && fxRig) note(`action:peripherals.${fxRig}-on`); });
   bind(fx.output, 'change', () => { if (fx.output.value !== '__missing') fxChange({ deviceId: fx.output.value }, true); });
-  bind(fx.relist, 'click', () => { if (sh) sh.outputs().then(onSh, () => {}); });
+  bind(fx.relist, 'click', () => { const id = fxRig; if (id) rigs[id].api.outputs().then((st) => onRig(id, st), () => {}); });
   bind(fx.layout, 'change', () => fxChange({ layout: fx.layout.value }, true));
   bind(fx.master, 'input', () => fxChange({ master: Number(fx.master.value) }));
   bind(fx.pits, 'change', () => fxChange({ offInPits: fx.pits.checked }, true));
@@ -620,10 +666,11 @@
 
   function shown() {
     if (!unsubscribe) unsubscribe = api.onState(onState);
-    if (sh) {
-      if (!shUnsub) shUnsub = sh.onState(onSh);
-      sh.getState().then(onSh, () => {});
-      if (fxOpen) sh.page(true).then(onSh, () => {});
+    for (const id of RIG_IDS) {
+      const rig = rigs[id];
+      if (!rig.unsub) rig.unsub = rig.api.onState((st) => onRig(id, st));
+      rig.api.getState().then((st) => onRig(id, st), () => {});
+      if (fxRig === id) rig.api.page(true).then((st) => onRig(id, st), () => {});
     }
     api.getState().then(onState, () => {});
     api.getProfile().then((r) => {
@@ -636,8 +683,11 @@
   }
   function hidden() {
     if (unsubscribe) { unsubscribe(); unsubscribe = null; }
-    if (shUnsub) { shUnsub(); shUnsub = null; }
-    if (sh && fxOpen) sh.page(false).then(() => {}, () => {});
+    for (const id of RIG_IDS) {
+      const rig = rigs[id];
+      if (rig.unsub) { rig.unsub(); rig.unsub = null; }
+      if (fxRig === id) rig.api.page(false).then(() => {}, () => {});
+    }
   }
   window.apexPeripherals = { shown, hidden, open, close, openFx };
   if (view.getAttribute('data-active') === 'true') shown();

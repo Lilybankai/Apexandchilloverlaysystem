@@ -1,6 +1,7 @@
 <!doctype html>
-<!-- The bass-shaker synth. Never shown: electron/peripherals/shakerService.js
-     opens it hidden, only while shakers are on or their page is open. -->
+<!-- The haptics synth: seat shakers, or pedal haptics with ?rig=pedals.
+     Never shown: electron/peripherals/shakerService.js opens it hidden, only
+     while that rig is on or its page is open. -->
 <html>
 <head>
   <meta charset="utf-8">
@@ -9,6 +10,7 @@
 </head>
 <body>
   <script src="../peripherals/shakerEngine.js"></script>
+  <script src="../peripherals/pedalEngine.js"></script>
   <script src="shakers-window.js"></script>
 </body>
 </html>

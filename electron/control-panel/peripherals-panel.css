@@ -287,3 +287,21 @@
 .prfx__fx-name { color: var(--text); font-weight: 600; }
 .prfx__fx-from { color: var(--text-2); font-size: 12.5px; }
 .prfx__fx-value { min-width: 0; }
+
+/* ---------------------------- pedal haptics ---------------------------- */
+/* Same page as the shakers (#pr-fx-page, data-rig="pedals"), plus the
+   motorised pedals Apex saw on USB but leaves to their own app. */
+
+.prfx__found {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.prfx__found .prd__light-title { margin: 0; }
+.prfx__found .field__hint { margin: 0; }
+.prfx__found-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.prfx__found-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--panel-2); border-radius: 8px; }
+.prfx__found-name { color: var(--text); font-weight: 600; }
+.prfx__found-note { color: var(--text-2); font-size: 12.5px; }
+.prfx[data-rig="pedals"] .prg__glyph,
+.prg__pedals .prg__glyph { color: var(--cyan); }

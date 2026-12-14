@@ -16,15 +16,24 @@
  *   shakers:outputs               → state   (list again)
  *   shakers:feel       (id)       → true
  * Pushed: 'shakers:state' through onChange, at most ~10 Hz.
+ *
+ * The pedal haptics run the same service with { engine: pedalEngine,
+ * key: 'pedals', channel: 'pedals' }: their own settings key, IPC channels
+ * (pedals:getState …) and hidden window (shakers.html?rig=pedals). Both
+ * windows share one preload, so both report on 'shakers:report' and each
+ * service takes only its own window's reports (isOurs).
  */
 
-const S = require('./shakerEngine');
+const shakerEngine = require('./shakerEngine');
 
 const IDLE_CLOSE_MS = 20000; // page closed and shakers off: keep the window this long, then close it
 
 function createShakerService({
   createWindow, getSettings, saveSettings, allowed = () => true, log = () => {}, onChange = () => {},
+  engine = shakerEngine, key = 'shakers', channel = 'shakers',
 }) {
+  const S = engine;
+  const tag = `[${channel}]`;
   let settingsCache = null;
   const cur = () => settingsCache || (settingsCache = S.normalizeSettings(getSettings()));
   let win = null;
@@ -45,6 +54,7 @@ function createShakerService({
   function status() {
     const s = cur();
     return {
+      rig: channel,
       available: gateOpen,
       settings: s,
       effects: S.EFFECTS.map((e) => ({ id: e.id, name: e.name, from: e.from, feel: e.feel })),
@@ -74,7 +84,7 @@ function createShakerService({
   function openWindow() {
     if (win && !win.isDestroyed()) return;
     ready = false;
-    try { win = createWindow(); } catch (e) { win = null; log(`[shakers] window failed: ${e && e.message}`); return; }
+    try { win = createWindow(); } catch (e) { win = null; log(`${tag} window failed: ${e && e.message}`); return; }
     win.on('closed', () => { win = null; ready = false; synth = { state: 'idle', detail: '', output: null }; emit(); });
   }
   function closeWindow() {
@@ -86,7 +96,7 @@ function createShakerService({
 
   /** Window wanted? Open it, push config; not wanted: close it after a while. */
   function sync(settings) {
-    if (settings) settingsCache = S.normalizeSettings(settings.shakers !== undefined ? settings.shakers : null);
+    if (settings) settingsCache = S.normalizeSettings(settings[key] !== undefined ? settings[key] : null);
     let ok = false;
     try { ok = !!allowed(settings); } catch { ok = false; }
     gateOpen = ok;
@@ -117,7 +127,7 @@ function createShakerService({
     if (msg.type === 'status') {
       synth = { state: String(msg.state || 'idle'), detail: String(msg.detail || '').slice(0, 200), output: msg.output && msg.output.label ? { label: String(msg.output.label).slice(0, 120) } : null };
       const line = `${synth.state}${synth.detail ? `: ${synth.detail}` : ''}${synth.output ? ` (${synth.output.label})` : ''}`;
-      if (line !== lastLogged) { lastLogged = line; log(`[shakers] ${line}`); }
+      if (line !== lastLogged) { lastLogged = line; log(`${tag} ${line}`); }
       emit(true);
       return;
     }
@@ -159,11 +169,12 @@ function createShakerService({
     isOurs(webContents) { return !!(win && !win.isDestroyed() && webContents === win.webContents); },
     close: closeWindow,
     registerIpc(ipcMain) {
-      ipcMain.handle('shakers:getState', () => status());
-      ipcMain.handle('shakers:setConfig', (_e, patch) => setConfig(patch));
-      ipcMain.handle('shakers:page', (_e, open) => this.setPage(open));
-      ipcMain.handle('shakers:outputs', () => { send({ type: 'listOutputs' }); return status(); });
-      ipcMain.handle('shakers:feel', (_e, id) => this.feel(String(id || '')));
+      ipcMain.handle(`${channel}:getState`, () => status());
+      ipcMain.handle(`${channel}:setConfig`, (_e, patch) => setConfig(patch));
+      ipcMain.handle(`${channel}:page`, (_e, open) => this.setPage(open));
+      ipcMain.handle(`${channel}:outputs`, () => { send({ type: 'listOutputs' }); return status(); });
+      ipcMain.handle(`${channel}:feel`, (_e, id) => this.feel(String(id || '')));
+      // shared by both rigs' windows (one preload): take only our own window's
       ipcMain.on('shakers:report', (e, msg) => { if (this.isOurs(e.sender)) onReport(msg); });
     },
   };

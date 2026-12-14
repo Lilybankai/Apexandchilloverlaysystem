@@ -86,6 +86,8 @@ const peripherals = require('./peripherals/service');
 // Bass shakers: a hidden synth window plays effects on the sound card the
 // driver picked. Settings + window lifecycle in shakerService.js.
 const shakerEngine = require('./peripherals/shakerEngine');
+// Pedal haptics: the same service and synth, with the pedals' own effects.
+const pedalEngine = require('./peripherals/pedalEngine');
 const { createShakerService } = require('./peripherals/shakerService');
 /**
  * Never let Windows' occlusion tracking decide the in-game layer is hidden.
@@ -721,6 +723,8 @@ function defaultSettings() {
     peripherals: peripherals.normalizeSettings(null),
     // Bass shakers (Peripherals tab, beta): off and no output until picked.
     shakers: shakerEngine.normalizeSettings(null),
+    // Pedal haptics (same tab and gate): off and no output until picked.
+    pedals: pedalEngine.normalizeSettings(null),
     // The voice race engineer (push-to-talk questions answered from telemetry).
     // Off until the operator downloads a voice and flips the switch — the
     // feature spawns three helper processes, so it must be a choice.
@@ -1250,6 +1254,7 @@ function loadSettings() {
     wheel: wheelFfb.normalizeWheel(stored.wheel),
     peripherals: peripherals.normalizeSettings(stored.peripherals),
     shakers: shakerEngine.normalizeSettings(stored.shakers),
+    pedals: pedalEngine.normalizeSettings(stored.pedals),
     engineerEnabled:
       typeof stored.engineerEnabled === 'boolean' ? stored.engineerEnabled : defaults.engineerEnabled,
     engineerVoice:
@@ -1528,7 +1533,7 @@ function saveSettings(settings) {
   // Same for the Peripherals tab's channel gate. Fenced the same way.
   try {
     peripheralsService.sync(settings);
-    shakerService.sync(settings);
+    for (const h of hapticServices) h.sync(settings);
   } catch {
     /* not up yet */
   }
@@ -1802,7 +1807,7 @@ async function startServer() {
     // status feed parses at ~4 Hz, far too slow for shift lights).
     try {
       peripheralsService.setTelemetryPort(config.httpPort, config.wsPath);
-      shakerService.setTelemetryPort(config.httpPort, config.wsPath);
+      for (const h of hapticServices) h.setTelemetryPort(config.httpPort, config.wsPath);
     } catch {
       /* not up yet */
     }
@@ -1845,7 +1850,7 @@ async function stopServer() {
   disconnectStatusFeed();
   try {
     peripheralsService.setTelemetryPort(null);
-    shakerService.setTelemetryPort(null);
+    for (const h of hapticServices) h.setTelemetryPort(null);
   } catch {
     /* not up yet */
   }
@@ -2398,7 +2403,7 @@ function syncWheelGate() {
   }
   try {
     peripheralsService.sync();
-    shakerService.sync(loadSettings());
+    for (const h of hapticServices) h.sync(loadSettings());
   } catch {
     /* not up yet */
   }
@@ -3392,43 +3397,53 @@ const peripheralsService = peripherals.createPeripheralsService({
 });
 
 /**
- * Bass shakers (Peripherals tab, same gate as the lights). The synth runs in
- * a hidden window that reads the telemetry WS itself; it exists only while
- * shakers are on or their page is open. Destroyed with the main window.
+ * Bass shakers and pedal haptics (Peripherals tab, same gate as the lights).
+ * Each rig's synth runs in its own hidden window that reads the telemetry WS
+ * itself; it exists only while that rig is on or its page is open.
+ * Destroyed with the main window.
  */
-const shakerService = createShakerService({
-  createWindow: () => {
-    const w = new BrowserWindow({
-      show: false,
-      skipTaskbar: true,
-      focusable: false,
-      width: 320,
-      height: 200,
-      title: 'Apex shakers',
-      webPreferences: {
-        preload: path.join(__dirname, 'shakers', 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        backgroundThrottling: false,
-        autoplayPolicy: 'no-user-gesture-required',
-      },
-    });
-    w.setMenu(null);
-    w.loadFile(path.join(__dirname, 'shakers', 'shakers.html'));
-    return w;
-  },
-  getSettings: () => loadSettings().shakers,
-  saveSettings: (slice) => saveSettings({ ...loadSettings(), shakers: slice }),
-  allowed: (settings) =>
-    wheelFfb.wheelOnThisChannel(settings || loadSettings(), app.getVersion()) &&
-    authService.stateForUi().signedIn &&
-    billingService.entitledNow(),
-  log: (line) => console.log(line),
-  onChange: (state) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('shakers:state', state);
-  },
-});
+function createHapticService(rig) {
+  const pedals = rig === 'pedals';
+  return createShakerService({
+    engine: pedals ? pedalEngine : shakerEngine,
+    key: rig,
+    channel: rig,
+    createWindow: () => {
+      const w = new BrowserWindow({
+        show: false,
+        skipTaskbar: true,
+        focusable: false,
+        width: 320,
+        height: 200,
+        title: pedals ? 'Apex pedal haptics' : 'Apex shakers',
+        webPreferences: {
+          preload: path.join(__dirname, 'shakers', 'preload.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+          backgroundThrottling: false,
+          autoplayPolicy: 'no-user-gesture-required',
+        },
+      });
+      w.setMenu(null);
+      w.loadFile(path.join(__dirname, 'shakers', 'shakers.html'), pedals ? { query: { rig: 'pedals' } } : undefined);
+      return w;
+    },
+    getSettings: () => loadSettings()[rig],
+    saveSettings: (slice) => saveSettings({ ...loadSettings(), [rig]: slice }),
+    allowed: (settings) =>
+      wheelFfb.wheelOnThisChannel(settings || loadSettings(), app.getVersion()) &&
+      authService.stateForUi().signedIn &&
+      billingService.entitledNow(),
+    log: (line) => console.log(line),
+    onChange: (state) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(`${rig}:state`, state);
+    },
+  });
+}
+const shakerService = createHapticService('shakers');
+const pedalService = createHapticService('pedals');
+const hapticServices = [shakerService, pedalService];
 
 const wheelService = wheelFfb.createWheelService({
   app,
@@ -8641,8 +8656,8 @@ function createWindow() {
     // The in-game layer must not outlive the control panel (it would also keep
     // 'window-all-closed' from firing, leaving a ghost process).
     destroyOverlayWindow();
-    // Same for the hidden bass-shaker synth window.
-    try { shakerService.close(); } catch { /* not up */ }
+    // Same for the hidden haptics synth windows (seat shakers, pedals).
+    for (const h of hapticServices) { try { h.close(); } catch { /* not up */ } }
   });
 
   if (mode === 'maximized') {
@@ -8897,7 +8912,7 @@ app.whenReady().then(async () => {
   peripheralsService.registerIpc(ipcMain);
   // Holds the quit (bounded, 0.8 s) until the wheel's own light mode is back.
   peripheralsService.installQuitHooks(app);
-  shakerService.registerIpc(ipcMain);
+  for (const h of hapticServices) h.registerIpc(ipcMain);
   // Needs the app ready — screen is unusable before it.
   watchDisplays();
 
@@ -9022,7 +9037,7 @@ app.whenReady().then(async () => {
   wheelService.arm(loadSettings());
   // Starts the Peripherals worker if this install is on the beta channel.
   peripheralsService.sync();
-  shakerService.sync(loadSettings());
+  for (const h of hapticServices) h.sync(loadSettings());
   // Auto-start the server so overlays are live as soon as the app opens — but
   // only for an account the cache says may use the app: the overlays are
   // served over HTTP to OBS, so an unentitled install must not get them by

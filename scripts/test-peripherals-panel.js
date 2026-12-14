@@ -83,7 +83,7 @@ function boot({ bridge, active = true }) {
     createElement: (t) => fakeEl(t),
   };
   const notes = [];
-  const window = { apex: bridge ? { peripherals: bridge } : {}, APEX_PERIPHERALS_LOGIC: L, APEX_SHAKERS: SHK, APEX_FEATURE_CATALOG: { note: (s) => notes.push(s) } };
+  const window = { apex: bridge ? { peripherals: bridge } : {}, APEX_PERIPHERALS_LOGIC: L, APEX_SHAKERS: SHK, APEX_PEDALS: PED, APEX_FEATURE_CATALOG: { note: (s) => notes.push(s) } };
   const ctx = { window, document, navigator: { clipboard: { writeText: (t) => { ctx.copied = t; return Promise.resolve(); } } }, setTimeout, clearTimeout, console };
   vm.createContext(ctx);
   let error = null;
@@ -91,18 +91,19 @@ function boot({ bridge, active = true }) {
   return { ids, window, error, notes, ctx };
 }
 const SHK = require(path.join(ROOT, 'electron', 'peripherals', 'shakerEngine.js'));
-function shakerState(o = {}) {
-  const settings = SHK.normalizeSettings(o.settings || null);
+const PED = require(path.join(ROOT, 'electron', 'peripherals', 'pedalEngine.js'));
+function shakerState(o = {}, E = SHK) {
+  const settings = E.normalizeSettings(o.settings || null);
   const outputs = o.outputs || [{ deviceId: 'a1', label: 'Speakers (USB sound card)' }, { deviceId: 'b2', label: 'Headphones (WT01)' }];
   return {
     available: true, settings, outputs,
-    output: SHK.resolveOutput(outputs, settings.deviceId, settings.deviceLabel),
-    effects: SHK.EFFECTS.map((e) => ({ id: e.id, name: e.name, from: e.from, feel: e.feel })),
-    synth: { state: 'idle', detail: '', output: null }, live: !!o.live, why: o.why || 'no telemetry', meters: o.meters || SHK.meters(null),
+    output: E.resolveOutput(outputs, settings.deviceId, settings.deviceLabel),
+    effects: E.EFFECTS.map((e) => ({ id: e.id, name: e.name, from: e.from, feel: e.feel })),
+    synth: { state: 'idle', detail: '', output: null }, live: !!o.live, why: o.why || 'no telemetry', meters: o.meters || E.meters(null),
   };
 }
-function fakeShakers(initial) {
-  let cur = initial || shakerState();
+function fakeShakers(initial, E = SHK) {
+  let cur = initial || shakerState({}, E);
   const calls = [];
   const listeners = [];
   return {
@@ -112,9 +113,9 @@ function fakeShakers(initial) {
     getState: () => { calls.push(['getState']); return Promise.resolve(cur); },
     setConfig: (patch) => {
       calls.push(['setConfig', patch]);
-      const settings = SHK.applyPatch(cur.settings, patch);
+      const settings = E.applyPatch(cur.settings, patch);
       if (typeof patch.deviceId === 'string') { const o = cur.outputs.find((x) => x.deviceId === patch.deviceId); settings.deviceLabel = o ? o.label : ''; }
-      cur = { ...cur, settings, output: SHK.resolveOutput(cur.outputs, settings.deviceId, settings.deviceLabel) };
+      cur = { ...cur, settings, output: E.resolveOutput(cur.outputs, settings.deviceId, settings.deviceLabel) };
       return Promise.resolve(cur);
     },
     page: (open) => { calls.push(['page', open]); return Promise.resolve(cur); },
@@ -124,12 +125,13 @@ function fakeShakers(initial) {
   };
 }
 
-function fakeBridge(state, profile, shakers) {
+function fakeBridge(state, profile, shakers, pedals) {
   const calls = [];
   const listeners = [];
   return {
     calls,
     shakers: shakers || fakeShakers(),
+    pedals: pedals || fakeShakers(shakerState({}, PED), PED),
     push(s) { listeners.forEach((fn) => fn(s)); },
     getState: () => { calls.push(['getState']); return Promise.resolve(state); },
     getProfile: () => { calls.push(['getProfile']); return Promise.resolve({ profile: JSON.parse(JSON.stringify(profile)), defaults: profile }); },
@@ -222,17 +224,19 @@ function fakeBridge(state, profile, shakers) {
     const ids = r.ids;
     const cards = ids['pr-grid'].children;
     const names = cards.map((li) => li.children[0].children[1].children[0].textContent);
-    check('cards: both light devices, shakers, then coming, then Add a device', JSON.stringify(names) === JSON.stringify(['MOZA wheel', 'DIY rev bar', 'Bass shakers', 'Active pedals', 'Wheel screens', 'Add a device']), JSON.stringify(names));
-    check('the shakers card opens (a button), coming ones do not', cards[2].children[0].tagName === 'BUTTON' && cards[3].children[0].tagName === 'DIV');
+    check('cards: both light devices, shakers, pedals, then coming, then Add a device', JSON.stringify(names) === JSON.stringify(['MOZA wheel', 'DIY rev bar', 'Bass shakers', 'Pedal haptics', 'Wheel screens', 'Add a device']), JSON.stringify(names));
+    check('the shakers and pedals cards open (buttons), coming ones do not', cards[2].children[0].tagName === 'BUTTON' && cards[3].children[0].tagName === 'BUTTON' && cards[4].children[0].tagName === 'DIV');
     const bar = cards[1].children[0].children[0].children[0];
     check('the bar card draws its own 24 lights', bar.children.length === 24 && bar.dataset.shape === 'strip');
-    check('coming cards are not buttons', cards[3].children[0].tagName === 'DIV' && cards[3].children[0].attrs['aria-disabled'] === 'true');
+    check('coming cards are not buttons', cards[4].children[0].tagName === 'DIV' && cards[4].children[0].attrs['aria-disabled'] === 'true');
     check('telemetry pill live', ids['pr-tele'].attrs['data-live'] === 'true' && ids['pr-tele-text'].textContent === 'Telemetry live');
     check('two driven devices named in the strip', /MOZA wheel and DIY rev bar/.test(ids['pr-line'].textContent), ids['pr-line'].textContent);
     // filter: Haptics shows only the shakers card
     const chips = ids['pr-cats'].children;
     chips.find((c) => c.dataset.cat === 'haptics').fire('click');
     check('Haptics chip filters the grid', ids['pr-grid'].children.length === 1);
+    chips.find((c) => c.dataset.cat === 'pedals').fire('click');
+    check('Pedals chip shows the pedal haptics card', ids['pr-grid'].children.length === 1 && ids['pr-grid'].children[0].children[0].children[1].children[0].textContent === 'Pedal haptics');
     chips.find((c) => c.dataset.cat === 'all').fire('click');
     // Add a device knocks on boards when there are some to try
     ids['pr-grid'].children[5].children[0].fire('click');
@@ -310,6 +314,49 @@ function fakeBridge(state, profile, shakers) {
     check('usage noted', r.notes.includes('action:peripherals.shakers') && r.notes.includes('action:peripherals.feel') && r.notes.includes('action:peripherals.shakers-on'));
   }
 
+  console.log('\n3d) pedal haptics page (same page, other rig)');
+  {
+    const shk = fakeShakers();
+    const ped = fakeShakers(shakerState({}, PED), PED);
+    const devices = [
+      { key: '346e:1234', vid: '346e', pid: '1234', name: 'MOZA mBooster Active Pedal', port: '', support: 'planned', brand: 'MOZA Racing', note: '' },
+      { key: '30b7:1001', vid: '30b7', pid: '1001', name: 'Heusinkveld Sprint Pedals', port: '', support: 'unknown', brand: '', note: '' },
+    ];
+    const b = fakeBridge(st({ connection: { state: 'idle' }, devices }), PROFILE, shk, ped);
+    const r = boot({ bridge: b });
+    await sleep(20);
+    const ids = r.ids;
+    const card = ids['pr-grid'].children.find((li) => li.children[0].children[1].children[0].textContent === 'Pedal haptics');
+    check('pedals card says Off and what it does', card && card.children[0].children[1].children[2].children[0].textContent === 'Off' && /ABS, lock-up/.test(card.children[0].children[1].children[1].textContent));
+    card.children[0].fire('click');
+    await sleep(10);
+    check('opens the effects page for the pedals, tells the pedals service', ids['pr-fx-page'].hidden === false && ids['pr-fx-page'].attrs['data-rig'] === 'pedals' && ped.calls.some((c) => c[0] === 'page' && c[1] === true) && !shk.calls.some((c) => c[0] === 'page'));
+    check('page words are the pedals\u2019', ids['pr-fx-title'].textContent === 'Pedal haptics' && ids['pr-fx-power'].textContent === 'Pedal haptics on' && /pedal/.test(ids['pr-fx-output-label'].textContent) && /pedal effects/.test(ids['pr-fx-hint'].textContent));
+    check('layouts: brake left / throttle right first, and picked', ids['pr-fx-layout'].children[0].value === 'split' && /Brake on the left/.test(ids['pr-fx-layout'].children[0].textContent) && ids['pr-fx-layout'].value === 'split');
+    check('one row and meter per pedal effect', ids['pr-fx-list'].children.length === PED.EFFECTS.length && ids['pr-fx-meters'].children.map((m) => m.dataset.id).join() === PED.IDS.join());
+    check('motorised pedal named, plain pedals not', ids['pr-fx-found'].hidden === false && ids['pr-fx-found-list'].children.length === 1 && /Pit House/.test(ids['pr-fx-found-list'].children[0].children[1].textContent));
+    ids['pr-fx-on'].checked = true; ids['pr-fx-on'].fire('change');
+    ids['pr-fx-output'].value = 'a1'; ids['pr-fx-output'].fire('change');
+    await sleep(10);
+    check('switching on and picking go to the pedals service only', ped.calls.some((c) => c[0] === 'setConfig' && c[1].enabled === true) && ped.calls.some((c) => c[0] === 'setConfig' && c[1].deviceId === 'a1') && !shk.calls.some((c) => c[0] === 'setConfig'));
+    const tc = ids['pr-fx-list'].children.find((li) => li.dataset.id === 'tc');
+    tc.children[4].fire('click');
+    check('Feel it on the pedals', ped.calls.some((c) => c[0] === 'feel' && c[1] === 'tc'));
+    ids['pr-fx-layout'].value = 'both'; ids['pr-fx-layout'].fire('change');
+    await sleep(10);
+    check('layout change saved', ped.calls.some((c) => c[0] === 'setConfig' && c[1].layout === 'both'));
+    const pedCard = () => ids['pr-grid'].children.find((li) => li.children[0].children[1].children[0].textContent === 'Pedal haptics');
+    ids['pr-fx-back'].fire('click');
+    check('back: pedals page closed', ids['pr-gallery'].hidden === false && ped.calls.some((c) => c[0] === 'page' && c[1] === false));
+    check('pedals card now Ready on the output', pedCard().children[0].children[1].children[2].children[0].textContent === 'Ready' && /Speakers/.test(pedCard().children[0].children[1].children[1].textContent));
+    // now the shakers: the same page refills with the seat's effects and words
+    ids['pr-grid'].children.find((li) => li.children[0].children[1].children[0].textContent === 'Bass shakers').children[0].fire('click');
+    await sleep(10);
+    check('shakers page after pedals: its own rows, words, layouts, no found list', ids['pr-fx-list'].children.length === SHK.EFFECTS.length && ids['pr-fx-title'].textContent === 'Bass shakers' && ids['pr-fx-layout'].children[0].value === 'both' && ids['pr-fx-found'].hidden === true && ids['pr-fx-page'].attrs['data-rig'] === 'shakers');
+    check('shakers still off (pedal changes did not leak)', ids['pr-fx-on'].checked === false);
+    check('usage noted for pedals', r.notes.includes('action:peripherals.pedals') && r.notes.includes('action:peripherals.pedals-on'));
+  }
+
   console.log('\n4) preload bridge');
   {
     const invoked = [], on = [];
@@ -326,7 +373,7 @@ function fakeBridge(state, profile, shakers) {
     const p = api && api.peripherals;
     check('preload exposes apex.peripherals', !err && !!p, err && err.message);
     if (p) {
-      check('exact method list', JSON.stringify(Object.keys(p).sort()) === JSON.stringify(['forget', 'getProfile', 'getState', 'onState', 'preview', 'probe', 'rescan', 'resetProfile', 'saveProfile', 'setEnabled', 'shakers']));
+      check('exact method list', JSON.stringify(Object.keys(p).sort()) === JSON.stringify(['forget', 'getProfile', 'getState', 'onState', 'pedals', 'preview', 'probe', 'rescan', 'resetProfile', 'saveProfile', 'setEnabled', 'shakers']));
       p.preview('rev', { a: 1 }, 2); p.setEnabled(true); p.saveProfile({ b: 1 });
       check('channels', invoked.some((a) => a[0] === 'peripherals:preview' && a[1] === 'rev' && a[3] === 2) && invoked.some((a) => a[0] === 'peripherals:setEnabled') && invoked.some((a) => a[0] === 'peripherals:saveProfile'));
       p.probe(); p.forget('COM7');
@@ -337,6 +384,10 @@ function fakeBridge(state, profile, shakers) {
       check('shakers bridge: exact methods', JSON.stringify(Object.keys(sk).sort()) === JSON.stringify(['feel', 'getState', 'onState', 'outputs', 'page', 'setConfig']));
       sk.setConfig({ master: 3 }); sk.page(1); sk.feel('abs'); sk.onState(() => {});
       check('shakers channels', invoked.some((a) => a[0] === 'shakers:setConfig' && a[1].master === 3) && invoked.some((a) => a[0] === 'shakers:page' && a[1] === true) && invoked.some((a) => a[0] === 'shakers:feel' && a[1] === 'abs') && on.includes('shakers:state'));
+      const pd = p.pedals;
+      check('pedals bridge: same methods as shakers', JSON.stringify(Object.keys(pd).sort()) === JSON.stringify(['feel', 'getState', 'onState', 'outputs', 'page', 'setConfig']));
+      pd.setConfig({ master: 4 }); pd.page(1); pd.feel('tc'); pd.outputs(); pd.getState(); pd.onState(() => {});
+      check('pedals channels', invoked.some((a) => a[0] === 'pedals:setConfig' && a[1].master === 4) && invoked.some((a) => a[0] === 'pedals:page' && a[1] === true) && invoked.some((a) => a[0] === 'pedals:feel' && a[1] === 'tc') && invoked.some((a) => a[0] === 'pedals:outputs') && invoked.some((a) => a[0] === 'pedals:getState') && on.includes('pedals:state'));
     }
   }
 
@@ -354,10 +405,14 @@ function fakeBridge(state, profile, shakers) {
     check('server stop drops it', /disconnectStatusFeed\(\);\s*try {\s*peripheralsService\.setTelemetryPort\(null\)/.test(main));
     check('IPC + quit hold registered', /peripheralsService\.registerIpc\(ipcMain\)/.test(main) && /peripheralsService\.installQuitHooks\(app\)/.test(main));
     check('rail button hidden, no data-sims', /<button class="tab" type="button" data-tab="peripherals" hidden>/.test(html));
-    check('scripts load in order after wheel', /wheel-panel\.js"><\/script>[\s\S]{0,300}peripherals-logic\.js"><\/script>\s*<script src="\.\.\/peripherals\/shakerEngine\.js"><\/script>\s*<script src="peripherals-panel\.js">/.test(html));
-    check('shaker service wired: telemetry, IPC, closed with the main window', /shakerService\.setTelemetryPort\(config\.httpPort, config\.wsPath\)/.test(main) && /shakerService\.setTelemetryPort\(null\)/.test(main) && /shakerService\.registerIpc\(ipcMain\)/.test(main) && /mainWindow\.on\('closed'[\s\S]{0,500}shakerService\.close\(\)/.test(main));
+    check('scripts load in order after wheel', /wheel-panel\.js"><\/script>[\s\S]{0,300}peripherals-logic\.js"><\/script>\s*<script src="\.\.\/peripherals\/shakerEngine\.js"><\/script>\s*<script src="\.\.\/peripherals\/pedalEngine\.js"><\/script>\s*<script src="peripherals-panel\.js">/.test(html));
+    check('both haptic services built', /const hapticServices = \[shakerService, pedalService\]/.test(main) && /createHapticService\('shakers'\)/.test(main) && /createHapticService\('pedals'\)/.test(main));
+    check('haptic services wired: settings, telemetry, IPC, closed with the main window', /for \(const h of hapticServices\) h\.sync\(settings\)/.test(main) && /for \(const h of hapticServices\) h\.setTelemetryPort\(config\.httpPort, config\.wsPath\)/.test(main) && /for \(const h of hapticServices\) h\.setTelemetryPort\(null\)/.test(main) && /for \(const h of hapticServices\) h\.registerIpc\(ipcMain\)/.test(main) && /mainWindow\.on\('closed'[\s\S]{0,600}for \(const h of hapticServices\) \{ try \{ h\.close\(\)/.test(main));
+    check('pedals window loads the synth as the pedal rig', /loadFile\(path\.join\(__dirname, 'shakers', 'shakers\.html'\), pedals \? \{ query: \{ rig: 'pedals' \} \}/.test(main));
     check('shaker window: sandboxed, isolated, not throttled', /preload: path\.join\(__dirname, 'shakers', 'preload\.js'\)[\s\S]{0,200}contextIsolation: true[\s\S]{0,80}nodeIntegration: false[\s\S]{0,40}sandbox: true[\s\S]{0,60}backgroundThrottling: false/.test(main));
-    check('shaker settings normalised on load', /shakers: shakerEngine\.normalizeSettings\(stored\.shakers\)/.test(main));
+    check('shaker + pedal settings normalised on load', /shakers: shakerEngine\.normalizeSettings\(stored\.shakers\)/.test(main) && /pedals: pedalEngine\.normalizeSettings\(stored\.pedals\)/.test(main));
+    const synthHtml = fs.readFileSync(path.join(ROOT, 'electron', 'shakers', 'shakers.html'), 'utf8');
+    check('synth page loads both engines, shaker first', /shakerEngine\.js"><\/script>\s*<script src="\.\.\/peripherals\/pedalEngine\.js"><\/script>\s*<script src="shakers-window\.js">/.test(synthHtml));
     check('stylesheet linked', /href="peripherals-panel\.css"/.test(html));
     check('tab hidden off beta, and leaves if open', /function applyPeripheralsTabVisibility\(\)[\s\S]{0,400}showView\('dashboard'\)/.test(cp));
     check('gate applied with the others', /applyWheelTabVisibility\(\);\s*applyPeripheralsTabVisibility\(\);/.test(cp));
