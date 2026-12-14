@@ -5,6 +5,20 @@
      app until it is renamed.
 -->
 
+## 1.3.27-beta.6 — 2026-12-14
+
+Asetek SimSports bases and wheels now show up by name on the Peripherals tab.
+
+### Added
+
+- **Asetek SimSports on the Peripherals device list.** Invicta, Forte and
+  La Prima wheelbases and the La Prima steering wheel are listed by model
+  name (Windows often just calls them a game controller), and other Asetek
+  SimSports kit is listed as an Asetek wheelbase, wheel or accessory instead
+  of an unknown USB device. Their lights are still run by Asetek RaceHub;
+  Apex can't drive them yet. Asetek PC liquid coolers, which share the same
+  maker id, stay hidden. (Beta.)
+
 ## 1.3.27-beta.5 — 2026-12-14
 
 Pedal haptics: feel ABS, lock-ups and traction control through your pedals.
