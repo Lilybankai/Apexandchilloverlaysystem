@@ -58,6 +58,7 @@ function createPeripheralsService({
   let telemetryUrl = null;
   let telemetryLive = false;
   let firmwareLog = [];
+  const loggedOnce = new Set();
   let stopping = false;
   let emitTimer = null;
   let gateOpen = false; // last allowed() verdict; status() must not re-read settings from disk
@@ -174,6 +175,8 @@ function createPeripheralsService({
       emit();
     } else if (m.ev === 'log') {
       firmwareLog.push(m.text);
+      // a Fanatec base's HID layout: into the app log once, so a first test tells us what it has
+      if (/^HID collections/.test(String(m.text)) && !loggedOnce.has(m.text)) { loggedOnce.add(m.text); log(`[peripherals] ${m.port} ${m.text}`); }
       if (firmwareLog.length > 20) firmwareLog = firmwareLog.slice(-20);
     }
   }

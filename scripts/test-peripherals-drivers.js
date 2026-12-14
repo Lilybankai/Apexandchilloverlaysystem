@@ -10,6 +10,9 @@ const P = (f) => require(path.join(__dirname, '..', 'electron', 'peripherals', f
 const sh = P('simhubProtocol.js');
 const simhub = P('drivers/simhub.js');
 const mozaDrv = P('drivers/moza.js');
+const F = P('fanatecProtocol.js');
+const fanatecDrv = P('drivers/fanatec.js');
+const catalog = P('catalog.js');
 const drivers = P('drivers/index.js');
 const led = P('ledEngine.js');
 const { createLedLoop } = P('ledLoop.js');
@@ -253,7 +256,10 @@ t('drivers: who connects on their own, who waits for Find lights', () => {
   assert.strictEqual(auto(kb), undefined);
   assert.strictEqual(probe(kb), undefined);
   assert.strictEqual(probe({ ...ch340, port: '' }), undefined, 'no serial port, nothing to probe');
-  for (const d of drivers.DRIVERS) for (const k of ['id', 'label', 'serial', 'autoConnect', 'mayProbe', 'createSession']) assert.ok(k in d, `${d.id}.${k}`);
+  for (const d of drivers.DRIVERS) for (const k of ['id', 'label', d.transport === 'hid' ? 'transport' : 'serial', 'autoConnect', 'mayProbe', 'createSession']) assert.ok(k in d, `${d.id}.${k}`);
+  const fan = { vid: '0eb7', pid: '0020', port: 'HID:0eb7:0020', support: 'supported' };
+  assert.strictEqual(auto(fan), 'fanatec');
+  assert.strictEqual(probe(fan), undefined, 'a Fanatec base is never probed');
 });
 
 t('engine: one profile stretched to any bar keeps its shape', () => {
@@ -290,6 +296,156 @@ t('loop: a 16-light device gets 16-light frames, identify maps to the nearest li
   loop.preview('identify', null, 0);
   now += 10; loop.tick();
   assert.strictEqual(sent[1].indexOf(true), 0);
+});
+
+// ---- Fanatec (formats from hid-fanatecff, not yet tried on a real wheel) ----
+
+const input01 = (rim) => { const b = Buffer.alloc(34); b[0] = 0x01; b[30] = rim; return b; };
+t('fanatec: rim id from the input report, the tuning report, and nothing else', () => {
+  assert.strictEqual(F.rimFromInput(input01(0x0a)), 0x0a);
+  const st = Buffer.alloc(34); st[0] = 0x01; st[30] = 0xff; st[31] = 0x04;
+  assert.strictEqual(F.rimFromInput(st), null, 'CSL Elite status packet is not a rim');
+  assert.strictEqual(F.rimFromInput(input01(0)), null, 'no rim');
+  const tune = Buffer.alloc(64); tune[0] = 0xff; tune[1] = 0x08; tune[2] = 0x0b; tune[24] = 0x16;
+  assert.strictEqual(F.rimFromInput(tune), 0x16);
+  tune[2] = 0x03;
+  assert.strictEqual(F.rimFromInput(tune), null, 'a tuning-menu report says nothing about the rim');
+  assert.strictEqual(F.rimFromInput(Buffer.alloc(8)), null);
+  assert.strictEqual(F.rimFromInput(null), null);
+});
+
+t('fanatec: rim table layouts and light counts', () => {
+  assert.deepStrictEqual(F.rimInfo(0x0a), { id: 0x0a, name: 'ClubSport Steering Wheel Formula V2', layout: 'rgb', ledCount: 9 });
+  assert.strictEqual(F.rimInfo(0x02).layout, 'mono');
+  assert.strictEqual(F.rimInfo(0x08).ledCount, 1);
+  assert.strictEqual(F.rimInfo(0x11).ledCount, 0, 'a hub has no lights of its own');
+  assert.strictEqual(F.rimInfo(0x05), null, 'unknown id');
+});
+
+t('fanatec: BGR565 colours as the rims want them', () => {
+  assert.strictEqual(F.bgr565({ r: 0, g: 255, b: 0 }), 0x07e0, 'green');
+  assert.strictEqual(F.bgr565({ r: 255, g: 255, b: 0 }), 0x07ff, 'yellow');
+  assert.strictEqual(F.bgr565({ r: 255, g: 0, b: 0 }), 0x001f, 'red');
+  assert.strictEqual(F.bgr565({ r: 0, g: 0, b: 255 }), 0xf800, 'blue');
+  assert.strictEqual(F.bgr565(null), 0);
+});
+
+t('fanatec: rev report = ff 01 00 + 9 big-endian colours, rest zero', () => {
+  const b = F.revReport([{ r: 0, g: 255, b: 0 }, null, { r: 255, g: 0, b: 0 }]);
+  assert.strictEqual(b.length, 64);
+  assert.deepStrictEqual([...b.subarray(0, 9)], [0xff, 0x01, 0x00, 0x07, 0xe0, 0x00, 0x00, 0x00, 0x1f]);
+  assert.ok(b.subarray(21).every((x) => x === 0));
+  assert.ok(F.isRevReport(b));
+  const flags = Buffer.from(b); flags[2] = 0x01;
+  assert.ok(!F.isRevReport(flags), 'the flag-LED form is not something Apex sends');
+  const tuning = Buffer.from(b); tuning[1] = 0x03;
+  assert.ok(!F.isRevReport(tuning), 'a tuning write is refused');
+});
+
+t('fanatec: mono mask puts the left light in bit 8; stripe colour bits', () => {
+  assert.deepStrictEqual([...F.monoCommand([true])], [0xf8, 0x09, 0x08, 0x01, 0x00, 0x00, 0x00]);
+  assert.deepStrictEqual([...F.monoCommand([false, false, false, false, false, false, false, false, true])], [0xf8, 0x09, 0x08, 0x00, 0x01, 0x00, 0x00]);
+  assert.deepStrictEqual([...F.monoCommand(new Array(9).fill(true))].slice(3, 5), [0x01, 0xff]);
+  assert.deepStrictEqual([...F.stripeCommand({ r: 255, g: 255, b: 0 })].slice(3, 5), [0x01, 0x10]);
+  assert.deepStrictEqual([...F.stripeCommand(null)].slice(3, 5), [0x00, 0x00]);
+  assert.ok(F.isLedCommand(F.monoCommand([true])) && F.isLedCommand(F.stripeCommand({ r: 0, g: 0, b: 255 })));
+  for (const bad of [[0xf8, 0x09, 0x01, 0x06, 0, 0, 0], [0xf8, 0x81, 0x84, 0x03, 0, 0, 0], [0xf5, 0, 0, 0, 0, 0, 0], [0xf8, 0x09, 0x01, 0x16, 0x05, 0, 0], [0xf8, 0x13, 0xff, 0, 0, 0, 0]]) {
+    assert.ok(!F.isLedCommand(Buffer.from(bad)), `refused: ${bad.map((x) => x.toString(16)).join(' ')} (range, strength, base LEDs)`);
+  }
+});
+
+function fakeFanatec(rimSeq, { hasRev = true, hasCommand = true, failWrites = false } = {}) {
+  const sent = { cmd: [], rev: [] };
+  let now = 0;
+  let rims = [...rimSeq];
+  const io = {
+    command: (b) => { sent.cmd.push(Buffer.from(b)); return !failWrites; },
+    rev: (b) => { sent.rev.push(Buffer.from(b)); return !failWrites; },
+    input: () => { const r = rims.length > 1 ? rims.shift() : rims[0]; return r == null ? null : input01(r); },
+    hasRev, hasCommand, log() {}, sleep: async () => {}, now: () => now,
+  };
+  return { io, sent, advance(ms) { now += ms; }, setRim(r) { rims = [r]; } };
+}
+const GREEN = { r: 0, g: 255, b: 0 };
+const RED = { r: 255, g: 0, b: 0 };
+
+t('fanatec session: RGB rim lit through the rev report, only when changed (plus a 1 s repaint)', async () => {
+  const f = fakeFanatec([0x0a]);
+  const s = fanatecDrv.createSession(f.io);
+  const r = await s.start();
+  assert.ok(r.ok && r.ledCount === 9 && /Formula V2/.test(r.name), JSON.stringify(r));
+  assert.strictEqual(f.sent.cmd.length + f.sent.rev.length, 0, 'start only reads');
+  const colors = new Array(9).fill(GREEN); colors[8] = RED;
+  const lit = [true, true, true, false, false, false, false, false, false];
+  s.frame(colors, lit);
+  s.frame(colors, lit);
+  assert.strictEqual(f.sent.rev.length, 1, 'same picture not resent');
+  assert.deepStrictEqual([...f.sent.rev[0].subarray(3, 11)], [0x07, 0xe0, 0x07, 0xe0, 0x07, 0xe0, 0x00, 0x00]);
+  f.advance(1100); s.frame(colors, lit);
+  assert.strictEqual(f.sent.rev.length, 2, 'repainted after a second');
+  await s.stop();
+  assert.ok(f.sent.rev[2].subarray(3, 21).every((x) => x === 0), 'stop turns them off');
+  assert.strictEqual(f.sent.cmd.length, 0, 'an RGB rim never gets the command report');
+});
+
+t('fanatec session: one-colour rim gets the mask, stripe rim gets the top lit colour', async () => {
+  const f = fakeFanatec([0x02]);
+  const s = fanatecDrv.createSession(f.io);
+  assert.ok((await s.start()).ok);
+  s.frame(new Array(9).fill(GREEN), [true, true, false, false, false, false, false, false, false]);
+  assert.deepStrictEqual([...f.sent.cmd[0]], [0xf8, 0x09, 0x08, 0x01, 0x80, 0x00, 0x00]);
+  const g = fakeFanatec([0x08]);
+  const st = fanatecDrv.createSession(g.io);
+  const r = await st.start();
+  assert.strictEqual(r.ledCount, 1);
+  st.frame([RED], [true]);
+  assert.deepStrictEqual([...g.sent.cmd[0]].slice(3, 5), [0x00, 0x10], 'red bit');
+  st.frame([RED], [false]);
+  assert.deepStrictEqual([...g.sent.cmd[1]].slice(3, 5), [0x00, 0x00], 'off');
+});
+
+t('fanatec session: no rim, unknown rim, a hub, or no channel = nothing written', async () => {
+  for (const [rim, opts, why] of [[null, {}, /no rim/], [0x05, {}, /isn’t one Apex knows/], [0x11, {}, /no rev lights/], [0x0a, { hasRev: false }, /no light channel/]]) {
+    const f = fakeFanatec([rim], opts);
+    const s = fanatecDrv.createSession(f.io);
+    const r = await s.start();
+    assert.ok(!r.ok && why.test(r.detail), `${rim}: ${r.detail}`);
+    s.frame(new Array(9).fill(GREEN), new Array(9).fill(true));
+    await s.stop();
+    assert.strictEqual(f.sent.cmd.length + f.sent.rev.length, 0, `${rim}: nothing sent`);
+  }
+});
+
+t('fanatec session: a swapped rim or failing writes end the session', async () => {
+  const f = fakeFanatec([0x0a]);
+  const s = fanatecDrv.createSession(f.io);
+  await s.start();
+  f.advance(3100); f.setRim(0x16); s.tick(f.io.now());
+  assert.strictEqual(s.failed, 'the rim was changed');
+  const g = fakeFanatec([0x02], { failWrites: true });
+  const t2 = fanatecDrv.createSession(g.io);
+  await t2.start();
+  t2.frame(new Array(9).fill(GREEN), [true]);
+  assert.ok(/stopped taking/.test(t2.failed));
+});
+
+t('fanatec: catalogue names bases and pedals, bases get a HID port the driver takes', () => {
+  const c = catalog.classify([
+    { vid: '0eb7', pid: '0020', name: 'HID-compliant game controller' },
+    { vid: '0eb7', pid: '0020', mi: '01', name: '' },
+    { vid: '0eb7', pid: '183b', name: '' },
+    { vid: '0eb7', pid: '0e03', name: 'FANATEC CSL Elite Wheel Base' },
+  ]);
+  const by = (k) => c.find((d) => d.key === k);
+  assert.strictEqual(by('0eb7:0020').name, 'Fanatec CSL DD / DD Pro / ClubSport DD Wheel Base');
+  assert.strictEqual(by('0eb7:0020').port, 'HID:0eb7:0020');
+  assert.strictEqual(by('0eb7:0020').support, 'supported');
+  assert.ok(fanatecDrv.autoConnect(by('0eb7:0020')));
+  assert.strictEqual(by('0eb7:183b').name, 'Fanatec ClubSport Pedals V3');
+  assert.ok(!fanatecDrv.autoConnect(by('0eb7:183b')), 'pedals are not a light device');
+  assert.strictEqual(by('0eb7:0e03').name, 'FANATEC CSL Elite Wheel Base', 'a real name is kept');
+  assert.strictEqual(c.filter((d) => d.vid === '0eb7').length, 3, 'interfaces merged');
+  assert.ok(drivers.byId('fanatec') === fanatecDrv);
 });
 
 (async () => {

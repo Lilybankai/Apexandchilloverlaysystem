@@ -292,7 +292,7 @@
     renderGrid();
   }
 
-  const deviceWord = (card) => (card && card.driver === 'moza' ? 'wheel' : 'light bar');
+  const deviceWord = (card) => (card && (card.driver === 'moza' || card.driver === 'fanatec') ? 'wheel' : 'light bar');
 
   function renderDetail() {
     if (!openPort) return;
@@ -310,10 +310,12 @@
     els.identify.textContent = `Find this light on the ${deviceWord(card)}`;
     const facts = L.deviceFacts(card, state);
     els.facts.replaceChildren(...facts.flatMap(([k, val]) => [el('dt', '', k), el('dd', '', val)]));
-    els.sumDevice.textContent = [card.port, card.ledCount ? `${card.ledCount} lights` : ''].filter(Boolean).join(' · ');
+    els.sumDevice.textContent = [card.driver === 'fanatec' ? 'USB' : card.port, card.ledCount ? `${card.ledCount} lights` : ''].filter(Boolean).join(' · ');
     els.dHint.textContent = card.driver === 'moza'
       ? 'When Apex closes, the wheel gets its own light settings back.'
-      : 'Apex found this board by asking it, and connects to it by itself from now on.';
+      : card.driver === 'fanatec'
+        ? 'Turn off rev lights in FanaLab (and in the game) so they don’t fight Apex. When Apex closes it switches the lights off and hands them back.'
+        : 'Apex found this board by asking it, and connects to it by itself from now on.';
     els.forget.hidden = card.driver !== 'simhub';
     els.dLine.textContent = v.line || 'Drag to see where each light comes on. Click a light to change it.';
     renderLeds();

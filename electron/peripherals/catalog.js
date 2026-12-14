@@ -11,6 +11,8 @@
  * is hidden.
  */
 
+const F = require('./fanatecProtocol');
+
 const BRANDS = {
   '346e': { brand: 'MOZA Racing', kind: 'wheelbase' },
   '0eb7': { brand: 'Fanatec', kind: 'wheelbase' },
@@ -56,6 +58,28 @@ function asetek(d) {
   return { name, kind, note: `Asetek ${what}: its lights are run by RaceHub. Apex can’t drive them yet` };
 }
 
+/**
+ * Fanatec (0eb7): model names from the ids the Linux driver hid-fanatecff
+ * lists. A base Apex knows gets a HID:0eb7:<pid> "port" so the service runs
+ * drivers/fanatec.js on it (rev lights on the rim, through the base).
+ */
+function fanatec(d) {
+  const generic = !d.name || /^(hid-compliant|usb input device|game controller|fanatec$)/i.test(d.name);
+  if (F.BASES[d.pid]) {
+    return {
+      name: generic ? F.BASES[d.pid] : d.name, kind: 'wheelbase', support: 'supported', port: `HID:0eb7:${d.pid}`,
+      note: 'Rev lights on the rim, live from Apex (new: tell us how it goes)',
+    };
+  }
+  if (F.PEDALS[d.pid]) {
+    return {
+      name: generic ? F.PEDALS[d.pid] : d.name, kind: 'pedals', support: 'planned', port: d.port || '',
+      note: d.pid === '183b' ? 'Rumble motors: not driven by Apex yet' : 'Fanatec pedals',
+    };
+  }
+  return { name: d.name || 'Fanatec device', kind: 'accessory', support: 'planned', port: d.port || '', note: 'Fanatec device Apex can’t drive yet' };
+}
+
 // Any MOZA device with a serial port is treated as a base: the rim answering
 // a read is what proves we can drive it (see peripheralsWorker connect()).
 const NOISE = /\b(hub|keyboard|kb\b|mouse|\w*cam\b|camera|mic\b|microphone|audio|headset|speaker|disk|storage|card reader|bluetooth|bt_|wireless|receiver|ethernet|lan\b|wi-?fi|led controller|aura|rgb fusion|mystic light|polychrome)/i;
@@ -85,6 +109,10 @@ function classify(devices) {
       continue;
     }
     let support = 'planned', note = '';
+    if (d.vid === F.VID) {
+      out.push({ ...d, ...fanatec(d), brand: b.brand });
+      continue;
+    }
     if (d.vid === '2433') {
       const a = asetek(d);
       if (!a) continue;

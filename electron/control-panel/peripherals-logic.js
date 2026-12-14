@@ -57,13 +57,16 @@
       }
       case 'busy': {
         const simhub = conn.driver === 'simhub';
+        const fanatec = conn.driver === 'fanatec';
         return {
           unavailable: '',
-          chip: { text: simhub ? 'SimHub open' : 'Pit House open', tone: 'warn' },
+          chip: { text: simhub ? 'SimHub open' : fanatec ? 'In use' : 'Pit House open', tone: 'warn' },
           line: `${conn.name || target.name} found, but another app has it.`,
           banner: simhub
             ? 'SimHub is holding the light bar. Fully quit SimHub (right-click its icon by the clock, then Exit) and Apex takes over the lights within a few seconds.'
-            : 'MOZA Pit House (or SimHub) is holding the wheel. Fully quit it (right-click its icon by the clock, then Exit) and Apex takes over the lights within a few seconds.',
+            : fanatec
+              ? 'Another app is holding the Fanatec base (FanaLab or SimHub can). Fully quit it and Apex takes over the rev lights within a few seconds.'
+              : 'MOZA Pit House (or SimHub) is holding the wheel. Fully quit it (right-click its icon by the clock, then Exit) and Apex takes over the lights within a few seconds.',
         };
       }
       case 'connecting':
@@ -73,7 +76,9 @@
       default:
         return {
           unavailable: '', chip: { text: 'Waiting', tone: 'muted' },
-          line: conn.detail === 'no reply from the wheel' ? `${target.name} didn’t answer. Is a wheel fitted? Retrying…` : `${target.name} found. Connecting shortly…`,
+          line: conn.detail === 'no reply from the wheel' ? `${target.name} didn’t answer. Is a wheel fitted? Retrying…`
+            : conn.driver === 'fanatec' && conn.detail ? `${target.name}: ${conn.detail}. Checking again shortly…`
+              : `${target.name} found. Connecting shortly…`,
           banner: '',
         };
     }
@@ -143,15 +148,19 @@
     const out = [];
     const seen = new Set();
     const make = (c, d) => {
-      const driver = (c && c.driver) || d.driver || (d.vid === '346e' ? 'moza' : '');
+      const driver = (c && c.driver) || d.driver || (d.vid === '346e' ? 'moza' : d.vid === '0eb7' ? 'fanatec' : '');
       const moza = driver === 'moza';
+      const fanatec = driver === 'fanatec';
+      const wheel = moza || fanatec;
       const ledCount = (c && c.ledCount) || (moza ? LED_COUNT : 0);
-      const name = moza ? 'MOZA wheel' : (c && c.name) || d.name || 'Light bar';
+      const name = moza ? 'MOZA wheel' : (c && c.name) || (fanatec ? 'Fanatec wheel' : d.name) || 'Light bar';
       const view = deviceView(s, c ? c.port : d.port, { c, d, name });
-      const kind = moza ? 'Rev lights' : 'SimHub-compatible light bar';
-      const where = [moza && d.name ? `on ${d.name.replace(/^MOZA\s+/i, '')}` : '', (c && c.port) || d.port].filter(Boolean).join(', ');
+      const kind = wheel ? 'Rev lights' : 'SimHub-compatible light bar';
+      const port = (c && c.port) || d.port;
+      const onBase = moza && d.name ? `on ${d.name.replace(/^MOZA\s+/i, '')}` : fanatec && d.name ? `on ${d.name.replace(/^Fanatec\s+/i, '')}` : '';
+      const where = [onBase, fanatec ? 'USB' : port].filter(Boolean).join(', ');
       return {
-        port: (c && c.port) || d.port, driver, name, ledCount, shape: moza ? 'round' : 'strip',
+        port, driver, name, ledCount, shape: wheel ? 'round' : 'strip',
         state: c ? c.state : 'idle', chip: view.chip,
         line: [kind, ledCount ? `${ledCount} lights` : '', where].filter(Boolean).join(' · '),
         now: view.line,
@@ -186,8 +195,9 @@
     if (!card) return [];
     const conns = Array.isArray(state && state.connections) ? state.connections : [];
     const c = conns.find((x) => x && x.port === card.port) || {};
-    const facts = [['Port', card.port || '—'], ['Lights', card.ledCount ? String(card.ledCount) : 'not known yet']];
-    facts.push(['Talks through', card.driver === 'moza' ? 'the MOZA base (Pit House closed)' : card.driver === 'simhub' ? 'SimHub firmware (SimHub closed)' : '—']);
+    const fanatec = card.driver === 'fanatec';
+    const facts = [['Port', fanatec ? 'USB (through the base)' : card.port || '—'], ['Lights', card.ledCount ? String(card.ledCount) : 'not known yet']];
+    facts.push(['Talks through', card.driver === 'moza' ? 'the MOZA base (Pit House closed)' : card.driver === 'simhub' ? 'SimHub firmware (SimHub closed)' : fanatec ? 'the Fanatec base (new: not tried on every rim yet)' : '—']);
     if (c.detail) facts.push(['Last word', c.detail]);
     return facts;
   }

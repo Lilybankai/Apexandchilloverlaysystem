@@ -6,10 +6,12 @@
  *
  * A driver:
  *   id, label            'moza', 'MOZA wheel'
- *   serial               { baud, dtr, rts } used to open the port
+ *   serial               { baud, dtr, rts } used to open the port (serial drivers)
+ *   transport            'hid' for a USB HID device (hidPort.js; port = HID:<vid>:<pid>)
  *   autoConnect(device)  true = safe to connect without asking (we know what it is)
  *   mayProbe(device)     true = worth a handshake when the user asks us to look
- *   createSession(io)    io = { write(buf) -> bool, log(text), sleep(ms), now() }
+ *   createSession(io)    serial: io = { write(buf) -> bool, log(text), sleep(ms), now() }
+ *                        hid:    io = { command(b), rev(b), input(), hasCommand, hasRev, log, sleep, now }
  *
  * A session:
  *   async start()        -> { ok: true, ledCount, name, detail } | { ok: false, detail }
@@ -21,8 +23,9 @@
  */
 const moza = require('./moza');
 const simhub = require('./simhub');
+const fanatec = require('./fanatec');
 
-const DRIVERS = [moza, simhub];
+const DRIVERS = [moza, simhub, fanatec];
 const byId = (id) => DRIVERS.find((d) => d.id === id) || null;
 
 module.exports = { DRIVERS, byId };

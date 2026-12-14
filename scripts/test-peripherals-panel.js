@@ -39,6 +39,16 @@ console.log('\n1) status words');
   check('two devices driven are both named', /MOZA wheel and DIY bar/.test(two.line));
   check('a maybe-board is listed with the known ones', L.groupDevices([{ support: 'probe' }, { support: 'unknown' }]).known.length === 1 && L.SUPPORT_TEXT.probe === 'Maybe');
   check('silent wheel says so', /didn’t answer/.test(L.statusView(st({ connection: { state: 'idle', detail: 'no reply from the wheel' } })).line));
+  const fanBase = { key: '0eb7:0020', vid: '0eb7', pid: '0020', name: 'Fanatec CSL DD / DD Pro / ClubSport DD Wheel Base', port: 'HID:0eb7:0020', support: 'supported', kind: 'wheelbase' };
+  const fanBusy = L.statusView(st({ target: fanBase, connection: { state: 'busy', driver: 'fanatec', port: fanBase.port } }));
+  check('Fanatec held by another app names FanaLab, not Pit House', /FanaLab/.test(fanBusy.banner) && !/Pit House/.test(fanBusy.banner + fanBusy.chip.text));
+  check('Fanatec says why it isn’t lit (e.g. a hub with no lights)', /has no rev lights/.test(L.statusView(st({ target: fanBase, connection: { state: 'idle', driver: 'fanatec', detail: 'ClubSport Universal Hub has no rev lights of its own' } })).line));
+  const fanCard = L.deviceCards({ devices: [fanBase], connections: [] })[0];
+  check('Fanatec base before connecting: a round wheel card, on its base, no HID path shown', fanCard && fanCard.driver === 'fanatec' && fanCard.shape === 'round' && /^Rev lights · on CSL DD .*, USB$/.test(fanCard.line) && !/HID:/.test(fanCard.line));
+  const fanOn = L.deviceCards({ devices: [fanBase], connections: [{ port: fanBase.port, driver: 'fanatec', state: 'connected', name: 'Fanatec ClubSport Steering Wheel Formula V2', ledCount: 9 }] })[0];
+  check('Fanatec connected: the rim’s name and its 9 lights', fanOn.name === 'Fanatec ClubSport Steering Wheel Formula V2' && /9 lights/.test(fanOn.line));
+  const fanFacts = Object.fromEntries(L.deviceFacts(fanOn, { devices: [fanBase], connections: [] }));
+  check('Fanatec facts: through the base, over USB', /Fanatec base/.test(fanFacts['Talks through']) && /USB/.test(fanFacts.Port));
 }
 
 console.log('\n2) lit lights + device list');
@@ -421,6 +431,12 @@ function fakeBridge(state, profile, shakers, pedals) {
     const wk = fs.readFileSync(path.join(ROOT, 'electron', 'peripherals', 'peripheralsWorker.js'), 'utf8');
     check('no sync child processes in the service or worker', !/spawnSync|execSync|execFileSync/.test(svc + wk));
     check('worker never asks a device for strings (no HidD_ calls)', !/HidD_/.test(wk));
+    const hidSrc = fs.readFileSync(path.join(ROOT, 'electron', 'peripherals', 'hidPort.js'), 'utf8');
+    check('HID layer never asks a device for strings', !/HidD_Get\w*String|HidD_GetFeature|HidD_SetFeature/.test(hidSrc));
+    check('HID layer only lists Fanatec devices', /const FANATEC = \/vid_0eb7&pid_/.test(hidSrc) && /FANATEC\.exec\(path\)/.test(hidSrc));
+    check('HID writes are timed and cancelled', /WaitForSingleObject\(ev, timeoutMs\)/.test(hidSrc) && /CancelIoEx/.test(hidSrc));
+    const fan = fs.readFileSync(path.join(ROOT, 'electron', 'peripherals', 'drivers', 'fanatec.js'), 'utf8');
+    check('Fanatec driver checks every write against the LED forms', /F\.isRevReport\(bytes\) && io\.rev\(bytes\)/.test(fan) && /F\.isLedCommand\(bytes\) && io\.command\(bytes\)/.test(fan) && (fan.match(/io\.(rev|command)\(/g) || []).length === 2);
     for (const f of ['peripherals-panel.js', 'peripherals-logic.js']) {
       check(`${f}: no colour literals`, !/['"`]#[0-9a-f]{3,8}['"`]/i.test(fs.readFileSync(path.join(CP, f), 'utf8')));
     }

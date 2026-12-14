@@ -5,7 +5,8 @@
  *    USB control transfer and nothing a wedged device can block on; see the
  *    2026-08-28 TONOR-mic stall)
  *  - serial ports, one session per connected device, each run by a driver
- *    (drivers/: MOZA, SimHub-compatible bars)
+ *    (drivers/: MOZA, SimHub-compatible bars), and Fanatec bases over USB HID
+ *    (hidPort.js; their "port" is HID:0eb7:<pid>)
  *  - one 30 Hz light loop per device, fed by this worker's own client of the
  *    app's telemetry WS (like the engineer's), so main never parses frames at
  *    30 Hz (main's status feed deliberately parses at ~4 Hz)
@@ -28,6 +29,7 @@
  */
 const { parentPort } = require('worker_threads');
 const serial = require('./serialPort');
+const hidPort = require('./hidPort');
 const drivers = require('./drivers');
 const { createLedLoop } = require('./ledLoop');
 
@@ -148,15 +150,17 @@ async function connect(portName, driverId) {
   if (have && have.driver.id === driverId && have.state !== 'stopping') { if (have.state === 'connected') status(portName, driverId, 'connected', '', { name: have.name, ledCount: have.loop.ledCount }); return; }
   if (have) await disconnect(portName);
   status(portName, driverId, 'connecting');
-  const r = serial.open(portName, driver.serial);
+  const hid = driver.transport === 'hid';
+  const hidPid = hid ? (/^HID:[0-9a-f]{4}:([0-9a-f]{4})$/i.exec(portName) || [])[1] : '';
+  if (hid && !hidPid) { status(portName, driverId, 'error', 'not a HID device'); return; }
+  const r = hid ? hidPort.open(hidPid) : serial.open(portName, driver.serial);
   if (r.err) { status(portName, driverId, r.err === 'busy' ? 'busy' : 'error', r.err); return; }
   const port = r.port;
-  const io = {
-    write: (b) => port.write(b),
-    log: (text) => post({ ev: 'log', port: portName, text }),
-    sleep,
-    now: () => Date.now(),
-  };
+  const base = { log: (text) => post({ ev: 'log', port: portName, text }), sleep, now: () => Date.now() };
+  const io = hid
+    ? { ...base, command: (b) => port.command(b), rev: (b) => port.rev(b), input: () => port.input(), hasCommand: port.hasCommand, hasRev: port.hasRev }
+    : { ...base, write: (b) => port.write(b) };
+  if (hid) base.log(`HID collections: ${port.describe}`);
   const s = { port, driver, session: driver.createSession(io), loop: null, state: 'starting', name: '' };
   live.set(portName, s);
   ensureTimers();
