@@ -1,40 +1,52 @@
 /* =========================================================================
  * peripherals-panel.css — the Peripherals tab (beta)
  * -------------------------------------------------------------------------
- * Built from the panel's own parts (.card, .chip, .switch, .btn,
- * .field__range). New here: the LED bar, the per-light editor row, the
- * override rows and the device list. No blur, no images.
+ * The gallery and the device page reuse the Overlays/VR parts in hub.css
+ * (.ovg, .ovtile, .ovd, .vrg__strip); this file adds only what is
+ * Peripherals' own: the light bars (on cards and on the device page), the
+ * light editor, the override rows and the device list. No blur, no images.
  * ========================================================================= */
 
 [data-view="peripherals"] .view__title .chip { margin-left: 8px; vertical-align: middle; }
 
 .pr-body { display: flex; flex-direction: column; gap: 16px; }
+/* .ovg / .ovd set display, which beats [hidden]: one page at a time. */
+.prg[hidden], .prd[hidden], .pr-body[hidden] { display: none; }
 
 .pr .chip[data-tone="ok"] { color: var(--ok); border-color: rgba(53, 208, 127, 0.45); background: rgba(53, 208, 127, 0.1); }
 .pr .chip[data-tone="warn"] { color: var(--warn); border-color: rgba(255, 176, 32, 0.45); background: rgba(255, 176, 32, 0.1); }
 .pr .chip[data-tone="bad"] { color: var(--bad); border-color: rgba(255, 84, 112, 0.45); background: rgba(255, 84, 112, 0.1); }
 
-.pr-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
-.pr-card-head .card__title { margin: 0; }
-.pr-card-head > .btn { margin-left: auto; }
+.pr-card-head { display: flex; align-items: center; gap: 12px; }
+.pr-card-head > .btn { margin-left: auto; flex: none; }
 .pr-saved { color: var(--text-3); font-size: 12px; margin-left: auto; }
 .pr-saved + .btn { margin-left: 8px; }
 
-/* ------------------------------ status ------------------------------ */
+/* ------------------------------ gallery ------------------------------ */
 
-.pr-status { position: relative; overflow: hidden; }
-.pr-status::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: linear-gradient(180deg, var(--cyan), var(--purple));
+.pr-tele {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 4px 11px; border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--text-2); font-size: 12px; font-weight: 600;
 }
-.pr-status__top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.pr-status__line { margin: 0; color: var(--text-2); flex: 1 1 260px; }
+.pr-tele__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+.pr-tele[data-live="true"] { color: var(--ok); border-color: rgba(53, 208, 127, 0.45); background: rgba(53, 208, 127, 0.1); }
+.pr-tele[data-live="true"] .pr-tele__dot { background: var(--ok); }
+
+.prg__strip { grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); }
+@media (max-width: 900px) { .prg__strip { grid-template-columns: minmax(0, 1fr); } }
+.prg__power { min-height: 68px; }
+.prg__now {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  min-width: 0; padding: 12px 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.pr-status__line { margin: 0; color: var(--text-2); flex: 1 1 260px; line-height: 1.45; }
+
 .pr-banner {
   display: flex; align-items: flex-start; gap: 10px;
-  margin-top: 12px; padding: 10px 12px;
+  padding: 10px 12px;
   border: 1px solid rgba(255, 176, 32, 0.45);
   background: rgba(255, 176, 32, 0.08);
   border-radius: var(--radius-sm);
@@ -42,48 +54,136 @@
 }
 .pr-banner .icon { color: var(--warn); flex: none; margin-top: 2px; }
 
-/* ------------------------------ LED bar ------------------------------ */
+/* The card picture: the device's own bar, at the Try-it RPM. */
+.prg__stage { display: flex; align-items: center; justify-content: center; }
+.prg__bar {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 7px;
+  padding: 11px 16px;
+  background: rgba(4, 6, 10, 0.92);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  max-width: 88%;
+}
+.prg__bar[data-shape="strip"] { border-radius: 6px; gap: 3px; padding: 8px 10px; }
+.prg__led {
+  --led: currentColor;
+  width: 13px; height: 13px; flex: none;
+  border-radius: 50%;
+  background: var(--led);
+  opacity: 0.16;
+}
+.prg__bar[data-shape="strip"] .prg__led { width: 8px; height: 17px; border-radius: 2px; }
+.prg__bar[data-many="true"] .prg__led { width: 5px; }
+.prg__led[data-lit="true"] { opacity: 1; box-shadow: 0 0 9px var(--led); }
+
+.prg__soon { cursor: default; }
+.prg__soon:hover { border-color: var(--line); transform: none; }
+.prg__soon .ovtile__name { color: var(--text-2); }
+.prg__add { background: transparent; border-style: dashed; }
+.prg__glyph .icon { width: 38px; height: 38px; }
+.prtile .ovpill[data-tone="warn"] { color: var(--warn); border-color: rgba(255, 176, 32, 0.45); }
+.prtile .ovpill[data-tone="bad"] { color: var(--bad); border-color: rgba(255, 84, 112, 0.45); }
+.prtile .ovpill[data-tone="ok"] { color: var(--ok); border-color: rgba(53, 208, 127, 0.45); background: rgba(53, 208, 127, 0.1); }
+
+/* Everything plugged in (folded) */
+.pr-devices { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.pr-devices__head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 13px 14px; cursor: pointer;
+  font-family: var(--font-display); font-weight: 700; font-size: 14px; letter-spacing: 0.02em;
+  list-style: none;
+}
+.pr-devices__head::-webkit-details-marker { display: none; }
+.pr-devices__head:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.pr-devices__body { padding: 0 14px 14px; }
+.pr-devices__body .card__desc { margin: 0; flex: 1 1 auto; }
+
+/* ---------------------------- device page ---------------------------- */
+
+.prd__head { display: flex; align-items: flex-start; gap: 14px; }
+.prd__head > div { flex: 1 1 auto; min-width: 0; }
+.prd__head .chip { margin-top: 6px; flex: none; }
+
+.prd__stage {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  min-height: 320px;
+  padding: 36px 24px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse at 50% 115%, rgba(48, 155, 225, 0.16) 0%, rgba(6, 10, 18, 0) 62%), var(--panel);
+}
+.prd__caption { margin: 0; text-align: center; color: var(--text-2); }
 
 .pr-leds {
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 10px;
-  max-width: 560px;
-  margin: 14px 0 10px;
-  padding: 14px 16px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  max-width: 100%;
+  padding: 16px 22px;
+  background: rgba(4, 6, 10, 0.92);
+  border: 1px solid var(--line-2);
   border-radius: 999px;
 }
+.pr-leds[data-shape="strip"] { border-radius: 8px; gap: 5px; padding: 12px 14px; flex-wrap: wrap; }
 .pr-led {
   --led: currentColor;
-  aspect-ratio: 1;
-  width: 100%;
+  width: 34px; height: 34px; flex: none;
   border-radius: 50%;
   border: 2px solid transparent;
   background: var(--led);
-  opacity: 0.22;
+  opacity: 0.2;
   cursor: pointer;
   padding: 0;
   transition: opacity 80ms linear, box-shadow 80ms linear;
 }
-.pr-led[data-lit="true"] { opacity: 1; box-shadow: 0 0 12px var(--led); }
-.pr-led[aria-pressed="true"] { border-color: var(--text); }
-.pr-led:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.pr-leds[data-shape="strip"] .pr-led { width: 16px; height: 34px; border-radius: 3px; }
+.pr-leds[data-many="true"] .pr-led { width: 11px; }
+.pr-led[data-lit="true"] { opacity: 1; box-shadow: 0 0 16px var(--led); }
+.pr-led[aria-pressed="true"] { border-color: var(--text); outline: 2px solid rgba(244, 246, 251, 0.35); outline-offset: 3px; }
+.pr-led:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 
-.pr-sim { display: flex; align-items: center; gap: 12px; max-width: 560px; }
-.pr-sim__label, .pr-previews__label { color: var(--text-3); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.pr-sim { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 560px; }
+.pr-sim__label, .pr-previews__label { color: var(--text-2); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
 .pr-sim input { flex: 1; }
 .pr-sim__value { font-family: var(--font-mono); color: var(--text-2); min-width: 48px; text-align: right; }
 
-.pr-led-edit, .pr-row, .pr-ov, .pr-previews {
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-  margin-top: 10px;
+.pr-previews { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.pr-previews__label { margin-right: 4px; }
+
+/* the selected light */
+.prd__light {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
 }
-.pr-led-edit__name { font-family: var(--font-display); color: var(--text); min-width: 64px; }
-.pr-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.prd__light-title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.02em; }
+.prd__light-row { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-end; }
+.prd__light .field__hint { margin: 0; }
+.prd__identify { align-self: flex-start; }
+.pr-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.pr-swatch {
+  --swatch: currentColor;
+  width: 28px; height: 28px; padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2);
+  background: var(--swatch);
+  cursor: pointer;
+}
+.pr-swatch[aria-pressed="true"] { border: 2px solid var(--text); }
+.pr-swatch:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+.prd__sum { margin-left: auto; margin-right: 8px; color: var(--text-2); font-size: 12.5px; font-weight: 400; }
+.ovd__sec-head .prd__sum + .ovd__sec-chev { margin-left: 0; }
+
+.prd__facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.prd__facts dt { color: var(--text-2); }
+.prd__facts dd { margin: 0; color: var(--text); }
+
+/* ------------------------------ controls ------------------------------ */
+
+.pr-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; }
+.pr-field--col { flex-direction: column; align-items: flex-start; }
 .pr-num {
   width: 64px;
   background: var(--panel-2);
@@ -98,14 +198,16 @@
   border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding: 4px 6px;
 }
 .pr input[type="color"] {
-  width: 34px; height: 26px; padding: 0;
+  width: 34px; height: 28px; padding: 0;
   border: 1px solid var(--line-2); border-radius: var(--radius-sm);
   background: transparent; cursor: pointer;
 }
 .pr input[type="color"]:disabled { opacity: 0.35; cursor: default; }
 
-.pr-ov .ingame-switch { min-width: 170px; }
-.pr-ov__hint { color: var(--text-3); flex: 1 1 200px; }
+.pr-ov { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
+.pr-ov:first-of-type { border-top: 0; }
+.pr-ov .ingame-switch { min-width: 160px; }
+.pr-ov__hint { color: var(--text-2); font-size: 12.5px; flex: 1 1 160px; }
 .pr-ov .pr-select { flex: 0 0 auto; margin-right: auto; }
 
 /* ------------------------------ devices ------------------------------ */
@@ -121,10 +223,10 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
-.pr-dev--empty { display: block; color: var(--text-3); }
+.pr-dev--empty { display: block; color: var(--text-2); }
 .pr-dev__name { grid-area: name; color: var(--text); font-weight: 600; }
 .pr-dev__chip { grid-area: chip; justify-self: end; }
-.pr-dev__meta { grid-area: meta; color: var(--text-3); font-family: var(--font-mono); font-size: 12px; }
+.pr-dev__meta { grid-area: meta; color: var(--text-2); font-family: var(--font-mono); font-size: 12px; }
 .pr-dev__note { grid-area: note; color: var(--text-2); font-size: 13px; }
 .pr-other { margin-top: 12px; color: var(--text-2); }
 .pr-other summary { cursor: pointer; }

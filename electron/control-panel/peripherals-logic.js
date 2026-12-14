@@ -104,5 +104,102 @@
     return list.map((d) => `${d.name} [${d.vid}:${d.pid}]${d.port ? ` ${d.port}` : ''} — ${SUPPORT_TEXT[d.support] || d.support}`).join('\n');
   }
 
-  return { LED_COUNT, REASONS, statusView, litMask, groupDevices, devicesText, SUPPORT_TEXT, SUPPORT_TONE };
+  /**
+   * The editor's 10-light bar stretched to a device's n lights, the same way
+   * the light engine does it (electron/peripherals/ledEngine.js fitBar):
+   * colours from the nearest editor light, switch-on points interpolated.
+   */
+  function fitBar(profile, n) {
+    const src = profile && profile.rpm ? profile.rpm : { colors: [], thresholds: [] };
+    const count = Number.isInteger(n) && n > 0 ? Math.min(256, n) : LED_COUNT;
+    if (count === LED_COUNT) return { colors: src.colors.slice(), thresholds: src.thresholds.slice().map(Number) };
+    const colors = [], thresholds = [];
+    for (let i = 0; i < count; i++) {
+      const pos = count === 1 ? LED_COUNT - 1 : (i * (LED_COUNT - 1)) / (count - 1);
+      const lo = Math.floor(pos), hi = Math.min(LED_COUNT - 1, lo + 1), f = pos - lo;
+      colors.push(src.colors[Math.round(pos)]);
+      const a = Number(src.thresholds[lo]), b = Number(src.thresholds[hi]);
+      thresholds.push(Math.round((a + (b - a) * f) * 10) / 10);
+    }
+    return { colors, thresholds };
+  }
+
+  /** Which of a device's n lights stand for editor light `sel` (0..9). */
+  const editorIndex = (k, n) => (n === LED_COUNT ? k : n <= 1 ? LED_COUNT - 1 : Math.round((k * (LED_COUNT - 1)) / (n - 1)));
+
+  const COMING = [
+    { id: 'haptics', category: 'haptics', icon: 'audio-waveform', name: 'Bass shakers', line: 'Gear shifts, kerbs, ABS and impacts you feel through the seat.' },
+    { id: 'pedals', category: 'pedals', icon: 'move-vertical', name: 'Active pedals', line: 'ABS pulse, lock-up and wheelspin in your feet.' },
+    { id: 'screens', category: 'screens', icon: 'monitor', name: 'Wheel screens', line: 'Dash pages on wheels with a display, from the same widgets as the overlays.' },
+  ];
+  const CATEGORIES = [
+    { id: 'all', label: 'All' }, { id: 'lights', label: 'Lights' }, { id: 'haptics', label: 'Haptics' },
+    { id: 'pedals', label: 'Pedals' }, { id: 'screens', label: 'Screens' },
+  ];
+
+  /** One card per light device: connected (or trying), or a supported device switched off. */
+  function deviceCards(state) {
+    const s = state || {};
+    const conns = Array.isArray(s.connections) ? s.connections : [];
+    const devs = Array.isArray(s.devices) ? s.devices : [];
+    const out = [];
+    const seen = new Set();
+    const make = (c, d) => {
+      const driver = (c && c.driver) || d.driver || (d.vid === '346e' ? 'moza' : '');
+      const moza = driver === 'moza';
+      const ledCount = (c && c.ledCount) || (moza ? LED_COUNT : 0);
+      const name = moza ? 'MOZA wheel' : (c && c.name) || d.name || 'Light bar';
+      const view = deviceView(s, c ? c.port : d.port, { c, d, name });
+      const kind = moza ? 'Rev lights' : 'SimHub-compatible light bar';
+      const where = [moza && d.name ? `on ${d.name.replace(/^MOZA\s+/i, '')}` : '', (c && c.port) || d.port].filter(Boolean).join(', ');
+      return {
+        port: (c && c.port) || d.port, driver, name, ledCount, shape: moza ? 'round' : 'strip',
+        state: c ? c.state : 'idle', chip: view.chip,
+        line: [kind, ledCount ? `${ledCount} lights` : '', where].filter(Boolean).join(' · '),
+        now: view.line,
+      };
+    };
+    for (const c of conns) {
+      if (!c || !c.port) continue;
+      seen.add(c.port);
+      out.push(make(c, devs.find((x) => x.port === c.port) || {}));
+    }
+    for (const d of devs) if (d && d.support === 'supported' && d.port && !seen.has(d.port)) out.push(make(null, d));
+    return out;
+  }
+
+  /** statusView for one device, by port. */
+  function deviceView(state, port, known) {
+    const s = state || {};
+    const conns = Array.isArray(s.connections) ? s.connections : [];
+    const c = (known && known.c) || conns.find((x) => x && x.port === port) || null;
+    const d = (known && known.d) || (Array.isArray(s.devices) ? s.devices : []).find((x) => x && x.port === port) || {};
+    const name = (known && known.name) || (c && c.name) || d.name || 'Your device';
+    return statusView({
+      ...s,
+      connection: c ? { ...c, name } : { state: 'idle', detail: '', port, name },
+      connections: c && c.state === 'connected' ? [{ ...c, name }] : [],
+      target: { name, port },
+    });
+  }
+
+  /** The Device section's facts, as [label, value] pairs. */
+  function deviceFacts(card, state) {
+    if (!card) return [];
+    const conns = Array.isArray(state && state.connections) ? state.connections : [];
+    const c = conns.find((x) => x && x.port === card.port) || {};
+    const facts = [['Port', card.port || '—'], ['Lights', card.ledCount ? String(card.ledCount) : 'not known yet']];
+    facts.push(['Talks through', card.driver === 'moza' ? 'the MOZA base (Pit House closed)' : card.driver === 'simhub' ? 'SimHub firmware (SimHub closed)' : '—']);
+    if (c.detail) facts.push(['Last word', c.detail]);
+    return facts;
+  }
+
+  function telemetryText(state) {
+    return state && state.telemetry ? 'Telemetry live' : 'No telemetry';
+  }
+
+  return {
+    LED_COUNT, REASONS, statusView, litMask, groupDevices, devicesText, SUPPORT_TEXT, SUPPORT_TONE,
+    fitBar, editorIndex, deviceCards, deviceView, deviceFacts, telemetryText, COMING, CATEGORIES,
+  };
 });

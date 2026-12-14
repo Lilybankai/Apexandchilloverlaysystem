@@ -163,6 +163,9 @@
     'steering-wheel':
       '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M12 14v8"/><path d="M10 12.5 2.3 10"/><path d="m14 12.5 7.7-2.5"/>',
     // Peripherals tab: a shift-light bar, five LEDs on a strip.
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    'audio-waveform':
+      '<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/>',
     'shift-lights':
       '<rect x="2" y="8" width="20" height="8" rx="2"/><circle cx="6" cy="12" r="1.2"/><circle cx="9.5" cy="12" r="1.2"/><circle cx="14.5" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
     orbit:

@@ -1,12 +1,18 @@
 /* =========================================================================
  * peripherals-panel.js — the Peripherals tab (beta)
  * -------------------------------------------------------------------------
+ * Built like the Overlays and VR tabs: a GALLERY of the devices on the rig
+ * (light devices Apex drives, plus what is coming: shakers, pedals, screens),
+ * then one DEVICE PAGE per device with its lights live on the left and the
+ * settings folded on the right.
+ *
  * Talks to main through window.apex.peripherals (preload.js); main runs
  * electron/peripherals/service.js, which keeps the hardware and the 30 Hz
  * light loop in a worker. This page only shows status, edits the light
- * profile (saved as you go) and asks for previews on the wheel.
+ * profile (saved as you go; one profile, stretched to each device's lights)
+ * and asks for previews on the hardware.
  * No colour literals in this file (test-panel-parity reads them as ids):
- * every colour comes from the saved profile.
+ * every colour comes from the saved profile and its defaults.
  * ========================================================================= */
 (function () {
   'use strict';
@@ -15,24 +21,33 @@
   if (!L || !view) return;
   const api = window.apex && window.apex.peripherals;
   const $ = (id) => document.getElementById(id);
+  const icon = (name) => (typeof window.apexIcon === 'function' ? window.apexIcon(name) : '');
 
   const els = {
     unavail: $('pr-unavail'), unavailText: $('pr-unavail-text'), body: $('pr-body'),
-    toggle: $('pr-toggle'), chip: $('pr-chip'), line: $('pr-line'), rescan: $('pr-rescan'),
+    gallery: $('pr-gallery'), detail: $('pr-device-page'),
+    toggle: $('pr-toggle'), chip: $('pr-chip'), line: $('pr-line'), rescan: $('pr-rescan'), find: $('pr-find'),
     banner: $('pr-banner'), bannerText: $('pr-banner-text'),
+    tele: $('pr-tele'), teleText: $('pr-tele-text'), cats: $('pr-cats'), grid: $('pr-grid'),
+    devSummary: $('pr-dev-summary'), copy: $('pr-copy'),
+    devList: $('pr-dev-list'), otherList: $('pr-other-list'), otherSummary: $('pr-other-summary'), other: $('pr-other'),
+    back: $('pr-back'), dTitle: $('pr-d-title'), dDesc: $('pr-d-desc'), dChip: $('pr-d-chip'), dLine: $('pr-d-line'),
+    dBanner: $('pr-d-banner'), dBannerText: $('pr-d-banner-text'),
     saved: $('pr-saved'), reset: $('pr-reset'), leds: $('pr-leds'),
     simRpm: $('pr-sim-rpm'), simValue: $('pr-sim-value'),
-    ledName: $('pr-led-name'), ledColor: $('pr-led-color'), ledAt: $('pr-led-at'), identify: $('pr-identify'),
+    ledName: $('pr-led-name'), swatches: $('pr-swatches'), ledColor: $('pr-led-color'), ledAt: $('pr-led-at'), identify: $('pr-identify'),
     shiftOn: $('pr-shift-on'), shiftAt: $('pr-shift-at'), shiftOwn: $('pr-shift-own'), shiftColor: $('pr-shift-color'),
     blueOn: $('pr-blue-on'), blueColor: $('pr-blue-color'),
     yellowOn: $('pr-yellow-on'), yellowColor: $('pr-yellow-color'),
     pitOn: $('pr-pit-on'), pitStyle: $('pr-pit-style'), pitColor: $('pr-pit-color'),
     cheqOn: $('pr-cheq-on'), cheqColor: $('pr-cheq-color'),
-    previews: $('pr-previews'), copy: $('pr-copy'), find: $('pr-find'),
-    devList: $('pr-dev-list'), otherList: $('pr-other-list'), otherSummary: $('pr-other-summary'), other: $('pr-other'),
+    previews: $('pr-previews'), previewsLabel: $('pr-previews-label'),
+    sumShift: $('pr-sum-shift'), sumFlags: $('pr-sum-flags'), sumPit: $('pr-sum-pit'), sumDevice: $('pr-sum-device'),
+    facts: $('pr-d-facts'), dHint: $('pr-d-hint'), forget: $('pr-forget'),
   };
 
   const note = (slug) => { try { window.APEX_FEATURE_CATALOG && window.APEX_FEATURE_CATALOG.note(slug); } catch { /* never */ } };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
   if (!api) {
     els.body.hidden = true;
@@ -45,11 +60,17 @@
   let state = null;
   let profile = null;
   let defaults = null;
-  let selected = 0;
+  let selected = 0;          // editor light 0..9
+  let openPort = '';         // device page open for this port ('' = gallery)
+  let openCard = null;       // last known card for it (kept if it unplugs)
+  let filter = 'all';
   let unsubscribe = null;
   let saveTimer = null;
   let savedTimer = null;
   let devicesKey = '';
+  let gridKey = '';
+
+  const pct = () => { const v = Number(els.simRpm && els.simRpm.value); return Number.isFinite(v) ? v : 92; };
 
   // ---------------------------------------------------------------- status
 
@@ -65,40 +86,134 @@
     els.line.textContent = v.line;
     els.banner.hidden = !v.banner;
     els.bannerText.textContent = v.banner;
+    if (els.tele) {
+      els.tele.setAttribute('data-live', state && state.telemetry ? 'true' : 'false');
+      els.teleText.textContent = L.telemetryText(state);
+    }
     if (els.find) {
       els.find.hidden = !(state && (state.canProbe || state.probing));
       els.find.disabled = !!(state && state.probing);
       els.find.textContent = state && state.probing ? 'Looking…' : 'Find lights';
     }
+    renderGrid();
     renderDevices();
+    if (openPort) renderDetail();
   }
 
-  function deviceRow(d) {
-    const li = document.createElement('li');
-    li.className = 'pr-dev';
-    const name = document.createElement('span');
-    name.className = 'pr-dev__name';
-    name.textContent = d.name;
-    const meta = document.createElement('span');
-    meta.className = 'pr-dev__meta';
-    meta.textContent = [d.brand, `${d.vid}:${d.pid}`, d.port].filter(Boolean).join(' · ');
-    const chip = document.createElement('span');
-    chip.className = 'chip pr-dev__chip';
-    chip.setAttribute('data-tone', L.SUPPORT_TONE[d.support] || 'muted');
-    chip.textContent = L.SUPPORT_TEXT[d.support] || d.support;
-    const noteEl = document.createElement('span');
-    noteEl.className = 'pr-dev__note';
-    noteEl.textContent = d.note || '';
-    li.append(name, chip, meta, noteEl);
-    if (d.driver === 'simhub' && d.support === 'supported' && d.port) {
-      const stop = document.createElement('button');
-      stop.type = 'button';
-      stop.className = 'btn btn--ghost btn--sm pr-dev__forget';
-      stop.textContent = 'Stop using';
-      stop.title = 'Apex stops driving this board and won’t connect to it again';
-      stop.addEventListener('click', () => { api.forget(d.port).then(onState, () => {}); });
-      li.append(stop);
+  // ---------------------------------------------------------------- gallery
+
+  function renderChips() {
+    if (!els.cats || els.cats.children.length) return;
+    const btns = L.CATEGORIES.map((c) => {
+      const b = el('button', 'ovg__chip', c.label);
+      b.type = 'button';
+      b.dataset.cat = c.id;
+      b.setAttribute('aria-pressed', String(c.id === filter));
+      b.addEventListener('click', () => {
+        filter = c.id;
+        for (const x of btns) x.setAttribute('aria-pressed', String(x.dataset.cat === filter));
+        gridKey = '';
+        renderGrid();
+      });
+      return b;
+    });
+    els.cats.replaceChildren(...btns);
+  }
+
+  /** A row of lights as the device shows them at the Try-it RPM. */
+  function barPicture(card) {
+    const n = card.ledCount || (card.shape === 'round' ? L.LED_COUNT : 16);
+    const bar = el('span', 'prg__bar');
+    bar.dataset.shape = card.shape;
+    bar.dataset.many = n > 16 ? 'true' : 'false';
+    if (!profile) return bar;
+    const fit = L.fitBar(profile, n);
+    const p = pct();
+    const lights = fit.colors.map((c, i) => {
+      const s = el('span', 'prg__led');
+      s.style.setProperty('--led', c);
+      s.setAttribute('data-lit', p >= fit.thresholds[i] ? 'true' : 'false');
+      return s;
+    });
+    bar.append(...lights);
+    return bar;
+  }
+
+  function tile({ cls, label, stage, name, line, pills, onClick }) {
+    const li = el('li', 'ovtile prtile');
+    const hit = el(onClick ? 'button' : 'div', `ovtile__hit ${cls || ''}`.trim());
+    if (onClick) { hit.type = 'button'; hit.addEventListener('click', onClick); } else hit.setAttribute('aria-disabled', 'true');
+    if (label) hit.setAttribute('aria-label', label);
+    const st = el('span', 'ovtile__stage prg__stage');
+    st.append(stage);
+    const body = el('span', 'ovtile__body');
+    body.append(el('span', 'ovtile__name', name), el('span', 'ovtile__line', line));
+    const pillWrap = el('span', 'ovtile__pills');
+    for (const p of pills) { const s = el('span', 'ovpill', p.text); s.dataset.on = String(!!p.on); if (p.tone) s.dataset.tone = p.tone; pillWrap.append(s); }
+    body.append(pillWrap);
+    hit.append(st, body);
+    li.append(hit);
+    return li;
+  }
+
+  function glyph(name) {
+    const g = el('span', 'ovtile__glyph prg__glyph');
+    g.innerHTML = icon(name);
+    return g;
+  }
+
+  function renderGrid() {
+    if (!els.grid) return;
+    renderChips();
+    const cards = L.deviceCards(state);
+    const key = JSON.stringify([filter, cards, pct(), profile && profile.rpm, !!(state && state.canProbe)]);
+    if (key === gridKey) return;
+    gridKey = key;
+    const items = [];
+    if (filter === 'all' || filter === 'lights') {
+      for (const c of cards) {
+        items.push(tile({
+          cls: 'prg__device',
+          label: `${c.name}: ${c.chip.text}. Open its settings`,
+          stage: barPicture(c),
+          name: c.name,
+          line: c.line,
+          pills: [{ text: c.chip.text, on: c.chip.tone === 'ok', tone: c.chip.tone }],
+          onClick: () => open(c.port),
+        }));
+      }
     }
+    for (const s of L.COMING) {
+      if (filter !== 'all' && filter !== s.category) continue;
+      items.push(tile({ cls: 'prg__soon', stage: glyph(s.icon), name: s.name, line: s.line, pills: [{ text: 'Coming' }] }));
+    }
+    if (filter === 'all' || filter === 'lights') {
+      const canProbe = !!(state && state.canProbe);
+      items.push(tile({
+        cls: 'prg__add',
+        label: canProbe ? 'Add a device: look for SimHub-compatible light bars' : 'Add a device: look again',
+        stage: glyph('plus'),
+        name: 'Add a device',
+        line: canProbe
+          ? 'Close SimHub, then press here: Apex asks your boards what they are.'
+          : 'Plug it in: Apex looks every few seconds. MOZA wheels need nothing.',
+        pills: [],
+        onClick: () => {
+          if (state && state.canProbe) { api.probe().then(onState, () => {}); note('action:peripherals.find'); } else api.rescan().then(onState, () => {});
+        },
+      }));
+    }
+    els.grid.replaceChildren(...items);
+  }
+
+  // ------------------------------------------------------------ device list
+
+  function deviceRow(d) {
+    const li = el('li', 'pr-dev');
+    const meta = el('span', 'pr-dev__meta', [d.brand, `${d.vid}:${d.pid}`, d.port].filter(Boolean).join(' · '));
+    const chip = el('span', 'chip pr-dev__chip', L.SUPPORT_TEXT[d.support] || d.support);
+    chip.setAttribute('data-tone', L.SUPPORT_TONE[d.support] || 'muted');
+    li.append(el('span', 'pr-dev__name', d.name), chip, meta, el('span', 'pr-dev__note', d.note || ''));
     return li;
   }
 
@@ -109,53 +224,122 @@
     devicesKey = key;
     const g = L.groupDevices(devices);
     if (g.known.length) els.devList.replaceChildren(...g.known.map(deviceRow));
-    else {
-      const li = document.createElement('li');
-      li.className = 'pr-dev pr-dev--empty';
-      li.textContent = 'No sim-racing hardware recognised yet.';
-      els.devList.replaceChildren(li);
-    }
+    else { const li = el('li', 'pr-dev pr-dev--empty', 'No sim-racing hardware recognised yet.'); els.devList.replaceChildren(li); }
     els.otherList.replaceChildren(...g.other.map(deviceRow));
     els.other.hidden = !g.other.length;
     els.otherSummary.textContent = `Other USB devices (${g.other.length})`;
+    if (els.devSummary) {
+      const driven = devices.filter((d) => d.support === 'supported').length;
+      els.devSummary.textContent = `Everything plugged in (${devices.length}) · ${driven} supported`;
+    }
   }
 
-  function onState(next) {
-    state = next;
-    renderStatus();
+  // ------------------------------------------------------------ device page
+
+  function open(port) {
+    openPort = port;
+    openCard = L.deviceCards(state).find((c) => c.port === port) || null;
+    els.gallery.hidden = true;
+    els.detail.hidden = false;
+    renderDetail();
+    renderEditor();
+  }
+  function close() {
+    openPort = '';
+    els.detail.hidden = true;
+    els.gallery.hidden = false;
+    gridKey = '';
+    renderGrid();
+  }
+
+  const deviceWord = (card) => (card && card.driver === 'moza' ? 'wheel' : 'light bar');
+
+  function renderDetail() {
+    if (!openPort) return;
+    const card = L.deviceCards(state).find((c) => c.port === openPort) || openCard;
+    if (!card) { close(); return; }
+    openCard = card;
+    const v = L.deviceView(state, openPort);
+    els.dTitle.textContent = card.name;
+    els.dDesc.textContent = card.line;
+    els.dChip.textContent = v.chip.text;
+    els.dChip.setAttribute('data-tone', v.chip.tone);
+    els.dBanner.hidden = !v.banner;
+    els.dBannerText.textContent = v.banner;
+    els.previewsLabel.textContent = `Show on the ${deviceWord(card)}`;
+    els.identify.textContent = `Find this light on the ${deviceWord(card)}`;
+    const facts = L.deviceFacts(card, state);
+    els.facts.replaceChildren(...facts.flatMap(([k, val]) => [el('dt', '', k), el('dd', '', val)]));
+    els.sumDevice.textContent = [card.port, card.ledCount ? `${card.ledCount} lights` : ''].filter(Boolean).join(' · ');
+    els.dHint.textContent = card.driver === 'moza'
+      ? 'When Apex closes, the wheel gets its own light settings back.'
+      : 'Apex found this board by asking it, and connects to it by itself from now on.';
+    els.forget.hidden = card.driver !== 'simhub';
+    els.dLine.textContent = v.line || 'Drag to see where each light comes on. Click a light to change it.';
+    renderLeds();
   }
 
   // ---------------------------------------------------------------- editor
 
+  function deviceCount() {
+    const c = openCard;
+    if (!c) return L.LED_COUNT;
+    return c.ledCount || (c.shape === 'round' ? L.LED_COUNT : 16);
+  }
+
   function renderLeds() {
     if (!profile) return;
-    const pct = Number(els.simRpm.value);
-    els.simValue.textContent = `${pct}%`;
-    const mask = L.litMask(profile.rpm.thresholds, pct);
-    if (els.leds.children.length !== L.LED_COUNT) {
+    const p = pct();
+    els.simValue.textContent = `${p}%`;
+    const n = deviceCount();
+    const fit = L.fitBar(profile, n);
+    if (els.leds.children.length !== n) {
       const btns = [];
-      for (let i = 0; i < L.LED_COUNT; i++) {
-        const b = document.createElement('button');
+      for (let i = 0; i < n; i++) {
+        const b = el('button', 'pr-led');
         b.type = 'button';
-        b.className = 'pr-led';
         b.dataset.index = String(i);
-        b.setAttribute('aria-label', `Light ${i + 1}`);
-        b.addEventListener('click', () => { selected = i; renderEditor(); });
+        b.addEventListener('click', () => { selected = L.editorIndex(i, n); renderEditor(); });
         btns.push(b);
       }
       els.leds.replaceChildren(...btns);
     }
+    els.leds.setAttribute('data-shape', openCard ? openCard.shape : 'round');
+    els.leds.setAttribute('data-many', n > 16 ? 'true' : 'false');
     Array.from(els.leds.children).forEach((b, i) => {
-      b.style.setProperty('--led', profile.rpm.colors[i]);
-      b.setAttribute('data-lit', (mask >> i) & 1 ? 'true' : 'false');
-      b.setAttribute('aria-pressed', i === selected ? 'true' : 'false');
-      b.title = `Light ${i + 1}: on at ${profile.rpm.thresholds[i]}%`;
+      const ed = L.editorIndex(i, n);
+      b.style.setProperty('--led', fit.colors[i]);
+      b.setAttribute('data-lit', p >= fit.thresholds[i] ? 'true' : 'false');
+      b.setAttribute('aria-pressed', ed === selected ? 'true' : 'false');
+      b.setAttribute('aria-label', `Light ${i + 1}: on at ${fit.thresholds[i]}%`);
+      b.title = `Light ${i + 1}: on at ${fit.thresholds[i]}%`;
     });
+  }
+
+  /** Quick colours: the default bar's and flags' colours, no literals here. */
+  function renderSwatches() {
+    if (!els.swatches || !defaults) return;
+    const pal = [];
+    for (const c of [...defaults.rpm.colors, defaults.chequered.color]) if (!pal.includes(c)) pal.push(c);
+    if (els.swatches.children.length !== pal.length) {
+      els.swatches.replaceChildren(...pal.map((c, k) => {
+        const b = el('button', 'pr-swatch');
+        b.type = 'button';
+        b.dataset.color = c;
+        b.setAttribute('aria-label', `Quick colour ${k + 1}`);
+        b.title = c;
+        b.style.setProperty('--swatch', c);
+        b.addEventListener('click', () => { profile.rpm.colors[selected] = b.dataset.color; changed(); });
+        return b;
+      }));
+    }
+    Array.from(els.swatches.children).forEach((b) => b.setAttribute('aria-pressed', profile && b.dataset.color === profile.rpm.colors[selected] ? 'true' : 'false'));
   }
 
   function renderEditor() {
     if (!profile) return;
     renderLeds();
+    renderSwatches();
     els.ledName.textContent = `Light ${selected + 1}`;
     els.ledColor.value = profile.rpm.colors[selected];
     els.ledAt.value = String(profile.rpm.thresholds[selected]);
@@ -168,10 +352,15 @@
     els.yellowOn.checked = profile.yellowFlag.enabled; els.yellowColor.value = profile.yellowFlag.color;
     els.pitOn.checked = profile.pitLimiter.enabled; els.pitColor.value = profile.pitLimiter.color; els.pitStyle.value = profile.pitLimiter.style;
     els.cheqOn.checked = profile.chequered.enabled; els.cheqColor.value = profile.chequered.color;
+    els.sumShift.textContent = profile.shift.enabled ? `at ${profile.shift.atPct}%` : 'off';
+    const flags = [['blueFlag', 'blue'], ['yellowFlag', 'yellow'], ['chequered', 'chequered']].filter(([k]) => profile[k].enabled).map(([, w]) => w);
+    els.sumFlags.textContent = flags.length ? flags.join(', ') : 'off';
+    els.sumPit.textContent = profile.pitLimiter.enabled ? profile.pitLimiter.style : 'off';
   }
 
   function changed() {
     renderEditor();
+    gridKey = '';
     clearTimeout(saveTimer);
     els.saved.textContent = '';
     saveTimer = setTimeout(() => {
@@ -185,10 +374,15 @@
     }, 350);
   }
 
-  const bind = (el, ev, fn) => el.addEventListener(ev, fn);
-  const num = (el, fallback) => { const v = Number(el.value); return Number.isFinite(v) ? v : fallback; };
+  function onState(next) {
+    state = next;
+    renderStatus();
+  }
 
-  bind(els.simRpm, 'input', renderLeds);
+  const bind = (e, ev, fn) => { if (e) e.addEventListener(ev, fn); };
+  const num = (e, fallback) => { const v = Number(e.value); return Number.isFinite(v) ? v : fallback; };
+
+  bind(els.simRpm, 'input', () => { renderLeds(); gridKey = ''; });
   bind(els.ledColor, 'input', () => { profile.rpm.colors[selected] = els.ledColor.value; changed(); });
   bind(els.ledAt, 'change', () => { profile.rpm.thresholds[selected] = Math.max(0, Math.min(100, num(els.ledAt, profile.rpm.thresholds[selected]))); changed(); });
   bind(els.identify, 'click', () => { api.preview('identify', profile, selected); });
@@ -209,7 +403,7 @@
   flag(els.cheqOn, els.cheqColor, 'chequered');
   bind(els.pitStyle, 'change', () => { profile.pitLimiter.style = els.pitStyle.value; changed(); });
   bind(els.reset, 'click', () => {
-    api.resetProfile().then((p) => { profile = p || (defaults && JSON.parse(JSON.stringify(defaults))); renderEditor(); els.saved.textContent = 'Back to default'; });
+    api.resetProfile().then((p) => { profile = p || (defaults && JSON.parse(JSON.stringify(defaults))); gridKey = ''; renderEditor(); els.saved.textContent = 'Back to default'; });
   });
   els.previews.querySelectorAll('[data-preview]').forEach((b) => {
     bind(b, 'click', () => { api.preview(b.dataset.preview, profile); note('action:peripherals.preview'); });
@@ -221,6 +415,11 @@
   });
   bind(els.rescan, 'click', () => { api.rescan().then(onState, () => {}); });
   bind(els.find, 'click', () => { api.probe().then(onState, () => {}); note('action:peripherals.find'); });
+  bind(els.back, 'click', close);
+  bind(els.forget, 'click', () => {
+    const port = openPort;
+    api.forget(port).then((s) => { onState(s); close(); }, () => {});
+  });
   bind(els.copy, 'click', () => {
     const text = L.devicesText((state && state.devices) || []);
     const done = () => { els.copy.textContent = 'Copied'; setTimeout(() => { els.copy.textContent = 'Copy list'; }, 1500); };
@@ -235,12 +434,14 @@
     api.getProfile().then((r) => {
       if (!r) return;
       profile = r.profile; defaults = r.defaults;
+      gridKey = '';
       renderEditor();
+      renderGrid();
     }, () => {});
   }
   function hidden() {
     if (unsubscribe) { unsubscribe(); unsubscribe = null; }
   }
-  window.apexPeripherals = { shown, hidden };
+  window.apexPeripherals = { shown, hidden, open, close };
   if (view.getAttribute('data-active') === 'true') shown();
 })();

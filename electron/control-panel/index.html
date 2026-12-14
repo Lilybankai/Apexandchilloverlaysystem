@@ -1305,139 +1305,204 @@
     <!-- ======================== PERIPHERALS ============================ -->
     <section class="view" data-view="peripherals">
       <div class="wrap pr">
-        <div class="view__head">
-          <div>
-            <h1 class="view__title">Peripherals <span class="chip" data-tone="warn">Beta</span></h1>
-            <p class="view__sub">
-              The lights on your wheel, driven by Apex from live telemetry. Close MOZA Pit House and
-              Apex takes them over: rev lights, shift flash, pit limiter and flags.
-            </p>
-          </div>
-        </div>
-
         <section class="card pr-unavail" id="pr-unavail" hidden>
           <h2 class="card__title"><svg class="icon"><use href="#i-shift-lights" /></svg>Not available</h2>
           <p class="card__desc" id="pr-unavail-text"></p>
         </section>
 
+        <!-- Built like the Overlays and VR tabs: a gallery of the devices on
+             the rig (peripherals-panel.js draws the cards), then one page per
+             device with its lights live on the left and folding settings on
+             the right. Every control keeps its id, whichever page it is on. -->
         <div class="pr-body" id="pr-body">
-          <!-- Status: the switch, which device, what the lights show now. -->
-          <section class="card pr-status" id="pr-status">
-            <div class="pr-status__top">
-              <label class="ingame-switch" for="pr-toggle">
+          <div class="ovg prg" id="pr-gallery">
+            <div class="view__head">
+              <div>
+                <h1 class="view__title">Peripherals <span class="chip" data-tone="warn">Beta</span></h1>
+                <p class="view__sub">
+                  Everything on your rig that reacts to the car. Apex drives it straight from the sim,
+                  so MOZA Pit House and SimHub can stay closed.
+                </p>
+              </div>
+              <div class="view__head-actions">
+                <span class="pr-tele" id="pr-tele" data-live="false"><span class="pr-tele__dot"></span><span id="pr-tele-text">No telemetry</span></span>
+                <button class="btn btn--ghost btn--sm" id="pr-rescan" type="button">
+                  <svg class="icon"><use href="#i-rotate-ccw" /></svg><span>Look again</span>
+                </button>
+                <button class="btn btn--sm" id="pr-find" type="button" hidden>Find lights</button>
+              </div>
+            </div>
+
+            <!-- The master switch and what is happening now. -->
+            <div class="vrg__strip prg__strip">
+              <label class="ovd__dest prg__power" for="pr-toggle">
+                <span class="ovd__dest-text">
+                  <span class="ovd__dest-title">Apex drives my devices</span>
+                  <span class="ovd__dest-hint">Lights follow the car while you drive</span>
+                </span>
                 <span class="switch">
                   <input type="checkbox" id="pr-toggle" />
                   <span class="switch__track"><span class="switch__thumb"></span></span>
                 </span>
-                <span class="ingame-switch__label">Wheel lights</span>
               </label>
-              <span class="chip pr-chip" id="pr-chip" data-tone="muted">Off</span>
-              <p class="pr-status__line" id="pr-line" aria-live="polite">Looking for devices…</p>
-              <button class="btn btn--ghost btn--sm" id="pr-rescan" type="button">
-                <svg class="icon"><use href="#i-rotate-ccw" /></svg><span>Look again</span>
-              </button>
+              <div class="prg__now">
+                <span class="chip pr-chip" id="pr-chip" data-tone="muted">Off</span>
+                <p class="pr-status__line" id="pr-line" aria-live="polite">Looking for devices…</p>
+              </div>
             </div>
             <div class="pr-banner" id="pr-banner" hidden>
               <svg class="icon"><use href="#i-alert" /></svg>
               <span class="pr-banner__text" id="pr-banner-text"></span>
             </div>
-          </section>
 
-          <!-- The light editor: the bar, the selected LED, previews. Saves as you go. -->
-          <section class="card pr-editor" id="pr-editor">
-            <div class="pr-card-head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-gauge" /></svg>Rev lights</h2>
-              <span class="pr-saved" id="pr-saved" aria-live="polite"></span>
-              <button class="btn btn--ghost btn--sm" id="pr-reset" type="button">Reset to default</button>
+            <div class="ovg__tools">
+              <div class="ovg__chips" id="pr-cats" role="group" aria-label="Show devices for"><!-- chips by JS --></div>
             </div>
-            <p class="card__desc">
-              Click a light to change its colour and the point it comes on, as a percentage of the car's
-              maximum RPM. The same bar fits every car, and bars with more or fewer lights get the same
-              pattern stretched to fit.
-            </p>
-            <div class="pr-leds" id="pr-leds" role="group" aria-label="Rev lights"></div>
-            <div class="pr-sim">
-              <span class="pr-sim__label">Try it</span>
-              <input class="field__range" type="range" id="pr-sim-rpm" min="70" max="100" step="0.5" value="92" />
-              <span class="pr-sim__value" id="pr-sim-value">92%</span>
-            </div>
-            <div class="pr-led-edit" id="pr-led-edit">
-              <span class="pr-led-edit__name" id="pr-led-name">Light 1</span>
-              <label class="pr-field">Colour <input type="color" id="pr-led-color" /></label>
-              <label class="pr-field">On at <input class="pr-num" type="number" id="pr-led-at" min="0" max="100" step="0.5" /> %</label>
-              <button class="btn btn--sm" id="pr-identify" type="button">Find it on the wheel</button>
-            </div>
-            <div class="pr-row">
-              <label class="ingame-switch" for="pr-shift-on">
-                <span class="switch">
-                  <input type="checkbox" id="pr-shift-on" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="ingame-switch__label">Shift flash</span>
-              </label>
-              <label class="pr-field">at <input class="pr-num" type="number" id="pr-shift-at" min="50" max="100" step="0.5" /> %</label>
-              <label class="pr-field"><input type="checkbox" id="pr-shift-own" /> Flash the bar's own colours</label>
-              <label class="pr-field">or <input type="color" id="pr-shift-color" /></label>
-            </div>
-          </section>
+            <ul class="overlay-list ovg__grid prg__grid" id="pr-grid"><!-- device cards by peripherals-panel.js --></ul>
 
-          <!-- What takes over the bar, highest first. -->
-          <section class="card pr-overrides" id="pr-overrides">
-            <h2 class="card__title"><svg class="icon"><use href="#i-flag" /></svg>Flags and pit limiter</h2>
-            <p class="card__desc">These take over the whole bar while they're on. Blue beats yellow, yellow beats the pit limiter.</p>
-            <div class="pr-ov">
-              <label class="ingame-switch" for="pr-blue-on"><span class="switch"><input type="checkbox" id="pr-blue-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Blue flag</span></label>
-              <span class="pr-ov__hint">A faster car is arriving to lap you</span>
-              <input type="color" id="pr-blue-color" aria-label="Blue flag colour" />
-            </div>
-            <div class="pr-ov">
-              <label class="ingame-switch" for="pr-yellow-on"><span class="switch"><input type="checkbox" id="pr-yellow-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Yellow flag</span></label>
-              <span class="pr-ov__hint">Yellow in the sector you're in</span>
-              <input type="color" id="pr-yellow-color" aria-label="Yellow flag colour" />
-            </div>
-            <div class="pr-ov">
-              <label class="ingame-switch" for="pr-pit-on"><span class="switch"><input type="checkbox" id="pr-pit-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Pit limiter</span></label>
-              <select class="pr-select" id="pr-pit-style" aria-label="Pit limiter pattern">
-                <option value="chase">Chase</option>
-                <option value="flash">Flash</option>
-                <option value="solid">Solid</option>
-              </select>
-              <input type="color" id="pr-pit-color" aria-label="Pit limiter colour" />
-            </div>
-            <div class="pr-ov">
-              <label class="ingame-switch" for="pr-cheq-on"><span class="switch"><input type="checkbox" id="pr-cheq-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Chequered flag</span></label>
-              <span class="pr-ov__hint">For a few seconds after you finish</span>
-              <input type="color" id="pr-cheq-color" aria-label="Chequered flag colour" />
-            </div>
-            <div class="pr-previews" id="pr-previews">
-              <span class="pr-previews__label">Show on the wheel</span>
-              <button class="btn btn--sm" type="button" data-preview="rev">Revs</button>
-              <button class="btn btn--sm" type="button" data-preview="shift">Shift</button>
-              <button class="btn btn--sm" type="button" data-preview="pitLimiter">Pit limiter</button>
-              <button class="btn btn--sm" type="button" data-preview="blueFlag">Blue</button>
-              <button class="btn btn--sm" type="button" data-preview="yellowFlag">Yellow</button>
-              <button class="btn btn--sm" type="button" data-preview="chequered">Chequered</button>
-            </div>
-          </section>
-
-          <!-- Everything sim-racing we can see plugged in, and what Apex can do with it. -->
-          <section class="card pr-devices" id="pr-devices">
-            <div class="pr-card-head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-steering-wheel" /></svg>Detected devices</h2>
-              <button class="btn btn--sm" id="pr-find" type="button" hidden>Find lights</button>
-              <button class="btn btn--ghost btn--sm" id="pr-copy" type="button">Copy list</button>
-            </div>
-            <p class="card__desc">
-              MOZA wheels are picked up on their own. For a SimHub-compatible light bar (most Arduino
-              rev bars), close SimHub and press Find lights once: Apex asks the board what it is and
-              remembers it. Apex never talks to anything else on this list.
-            </p>
-            <ul class="pr-dev-list" id="pr-dev-list"></ul>
-            <details class="pr-other" id="pr-other">
-              <summary id="pr-other-summary">Other USB devices</summary>
-              <ul class="pr-dev-list" id="pr-other-list"></ul>
+            <!-- Everything plugged in, for support. Folded: most people never need it. -->
+            <details class="pr-devices" id="pr-devices">
+              <summary class="pr-devices__head">
+                <svg class="icon"><use href="#i-steering-wheel" /></svg>
+                <span id="pr-dev-summary">Everything plugged in</span>
+              </summary>
+              <div class="pr-devices__body">
+                <div class="pr-card-head">
+                  <p class="card__desc">
+                    MOZA wheels are picked up on their own. For a SimHub-compatible light bar (most Arduino
+                    rev bars), close SimHub and press Find lights once: Apex asks the board what it is and
+                    remembers it. Apex never talks to anything else on this list.
+                  </p>
+                  <button class="btn btn--ghost btn--sm" id="pr-copy" type="button">Copy list</button>
+                </div>
+                <ul class="pr-dev-list" id="pr-dev-list"></ul>
+                <details class="pr-other" id="pr-other">
+                  <summary id="pr-other-summary">Other USB devices</summary>
+                  <ul class="pr-dev-list" id="pr-other-list"></ul>
+                </details>
+              </div>
             </details>
-          </section>
+          </div>
+
+          <!-- One device's page. Opened from a card; peripherals-panel.js fills the words. -->
+          <div class="ovd prd" id="pr-device-page" hidden>
+            <button class="ovd__back" id="pr-back" type="button"><svg class="icon"><use href="#i-arrow-left" /></svg>All devices</button>
+            <div class="ovd__head prd__head">
+              <div>
+                <h1 class="view__title ovd__title" id="pr-d-title">Device</h1>
+                <p class="view__sub ovd__desc" id="pr-d-desc"></p>
+              </div>
+              <span class="chip" id="pr-d-chip" data-tone="muted">Off</span>
+            </div>
+            <div class="pr-banner" id="pr-d-banner" hidden>
+              <svg class="icon"><use href="#i-alert" /></svg>
+              <span class="pr-banner__text" id="pr-d-banner-text"></span>
+            </div>
+            <div class="ovd__body">
+              <div class="ovd__left">
+                <div class="prd__stage">
+                  <div class="pr-leds" id="pr-leds" role="group" aria-label="Lights: click one to edit it"></div>
+                  <div class="pr-sim">
+                    <label class="pr-sim__label" for="pr-sim-rpm">Try it</label>
+                    <input class="field__range" type="range" id="pr-sim-rpm" min="70" max="100" step="0.5" value="92" />
+                    <span class="pr-sim__value" id="pr-sim-value">92%</span>
+                  </div>
+                  <p class="ovd__caption prd__caption" id="pr-d-line" aria-live="polite">Drag to see where each light comes on. Click a light to change it.</p>
+                </div>
+                <div class="pr-previews" id="pr-previews">
+                  <span class="pr-previews__label" id="pr-previews-label">Show on the device</span>
+                  <button class="btn btn--sm" type="button" data-preview="rev">Revs</button>
+                  <button class="btn btn--sm" type="button" data-preview="shift">Shift</button>
+                  <button class="btn btn--sm" type="button" data-preview="pitLimiter">Pit limiter</button>
+                  <button class="btn btn--sm" type="button" data-preview="blueFlag">Blue flag</button>
+                  <button class="btn btn--sm" type="button" data-preview="yellowFlag">Yellow flag</button>
+                  <button class="btn btn--sm" type="button" data-preview="chequered">Chequered</button>
+                </div>
+              </div>
+
+              <div class="ovd__side">
+                <section class="prd__light" id="pr-led-edit">
+                  <div class="pr-card-head">
+                    <h2 class="prd__light-title" id="pr-led-name">Light 1</h2>
+                    <span class="pr-saved" id="pr-saved" aria-live="polite"></span>
+                    <button class="btn btn--ghost btn--sm" id="pr-reset" type="button">Reset to default</button>
+                  </div>
+                  <div class="prd__light-row">
+                    <div class="pr-field pr-field--col">
+                      <span>Colour</span>
+                      <span class="pr-swatches" id="pr-swatches" role="group" aria-label="Quick colours"></span>
+                    </div>
+                    <label class="pr-field pr-field--col">Your own
+                      <input type="color" id="pr-led-color" />
+                    </label>
+                    <label class="pr-field pr-field--col">Comes on at
+                      <span><input class="pr-num" type="number" id="pr-led-at" min="0" max="100" step="0.5" /> %</span>
+                    </label>
+                  </div>
+                  <button class="btn btn--sm prd__identify" id="pr-identify" type="button">Find this light on the device</button>
+                  <p class="field__hint">The same pattern fits every car, as a percentage of its maximum RPM.</p>
+                </section>
+
+                <div class="ovd__secs">
+                  <details class="ovd__sec" open>
+                    <summary class="ovd__sec-head"><span class="ovd__sec-title">Shift flash</span><span class="prd__sum" id="pr-sum-shift"></span><svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg></summary>
+                    <div class="ovd__sec-body">
+                      <label class="ingame-switch" for="pr-shift-on">
+                        <span class="switch"><input type="checkbox" id="pr-shift-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span>
+                        <span class="ingame-switch__label">Flash the bar when it's time to shift</span>
+                      </label>
+                      <label class="pr-field">Flash at <input class="pr-num" type="number" id="pr-shift-at" min="50" max="100" step="0.5" /> % of max RPM</label>
+                      <label class="pr-field"><input type="checkbox" id="pr-shift-own" /> Flash the bar's own colours</label>
+                      <label class="pr-field">or one colour <input type="color" id="pr-shift-color" /></label>
+                    </div>
+                  </details>
+                  <details class="ovd__sec">
+                    <summary class="ovd__sec-head"><span class="ovd__sec-title">Flags</span><span class="prd__sum" id="pr-sum-flags"></span><svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg></summary>
+                    <div class="ovd__sec-body">
+                      <p class="field__hint">A flag takes over the whole bar while it's out. Blue beats yellow, yellow beats the pit limiter.</p>
+                      <div class="pr-ov">
+                        <label class="ingame-switch" for="pr-blue-on"><span class="switch"><input type="checkbox" id="pr-blue-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Blue flag</span></label>
+                        <span class="pr-ov__hint">A faster car is arriving to lap you</span>
+                        <input type="color" id="pr-blue-color" aria-label="Blue flag colour" />
+                      </div>
+                      <div class="pr-ov">
+                        <label class="ingame-switch" for="pr-yellow-on"><span class="switch"><input type="checkbox" id="pr-yellow-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Yellow flag</span></label>
+                        <span class="pr-ov__hint">Yellow in the sector you're in</span>
+                        <input type="color" id="pr-yellow-color" aria-label="Yellow flag colour" />
+                      </div>
+                      <div class="pr-ov">
+                        <label class="ingame-switch" for="pr-cheq-on"><span class="switch"><input type="checkbox" id="pr-cheq-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Chequered flag</span></label>
+                        <span class="pr-ov__hint">For a few seconds after you finish</span>
+                        <input type="color" id="pr-cheq-color" aria-label="Chequered flag colour" />
+                      </div>
+                    </div>
+                  </details>
+                  <details class="ovd__sec">
+                    <summary class="ovd__sec-head"><span class="ovd__sec-title">Pit limiter</span><span class="prd__sum" id="pr-sum-pit"></span><svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg></summary>
+                    <div class="ovd__sec-body">
+                      <div class="pr-ov">
+                        <label class="ingame-switch" for="pr-pit-on"><span class="switch"><input type="checkbox" id="pr-pit-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Show the pit limiter</span></label>
+                        <select class="pr-select" id="pr-pit-style" aria-label="Pit limiter pattern">
+                          <option value="chase">Chase</option>
+                          <option value="flash">Flash</option>
+                          <option value="solid">Solid</option>
+                        </select>
+                        <input type="color" id="pr-pit-color" aria-label="Pit limiter colour" />
+                      </div>
+                    </div>
+                  </details>
+                  <details class="ovd__sec">
+                    <summary class="ovd__sec-head"><span class="ovd__sec-title">Device</span><span class="prd__sum" id="pr-sum-device"></span><svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg></summary>
+                    <div class="ovd__sec-body">
+                      <dl class="prd__facts" id="pr-d-facts"></dl>
+                      <p class="field__hint" id="pr-d-hint"></p>
+                      <button class="btn btn--ghost btn--sm" id="pr-forget" type="button" hidden>Stop using this light bar</button>
+                    </div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>

@@ -166,6 +166,66 @@ function fakeBridge(state, profile) {
     check('Copy list puts the device text on the clipboard', /MOZA R12 Base \[346e:0006\]/.test(r.ctx.copied || ''));
   }
 
+  console.log('\n3b) gallery + device page');
+  {
+    const devices = [
+      { key: '346e:0006', vid: '346e', pid: '0006', name: 'MOZA R12 Base', port: 'COM3', support: 'supported', brand: 'MOZA Racing', note: '' },
+      { key: '1a86:7523', vid: '1a86', pid: '7523', name: 'USB-SERIAL CH340', port: 'COM7', support: 'supported', driver: 'simhub', note: '' },
+      { key: '2341:0042', vid: '2341', pid: '0042', name: 'Arduino Mega', port: 'COM9', support: 'probe', note: '' },
+    ];
+    const connections = [
+      { state: 'connected', port: 'COM3', driver: 'moza', name: 'MOZA wheel', ledCount: 10, reason: 'rpm' },
+      { state: 'connected', port: 'COM7', driver: 'simhub', name: 'DIY rev bar', ledCount: 24, reason: 'rpm' },
+    ];
+    const state = st({ connection: connections[0], connections, reason: 'rpm', devices, canProbe: true, telemetry: true });
+    const b = fakeBridge(state, PROFILE);
+    b.probe = () => { b.calls.push(['probe']); return Promise.resolve(state); };
+    b.forget = (port) => { b.calls.push(['forget', port]); return Promise.resolve(state); };
+    const r = boot({ bridge: b });
+    await sleep(30);
+    const ids = r.ids;
+    const cards = ids['pr-grid'].children;
+    const names = cards.map((li) => li.children[0].children[1].children[0].textContent);
+    check('cards: both light devices, then coming, then Add a device', JSON.stringify(names) === JSON.stringify(['MOZA wheel', 'DIY rev bar', 'Bass shakers', 'Active pedals', 'Wheel screens', 'Add a device']), JSON.stringify(names));
+    const bar = cards[1].children[0].children[0].children[0];
+    check('the bar card draws its own 24 lights', bar.children.length === 24 && bar.dataset.shape === 'strip');
+    check('coming cards are not buttons', cards[2].children[0].tagName === 'DIV' && cards[2].children[0].attrs['aria-disabled'] === 'true');
+    check('telemetry pill live', ids['pr-tele'].attrs['data-live'] === 'true' && ids['pr-tele-text'].textContent === 'Telemetry live');
+    check('two driven devices named in the strip', /MOZA wheel and DIY rev bar/.test(ids['pr-line'].textContent), ids['pr-line'].textContent);
+    // filter: Haptics shows only the shakers card
+    const chips = ids['pr-cats'].children;
+    chips.find((c) => c.dataset.cat === 'haptics').fire('click');
+    check('Haptics chip filters the grid', ids['pr-grid'].children.length === 1);
+    chips.find((c) => c.dataset.cat === 'all').fire('click');
+    // Add a device knocks on boards when there are some to try
+    ids['pr-grid'].children[5].children[0].fire('click');
+    check('Add a device = Find lights when a board could be one', b.calls.some((c) => c[0] === 'probe'));
+    // open the 24-light bar
+    ids['pr-grid'].children[1].children[0].fire('click');
+    check('card opens its page', ids['pr-gallery'].hidden === true && ids['pr-device-page'].hidden === false);
+    check('page names the device', ids['pr-d-title'].textContent === 'DIY rev bar' && /24 lights/.test(ids['pr-d-desc'].textContent));
+    check('page draws the device\u2019s 24 lights', ids['pr-leds'].children.length === 24 && ids['pr-leds'].attrs['data-shape'] === 'strip');
+    ids['pr-leds'].children[23].fire('click');
+    check('last light of 24 edits editor light 10', ids['pr-led-name'].textContent === 'Light 10');
+    check('lights for the same editor light are all marked', ids['pr-leds'].children.filter((c) => c.attrs['aria-pressed'] === 'true').length >= 2);
+    check('SimHub bar can be forgotten', ids['pr-forget'].hidden === false);
+    check('words say light bar', /light bar/.test(ids['pr-previews-label'].textContent) && /light bar/.test(ids['pr-identify'].textContent));
+    check('Device section facts', ids['pr-d-facts'].children.some((c) => c.textContent === 'COM7'));
+    check('quick colours come from the defaults (no literals)', ids['pr-swatches'].children.length === 5 && ids['pr-swatches'].children[0].dataset.color === PROFILE.rpm.colors[0]);
+    ids['pr-swatches'].children[0].fire('click');
+    check('a swatch colours the selected light', ids['pr-led-color'].value === PROFILE.rpm.colors[0] && ids['pr-leds'].children[23].style.props['--led'] === PROFILE.rpm.colors[0]);
+    ids['pr-forget'].fire('click');
+    await sleep(10);
+    check('Stop using sends forget for this port and goes back', b.calls.some((c) => c[0] === 'forget' && c[1] === 'COM7') && ids['pr-gallery'].hidden === false);
+    // the wheel's page
+    ids['pr-grid'].children[0].children[0].fire('click');
+    check('wheel page: 10 round lights, no forget, says wheel', ids['pr-leds'].children.length === 10 && ids['pr-forget'].hidden === true && /wheel/.test(ids['pr-previews-label'].textContent));
+    b.push(st({ connection: { ...connections[0], state: 'busy' }, connections: [{ ...connections[0], state: 'busy' }], devices }));
+    check('page shows its own device going busy', ids['pr-d-chip'].textContent === 'Pit House open' && ids['pr-d-banner'].hidden === false);
+    ids['pr-back'].fire('click');
+    check('back to the gallery', ids['pr-device-page'].hidden === true && ids['pr-gallery'].hidden === false);
+  }
+
   console.log('\n4) preload bridge');
   {
     const invoked = [], on = [];
