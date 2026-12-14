@@ -5,6 +5,21 @@
      app until it is renamed.
 -->
 
+## 1.3.27-beta.8 — 2026-12-14
+
+SimHub-compatible light bars stay connected.
+
+### Fixed
+
+- **SimHub light bars kept dropping out (Peripherals tab, beta).** Some
+  bars showed Connected, then Problem a few seconds later, over and over,
+  with the lights only half working. Apex was waiting for a reply that not
+  every bar's firmware sends, and one lost update could leave the bar
+  ignoring everything after it until it reconnected. Apex now works with
+  either kind of firmware, recovers from a lost update by itself and
+  resends it, and only reports a problem when the bar has really stopped
+  answering.
+
 ## 1.3.27-beta.7 — 2026-12-14
 
 Fanatec wheels on the Peripherals tab: listed by name, with rev lights on
