@@ -5,6 +5,41 @@
      app until it is renamed.
 -->
 
+## 1.3.27-beta.3 — 2026-12-14
+
+Bass shakers in the Peripherals tab, SimHub-style light bars, and a new
+look for the tab: your rig as a gallery, with a page for each device.
+
+### Added
+
+- **Bass shakers (beta).** Apex now plays shaker effects from live
+  telemetry, with SimHub closed: a thump on each gear change, a buzz for
+  kerbs and rumble strips (on that side of the seat if you have a shaker
+  each side), an engine hum that rises with the revs, a pulse while ABS is
+  working, a judder when the fronts lock, a flutter for wheelspin, and a
+  knock for impacts. Switch each one on or off, set how strong it is, and
+  press **Feel it** to try it in the garage. Live meters show what every
+  effect is sending while you drive. Effects stop in the menus, in replays
+  and (unless you say otherwise) in the pit lane.
+- **Pick the sound output your shaker amp is on.** Apex never plays shaker
+  effects on your Windows default output, so nothing comes out of your
+  speakers or headset by mistake. If the amp's sound card is unplugged,
+  Apex says so and picks it up again when it's back.
+- **SimHub-compatible light bars.** Rev-light bars and strips running the
+  SimHub Arduino firmware now work with Apex, with SimHub closed. Boards
+  named for SimHub connect by themselves. For any other Arduino-type board,
+  close SimHub and press **Find lights** (or **Add a device**): Apex asks the
+  board what it is and remembers it if it answers. Your light design fits
+  any number of lights, so one design works on the wheel and on the bar.
+  "Stop using this light bar" forgets a board.
+
+### Changed
+
+- **The Peripherals tab is now a gallery of your rig**, like Overlays and
+  VR: a card for each device (showing its own lights), then a page per
+  device with the lights large on the left and the settings folded on the
+  right. Active pedals and wheel screens are shown as coming next.
+
 ## 1.3.27-beta.2 — 2026-12-14
 
 A new Peripherals tab. Apex now drives the rev lights on a MOZA wheel
