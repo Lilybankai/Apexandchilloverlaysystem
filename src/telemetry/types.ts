@@ -1048,6 +1048,31 @@ export interface RepairState {
   lastImpactG?: number;
   /** Milliseconds since that impact. */
   msSinceImpact?: number;
+  /** The lap (1-based) that impact landed on, when known. */
+  lastImpactLap?: number;
+  /**
+   * What the damage is costing in lap time, while the car is flagged for a
+   * repair (iRacing; see irDamagePace.ts). Absent on a car that is whole.
+   */
+  pace?: DamagePaceState;
+}
+
+/**
+ * Lap time lost to damage: clean laps since iRacing first asked for a repair
+ * against clean laps before it. Medians; {@link UNKNOWN_VALUE} where there is
+ * not yet a figure.
+ */
+export interface DamagePaceState {
+  /** The lap (1-based) the damage happened on, or unknown. */
+  hitLap: number;
+  /** Clean laps in the baseline (needs 2) and in the measurement so far. */
+  lapsBefore: number;
+  lapsAfter: number;
+  /** Median clean lap before / after, seconds, or unknown. */
+  beforeSec: number;
+  afterSec: number;
+  /** after − before, seconds a lap (0.1 s), or unknown. */
+  lostSec: number;
 }
 
 /** One line of the pit service list. */

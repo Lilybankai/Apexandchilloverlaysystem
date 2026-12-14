@@ -157,6 +157,11 @@ export class IrPitTracker {
     this.eventPeak = 0;
   }
 
+  /** When the latest hard impact began (ms), or 0 for none this session. */
+  public lastImpactAtMs(): number {
+    return this.impactG > 0 ? this.impactAtMs : 0;
+  }
+
   /** Impact detection: call every frame the player is driving. */
   public noteAccel(f: IrsdkFrame, nowMs: number): void {
     const lat = f.num('LatAccel');

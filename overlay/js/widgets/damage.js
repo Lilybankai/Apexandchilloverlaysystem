@@ -868,6 +868,7 @@
       meatball: irLine(lines, "MEATBALL"),
       fast: irLine(lines, "FAST REPAIRS"),
       hit: irLine(lines, "LAST HIT"),
+      pace: irLine(lines, "PACE LOST"),
       svc: document.createElement("div"),
     };
     ir.svc.className = "damage__svc";
@@ -930,6 +931,45 @@
     return Math.round(s / 60) + " min ago";
   }
 
+  /**
+   * PACE LOST: iRacing's stand-in for a damage figure — clean laps since it
+   * first asked for a repair against clean laps before (irDamagePace.ts).
+   * Shown only while the car is flagged; under 0.2 s a lap is inside what fuel
+   * and tyres move a lap by, so it reads "no loss" rather than a number.
+   */
+  var PACE_NOISE_S = 0.2;
+  var PACE_HEAVY_S = 1.0;
+
+  function paintPace(pc) {
+    ir.pace.row.hidden = !pc;
+    if (!pc) return;
+    var val;
+    var note;
+    var st;
+    if (pc.lostSec !== -1) {
+      var laps = pc.lapsAfter + " lap" + (pc.lapsAfter === 1 ? "" : "s");
+      if (pc.lostSec < PACE_NOISE_S) {
+        val = "no loss";
+        st = "ok";
+      } else {
+        val = "+" + pc.lostSec.toFixed(1) + " s/lap";
+        st = pc.lostSec >= PACE_HEAVY_S ? "alarm" : "warn";
+      }
+      note = "~ over " + laps;
+    } else if (pc.lapsBefore < 2) {
+      val = "—";
+      note = "no clean laps before the hit";
+      st = "na";
+    } else {
+      val = "measuring";
+      note = "next clean lap";
+      st = "na";
+    }
+    setText(ir.pace.val, "irpace", val);
+    setText(ir.pace.note, "irpacen", note);
+    setAttr(ir.pace.row, "irpacest", "data-state", st);
+  }
+
   function renderIracing(r, svc, stopMeta) {
     if (!modeRepair || !ir) {
       setText(headerMeta, "meta", r.required === "none" ? "CLEAN" : "REPAIR");
@@ -986,8 +1026,15 @@
     ir.hit.row.hidden = !hit;
     if (hit) {
       setText(ir.hit.val, "irhit", r.lastImpactG.toFixed(1) + " g");
-      setText(ir.hit.note, "irhitn", agoText(r.msSinceImpact || 0));
+      setText(
+        ir.hit.note,
+        "irhitn",
+        (typeof r.lastImpactLap === "number" && r.lastImpactLap > 0 ? "lap " + r.lastImpactLap + " · " : "") +
+          agoText(r.msSinceImpact || 0),
+      );
     }
+
+    paintPace(r.pace);
 
     paintService(svc);
 

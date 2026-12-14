@@ -5,6 +5,19 @@
      app until it is renamed.
 -->
 
+### Added
+
+- **Damage & Repair in iRacing: how much the damage is costing you.**
+  iRacing doesn't say how damaged a car is, only that it needs a repair, so
+  the widget now measures it in lap time. From the moment iRacing first asks
+  for a repair, a new PACE LOST line compares your clean laps since the hit
+  with your clean laps before it, e.g. "+1.4 s/lap", amber under a second a
+  lap and red from there. It says "measuring" until your first clean lap
+  after the hit, "no loss" when the difference is too small to matter, and
+  it clears once the car is repaired. LAST HIT now also names the lap the
+  hit happened on. Laps with an off, a new incident, a caution or a pit
+  visit are left out on both sides. (iRacing, beta.)
+
 ## 1.3.27-beta.3 — 2026-12-14
 
 Bass shakers in the Peripherals tab, SimHub-style light bars, and a new

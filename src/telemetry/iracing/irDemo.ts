@@ -214,6 +214,19 @@ export function toIracingDemo(frame: TelemetryFrame, clockSec?: number): Telemet
     fastRepairQueued: false,
     towSec: 0,
     ...(sinceContact < 600 ? { lastImpactG: 6.4, msSinceImpact: Math.round(sinceContact * 1000) } : {}),
+    // While flagged: measuring for the first lap and a half, then a figure.
+    ...(sinceContact < 90
+      ? {
+          pace: {
+            hitLap: UNKNOWN_VALUE,
+            lapsBefore: 4,
+            lapsAfter: sinceContact < 40 ? 0 : 1,
+            beforeSec: 92.41,
+            afterSec: sinceContact < 40 ? UNKNOWN_VALUE : 93.62,
+            lostSec: sinceContact < 40 ? UNKNOWN_VALUE : 1.2,
+          },
+        }
+      : {}),
   };
   p.repair = repair;
 

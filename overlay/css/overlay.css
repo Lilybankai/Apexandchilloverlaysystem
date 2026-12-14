@@ -2977,6 +2977,10 @@
 .damage__clean[data-state="mandatory"] .damage__clean-text { color: var(--pos-loss); }
 .damage__ir .damage__tyre[data-state="alarm"] .damage__tyre-key,
 .damage__ir .damage__tyre[data-state="alarm"] .damage__tyre-val { color: var(--pos-loss); }
+/* Pace lost to damage: amber under a second a lap, red from there; "no loss" green. */
+.damage__ir .damage__tyre[data-state="warn"] .damage__tyre-val { color: var(--warn); }
+.damage__ir .damage__tyre[data-state="ok"] .damage__tyre-val { color: var(--pos-gain); }
+.damage__ir .damage__tyre[data-state="na"] .damage__tyre-val { color: var(--text-muted); }
 /* The service list: what the crew still has to do this stop. Booked = cyan
    outline, done = filled green, not booked = muted. */
 .damage__svc {

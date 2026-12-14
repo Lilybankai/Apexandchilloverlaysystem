@@ -305,13 +305,14 @@ const OVERLAY_CATALOG = [
     ingameDefault: false,
   },
   // iRacing publishes no per-component damage: there the panel carries its repair
-  // flags, meatball, fast repairs, tow clock and the live pit service instead.
+  // flags, meatball, the last hit and the lap time lost since (irDamagePace.ts),
+  // fast repairs, tow clock and the live pit service instead.
   {
     id: 'damage',
     category: 'car',
     tagline: 'What is broken and how long the fix takes',
     label: 'Damage & Repair',
-    description: "What's broken and the sim's own repair time in LMU; repairs needed, fast repairs, tow and pit service in iRacing",
+    description: "What's broken and the sim's own repair time in LMU; repairs needed, the last hit, lap time lost since, fast repairs, tow and pit service in iRacing",
   },
   {
     id: 'radar',

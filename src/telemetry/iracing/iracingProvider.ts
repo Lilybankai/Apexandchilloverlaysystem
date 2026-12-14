@@ -94,6 +94,7 @@ import { writeTrace, type TraceFile } from '../lapTrace';
 import { refKeyOf } from '../paceDelta';
 import { IracingLapCapture, sectorBoundaries, sectorOf } from './irLapTrace';
 import { IrPitTracker, readDriverFlags } from './irPit';
+import { DamagePaceTracker } from './irDamagePace';
 import { IrFuelHistory } from './irFuelData';
 import { readIrDriverAids } from './irDriverControls';
 
@@ -390,6 +391,9 @@ export class IRacingProvider implements TelemetryProvider {
   private readonly lapRecorder = new LapRecorder();
   /** Repairs, the pit service and its progress (irPit.ts). */
   private readonly irPit = new IrPitTracker();
+  /** Lap time lost since the car was damaged (irDamagePace.ts), and its own lap gate. */
+  private readonly damagePace = new DamagePaceTracker();
+  private damageGate = new LapGate();
   /** iRacing's own fuel history (fueldata.ini), read once per car/track. */
   private readonly fuelHistory = new IrFuelHistory();
   private readonly lapSink: ((rec: LapRecord) => void) | null;
@@ -769,6 +773,8 @@ export class IRacingProvider implements TelemetryProvider {
     this.pitVisitStopped = false;
     this.pitWorkStartMs = -1;
     this.irPit.reset();
+    this.damagePace.reset();
+    this.damageGate = new LapGate();
   }
 
   /** Builds the frame. Public for the replay test; may throw (poll catches). */
@@ -1166,7 +1172,35 @@ export class IRacingProvider implements TelemetryProvider {
     // The pit wall (irPit.ts): repair flags, the booked service and its live
     // progress, and the flags shown to the car on screen, bit by bit.
     if (ownIsFocus && isOnTrack) this.irPit.noteAccel(f, nowMs);
-    const repair = ownIsFocus && isOnTrack && !replay ? this.irPit.repair(f, flags, nowMs) : undefined;
+    const repairRaw = ownIsFocus && isOnTrack && !replay ? this.irPit.repair(f, flags, nowMs) : undefined;
+    // How much the damage costs, in lap time: the sim publishes no damage
+    // figure, only that a repair is needed (irDamagePace.ts).
+    let repair = repairRaw;
+    if (repairRaw) {
+      const rawLaps = f.num('LapCompleted');
+      const crossings = fin(rawLaps) && rawLaps >= -1 ? rawLaps + 1 : NaN;
+      this.damageGate.update(crossings, f.num('LapLastLapTime'), nowMs);
+      this.damagePace.update({
+        crossings,
+        gateLaps: this.damageGate.laps,
+        gateLastSec: this.damageGate.last,
+        inPit: onPitRoad || inStall,
+        offTrack: playerSurface === TRK.OffTrack,
+        caution: phase !== 'green',
+        incidents: f.num('PlayerCarMyIncidentCount'),
+        stopActive: f.bool('PitstopActive'),
+        required: repairRaw.required,
+        impactAtMs: this.irPit.lastImpactAtMs(),
+        nowMs,
+      });
+      const pace = this.damagePace.state();
+      const hitLap = this.damagePace.impactLapNo();
+      repair = {
+        ...repairRaw,
+        ...(repairRaw.lastImpactG !== undefined && hitLap !== UNKNOWN_VALUE ? { lastImpactLap: hitLap } : {}),
+        ...(pace ? { pace } : {}),
+      };
+    }
     const pitService = ownIsFocus && isOnTrack && !replay ? this.irPit.service(f, onPitRoad || inStall, info.tires) : undefined;
     const driverFlags = ownIsFocus ? readDriverFlags(flags) : readDriverFlags(flags, or(f.num('CarIdxSessionFlags', focusIdx), 0));
     const speed = f.num('Speed');
