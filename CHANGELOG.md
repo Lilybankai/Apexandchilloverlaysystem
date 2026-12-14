@@ -5,6 +5,11 @@
      app until it is renamed.
 -->
 
+## 1.3.27-beta.4 — 2026-12-14
+
+Two iRacing changes: the damage widget now shows what a hit is costing you
+in lap time, and the standings no longer leave a car stuck a lap ahead.
+
 ### Added
 
 - **Damage & Repair in iRacing: how much the damage is costing you.**
