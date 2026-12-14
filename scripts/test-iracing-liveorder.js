@@ -16,7 +16,7 @@
 'use strict';
 
 const path = require('path');
-const { LiveRaceOrder, LIVE_ORDER_HZ } = require(path.join(__dirname, '..', 'dist', 'telemetry', 'iracing', 'liveOrder.js'));
+const { LiveRaceOrder, LIVE_ORDER_HZ, LAP_ADJ_TTL_MS } = require(path.join(__dirname, '..', 'dist', 'telemetry', 'iracing', 'liveOrder.js'));
 
 let pass = 0;
 let fail = 0;
@@ -161,6 +161,39 @@ const ctx = (nowMs, o = {}) => ({
   check('a car joining forces a recompute', joined.order.join() === '3,2,1', joined.order.join());
   check(`rate is 10–15 Hz (${LIVE_ORDER_HZ})`, LIVE_ORDER_HZ >= 10 && LIVE_ORDER_HZ <= 15);
 }
+
+/* --- a correction that never squares up expires (2026-12-14 race) ---------- */
+{
+  // Car 3's lap fraction wraps over the line (0.97 → 0.03) with no lap-counter
+  // step, and the counter never makes it up: iRacing still scores it on lap 3
+  // at 0.03, behind car 7 at 3.70. The guard reads the wrap as a crossing and
+  // puts car 3 on 4.03 — a lap up, P1 by ~70 s, for the rest of the race.
+  const lo = new LiveRaceOrder();
+  const step = 0.0011; // ~0.1 s of a 90 s lap per 100 ms
+  let t = 0;
+  let p7 = 0.7;
+  let l7 = 3;
+  const tick = (p3) => {
+    t += 100;
+    p7 += step;
+    if (p7 >= 1) {
+      p7 -= 1;
+      l7++;
+    }
+    return lo.update([car(7, l7, p7, { pos: 1 }), car(3, 3, p3, { pos: 6 })], ctx(t));
+  };
+  let r = tick(0.97);
+  r = tick(0.03);
+  check('just after the unmatched wrap the guard holds the extra lap', r.order.join() === '3,7', r.order.join());
+  let p3 = 0.03;
+  for (let k = 0; k < LAP_ADJ_TTL_MS / 100 + 20; k++) r = tick((p3 += step));
+  check(`after ${LAP_ADJ_TTL_MS / 1000} s the sim's own count wins: car 7 leads`, r.order.join() === '7,3', r.order.join());
+  const g = r.gapToLeaderSec.get(3);
+  check('…and car 3 is a road gap behind, not a lap ahead', g > 0 && g < 90, String(g));
+}
+
+/* --- the phantom pit-stall lap is still cancelled inside the expiry --------- */
+check(`expiry (${LAP_ADJ_TTL_MS} ms) is well past the ~9 s phantom`, LAP_ADJ_TTL_MS >= 20_000 && LAP_ADJ_TTL_MS <= 60_000);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

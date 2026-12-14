@@ -18,6 +18,14 @@
   hit happened on. Laps with an off, a new incident, a caution or a pit
   visit are left out on both sides. (iRacing, beta.)
 
+### Fixed
+
+- **iRacing standings: a car could sit a lap up for the rest of the race.**
+  After an odd lap-count blip (a pit stop or tow to the box can cause one),
+  Apex could keep a car a whole lap ahead of where iRacing has it, so you
+  showed P2 while leading on iRacing's own board. Apex now goes back to
+  iRacing's lap count after 30 seconds, so the order puts itself right.
+
 ## 1.3.27-beta.3 — 2026-12-14
 
 Bass shakers in the Peripherals tab, SimHub-style light bars, and a new

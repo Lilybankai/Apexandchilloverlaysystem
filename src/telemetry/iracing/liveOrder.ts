@@ -57,6 +57,15 @@ export const SWAP_MARGIN_M = 2;
 const SWAP_MARGIN_FALLBACK = 0.0005;
 /** A line crossing is a step from within this of 1 to within this of 0. */
 const WRAP_BAND = 0.1;
+/**
+ * How long a lap correction may stand before the sim's own count wins again.
+ * The phantom pit-stall lap it exists for is taken back by iRacing within ~9 s.
+ * A correction still standing after this is our misreading of some other
+ * sequence, and left alone it would hold for the rest of the race: on
+ * 2026-12-14 a car one lap correction "up" sat P1 in the live order, 70 s
+ * clear, while 21 s behind on the road and 6th on iRacing's own board.
+ */
+export const LAP_ADJ_TTL_MS = 30_000;
 
 /** One car, as the provider reads it this frame. */
 export interface LiveOrderCar {
@@ -112,7 +121,7 @@ export class LiveRaceOrder {
    * 2026-11-10 race, which read P1 for five seconds). A lap counter that moves
    * without the lap fraction wrapping is not a lap; it is cancelled here.
    */
-  private readonly track = new Map<number, { laps: number; pct: number; adj: number }>();
+  private readonly track = new Map<number, { laps: number; pct: number; adj: number; since: number }>();
   /** Laps at the finish, per car that has taken the chequered flag. */
   private readonly finished = new Map<number, number>();
 
@@ -134,7 +143,7 @@ export class LiveRaceOrder {
    * never missed. A car out of the world loses its history: on re-entry the
    * sim's count is trusted again.
    */
-  private lapsOf(c: LiveOrderCar): number {
+  private lapsOf(c: LiveOrderCar, nowMs: number): number {
     const laps = c.lapsRaw >= 0 ? c.lapsRaw : -1;
     if (!c.inWorld || c.pct < 0 || c.pct > 1) {
       this.track.delete(c.idx);
@@ -142,7 +151,7 @@ export class LiveRaceOrder {
     }
     const t = this.track.get(c.idx);
     if (!t) {
-      this.track.set(c.idx, { laps, pct: c.pct, adj: 0 });
+      this.track.set(c.idx, { laps, pct: c.pct, adj: 0, since: nowMs });
       return laps;
     }
     // A crossing is a short step over the line. Any other big jump is a
@@ -151,12 +160,17 @@ export class LiveRaceOrder {
     // own lap count stands.
     const fwd = t.pct >= 1 - WRAP_BAND && c.pct <= WRAP_BAND;
     const back = t.pct <= WRAP_BAND && c.pct >= 1 - WRAP_BAND;
+    const before = t.adj;
     if (!fwd && !back && Math.abs(c.pct - t.pct) > WRAP_BAND) t.adj = 0;
     else {
       const crossed = fwd ? 1 : back ? -1 : 0;
       // Bounded: one phantom lap is what the sim does; more would be our bug.
       t.adj = Math.max(-1, Math.min(1, t.adj + crossed - (laps - t.laps)));
     }
+    // A correction is a transient guard, never a standing verdict: once it has
+    // held for LAP_ADJ_TTL_MS, the sim's count (and iRacing's own board) wins.
+    if (t.adj !== before) t.since = nowMs;
+    else if (t.adj !== 0 && nowMs - t.since >= LAP_ADJ_TTL_MS) t.adj = 0;
     t.laps = laps;
     t.pct = c.pct;
     return laps + t.adj;
@@ -172,7 +186,7 @@ export class LiveRaceOrder {
     // under a caution still has somewhere to be when the green comes back.
     if (!ctx.active) {
       for (const c of cars) {
-        const laps = this.lapsOf(c);
+        const laps = this.lapsOf(c, ctx.nowMs);
         if (c.inWorld && c.pct >= 0 && c.pct <= 1) this.lastProgress.set(c.idx, laps + c.pct);
       }
       this.wasActive = false;
@@ -203,7 +217,7 @@ export class LiveRaceOrder {
     const byIdx = new Map<number, LiveOrderCar>();
     for (const c of cars) {
       byIdx.set(c.idx, c);
-      laps.set(c.idx, this.lapsOf(c));
+      laps.set(c.idx, this.lapsOf(c, ctx.nowMs));
       const fin = this.finished.get(c.idx);
       let p: number;
       if (fin !== undefined) p = fin;
