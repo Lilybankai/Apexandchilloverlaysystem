@@ -157,7 +157,7 @@ const frameOf = (o = {}) => ({ connected: true, session: { onTrack: true, flag: 
   player: { rpm: 7000, maxRpm: 8000, lap: { sector: 2 }, pit: { phase: 'none', limiterOn: false }, ...(o.player || {}) }, relative: o.relative || [] });
 t('snapshot: live LMU-style frame', () => {
   const s = createSnapshotter(() => 1)(frameOf());
-  assert.deepStrictEqual(s, { onTrack: true, rpm: 7000, maxRpm: 8000, pitLimiter: false, blueFlag: false, yellowFlag: false, finishedAt: 0 });
+  assert.deepStrictEqual(s, { onTrack: true, rpm: 7000, maxRpm: 8000, pitLimiter: false, blueFlag: false, yellowFlag: false, finishedAt: 0, upshiftAt: 0 });
 });
 t('snapshot: demo, replay, menus, unknown rpm are all dark', () => {
   const snap = createSnapshotter();
@@ -184,6 +184,48 @@ t('snapshot: chequered timestamp set once when we finish, cleared after', () => 
   now = 6000;
   assert.strictEqual(snap(frameOf({ player: { finished: true } })).finishedAt, 5000);
   assert.strictEqual(snap(frameOf({ player: { finished: false } })).finishedAt, 0);
+});
+
+t('snapshot: upshift marked on the gear change, until the revs stop falling', () => {
+  let now = 1000;
+  const snap = createSnapshotter(() => now);
+  const f = (gear, rpm) => frameOf({ player: { gear, rpm } });
+  assert.strictEqual(snap(f(3, 7900)).upshiftAt, 0);
+  now += 33; assert.strictEqual(snap(f(4, 7900)).upshiftAt, 1033, 'gear went up: revs not down yet');
+  now += 33; assert.strictEqual(snap(f(4, 7000)).upshiftAt, 1033, 'still falling');
+  now += 33; assert.strictEqual(snap(f(4, 6100)).upshiftAt, 1033);
+  now += 33; assert.strictEqual(snap(f(4, 6100)).upshiftAt, 1033, 'flat is not climbing');
+  now += 33; assert.strictEqual(snap(f(4, 6300)).upshiftAt, 0, 'climbing in the new gear: back to the revs');
+  now += 33; assert.strictEqual(snap(f(3, 7600)).upshiftAt, 0, 'a downshift never darkens');
+  now += 33; snap(f(4, 7600));
+  now += 33; assert.strictEqual(snap(f(0, 7000)).upshiftAt, 0, 'neutral ends it');
+  now += 33; assert.strictEqual(snap(f(1, 3000)).upshiftAt, 0, 'neutral to first is not an upshift');
+  now += 33; snap(f(2, 7000));
+  now += 600; assert.strictEqual(snap(f(2, 5000)).upshiftAt, 0, 'ends after 500 ms even if the revs never rise');
+  now += 33; snap(f(3, 7000));
+  assert.strictEqual(snap(frameOf({ session: { replay: true }, player: { gear: 4, rpm: 7000 } })).upshiftAt, 0, 'off track ends it');
+  assert.strictEqual(snap(f(5, 7000)).upshiftAt, 0, 'first frame back on track has nothing to compare');
+});
+t('engine: dark during an upshift unless switched off; flags still win', () => {
+  const p = led.normalizeProfile(null);
+  assert.strictEqual(p.shift.clearOnUpshift, true, 'on by default');
+  assert.strictEqual(led.normalizeProfile({ shift: { clearOnUpshift: false } }).shift.clearOnUpshift, false);
+  const snapAt = (o) => ({ onTrack: true, rpm: 7900, maxRpm: 8000, pitLimiter: false, blueFlag: false, yellowFlag: false, finishedAt: 0, upshiftAt: 1000, ...o });
+  const r = led.compute(p, snapAt(), 0, 1100);
+  assert.strictEqual(r.reason, 'upshift'); assert.ok(r.lit.every((v) => !v));
+  assert.strictEqual(led.compute(p, snapAt(), 0, 1000 + led.UPSHIFT_DARK_MS).reason, 'shift', 'a stale mark is ignored');
+  assert.strictEqual(led.compute(led.normalizeProfile({ shift: { clearOnUpshift: false } }), snapAt(), 0, 1100).reason, 'shift');
+  assert.strictEqual(led.compute(p, snapAt({ blueFlag: true }), 0, 1100).reason, 'blue');
+  assert.strictEqual(led.compute(p, snapAt({ pitLimiter: true }), 0, 1100).reason, 'pitLimiter');
+});
+t('loop: the bar goes dark on the frame the gear goes up', () => {
+  let now = 1000;
+  const sent = [];
+  const loop = createLedLoop({ send: (c, l, m) => sent.push(m), now: () => now });
+  loop.setFrame(frameOf({ player: { gear: 3, rpm: 7700 } })); loop.tick();
+  assert.ok(sent[0] > 0, 'lit at high revs');
+  now += 33; loop.setFrame(frameOf({ player: { gear: 4, rpm: 7700 } })); loop.tick();
+  assert.strictEqual(sent[1], 0, 'dark although the revs are still high');
 });
 
 // ---- the 30 Hz loop ----

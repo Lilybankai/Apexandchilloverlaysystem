@@ -200,6 +200,11 @@ function fakeBridge(state, profile, shakers, pedals) {
     const save = b.calls.find((c) => c[0] === 'saveProfile');
     check('edit saved after the debounce', save && save[1].rpm.colors[2] === ids['pr-led-color'].value);
     check('edit counted', r.notes.includes('action:peripherals.edit'));
+    check('"Lights off the moment you change up" shows the saved setting', ids['pr-shift-clear'] && ids['pr-shift-clear'].checked === true);
+    ids['pr-shift-clear'].checked = false; ids['pr-shift-clear'].fire('change');
+    await sleep(450);
+    const saves = b.calls.filter((c) => c[0] === 'saveProfile');
+    check('turning it off is saved', saves.length && saves[saves.length - 1][1].shift.clearOnUpshift === false);
     ids['pr-identify'].fire('click');
     const idc = b.calls.find((c) => c[0] === 'preview' && c[1] === 'identify');
     check('Find it on the wheel previews that one light', idc && idc[3] === 2);

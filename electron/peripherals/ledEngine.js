@@ -26,7 +26,8 @@ const DEFAULT_PROFILE = Object.freeze({
     // % of the car's max RPM at which each LED switches on
     thresholds: [86, 87.5, 89, 90.5, 92, 93.5, 95, 96, 97, 98],
   },
-  shift: { enabled: true, atPct: 98.5, hz: 8, color: '' }, // '' = flash the bar's own colours
+  // color '' = flash the bar's own colours; clearOnUpshift = lights off the moment the gear goes up
+  shift: { enabled: true, atPct: 98.5, hz: 8, color: '', clearOnUpshift: true },
   pitLimiter: { enabled: true, color: '#ffffff', style: 'chase' },
   blueFlag: { enabled: true, color: '#0050ff', hz: 3 },
   yellowFlag: { enabled: true, color: '#ffc800', hz: 2 },
@@ -65,7 +66,7 @@ function normalizeProfile(p) {
   return {
     version: 1,
     rpm: { colors, thresholds },
-    shift: sec('shift', (s) => ({ atPct: num(s.atPct, 50, 100, d.shift.atPct) })),
+    shift: sec('shift', (s) => ({ atPct: num(s.atPct, 50, 100, d.shift.atPct), clearOnUpshift: bool(s.clearOnUpshift, d.shift.clearOnUpshift) })),
     pitLimiter: sec('pitLimiter', (s) => ({ style: ['chase', 'solid', 'flash'].includes(s.style) ? s.style : d.pitLimiter.style })),
     blueFlag: sec('blueFlag', () => ({})),
     yellowFlag: sec('yellowFlag', () => ({})),
@@ -74,6 +75,11 @@ function normalizeProfile(p) {
 }
 
 const MAX_LEDS = 256;
+// After an upshift the sim's revs take a moment to fall, so a bar that just
+// follows them fades out light by light ("a slight hang", tester 2026-12-14).
+// The gear number changes first: go dark then, until the revs stop falling
+// (snapshot.js ends it) or this long at most.
+const UPSHIFT_DARK_MS = 500;
 const on = (hz, t) => Math.floor(t * hz * 2) % 2 === 0;
 const clampCount = (n) => (Number.isInteger(n) && n > 0 ? Math.min(MAX_LEDS, n) : LED_COUNT);
 
@@ -99,7 +105,7 @@ function result(colors, lit, reason) {
 }
 
 /**
- * snap: { onTrack, rpm, maxRpm, pitLimiter, blueFlag, yellowFlag, finishedAt }
+ * snap: { onTrack, rpm, maxRpm, pitLimiter, blueFlag, yellowFlag, finishedAt, upshiftAt }
  *   (finishedAt = ms timestamp when we took the chequer, or 0)
  * t: seconds (monotonic) for animations; nowMs for the chequer timer.
  */
@@ -133,10 +139,14 @@ function compute(profile, snap, t, nowMs, n = LED_COUNT) {
   if (!maxRpm) return result(barColors, all(false), 'noMaxRpm');
   const pct = (snap.rpm / maxRpm) * 100;
 
+  if (p.shift.clearOnUpshift && snap.upshiftAt && nowMs - snap.upshiftAt < UPSHIFT_DARK_MS) {
+    return result(barColors, all(false), 'upshift');
+  }
+
   if (p.shift.enabled && pct >= p.shift.atPct) {
     return result(p.shift.color ? solid(p.shift.color) : barColors, all(on(p.shift.hz, t)), 'shift');
   }
   return result(barColors, bar.thresholds.map((th) => pct >= th), 'rpm');
 }
 
-module.exports = { LED_COUNT, MAX_LEDS, DEFAULT_PROFILE, normalizeProfile, compute, fitBar, hexToRgb };
+module.exports = { LED_COUNT, MAX_LEDS, UPSHIFT_DARK_MS, DEFAULT_PROFILE, normalizeProfile, compute, fitBar, hexToRgb };

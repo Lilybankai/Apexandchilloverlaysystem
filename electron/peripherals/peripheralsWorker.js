@@ -207,7 +207,11 @@ let lastFrameAt = 0;
 function setFrame(f) {
   lastFrame = f;
   lastFrameAt = Date.now();
-  for (const s of live.values()) if (s.loop) s.loop.setFrame(f);
+  for (const s of live.values()) {
+    if (!s.loop) continue;
+    s.loop.setFrame(f);
+    if (s.state === 'connected') s.loop.tick(); // light the bar on the new frame now, not on the next 33 ms tick
+  }
 }
 
 let ws = null, wsUrl = null, wsRetry = null;

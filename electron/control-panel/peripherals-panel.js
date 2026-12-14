@@ -37,7 +37,7 @@
     saved: $('pr-saved'), reset: $('pr-reset'), leds: $('pr-leds'),
     simRpm: $('pr-sim-rpm'), simValue: $('pr-sim-value'),
     ledName: $('pr-led-name'), swatches: $('pr-swatches'), ledColor: $('pr-led-color'), ledAt: $('pr-led-at'), identify: $('pr-identify'),
-    shiftOn: $('pr-shift-on'), shiftAt: $('pr-shift-at'), shiftOwn: $('pr-shift-own'), shiftColor: $('pr-shift-color'),
+    shiftOn: $('pr-shift-on'), shiftAt: $('pr-shift-at'), shiftOwn: $('pr-shift-own'), shiftColor: $('pr-shift-color'), shiftClear: $('pr-shift-clear'),
     blueOn: $('pr-blue-on'), blueColor: $('pr-blue-color'),
     yellowOn: $('pr-yellow-on'), yellowColor: $('pr-yellow-color'),
     pitOn: $('pr-pit-on'), pitStyle: $('pr-pit-style'), pitColor: $('pr-pit-color'),
@@ -388,6 +388,7 @@
     els.shiftOn.checked = profile.shift.enabled;
     els.shiftAt.value = String(profile.shift.atPct);
     els.shiftOwn.checked = !profile.shift.color;
+    els.shiftClear.checked = profile.shift.clearOnUpshift;
     els.shiftColor.disabled = !profile.shift.color;
     if (profile.shift.color) els.shiftColor.value = profile.shift.color;
     els.blueOn.checked = profile.blueFlag.enabled; els.blueColor.value = profile.blueFlag.color;
@@ -429,6 +430,7 @@
   bind(els.ledAt, 'change', () => { profile.rpm.thresholds[selected] = Math.max(0, Math.min(100, num(els.ledAt, profile.rpm.thresholds[selected]))); changed(); });
   bind(els.identify, 'click', () => { api.preview('identify', profile, selected); });
   bind(els.shiftOn, 'change', () => { profile.shift.enabled = els.shiftOn.checked; changed(); });
+  bind(els.shiftClear, 'change', () => { profile.shift.clearOnUpshift = els.shiftClear.checked; changed(); });
   bind(els.shiftAt, 'change', () => { profile.shift.atPct = Math.max(50, Math.min(100, num(els.shiftAt, profile.shift.atPct))); changed(); });
   bind(els.shiftOwn, 'change', () => {
     profile.shift.color = els.shiftOwn.checked ? '' : (els.shiftColor.value || profile.pitLimiter.color);

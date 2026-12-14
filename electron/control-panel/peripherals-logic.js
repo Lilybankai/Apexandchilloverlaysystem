@@ -19,6 +19,7 @@
     noMaxRpm: 'waiting for the car’s RPM',
     rpm: 'showing your revs',
     shift: 'shift!',
+    upshift: 'changing up',
     pitLimiter: 'pit limiter on',
     blue: 'blue flag',
     yellow: 'yellow flag',
