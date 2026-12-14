@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="engineer-panel.css" />
   <link rel="stylesheet" href="schedule-panel.css" />
   <link rel="stylesheet" href="wheel-panel.css" />
+  <link rel="stylesheet" href="peripherals-panel.css" />
   <!-- Training ▸ Chase picker (training-reference.js). -->
   <link rel="stylesheet" href="training-reference.css" />
   <!-- Get started checklist. Last, because its arrival flash ([data-pulse])
@@ -209,6 +210,12 @@
            data-sims. Hidden in the markup for the same reason as Fuel. -->
       <button class="tab" type="button" data-tab="wheel" hidden>
         <svg class="icon"><use href="#i-steering-wheel" /></svg><span class="tab__label">Wheel</span>
+      </button>
+      <!-- Wheel RPM lights + detected sim hardware (electron/peripherals/).
+           Beta-only on the Wheel tab's gate (applyPeripheralsTabVisibility);
+           every sim feeds the same frame, so no data-sims. -->
+      <button class="tab" type="button" data-tab="peripherals" hidden>
+        <svg class="icon"><use href="#i-shift-lights" /></svg><span class="tab__label">Peripherals</span>
       </button>
       <!-- Beta-channel feature for now: hidden until the update state says the
            user follows beta (control-panel.js applyFuelTabVisibility). Hidden
@@ -1291,6 +1298,143 @@
               </div>
             </details>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== PERIPHERALS ============================ -->
+    <section class="view" data-view="peripherals">
+      <div class="wrap pr">
+        <div class="view__head">
+          <div>
+            <h1 class="view__title">Peripherals <span class="chip" data-tone="warn">Beta</span></h1>
+            <p class="view__sub">
+              The lights on your wheel, driven by Apex from live telemetry. Close MOZA Pit House and
+              Apex takes them over: rev lights, shift flash, pit limiter and flags.
+            </p>
+          </div>
+        </div>
+
+        <section class="card pr-unavail" id="pr-unavail" hidden>
+          <h2 class="card__title"><svg class="icon"><use href="#i-shift-lights" /></svg>Not available</h2>
+          <p class="card__desc" id="pr-unavail-text"></p>
+        </section>
+
+        <div class="pr-body" id="pr-body">
+          <!-- Status: the switch, which device, what the lights show now. -->
+          <section class="card pr-status" id="pr-status">
+            <div class="pr-status__top">
+              <label class="ingame-switch" for="pr-toggle">
+                <span class="switch">
+                  <input type="checkbox" id="pr-toggle" />
+                  <span class="switch__track"><span class="switch__thumb"></span></span>
+                </span>
+                <span class="ingame-switch__label">Wheel lights</span>
+              </label>
+              <span class="chip pr-chip" id="pr-chip" data-tone="muted">Off</span>
+              <p class="pr-status__line" id="pr-line" aria-live="polite">Looking for devices…</p>
+              <button class="btn btn--ghost btn--sm" id="pr-rescan" type="button">
+                <svg class="icon"><use href="#i-rotate-ccw" /></svg><span>Look again</span>
+              </button>
+            </div>
+            <div class="pr-banner" id="pr-banner" hidden>
+              <svg class="icon"><use href="#i-alert" /></svg>
+              <span class="pr-banner__text" id="pr-banner-text"></span>
+            </div>
+          </section>
+
+          <!-- The light editor: the bar, the selected LED, previews. Saves as you go. -->
+          <section class="card pr-editor" id="pr-editor">
+            <div class="pr-card-head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-gauge" /></svg>Rev lights</h2>
+              <span class="pr-saved" id="pr-saved" aria-live="polite"></span>
+              <button class="btn btn--ghost btn--sm" id="pr-reset" type="button">Reset to default</button>
+            </div>
+            <p class="card__desc">
+              Click a light to change its colour and the point it comes on, as a percentage of the car's
+              maximum RPM. The same bar fits every car.
+            </p>
+            <div class="pr-leds" id="pr-leds" role="group" aria-label="Rev lights"></div>
+            <div class="pr-sim">
+              <span class="pr-sim__label">Try it</span>
+              <input class="field__range" type="range" id="pr-sim-rpm" min="70" max="100" step="0.5" value="92" />
+              <span class="pr-sim__value" id="pr-sim-value">92%</span>
+            </div>
+            <div class="pr-led-edit" id="pr-led-edit">
+              <span class="pr-led-edit__name" id="pr-led-name">Light 1</span>
+              <label class="pr-field">Colour <input type="color" id="pr-led-color" /></label>
+              <label class="pr-field">On at <input class="pr-num" type="number" id="pr-led-at" min="0" max="100" step="0.5" /> %</label>
+              <button class="btn btn--sm" id="pr-identify" type="button">Find it on the wheel</button>
+            </div>
+            <div class="pr-row">
+              <label class="ingame-switch" for="pr-shift-on">
+                <span class="switch">
+                  <input type="checkbox" id="pr-shift-on" />
+                  <span class="switch__track"><span class="switch__thumb"></span></span>
+                </span>
+                <span class="ingame-switch__label">Shift flash</span>
+              </label>
+              <label class="pr-field">at <input class="pr-num" type="number" id="pr-shift-at" min="50" max="100" step="0.5" /> %</label>
+              <label class="pr-field"><input type="checkbox" id="pr-shift-own" /> Flash the bar's own colours</label>
+              <label class="pr-field">or <input type="color" id="pr-shift-color" /></label>
+            </div>
+          </section>
+
+          <!-- What takes over the bar, highest first. -->
+          <section class="card pr-overrides" id="pr-overrides">
+            <h2 class="card__title"><svg class="icon"><use href="#i-flag" /></svg>Flags and pit limiter</h2>
+            <p class="card__desc">These take over the whole bar while they're on. Blue beats yellow, yellow beats the pit limiter.</p>
+            <div class="pr-ov">
+              <label class="ingame-switch" for="pr-blue-on"><span class="switch"><input type="checkbox" id="pr-blue-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Blue flag</span></label>
+              <span class="pr-ov__hint">A faster car is arriving to lap you</span>
+              <input type="color" id="pr-blue-color" aria-label="Blue flag colour" />
+            </div>
+            <div class="pr-ov">
+              <label class="ingame-switch" for="pr-yellow-on"><span class="switch"><input type="checkbox" id="pr-yellow-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Yellow flag</span></label>
+              <span class="pr-ov__hint">Yellow in the sector you're in</span>
+              <input type="color" id="pr-yellow-color" aria-label="Yellow flag colour" />
+            </div>
+            <div class="pr-ov">
+              <label class="ingame-switch" for="pr-pit-on"><span class="switch"><input type="checkbox" id="pr-pit-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Pit limiter</span></label>
+              <select class="pr-select" id="pr-pit-style" aria-label="Pit limiter pattern">
+                <option value="chase">Chase</option>
+                <option value="flash">Flash</option>
+                <option value="solid">Solid</option>
+              </select>
+              <input type="color" id="pr-pit-color" aria-label="Pit limiter colour" />
+            </div>
+            <div class="pr-ov">
+              <label class="ingame-switch" for="pr-cheq-on"><span class="switch"><input type="checkbox" id="pr-cheq-on" /><span class="switch__track"><span class="switch__thumb"></span></span></span><span class="ingame-switch__label">Chequered flag</span></label>
+              <span class="pr-ov__hint">For a few seconds after you finish</span>
+              <input type="color" id="pr-cheq-color" aria-label="Chequered flag colour" />
+            </div>
+            <div class="pr-previews" id="pr-previews">
+              <span class="pr-previews__label">Show on the wheel</span>
+              <button class="btn btn--sm" type="button" data-preview="rev">Revs</button>
+              <button class="btn btn--sm" type="button" data-preview="shift">Shift</button>
+              <button class="btn btn--sm" type="button" data-preview="pitLimiter">Pit limiter</button>
+              <button class="btn btn--sm" type="button" data-preview="blueFlag">Blue</button>
+              <button class="btn btn--sm" type="button" data-preview="yellowFlag">Yellow</button>
+              <button class="btn btn--sm" type="button" data-preview="chequered">Chequered</button>
+            </div>
+          </section>
+
+          <!-- Everything sim-racing we can see plugged in, and what Apex can do with it. -->
+          <section class="card pr-devices" id="pr-devices">
+            <div class="pr-card-head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-steering-wheel" /></svg>Detected devices</h2>
+              <button class="btn btn--ghost btn--sm" id="pr-copy" type="button">Copy list</button>
+            </div>
+            <p class="card__desc">
+              Apex only reads device names here; it never talks to a device it doesn't support.
+              Got something that isn't supported yet? Copy the list and send it to us on Discord.
+            </p>
+            <ul class="pr-dev-list" id="pr-dev-list"></ul>
+            <details class="pr-other" id="pr-other">
+              <summary id="pr-other-summary">Other USB devices</summary>
+              <ul class="pr-dev-list" id="pr-other-list"></ul>
+            </details>
+          </section>
         </div>
       </div>
     </section>
@@ -5261,6 +5405,10 @@
      also require()d by scripts/test-wheel-panel.js), then the page. -->
 <script src="wheel-logic.js"></script>
 <script src="wheel-panel.js"></script>
+<!-- The Peripherals tab: pure helpers (peripherals-logic.js, also require()d
+     by scripts/test-peripherals-panel.js), then the page. -->
+<script src="peripherals-logic.js"></script>
+<script src="peripherals-panel.js"></script>
 <!-- The engineer's microphone rules (window.APEX_MIC) — shared with main. -->
 <script src="mic-picker.js"></script>
 <script src="engineer-panel.js"></script>

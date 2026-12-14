@@ -328,6 +328,16 @@ const PANEL_CONTRACT = {
   'wh-real-grid': 'div',
   'wh-adv-grid': 'div',
 
+  // Peripherals tab (beta). Contracted for the same reason as Wheel: hidden
+  // off beta, so a lost control looks like the tab correctly staying away.
+  'pr-toggle': 'input:checkbox',
+  'pr-rescan': 'button',
+  'pr-leds': 'div',
+  'pr-led-color': 'input:color',
+  'pr-led-at': 'input:number',
+  'pr-identify': 'button',
+  'pr-reset': 'button',
+  'pr-dev-list': 'ul',
   // VR headset panel
   'vr-toggle': 'input:checkbox',
   'vr-status': 'p',
@@ -1145,6 +1155,9 @@ verifyPage({
     // scanned anyway — free, and it keeps hex literals out of both.
     'wheel-panel.js',
     'wheel-logic.js',
+    // The Peripherals tab (wheel RPM lights). Same shape as Wheel.
+    'peripherals-panel.js',
+    'peripherals-logic.js',
   ],
   contract: PANEL_CONTRACT,
 });

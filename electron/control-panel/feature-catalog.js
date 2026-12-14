@@ -55,6 +55,7 @@
     { id: 'engineer', label: 'Race Engineer' },
     { id: 'setups', label: 'Setups' },
     { id: 'wheel', label: 'Wheel (force feedback)', gated: 'beta' },
+    { id: 'peripherals', label: 'Peripherals (wheel lights)', gated: 'beta' },
     { id: 'fuel', label: 'Fuel & Strategy', gated: 'beta' },
     { id: 'training', label: 'Training (Ghost HUD)', gated: 'beta' },
     { id: 'team', label: 'Team' },
@@ -126,6 +127,9 @@
     { slug: 'action:wheel.calibrate', tab: 'wheel', label: 'Calibrated the wheel direction' },
     { slug: 'action:wheel.profile.save', tab: 'wheel', label: 'Saved a wheel profile' },
     { slug: 'action:wheel.profile.use', tab: 'wheel', label: 'Picked a wheel profile' },
+    { slug: 'action:peripherals.on', tab: 'peripherals', label: 'Switched wheel lights on' },
+    { slug: 'action:peripherals.edit', tab: 'peripherals', label: 'Edited the wheel light profile' },
+    { slug: 'action:peripherals.preview', tab: 'peripherals', label: 'Previewed lights on the wheel' },
 
     // Race engineer.
     { slug: 'action:engineer.ask', tab: 'engineer', label: 'Asked the engineer a question' },

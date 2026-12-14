@@ -5,6 +5,35 @@
      app until it is renamed.
 -->
 
+## 1.3.27-beta.2 — 2026-12-14
+
+A new Peripherals tab. Apex now drives the rev lights on a MOZA wheel
+itself, from live telemetry, so they work with Pit House closed.
+
+### Added
+
+- **Peripherals tab (beta): your MOZA wheel's lights, run by Apex.** With
+  Pit House closed the wheel's lights normally go dark, because nothing is
+  sending them telemetry. Close Pit House fully and Apex takes them over:
+  a rev bar that fits every car (each light comes on at a percentage of
+  the car's maximum RPM), a shift flash at the top, a pattern on the pit
+  limiter, and the whole bar flashing for a blue flag, a yellow in your
+  sector or the chequered flag. When Apex closes, your wheel gets its own
+  light settings back.
+- **Edit the lights to taste.** Click a light to change its colour and the
+  point it comes on, choose the shift flash point, and switch each flag on
+  or off with its own colour. "Show on the wheel" plays revs, shift, pit
+  limiter or a flag on the real wheel so you can see a change before you
+  drive, and "Find it on the wheel" lights just the one you picked.
+  Changes save as you go; "Reset to default" puts the green, yellow, red
+  and blue bar back.
+- **Detected devices.** The tab lists the sim hardware plugged into your
+  PC and whether Apex supports it yet. Apex only reads device names for
+  this list and never talks to a device it doesn't support. If yours isn't
+  supported, "Copy list" gives you the details to send us on Discord.
+  Tested on a MOZA R12 with a KS wheel. Other MOZA bases and wheels should
+  work the same way, so tell us if yours doesn't.
+
 ## 1.3.27-beta.1 — 2026-12-14
 
 The beta moves above stable 1.3.26, which brings the new VR tab, partner

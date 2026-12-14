@@ -457,8 +457,10 @@ check('it wraps the content in a row', /<div class="body">/.test(html));
   // into Review as a tab of a race (2026-10-19); 17 with iRacing's own
   // Leaderboard (2026-11-10), which shares the rail slot with LMU's — only one
   // of the two is shown at a time (data-sims); 18 with Wheel, force feedback
-  // through MyFFB, beta-only like VR (docs/wheel-contract.md, 2026-12-01).
-  check('nothing was dropped in the move', tabs.length === 18, `${tabs.length} items`);
+  // through MyFFB, beta-only like VR (docs/wheel-contract.md, 2026-12-01);
+  // 19 with Peripherals, wheel RPM lights, beta-only on Wheel's gate
+  // (electron/peripherals/, 2026-12-14).
+  check('nothing was dropped in the move', tabs.length === 19, `${tabs.length} items`);
   check('the Race log is inside Review, not a tab of the rail', !tabs.includes('racelog'), tabs.join(','));
   check('settings is a destination of its own now', tabs.includes('settings'));
   check(

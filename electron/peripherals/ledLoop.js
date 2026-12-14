@@ -1,0 +1,83 @@
+'use strict';
+/**
+ * The 30 Hz light loop that runs inside the peripherals worker: latest
+ * telemetry frame (or a preview) -> LED engine -> send(colors, mask) when it
+ * changes, plus a keep-alive. Pure apart from the injected clock and sender,
+ * so it is tested without hardware.
+ */
+const led = require('./ledEngine');
+const { createSnapshotter } = require('./snapshot');
+
+const KEEPALIVE_MS = 500;
+const STALE_FRAME_MS = 2500; // no telemetry this long = dark (sim closed, server stopped)
+const PREVIEWS = ['rev', 'shift', 'pitLimiter', 'blueFlag', 'yellowFlag', 'chequered', 'identify'];
+
+function previewSnapshot(kind, t, startedAtMs) {
+  const base = { onTrack: true, rpm: 0, maxRpm: 8000, pitLimiter: false, blueFlag: false, yellowFlag: false, finishedAt: 0 };
+  switch (kind) {
+    case 'rev': return { ...base, rpm: 8000 * (0.82 + 0.17 * Math.abs(Math.sin(t * Math.PI / 2))) };
+    case 'shift': return { ...base, rpm: 7990 };
+    case 'pitLimiter': return { ...base, rpm: 4000, pitLimiter: true };
+    case 'blueFlag': return { ...base, rpm: 6000, blueFlag: true };
+    case 'yellowFlag': return { ...base, rpm: 6000, yellowFlag: true };
+    case 'chequered': return { ...base, rpm: 6000, finishedAt: startedAtMs };
+    default: return base;
+  }
+}
+
+function createLedLoop({ send, now = () => Date.now(), onReason = () => {} }) {
+  let profile = led.normalizeProfile(null);
+  const toSnapshot = createSnapshotter(now);
+  let snap = null;
+  let snapAt = 0;
+  let preview = null;
+  let last = { key: '', at: 0 };
+  let reason = 'idle';
+  const t0 = now();
+
+  return {
+    setProfile(p) { profile = led.normalizeProfile(p); last = { key: '', at: 0 }; },
+    /** A parsed TelemetryFrame from the app's WS feed (or null when the feed drops). */
+    setFrame(frame) { snap = toSnapshot(frame); snapAt = now(); },
+    preview(kind, p, ledIndex) {
+      if (!PREVIEWS.includes(kind)) return false;
+      const at = now();
+      const single = Number.isInteger(ledIndex) && ledIndex >= 0 && ledIndex < led.LED_COUNT;
+      preview = { kind, startedAt: at, until: at + (kind === 'identify' && single ? 1500 : 4000), profile: p ? led.normalizeProfile(p) : null, led: single ? ledIndex : null };
+      last = { key: '', at: 0 };
+      return true;
+    },
+    stopPreview() { preview = null; last = { key: '', at: 0 }; },
+    /** Force the next tick to send even if nothing changed (after a reconnect). */
+    resync() { last = { key: '', at: 0 }; },
+    tick() {
+      const at = now();
+      const t = (at - t0) / 1000;
+      let r;
+      if (preview && at < preview.until) {
+        const prof = preview.profile || profile;
+        if (preview.kind === 'identify') {
+          const i = preview.led == null ? Math.floor((at - preview.startedAt) / 400) % led.LED_COUNT : preview.led;
+          r = { colors: prof.rpm.colors.map(led.hexToRgb), mask: 1 << i, reason: 'preview' };
+        } else {
+          r = led.compute(prof, previewSnapshot(preview.kind, (at - preview.startedAt) / 1000, preview.startedAt), t, at);
+          r.reason = 'preview';
+        }
+      } else {
+        preview = null;
+        const live = snap && at - snapAt < STALE_FRAME_MS ? snap : null;
+        r = led.compute(profile, live, t, at);
+      }
+      if (r.reason !== reason) { reason = r.reason; onReason(reason); }
+      const key = `${r.mask}|${r.colors.map((c) => `${c.r},${c.g},${c.b}`).join(';')}`;
+      if (key === last.key && at - last.at < KEEPALIVE_MS) return null;
+      last = { key, at };
+      send(r.colors, r.mask);
+      return r;
+    },
+    get reason() { return reason; },
+    get previewing() { return !!preview; },
+  };
+}
+
+module.exports = { createLedLoop, previewSnapshot, PREVIEWS, KEEPALIVE_MS, STALE_FRAME_MS };

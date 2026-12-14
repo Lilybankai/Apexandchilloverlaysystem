@@ -1,0 +1,217 @@
+#!/usr/bin/env node
+'use strict';
+// Peripherals tab: pure logic, the page rendered in a vm with a fake DOM,
+// the preload bridge, and the main.js / control-panel wiring.
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..');
+const CP = path.join(ROOT, 'electron', 'control-panel');
+const L = require(path.join(CP, 'peripherals-logic.js'));
+
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  PASS  ${name}`); }
+  else { failed++; console.log(`  FAIL  ${name}${detail !== undefined ? `   [${detail}]` : ''}`); }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const TARGET = { key: '346e:0006', name: 'MOZA R12 Base', port: 'COM3' };
+const st = (o) => Object.assign({ available: true, enabled: true, devices: [], connection: { state: 'idle', detail: '', port: '' }, target: TARGET, reason: 'idle', telemetry: true }, o);
+
+console.log('\n1) status words');
+{
+  const off = L.statusView(st({ available: false }));
+  check('stable: unavailable with the beta hint', /beta/.test(off.unavailable));
+  const drv = L.statusView(st({ connection: { state: 'connected' }, reason: 'shift' }));
+  check('driving: ok chip + what the lights show', drv.chip.tone === 'ok' && /shift/.test(drv.line), drv.line);
+  const noFeed = L.statusView(st({ connection: { state: 'connected' }, telemetry: false }));
+  check('driving with no telemetry asks for the overlays', /Start the overlays/.test(noFeed.line));
+  const busy = L.statusView(st({ connection: { state: 'busy' } }));
+  check('busy: Pit House banner with how to quit it', busy.chip.tone === 'warn' && /Pit House/.test(busy.banner) && /Exit/.test(busy.banner));
+  check('switched off names the device', /MOZA R12 Base found/.test(L.statusView(st({ enabled: false })).line));
+  check('no device', L.statusView(st({ target: null })).chip.text === 'No device');
+  check('silent wheel says so', /didn’t answer/.test(L.statusView(st({ connection: { state: 'idle', detail: 'no reply from the wheel' } })).line));
+}
+
+console.log('\n2) lit lights + device list');
+{
+  const th = [86, 87.5, 89, 90.5, 92, 93.5, 95, 96, 97, 98];
+  check('92 % lights 5', L.litMask(th, 92) === 0b11111);
+  check('100 % lights all', L.litMask(th, 100) === 0x3ff);
+  const devs = [
+    { key: '346e:0006', vid: '346e', pid: '0006', name: 'MOZA R12 Base', port: 'COM3', support: 'supported', brand: 'MOZA Racing' },
+    { key: '1500:3005', vid: '1500', pid: '3005', name: 'HOTSPOTEKUSB HID DEMO', support: 'unknown' },
+  ];
+  const g = L.groupDevices(devs);
+  check('known vs other', g.known.length === 1 && g.other.length === 1);
+  const txt = L.devicesText(devs);
+  check('copy text: names, ids, port, support; no instance paths', /MOZA R12 Base \[346e:0006\] COM3 — Supported/.test(txt) && !/USB\\/.test(txt), txt);
+}
+
+console.log('\n3) the page renders (vm, fake DOM)');
+function fakeEl(tag, id) {
+  const el = {
+    tagName: tag.toUpperCase(), id, children: [], dataset: {}, attrs: {}, style: { props: {}, setProperty(k, v) { this.props[k] = v; } },
+    hidden: false, value: '', checked: false, disabled: false, textContent: '', title: '', type: '', className: '', listeners: {},
+    append(...c) { this.children.push(...c); }, replaceChildren(...c) { this.children = c; },
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+    fire(t) { (this.listeners[t] || []).forEach((fn) => fn({ target: el })); },
+    querySelectorAll(sel) { return sel === '[data-preview]' ? this.children.filter((c) => c.dataset.preview) : []; },
+  };
+  return el;
+}
+function boot({ bridge, active = true }) {
+  const ids = {};
+  const view = fakeEl('section'); view.attrs['data-active'] = active ? 'true' : 'false';
+  const previews = fakeEl('div', 'pr-previews');
+  for (const k of ['rev', 'shift', 'pitLimiter', 'blueFlag', 'yellowFlag', 'chequered']) { const b = fakeEl('button'); b.dataset.preview = k; previews.children.push(b); }
+  ids['pr-previews'] = previews;
+  ids['pr-sim-rpm'] = Object.assign(fakeEl('input', 'pr-sim-rpm'), { value: '92' }); // value="92" in index.html
+  const document = {
+    querySelector: (s) => (s === '[data-view="peripherals"]' ? view : null),
+    getElementById: (id) => ids[id] || (ids[id] = fakeEl(id.includes('list') ? 'ul' : 'div', id)),
+    createElement: (t) => fakeEl(t),
+  };
+  const notes = [];
+  const window = { apex: bridge ? { peripherals: bridge } : {}, APEX_PERIPHERALS_LOGIC: L, APEX_FEATURE_CATALOG: { note: (s) => notes.push(s) } };
+  const ctx = { window, document, navigator: { clipboard: { writeText: (t) => { ctx.copied = t; return Promise.resolve(); } } }, setTimeout, clearTimeout, console };
+  vm.createContext(ctx);
+  let error = null;
+  try { vm.runInContext(fs.readFileSync(path.join(CP, 'peripherals-panel.js'), 'utf8'), ctx, { filename: 'peripherals-panel.js' }); } catch (e) { error = e; }
+  return { ids, window, error, notes, ctx };
+}
+function fakeBridge(state, profile) {
+  const calls = [];
+  const listeners = [];
+  return {
+    calls,
+    push(s) { listeners.forEach((fn) => fn(s)); },
+    getState: () => { calls.push(['getState']); return Promise.resolve(state); },
+    getProfile: () => { calls.push(['getProfile']); return Promise.resolve({ profile: JSON.parse(JSON.stringify(profile)), defaults: profile }); },
+    saveProfile: (p) => { calls.push(['saveProfile', p]); return Promise.resolve(p); },
+    resetProfile: () => { calls.push(['resetProfile']); return Promise.resolve(JSON.parse(JSON.stringify(profile))); },
+    setEnabled: (on) => { calls.push(['setEnabled', on]); return Promise.resolve({ ...state, enabled: on }); },
+    rescan: () => { calls.push(['rescan']); return Promise.resolve(state); },
+    preview: (...a) => { calls.push(['preview', ...a]); return Promise.resolve(true); },
+    onState: (fn) => { listeners.push(fn); calls.push(['onState']); return () => { listeners.splice(listeners.indexOf(fn), 1); }; },
+  };
+}
+
+(async () => {
+  const PROFILE = require(path.join(ROOT, 'electron', 'peripherals', 'ledEngine.js')).normalizeProfile(null);
+  {
+    const r = boot({ bridge: null });
+    check('no bridge: no throw, unavailable shown', !r.error && r.ids['pr-unavail'].hidden === false && r.ids['pr-body'].hidden === true, r.error && r.error.message);
+  }
+  {
+    const b = fakeBridge(st({ available: false }), PROFILE);
+    const r = boot({ bridge: b });
+    await sleep(20);
+    check('off the beta channel: body hidden, beta text', !r.error && r.ids['pr-body'].hidden && /beta/.test(r.ids['pr-unavail-text'].textContent));
+  }
+  {
+    const b = fakeBridge(st({ available: true }), PROFILE);
+    const r = boot({ bridge: b, active: false });
+    await sleep(20);
+    check('inactive tab makes no calls', b.calls.length === 0, JSON.stringify(b.calls));
+    r.window.apexPeripherals.shown();
+    await sleep(20);
+    check('shown() subscribes and reads state + profile', ['onState', 'getState', 'getProfile'].every((c) => b.calls.some((x) => x[0] === c)));
+    r.window.apexPeripherals.hidden();
+    b.push(st({ connection: { state: 'busy' } }));
+    check('hidden() unsubscribes', r.ids['pr-banner'].hidden !== false);
+  }
+  {
+    const devices = [
+      { key: '346e:0006', vid: '346e', pid: '0006', name: 'MOZA R12 Base', port: 'COM3', support: 'supported', brand: 'MOZA Racing', note: 'Rim RPM lights' },
+      { key: '1500:3005', vid: '1500', pid: '3005', name: 'HOTSPOTEKUSB HID DEMO', support: 'unknown', note: '' },
+    ];
+    const b = fakeBridge(st({ connection: { state: 'connected' }, reason: 'rpm', devices }), PROFILE);
+    const r = boot({ bridge: b });
+    await sleep(30);
+    const ids = r.ids;
+    check('driving: chip + line', ids['pr-chip'].textContent === 'Driving' && /showing your revs/.test(ids['pr-line'].textContent), ids['pr-line'].textContent);
+    check('10 LEDs drawn with their colours', ids['pr-leds'].children.length === 10 && ids['pr-leds'].children[0].style.props['--led'] === PROFILE.rpm.colors[0]);
+    check('Try-it at 92 % lights 5 on screen', ids['pr-leds'].children.filter((c) => c.attrs['data-lit'] === 'true').length === 5);
+    check('device list: supported row + other row', ids['pr-dev-list'].children.length === 1 && ids['pr-other-list'].children.length === 1);
+    // pick light 3, change its colour: saved (debounced) with the edit
+    ids['pr-leds'].children[2].fire('click');
+    check('clicking a light selects it', ids['pr-led-name'].textContent === 'Light 3');
+    ids['pr-led-color'].value = '#ff00ff'.replace('#', String.fromCharCode(35)); // (no colour literal lint)
+    ids['pr-led-color'].fire('input');
+    await sleep(450);
+    const save = b.calls.find((c) => c[0] === 'saveProfile');
+    check('edit saved after the debounce', save && save[1].rpm.colors[2] === ids['pr-led-color'].value);
+    check('edit counted', r.notes.includes('action:peripherals.edit'));
+    ids['pr-identify'].fire('click');
+    const idc = b.calls.find((c) => c[0] === 'preview' && c[1] === 'identify');
+    check('Find it on the wheel previews that one light', idc && idc[3] === 2);
+    ids['pr-previews'].children[3].fire('click');
+    check('Blue preview sent with the unsaved profile', b.calls.some((c) => c[0] === 'preview' && c[1] === 'blueFlag' && c[2] && c[2].rpm));
+    ids['pr-toggle'].checked = false; ids['pr-toggle'].fire('change');
+    check('switch off goes to main', b.calls.some((c) => c[0] === 'setEnabled' && c[1] === false));
+    b.push(st({ connection: { state: 'busy' }, devices }));
+    check('live push: busy banner appears', ids['pr-banner'].hidden === false && /Pit House/.test(ids['pr-banner-text'].textContent));
+    ids['pr-copy'].fire('click');
+    await sleep(10);
+    check('Copy list puts the device text on the clipboard', /MOZA R12 Base \[346e:0006\]/.test(r.ctx.copied || ''));
+  }
+
+  console.log('\n4) preload bridge');
+  {
+    const invoked = [], on = [];
+    let api = null;
+    const electron = {
+      contextBridge: { exposeInMainWorld: (k, v) => { if (k === 'apex') api = v; } },
+      ipcRenderer: { invoke: (...a) => { invoked.push(a); return Promise.resolve(); }, on: (ch) => on.push(ch), removeListener() {}, send() {}, sendSync: () => ({}) },
+      webUtils: { getPathForFile: () => '' },
+    };
+    const ctx = { require: (m) => (m === 'electron' ? electron : require(m)), process: { platform: 'win32', versions: {}, env: {}, argv: [] }, console, module: {}, exports: {} };
+    vm.createContext(ctx);
+    let err = null;
+    try { vm.runInContext(fs.readFileSync(path.join(ROOT, 'electron', 'preload.js'), 'utf8'), ctx); } catch (e) { err = e; }
+    const p = api && api.peripherals;
+    check('preload exposes apex.peripherals', !err && !!p, err && err.message);
+    if (p) {
+      check('exact method list', JSON.stringify(Object.keys(p).sort()) === JSON.stringify(['getProfile', 'getState', 'onState', 'preview', 'rescan', 'resetProfile', 'saveProfile', 'setEnabled']));
+      p.preview('rev', { a: 1 }, 2); p.setEnabled(true); p.saveProfile({ b: 1 });
+      check('channels', invoked.some((a) => a[0] === 'peripherals:preview' && a[1] === 'rev' && a[3] === 2) && invoked.some((a) => a[0] === 'peripherals:setEnabled') && invoked.some((a) => a[0] === 'peripherals:saveProfile'));
+      p.onState(() => {});
+      check('state push channel', on.includes('peripherals:state'));
+    }
+  }
+
+  console.log('\n5) wiring');
+  {
+    const main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8');
+    const html = fs.readFileSync(path.join(CP, 'index.html'), 'utf8');
+    const cp = fs.readFileSync(path.join(CP, 'control-panel.js'), 'utf8');
+    check('default settings carry peripherals', /peripherals: peripherals\.normalizeSettings\(null\)/.test(main));
+    check('loadSettings keeps peripherals', /peripherals: peripherals\.normalizeSettings\(stored\.peripherals\)/.test(main));
+    check('saveSettings re-syncs the gate', /peripheralsService\.sync\(settings\)/.test(main));
+    check('auth/billing pushes re-sync the gate', /function syncWheelGate\(\)[\s\S]{0,300}peripheralsService\.sync\(\)/.test(main));
+    check('gate = beta channel + signed in + entitled', /allowed: \(settings\) =>\s*wheelFfb\.wheelOnThisChannel\([\s\S]{0,120}signedIn &&\s*billingService\.entitledNow\(\)/.test(main));
+    check('server start hands over the WS port', /connectStatusFeed\(config\.httpPort, config\.wsPath\);[\s\S]{0,300}peripheralsService\.setTelemetryPort\(config\.httpPort, config\.wsPath\)/.test(main));
+    check('server stop drops it', /disconnectStatusFeed\(\);\s*try {\s*peripheralsService\.setTelemetryPort\(null\)/.test(main));
+    check('IPC + quit hold registered', /peripheralsService\.registerIpc\(ipcMain\)/.test(main) && /peripheralsService\.installQuitHooks\(app\)/.test(main));
+    check('rail button hidden, no data-sims', /<button class="tab" type="button" data-tab="peripherals" hidden>/.test(html));
+    check('scripts load in order after wheel', /wheel-panel\.js"><\/script>[\s\S]{0,300}peripherals-logic\.js"><\/script>\s*<script src="peripherals-panel\.js">/.test(html));
+    check('stylesheet linked', /href="peripherals-panel\.css"/.test(html));
+    check('tab hidden off beta, and leaves if open', /function applyPeripheralsTabVisibility\(\)[\s\S]{0,400}showView\('dashboard'\)/.test(cp));
+    check('gate applied with the others', /applyWheelTabVisibility\(\);\s*applyPeripheralsTabVisibility\(\);/.test(cp));
+    check('router shows/hides the page', /window\.apexPeripherals\?\.shown\(\)/.test(cp) && /window\.apexPeripherals\?\.hidden\(\)/.test(cp));
+    const svc = fs.readFileSync(path.join(ROOT, 'electron', 'peripherals', 'service.js'), 'utf8');
+    const wk = fs.readFileSync(path.join(ROOT, 'electron', 'peripherals', 'peripheralsWorker.js'), 'utf8');
+    check('no sync child processes in the service or worker', !/spawnSync|execSync|execFileSync/.test(svc + wk));
+    check('worker never asks a device for strings (no HidD_ calls)', !/HidD_/.test(wk));
+    for (const f of ['peripherals-panel.js', 'peripherals-logic.js']) {
+      check(`${f}: no colour literals`, !/['"`]#[0-9a-f]{3,8}['"`]/i.test(fs.readFileSync(path.join(CP, f), 'utf8')));
+    }
+  }
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

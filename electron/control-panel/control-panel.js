@@ -7801,6 +7801,20 @@
    * beta-channel only, on Fuel's signal. Main applies the same rule to MyFFB
    * itself (wheelOnThisChannel), so hiding the tab is not the only guard.
    */
+  /**
+   * The Peripherals tab (wheel RPM lights, electron/peripherals/) is beta
+   * only, on the Wheel tab's signal. Main gates the service itself on the
+   * same rule, so hiding the tab is not the only guard.
+   */
+  function applyPeripheralsTabVisibility() {
+    const tab = tabButtons.find((t) => t.dataset.tab === 'peripherals');
+    if (tab) tab.hidden = !followingBeta;
+    if (!followingBeta) {
+      const v = views.find((x) => x.dataset.view === 'peripherals');
+      if (v && v.getAttribute('data-active') === 'true') showView('dashboard');
+    }
+  }
+
   function applyWheelTabVisibility() {
     const tab = tabButtons.find((t) => t.dataset.tab === 'wheel');
     if (tab) tab.hidden = !followingBeta;
@@ -8259,6 +8273,9 @@
     // that opens straight onto Wheel it calls shown() itself.
     if (target === 'wheel') window.apexWheel?.shown();
     else window.apexWheel?.hidden();
+    // Same for the Peripherals tab (peripherals-panel.js loads after this file).
+    if (target === 'peripherals') window.apexPeripherals?.shown();
+    else window.apexPeripherals?.hidden();
     try {
       localStorage.setItem(TAB_STORAGE_KEY, target);
     } catch {
@@ -9731,6 +9748,7 @@
     applyUpdatesCardVisibility();
     applyFuelTabVisibility();
     applyWheelTabVisibility();
+    applyPeripheralsTabVisibility();
     applyPracticeTabVisibility();
     // Review's Coach sub-tab (beta) answers to the same signal.
     window.apexFollowingBeta = followingBeta;

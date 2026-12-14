@@ -1,0 +1,130 @@
+/* =========================================================================
+ * peripherals-panel.css — the Peripherals tab (beta)
+ * -------------------------------------------------------------------------
+ * Built from the panel's own parts (.card, .chip, .switch, .btn,
+ * .field__range). New here: the LED bar, the per-light editor row, the
+ * override rows and the device list. No blur, no images.
+ * ========================================================================= */
+
+[data-view="peripherals"] .view__title .chip { margin-left: 8px; vertical-align: middle; }
+
+.pr-body { display: flex; flex-direction: column; gap: 16px; }
+
+.pr .chip[data-tone="ok"] { color: var(--ok); border-color: rgba(53, 208, 127, 0.45); background: rgba(53, 208, 127, 0.1); }
+.pr .chip[data-tone="warn"] { color: var(--warn); border-color: rgba(255, 176, 32, 0.45); background: rgba(255, 176, 32, 0.1); }
+.pr .chip[data-tone="bad"] { color: var(--bad); border-color: rgba(255, 84, 112, 0.45); background: rgba(255, 84, 112, 0.1); }
+
+.pr-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.pr-card-head .card__title { margin: 0; }
+.pr-card-head > .btn { margin-left: auto; }
+.pr-saved { color: var(--text-3); font-size: 12px; margin-left: auto; }
+.pr-saved + .btn { margin-left: 8px; }
+
+/* ------------------------------ status ------------------------------ */
+
+.pr-status { position: relative; overflow: hidden; }
+.pr-status::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--cyan), var(--purple));
+}
+.pr-status__top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pr-status__line { margin: 0; color: var(--text-2); flex: 1 1 260px; }
+.pr-banner {
+  display: flex; align-items: flex-start; gap: 10px;
+  margin-top: 12px; padding: 10px 12px;
+  border: 1px solid rgba(255, 176, 32, 0.45);
+  background: rgba(255, 176, 32, 0.08);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+.pr-banner .icon { color: var(--warn); flex: none; margin-top: 2px; }
+
+/* ------------------------------ LED bar ------------------------------ */
+
+.pr-leds {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 10px;
+  max-width: 560px;
+  margin: 14px 0 10px;
+  padding: 14px 16px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.pr-led {
+  --led: currentColor;
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--led);
+  opacity: 0.22;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 80ms linear, box-shadow 80ms linear;
+}
+.pr-led[data-lit="true"] { opacity: 1; box-shadow: 0 0 12px var(--led); }
+.pr-led[aria-pressed="true"] { border-color: var(--text); }
+.pr-led:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+.pr-sim { display: flex; align-items: center; gap: 12px; max-width: 560px; }
+.pr-sim__label, .pr-previews__label { color: var(--text-3); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.pr-sim input { flex: 1; }
+.pr-sim__value { font-family: var(--font-mono); color: var(--text-2); min-width: 48px; text-align: right; }
+
+.pr-led-edit, .pr-row, .pr-ov, .pr-previews {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+.pr-led-edit__name { font-family: var(--font-display); color: var(--text); min-width: 64px; }
+.pr-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.pr-num {
+  width: 64px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  font-family: var(--font-mono);
+}
+.pr-select {
+  background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding: 4px 6px;
+}
+.pr input[type="color"] {
+  width: 34px; height: 26px; padding: 0;
+  border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+  background: transparent; cursor: pointer;
+}
+.pr input[type="color"]:disabled { opacity: 0.35; cursor: default; }
+
+.pr-ov .ingame-switch { min-width: 170px; }
+.pr-ov__hint { color: var(--text-3); flex: 1 1 200px; }
+.pr-ov .pr-select { flex: 0 0 auto; margin-right: auto; }
+
+/* ------------------------------ devices ------------------------------ */
+
+.pr-dev-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pr-dev {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto;
+  grid-template-areas: "name chip" "meta meta" "note note";
+  gap: 2px 12px;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.pr-dev--empty { display: block; color: var(--text-3); }
+.pr-dev__name { grid-area: name; color: var(--text); font-weight: 600; }
+.pr-dev__chip { grid-area: chip; justify-self: end; }
+.pr-dev__meta { grid-area: meta; color: var(--text-3); font-family: var(--font-mono); font-size: 12px; }
+.pr-dev__note { grid-area: note; color: var(--text-2); font-size: 13px; }
+.pr-other { margin-top: 12px; color: var(--text-2); }
+.pr-other summary { cursor: pointer; }

@@ -282,6 +282,25 @@ contextBridge.exposeInMainWorld('apex', {
       return () => ipcRenderer.removeListener('wheel:state', listener);
     },
   },
+  /* ---- Peripherals tab: wheel RPM lights (beta) ----
+   *
+   * electron/peripherals/service.js; the hardware + the 30 Hz light loop run
+   * in a worker. Every input is validated in main.
+   */
+  peripherals: {
+    getState: () => ipcRenderer.invoke('peripherals:getState'),
+    setEnabled: (on) => ipcRenderer.invoke('peripherals:setEnabled', on),
+    rescan: () => ipcRenderer.invoke('peripherals:rescan'),
+    getProfile: () => ipcRenderer.invoke('peripherals:getProfile'),
+    saveProfile: (profile) => ipcRenderer.invoke('peripherals:saveProfile', profile),
+    resetProfile: () => ipcRenderer.invoke('peripherals:resetProfile'),
+    preview: (kind, profile, led) => ipcRenderer.invoke('peripherals:preview', kind, profile, led),
+    onState: (callback) => {
+      const listener = (_evt, payload) => callback(payload);
+      ipcRenderer.on('peripherals:state', listener);
+      return () => ipcRenderer.removeListener('peripherals:state', listener);
+    },
+  },
 
   /* ---- In-game overlay layer ---- */
 

@@ -80,6 +80,9 @@ const { watchingAnotherCar, scoresReferencePace, engineerSim } = require('./sim-
 const SIM_FACTS = require('./control-panel/sims.js');
 // The Wheel tab's force feedback: MyFFB.exe as a child process (beta).
 const wheelFfb = require('./wheel');
+// The Peripherals tab (beta): wheel RPM lights driven live by Apex, with Pit
+// House closed. Hardware + the 30 Hz light loop live in a worker thread.
+const peripherals = require('./peripherals/service');
 /**
  * Never let Windows' occlusion tracking decide the in-game layer is hidden.
  *
@@ -708,6 +711,9 @@ function defaultSettings() {
     // here; every FFB setting is MyFFB's own, in <userData>\wheel\myffb.ini.
     // See electron/wheel.js and docs/wheel-contract.md.
     wheel: { enabled: false },
+    // The Peripherals tab (beta): on/off + the light profile. See
+    // electron/peripherals/ (service.js, ledEngine.js).
+    peripherals: peripherals.normalizeSettings(null),
     // The voice race engineer (push-to-talk questions answered from telemetry).
     // Off until the operator downloads a voice and flips the switch — the
     // feature spawns three helper processes, so it must be a choice.
@@ -1235,6 +1241,7 @@ function loadSettings() {
     trainingLayout,
     vr: normalizeVr(stored.vr),
     wheel: wheelFfb.normalizeWheel(stored.wheel),
+    peripherals: peripherals.normalizeSettings(stored.peripherals),
     engineerEnabled:
       typeof stored.engineerEnabled === 'boolean' ? stored.engineerEnabled : defaults.engineerEnabled,
     engineerVoice:
@@ -1510,6 +1517,12 @@ function saveSettings(settings) {
   } catch {
     /* not up yet */
   }
+  // Same for the Peripherals tab's channel gate. Fenced the same way.
+  try {
+    peripheralsService.sync(settings);
+  } catch {
+    /* not up yet */
+  }
   // A changed style, BG or text size re-shoots that widget's gallery picture.
   // Debounced inside, and idle until the Overlays tab has been opened.
   if (overlayGallery) overlayGallery.settingsChanged();
@@ -1776,6 +1789,13 @@ async function startServer() {
     }
 
     connectStatusFeed(config.httpPort, config.wsPath);
+    // The Peripherals worker reads the feed itself at full rate (main's
+    // status feed parses at ~4 Hz, far too slow for shift lights).
+    try {
+      peripheralsService.setTelemetryPort(config.httpPort, config.wsPath);
+    } catch {
+      /* not up yet */
+    }
     syncOverlayWindow();
     void syncEngineer();
     console.log(`[app] server started on port ${config.httpPort}`);
@@ -1813,6 +1833,11 @@ async function stopServer() {
   // The panel's page is served by this server; it goes with it.
   vrOverlay.stop();
   disconnectStatusFeed();
+  try {
+    peripheralsService.setTelemetryPort(null);
+  } catch {
+    /* not up yet */
+  }
   if (shutdownFn) {
     try {
       await shutdownFn();
@@ -2357,6 +2382,11 @@ function pushBilling(snap) {
 function syncWheelGate() {
   try {
     wheelService.sync(loadSettings());
+  } catch {
+    /* not up yet */
+  }
+  try {
+    peripheralsService.sync();
   } catch {
     /* not up yet */
   }
@@ -3330,6 +3360,25 @@ const vrOverlay = new VrOverlay({
  * step by saveSettings. Spawning, the NDJSON pipe, restarts and the IPC all
  * live in electron/wheel.js.
  */
+/**
+ * The Peripherals tab: detects sim hardware and drives a MOZA wheel's RPM
+ * lights live while Pit House is closed. Beta channel only (same rule as the
+ * Wheel tab) and the same signed-in + entitled gate. All hardware work and
+ * the 30 Hz light loop run in electron/peripherals/peripheralsWorker.js.
+ */
+const peripheralsService = peripherals.createPeripheralsService({
+  getSettings: () => loadSettings().peripherals,
+  saveSettings: (slice) => saveSettings({ ...loadSettings(), peripherals: slice }),
+  allowed: (settings) =>
+    wheelFfb.wheelOnThisChannel(settings || loadSettings(), app.getVersion()) &&
+    authService.stateForUi().signedIn &&
+    billingService.entitledNow(),
+  log: (line) => console.log(line),
+  onChange: (state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('peripherals:state', state);
+  },
+});
+
 const wheelService = wheelFfb.createWheelService({
   app,
   loadSettings,
@@ -8792,6 +8841,9 @@ app.whenReady().then(async () => {
   wheelService.registerIpc(ipcMain);
   // Holds the quit (bounded, 2 s) until MyFFB has exited — see wheel.js.
   wheelService.installQuitHooks(app);
+  peripheralsService.registerIpc(ipcMain);
+  // Holds the quit (bounded, 0.8 s) until the wheel's own light mode is back.
+  peripheralsService.installQuitHooks(app);
   // Needs the app ready — screen is unusable before it.
   watchDisplays();
 
@@ -8914,6 +8966,8 @@ app.whenReady().then(async () => {
   // channel. Never blocks: the spawn returns at once, and all device work is
   // MyFFB's.
   wheelService.arm(loadSettings());
+  // Starts the Peripherals worker if this install is on the beta channel.
+  peripheralsService.sync();
   // Auto-start the server so overlays are live as soon as the app opens — but
   // only for an account the cache says may use the app: the overlays are
   // served over HTTP to OBS, so an unentitled install must not get them by
