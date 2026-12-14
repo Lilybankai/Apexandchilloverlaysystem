@@ -302,6 +302,19 @@ contextBridge.exposeInMainWorld('apex', {
       ipcRenderer.on('peripherals:state', listener);
       return () => ipcRenderer.removeListener('peripherals:state', listener);
     },
+    /** Bass shakers: electron/peripherals/shakerService.js. */
+    shakers: {
+      getState: () => ipcRenderer.invoke('shakers:getState'),
+      setConfig: (patch) => ipcRenderer.invoke('shakers:setConfig', patch),
+      page: (open) => ipcRenderer.invoke('shakers:page', !!open),
+      outputs: () => ipcRenderer.invoke('shakers:outputs'),
+      feel: (id) => ipcRenderer.invoke('shakers:feel', id),
+      onState: (callback) => {
+        const listener = (_evt, payload) => callback(payload);
+        ipcRenderer.on('shakers:state', listener);
+        return () => ipcRenderer.removeListener('shakers:state', listener);
+      },
+    },
   },
 
   /* ---- In-game overlay layer ---- */

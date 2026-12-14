@@ -11,7 +11,7 @@
 
 .pr-body { display: flex; flex-direction: column; gap: 16px; }
 /* .ovg / .ovd set display, which beats [hidden]: one page at a time. */
-.prg[hidden], .prd[hidden], .pr-body[hidden] { display: none; }
+.prg[hidden], .prd[hidden], .pr-body[hidden], .prfx[hidden] { display: none; }
 
 .pr .chip[data-tone="ok"] { color: var(--ok); border-color: rgba(53, 208, 127, 0.45); background: rgba(53, 208, 127, 0.1); }
 .pr .chip[data-tone="warn"] { color: var(--warn); border-color: rgba(255, 176, 32, 0.45); background: rgba(255, 176, 32, 0.1); }
@@ -230,3 +230,60 @@
 .pr-dev__note { grid-area: note; color: var(--text-2); font-size: 13px; }
 .pr-other { margin-top: 12px; color: var(--text-2); }
 .pr-other summary { cursor: pointer; }
+
+/* ---------------------------- bass shakers ---------------------------- */
+
+.prg__fx .prg__glyph { color: var(--cyan); }
+.prfx .ovd__left { display: flex; flex-direction: column; gap: 12px; }
+.prfx__stage { min-height: 0; align-items: stretch; justify-content: flex-start; gap: 14px; padding: 18px 20px; }
+.prfx__live-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.prfx__live-title { font-family: var(--font-display); font-weight: 700; font-size: 14px; letter-spacing: 0.02em; margin-right: auto; }
+.prfx__meters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 18px; }
+.prfx__meter { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--text-2); }
+.prfx__meter[data-on="false"] { opacity: 0.45; }
+.prfx__meter-bar { position: relative; height: 8px; border-radius: 999px; background: var(--panel-3); overflow: hidden; }
+.prfx__meter-fill {
+  --level: 0;
+  position: absolute; inset: 0 auto 0 0;
+  width: calc(var(--level) * 100%);
+  background: linear-gradient(90deg, var(--cyan), var(--ok));
+  border-radius: inherit;
+  transition: width 90ms linear;
+}
+.prfx__stage .prd__caption { text-align: left; }
+
+.prfx__setup {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.prfx__setup .field__hint { margin: -4px 0 0; }
+.prfx__wide { width: 100%; }
+.prfx__row { display: flex; align-items: center; gap: 10px; width: 100%; }
+.prfx__row .field__range { flex: 1; }
+.prfx__select { flex: 1; min-width: 0; }
+.prfx .pr-select { padding: 6px 8px; }
+
+.prfx__list-head { margin-bottom: 8px; }
+.prfx__list-head .prd__sum { margin-left: 0; }
+.prfx__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.prfx__fx {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 44px auto;
+  grid-template-areas: "sw text text feel" ". range value feel";
+  align-items: center; gap: 8px 12px;
+  padding: 12px 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.prfx__switch { grid-area: sw; }
+.prfx__fx-text { grid-area: text; }
+.prfx__fx-range { grid-area: range; width: 100%; }
+.prfx__fx-value { grid-area: value; }
+.prfx__feel { grid-area: feel; }
+.prfx__fx[data-on="false"] .prfx__fx-text,
+.prfx__fx[data-on="false"] .prfx__fx-range,
+.prfx__fx[data-on="false"] .prfx__fx-value { opacity: 0.5; }
+.prfx__fx-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.prfx__fx-name { color: var(--text); font-weight: 600; }
+.prfx__fx-from { color: var(--text-2); font-size: 12.5px; }
+.prfx__fx-value { min-width: 0; }

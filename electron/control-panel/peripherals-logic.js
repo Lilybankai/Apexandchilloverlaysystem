@@ -128,7 +128,6 @@
   const editorIndex = (k, n) => (n === LED_COUNT ? k : n <= 1 ? LED_COUNT - 1 : Math.round((k * (LED_COUNT - 1)) / (n - 1)));
 
   const COMING = [
-    { id: 'haptics', category: 'haptics', icon: 'audio-waveform', name: 'Bass shakers', line: 'Gear shifts, kerbs, ABS and impacts you feel through the seat.' },
     { id: 'pedals', category: 'pedals', icon: 'move-vertical', name: 'Active pedals', line: 'ABS pulse, lock-up and wheelspin in your feet.' },
     { id: 'screens', category: 'screens', icon: 'monitor', name: 'Wheel screens', line: 'Dash pages on wheels with a display, from the same widgets as the overlays.' },
   ];
@@ -194,12 +193,50 @@
     return facts;
   }
 
+  /**
+   * Bass shakers: the gallery card and the page's status, from the shaker
+   * service's state (electron/peripherals/shakerService.js status()).
+   *   chip  { text, tone }   card pill and page chip
+   *   line  card line
+   *   banner                 page banner ('' = none)
+   *   caption                under the live meters
+   */
+  const WHY = {
+    'no telemetry': 'Waiting for the game. Start the app’s feed and get in the car.',
+    'not at the wheel': 'Quiet in the menus and garage. Effects play when you’re in the car.',
+    replay: 'Quiet during replays.',
+    'in the pits': 'Quiet in the pit lane (you can change that below).',
+  };
+  function shakerView(sh) {
+    const s = sh && sh.settings;
+    if (!sh || !s) return { chip: { text: 'Off', tone: 'muted' }, line: 'Gear shifts, kerbs, ABS and impacts you feel through the seat.', banner: '', caption: '', on: false };
+    const outputName = sh.output ? sh.output.label : '';
+    const synth = sh.synth || {};
+    let chip, banner = '', caption = '';
+    if (!s.enabled) chip = { text: 'Off', tone: 'muted' };
+    else if (!sh.output) {
+      chip = { text: 'Pick an output', tone: 'warn' };
+      banner = s.deviceId || s.deviceLabel
+        ? `The sound output you picked${s.deviceLabel ? ` (${s.deviceLabel})` : ''} isn’t plugged in. Plug it back in, or pick another below.`
+        : 'Pick the sound output your shaker amplifier is plugged into.';
+    } else if (synth.state === 'error') { chip = { text: 'Can’t play', tone: 'bad' }; banner = synth.detail || 'Couldn’t open that sound output.'; }
+    else if (sh.live) chip = { text: 'Playing', tone: 'ok' };
+    else chip = { text: 'Ready', tone: 'ok' };
+    if (s.enabled && sh.output) caption = sh.live ? `Playing on ${outputName}.` : (WHY[sh.why] || 'Waiting for the game.');
+    else if (!s.enabled) caption = 'Shakers are off. Feel it still plays an effect, so you can set them up first.';
+    const on = Object.values(s.effects || {}).filter((e) => e && e.on).length;
+    const line = s.enabled
+      ? (sh.output ? `${on} effects · on ${outputName}` : 'Pick the sound output your amp is on')
+      : 'Gear shifts, kerbs, ABS and impacts you feel through the seat.';
+    return { chip, line, banner, caption, on: s.enabled };
+  }
+
   function telemetryText(state) {
     return state && state.telemetry ? 'Telemetry live' : 'No telemetry';
   }
 
   return {
     LED_COUNT, REASONS, statusView, litMask, groupDevices, devicesText, SUPPORT_TEXT, SUPPORT_TONE,
-    fitBar, editorIndex, deviceCards, deviceView, deviceFacts, telemetryText, COMING, CATEGORIES,
+    fitBar, editorIndex, deviceCards, deviceView, deviceFacts, telemetryText, COMING, CATEGORIES, shakerView,
   };
 });

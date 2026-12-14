@@ -83,6 +83,10 @@ const wheelFfb = require('./wheel');
 // The Peripherals tab (beta): wheel RPM lights driven live by Apex, with Pit
 // House closed. Hardware + the 30 Hz light loop live in a worker thread.
 const peripherals = require('./peripherals/service');
+// Bass shakers: a hidden synth window plays effects on the sound card the
+// driver picked. Settings + window lifecycle in shakerService.js.
+const shakerEngine = require('./peripherals/shakerEngine');
+const { createShakerService } = require('./peripherals/shakerService');
 /**
  * Never let Windows' occlusion tracking decide the in-game layer is hidden.
  *
@@ -714,6 +718,8 @@ function defaultSettings() {
     // The Peripherals tab (beta): on/off + the light profile. See
     // electron/peripherals/ (service.js, ledEngine.js).
     peripherals: peripherals.normalizeSettings(null),
+    // Bass shakers (Peripherals tab, beta): off and no output until picked.
+    shakers: shakerEngine.normalizeSettings(null),
     // The voice race engineer (push-to-talk questions answered from telemetry).
     // Off until the operator downloads a voice and flips the switch — the
     // feature spawns three helper processes, so it must be a choice.
@@ -1242,6 +1248,7 @@ function loadSettings() {
     vr: normalizeVr(stored.vr),
     wheel: wheelFfb.normalizeWheel(stored.wheel),
     peripherals: peripherals.normalizeSettings(stored.peripherals),
+    shakers: shakerEngine.normalizeSettings(stored.shakers),
     engineerEnabled:
       typeof stored.engineerEnabled === 'boolean' ? stored.engineerEnabled : defaults.engineerEnabled,
     engineerVoice:
@@ -1520,6 +1527,7 @@ function saveSettings(settings) {
   // Same for the Peripherals tab's channel gate. Fenced the same way.
   try {
     peripheralsService.sync(settings);
+    shakerService.sync(settings);
   } catch {
     /* not up yet */
   }
@@ -1793,6 +1801,7 @@ async function startServer() {
     // status feed parses at ~4 Hz, far too slow for shift lights).
     try {
       peripheralsService.setTelemetryPort(config.httpPort, config.wsPath);
+      shakerService.setTelemetryPort(config.httpPort, config.wsPath);
     } catch {
       /* not up yet */
     }
@@ -1835,6 +1844,7 @@ async function stopServer() {
   disconnectStatusFeed();
   try {
     peripheralsService.setTelemetryPort(null);
+    shakerService.setTelemetryPort(null);
   } catch {
     /* not up yet */
   }
@@ -2387,6 +2397,7 @@ function syncWheelGate() {
   }
   try {
     peripheralsService.sync();
+    shakerService.sync(loadSettings());
   } catch {
     /* not up yet */
   }
@@ -3376,6 +3387,45 @@ const peripheralsService = peripherals.createPeripheralsService({
   log: (line) => console.log(line),
   onChange: (state) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('peripherals:state', state);
+  },
+});
+
+/**
+ * Bass shakers (Peripherals tab, same gate as the lights). The synth runs in
+ * a hidden window that reads the telemetry WS itself; it exists only while
+ * shakers are on or their page is open. Destroyed with the main window.
+ */
+const shakerService = createShakerService({
+  createWindow: () => {
+    const w = new BrowserWindow({
+      show: false,
+      skipTaskbar: true,
+      focusable: false,
+      width: 320,
+      height: 200,
+      title: 'Apex shakers',
+      webPreferences: {
+        preload: path.join(__dirname, 'shakers', 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+        autoplayPolicy: 'no-user-gesture-required',
+      },
+    });
+    w.setMenu(null);
+    w.loadFile(path.join(__dirname, 'shakers', 'shakers.html'));
+    return w;
+  },
+  getSettings: () => loadSettings().shakers,
+  saveSettings: (slice) => saveSettings({ ...loadSettings(), shakers: slice }),
+  allowed: (settings) =>
+    wheelFfb.wheelOnThisChannel(settings || loadSettings(), app.getVersion()) &&
+    authService.stateForUi().signedIn &&
+    billingService.entitledNow(),
+  log: (line) => console.log(line),
+  onChange: (state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('shakers:state', state);
   },
 });
 
@@ -8590,6 +8640,8 @@ function createWindow() {
     // The in-game layer must not outlive the control panel (it would also keep
     // 'window-all-closed' from firing, leaving a ghost process).
     destroyOverlayWindow();
+    // Same for the hidden bass-shaker synth window.
+    try { shakerService.close(); } catch { /* not up */ }
   });
 
   if (mode === 'maximized') {
@@ -8844,6 +8896,7 @@ app.whenReady().then(async () => {
   peripheralsService.registerIpc(ipcMain);
   // Holds the quit (bounded, 0.8 s) until the wheel's own light mode is back.
   peripheralsService.installQuitHooks(app);
+  shakerService.registerIpc(ipcMain);
   // Needs the app ready — screen is unusable before it.
   watchDisplays();
 
@@ -8968,6 +9021,7 @@ app.whenReady().then(async () => {
   wheelService.arm(loadSettings());
   // Starts the Peripherals worker if this install is on the beta channel.
   peripheralsService.sync();
+  shakerService.sync(loadSettings());
   // Auto-start the server so overlays are live as soon as the app opens — but
   // only for an account the cache says may use the app: the overlays are
   // served over HTTP to OBS, so an unentitled install must not get them by

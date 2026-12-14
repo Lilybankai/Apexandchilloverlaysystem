@@ -1503,6 +1503,80 @@
               </div>
             </div>
           </div>
+
+          <!-- Bass shakers: one page for every effect, laid out like a device
+               page. peripherals-panel.js fills #pr-fx-meters and #pr-fx-list
+               from window.APEX_SHAKERS (electron/peripherals/shakerEngine.js). -->
+          <div class="ovd prd prfx" id="pr-fx-page" hidden>
+            <button class="ovd__back" id="pr-fx-back" type="button"><svg class="icon"><use href="#i-arrow-left" /></svg>All devices</button>
+            <div class="ovd__head prd__head">
+              <div>
+                <h1 class="view__title ovd__title">Bass shakers</h1>
+                <p class="view__sub ovd__desc">Every effect is one thing the car is doing, turned into something you feel. Pick the ones you like, set how strong, and press Feel it to try one.</p>
+              </div>
+              <span class="chip" id="pr-fx-chip" data-tone="muted">Off</span>
+            </div>
+            <div class="pr-banner" id="pr-fx-banner" hidden>
+              <svg class="icon"><use href="#i-alert" /></svg>
+              <span class="pr-banner__text" id="pr-fx-banner-text"></span>
+            </div>
+            <div class="ovd__body">
+              <div class="ovd__left">
+                <label class="ovd__dest prg__power" for="pr-fx-on">
+                  <span class="ovd__dest-text">
+                    <span class="ovd__dest-title">Shakers on</span>
+                    <span class="ovd__dest-hint">Effects play while you drive</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" id="pr-fx-on" />
+                    <span class="switch__track"><span class="switch__thumb"></span></span>
+                  </span>
+                </label>
+                <div class="prd__stage prfx__stage">
+                  <div class="prfx__live-head">
+                    <span class="prfx__live-title">Live: what the shakers are getting now</span>
+                    <span class="pr-tele" id="pr-fx-tele" data-live="false"><span class="pr-tele__dot"></span><span id="pr-fx-tele-text">No telemetry</span></span>
+                  </div>
+                  <div class="prfx__meters" id="pr-fx-meters" role="list" aria-label="Effect levels"></div>
+                  <p class="ovd__caption prd__caption" id="pr-fx-line" aria-live="polite"></p>
+                </div>
+                <div class="prfx__setup">
+                  <label class="pr-field pr-field--col prfx__wide">Sound output (your shaker amp)
+                    <span class="prfx__row">
+                      <select class="pr-select prfx__select" id="pr-fx-output"></select>
+                      <button class="btn btn--ghost btn--sm" id="pr-fx-relist" type="button">Look again</button>
+                    </span>
+                  </label>
+                  <p class="field__hint">Pick the sound card your amplifier is plugged into, not your speakers or headset. Apex never plays shaker effects on the Windows default.</p>
+                  <label class="pr-field pr-field--col prfx__wide">Shakers
+                    <select class="pr-select" id="pr-fx-layout">
+                      <option value="both">One shaker, or both play everything</option>
+                      <option value="split">Left and right of the seat (kerbs on their side)</option>
+                    </select>
+                  </label>
+                  <label class="pr-field pr-field--col prfx__wide">Overall strength
+                    <span class="prfx__row">
+                      <input class="field__range" type="range" id="pr-fx-master" min="0" max="100" step="1" value="50" />
+                      <span class="pr-sim__value" id="pr-fx-master-value">50%</span>
+                    </span>
+                  </label>
+                  <label class="ingame-switch" for="pr-fx-pits">
+                    <span class="switch"><input type="checkbox" id="pr-fx-pits" /><span class="switch__track"><span class="switch__thumb"></span></span></span>
+                    <span class="ingame-switch__label">Off in the pit lane</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="ovd__side">
+                <div class="pr-card-head prfx__list-head">
+                  <h2 class="prd__light-title">Effects</h2>
+                  <span class="prd__sum" id="pr-fx-count"></span>
+                  <span class="pr-saved" id="pr-fx-saved" aria-live="polite"></span>
+                </div>
+                <ul class="prfx__list" id="pr-fx-list"></ul>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -5476,6 +5550,7 @@
 <!-- The Peripherals tab: pure helpers (peripherals-logic.js, also require()d
      by scripts/test-peripherals-panel.js), then the page. -->
 <script src="peripherals-logic.js"></script>
+<script src="../peripherals/shakerEngine.js"></script>
 <script src="peripherals-panel.js"></script>
 <!-- The engineer's microphone rules (window.APEX_MIC) — shared with main. -->
 <script src="mic-picker.js"></script>

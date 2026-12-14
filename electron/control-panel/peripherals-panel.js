@@ -45,6 +45,13 @@
     sumShift: $('pr-sum-shift'), sumFlags: $('pr-sum-flags'), sumPit: $('pr-sum-pit'), sumDevice: $('pr-sum-device'),
     facts: $('pr-d-facts'), dHint: $('pr-d-hint'), forget: $('pr-forget'),
   };
+  // Bass shakers page (electron/peripherals/shakerService.js behind it).
+  const fx = {
+    page: $('pr-fx-page'), back: $('pr-fx-back'), chip: $('pr-fx-chip'), banner: $('pr-fx-banner'), bannerText: $('pr-fx-banner-text'),
+    on: $('pr-fx-on'), tele: $('pr-fx-tele'), teleText: $('pr-fx-tele-text'), meters: $('pr-fx-meters'), line: $('pr-fx-line'),
+    output: $('pr-fx-output'), relist: $('pr-fx-relist'), layout: $('pr-fx-layout'), master: $('pr-fx-master'), masterValue: $('pr-fx-master-value'),
+    pits: $('pr-fx-pits'), count: $('pr-fx-count'), saved: $('pr-fx-saved'), list: $('pr-fx-list'),
+  };
 
   const note = (slug) => { try { window.APEX_FEATURE_CATALOG && window.APEX_FEATURE_CATALOG.note(slug); } catch { /* never */ } };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -69,6 +76,15 @@
   let savedTimer = null;
   let devicesKey = '';
   let gridKey = '';
+  const sh = api.shakers || null;      // absent on an older preload: no shakers card
+  const SX = window.APEX_SHAKERS || null;
+  let shState = null;
+  let shUnsub = null;
+  let fxOpen = false;
+  let fxSendTimer = null;
+  let fxSavedTimer = null;
+  let fxPending = {};    // changes not yet answered by main (only what changed)
+  let fxOutputsKey = '';
 
   const pct = () => { const v = Number(els.simRpm && els.simRpm.value); return Number.isFinite(v) ? v : 92; };
 
@@ -166,7 +182,8 @@
     if (!els.grid) return;
     renderChips();
     const cards = L.deviceCards(state);
-    const key = JSON.stringify([filter, cards, pct(), profile && profile.rpm, !!(state && state.canProbe)]);
+    const shv = L.shakerView(shState);
+    const key = JSON.stringify([filter, cards, pct(), profile && profile.rpm, !!(state && state.canProbe), shv.chip, shv.line]);
     if (key === gridKey) return;
     gridKey = key;
     const items = [];
@@ -182,6 +199,18 @@
           onClick: () => open(c.port),
         }));
       }
+    }
+    if (sh && SX && (filter === 'all' || filter === 'haptics')) {
+      const v = L.shakerView(shState);
+      items.push(tile({
+        cls: 'prg__device prg__fx',
+        label: `Bass shakers: ${v.chip.text}. Open their settings`,
+        stage: glyph('audio-waveform'),
+        name: 'Bass shakers',
+        line: v.line,
+        pills: [{ text: v.chip.text, on: v.chip.tone === 'ok', tone: v.chip.tone }],
+        onClick: openFx,
+      }));
     }
     for (const s of L.COMING) {
       if (filter !== 'all' && filter !== s.category) continue;
@@ -246,6 +275,8 @@
   }
   function close() {
     openPort = '';
+    if (fxOpen) { fxOpen = false; if (sh) sh.page(false).then(onSh, () => {}); }
+    if (fx.page) fx.page.hidden = true;
     els.detail.hidden = true;
     els.gallery.hidden = false;
     gridKey = '';
@@ -426,10 +457,174 @@
     try { navigator.clipboard.writeText(text).then(done, () => {}); } catch { /* no clipboard */ }
   });
 
+  // ------------------------------------------------------------ shakers page
+
+  function openFx() {
+    if (!sh || !fx.page) return;
+    openPort = '';
+    fxOpen = true;
+    els.gallery.hidden = true;
+    els.detail.hidden = true;
+    fx.page.hidden = false;
+    sh.page(true).then(onSh, () => {});
+    renderFx();
+    note('action:peripherals.shakers');
+  }
+
+  function onSh(next) {
+    if (!next) return;
+    shState = next;
+    // a change still on its way to main wins over an older echo
+    if (Object.keys(fxPending).length && SX) shState = { ...shState, settings: SX.applyPatch(shState.settings, fxPending) };
+    renderGrid();
+    if (fxOpen) renderFx();
+  }
+
+  function mergePatch(a, b) {
+    const out = { ...a, ...b };
+    if (a.effects || b.effects) {
+      out.effects = { ...(a.effects || {}) };
+      for (const [id, v] of Object.entries(b.effects || {})) out.effects[id] = { ...(out.effects[id] || {}), ...v };
+    }
+    return out;
+  }
+
+  function fxChange(patch, now) {
+    if (!sh || !shState || !SX) return;
+    fxPending = mergePatch(fxPending, patch);
+    shState = { ...shState, settings: SX.applyPatch(shState.settings, patch) };
+    renderFx();
+    renderGrid();
+    clearTimeout(fxSendTimer);
+    const send = () => {
+      const p = fxPending;
+      fxPending = {};
+      sh.setConfig(p).then((st) => {
+        onSh(st);
+        if (fx.saved) {
+          fx.saved.textContent = 'Saved';
+          clearTimeout(fxSavedTimer);
+          fxSavedTimer = setTimeout(() => { fx.saved.textContent = ''; }, 1500);
+        }
+      }, () => { if (fx.saved) fx.saved.textContent = 'Couldn’t save'; });
+    };
+    if (now) send(); else fxSendTimer = setTimeout(send, 200);
+  }
+
+  function renderFxOutputs(st) {
+    const s = st.settings;
+    const outs = st.outputs || [];
+    const missing = !st.output && (s.deviceId || s.deviceLabel) ? (s.deviceLabel || 'The output you picked') : '';
+    const key = JSON.stringify([outs, missing]);
+    if (key !== fxOutputsKey) {
+      fxOutputsKey = key;
+      const opts = [];
+      const first = el('option', '', outs.length ? 'Pick a sound output…' : 'No sound outputs found');
+      first.value = '';
+      opts.push(first);
+      if (missing) { const o = el('option', '', `${missing} (not plugged in)`); o.value = '__missing'; opts.push(o); }
+      for (const o of outs) { const opt = el('option', '', o.label); opt.value = o.deviceId; opts.push(opt); }
+      fx.output.replaceChildren(...opts);
+    }
+    fx.output.value = st.output ? st.output.deviceId : (missing ? '__missing' : '');
+  }
+
+  function buildFxRows(st) {
+    if (fx.list.children.length === st.effects.length) return;
+    const rows = st.effects.map((e) => {
+      const li = el('li', 'prfx__fx');
+      li.dataset.id = e.id;
+      const sw = el('label', 'switch prfx__switch');
+      const cb = el('input');
+      cb.type = 'checkbox';
+      cb.setAttribute('aria-label', `${e.name} on`);
+      cb.addEventListener('change', () => fxChange({ effects: { [e.id]: { on: cb.checked } } }, true));
+      const track = el('span', 'switch__track');
+      track.append(el('span', 'switch__thumb'));
+      sw.append(cb, track);
+      const text = el('span', 'prfx__fx-text');
+      text.append(el('span', 'prfx__fx-name', e.name), el('span', 'prfx__fx-from', `${e.from} → ${e.feel}`));
+      const range = el('input', 'field__range prfx__fx-range');
+      range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '1';
+      range.setAttribute('aria-label', `${e.name} strength`);
+      const val = el('span', 'pr-sim__value prfx__fx-value', '');
+      range.addEventListener('input', () => { val.textContent = `${range.value}%`; fxChange({ effects: { [e.id]: { strength: Number(range.value) } } }); });
+      const btn = el('button', 'btn btn--sm prfx__feel', 'Feel it');
+      btn.type = 'button';
+      btn.addEventListener('click', () => { sh.feel(e.id); note('action:peripherals.feel'); });
+      li.append(sw, text, range, val, btn);
+      return li;
+    });
+    fx.list.replaceChildren(...rows);
+    const meters = st.effects.map((e) => {
+      const row = el('div', 'prfx__meter');
+      row.setAttribute('role', 'listitem');
+      row.dataset.id = e.id;
+      const bar = el('span', 'prfx__meter-bar');
+      bar.append(el('span', 'prfx__meter-fill'));
+      row.append(el('span', 'prfx__meter-name', e.name), bar);
+      return row;
+    });
+    fx.meters.replaceChildren(...meters);
+  }
+
+  function renderFx() {
+    if (!fx.page || !shState || !shState.settings) return;
+    const st = shState;
+    const s = st.settings;
+    const v = L.shakerView(st);
+    fx.chip.textContent = v.chip.text;
+    fx.chip.setAttribute('data-tone', v.chip.tone);
+    fx.banner.hidden = !v.banner;
+    fx.bannerText.textContent = v.banner;
+    fx.line.textContent = v.caption;
+    fx.on.checked = s.enabled;
+    fx.tele.setAttribute('data-live', st.live ? 'true' : 'false');
+    fx.teleText.textContent = st.live ? 'Telemetry live' : (state && state.telemetry ? 'Telemetry on' : 'No telemetry');
+    renderFxOutputs(st);
+    fx.layout.value = s.layout;
+    if (document.activeElement !== fx.master) fx.master.value = String(s.master);
+    fx.masterValue.textContent = `${s.master}%`;
+    fx.pits.checked = s.offInPits;
+    buildFxRows(st);
+    let on = 0;
+    Array.from(fx.list.children).forEach((li) => {
+      const e = s.effects[li.dataset.id];
+      if (!e) return;
+      if (e.on) on += 1;
+      const [sw, , range, val, btn] = li.children;
+      sw.children[0].checked = e.on;
+      if (document.activeElement !== range) range.value = String(e.strength);
+      val.textContent = `${e.strength}%`;
+      li.setAttribute('data-on', e.on ? 'true' : 'false');
+      btn.disabled = !st.output;
+    });
+    fx.count.textContent = `${on} on`;
+    const m = st.meters || {};
+    Array.from(fx.meters.children).forEach((row) => {
+      const lvl = Math.max(0, Math.min(1, Number(m[row.dataset.id]) || 0));
+      row.children[1].children[0].style.setProperty('--level', String(lvl));
+      row.setAttribute('data-on', s.effects[row.dataset.id] && s.effects[row.dataset.id].on ? 'true' : 'false');
+    });
+  }
+
+  bind(fx.back, 'click', close);
+  bind(fx.on, 'change', () => { fxChange({ enabled: fx.on.checked }, true); if (fx.on.checked) note('action:peripherals.shakers-on'); });
+  bind(fx.output, 'change', () => { if (fx.output.value !== '__missing') fxChange({ deviceId: fx.output.value }, true); });
+  bind(fx.relist, 'click', () => { if (sh) sh.outputs().then(onSh, () => {}); });
+  bind(fx.layout, 'change', () => fxChange({ layout: fx.layout.value }, true));
+  bind(fx.master, 'input', () => fxChange({ master: Number(fx.master.value) }));
+  bind(fx.pits, 'change', () => fxChange({ offInPits: fx.pits.checked }, true));
+
   // ------------------------------------------------------------- lifecycle
 
   function shown() {
     if (!unsubscribe) unsubscribe = api.onState(onState);
+    if (sh) {
+      if (!shUnsub) shUnsub = sh.onState(onSh);
+      sh.getState().then(onSh, () => {});
+      if (fxOpen) sh.page(true).then(onSh, () => {});
+    }
     api.getState().then(onState, () => {});
     api.getProfile().then((r) => {
       if (!r) return;
@@ -441,7 +636,9 @@
   }
   function hidden() {
     if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+    if (shUnsub) { shUnsub(); shUnsub = null; }
+    if (sh && fxOpen) sh.page(false).then(() => {}, () => {});
   }
-  window.apexPeripherals = { shown, hidden, open, close };
+  window.apexPeripherals = { shown, hidden, open, close, openFx };
   if (view.getAttribute('data-active') === 'true') shown();
 })();
