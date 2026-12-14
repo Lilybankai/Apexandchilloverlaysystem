@@ -130,6 +130,28 @@ t('catalogue: MOZA with COM port supported, PC kit hidden, unknowns listed', () 
   for (const k of ['35d6:2510', '0e6a:1620', '328f:00e2', '0d8c:0134']) assert.ok(!c.find((d) => d.key === k), k + ' hidden');
 });
 
+t('catalogue: Asetek SimSports named and listed, Asetek coolers hidden', () => {
+  const c = catalog.classify([
+    { vid: '2433', pid: 'f303', name: 'HID-compliant game controller' },
+    { vid: '2433', pid: 'f203', name: '' },
+    { vid: '2433', pid: 'f300', name: 'Invicta DD' },
+    { vid: '2433', pid: 'f1a0', name: '' },
+    { vid: '2433', pid: 'b200', name: 'Asetek 690LC' },
+  ]);
+  const by = (k) => c.find((d) => d.key === k);
+  assert.strictEqual(by('2433:f303').name, 'Asetek La Prima wheelbase');
+  assert.strictEqual(by('2433:f303').kind, 'wheelbase');
+  assert.strictEqual(by('2433:f303').support, 'planned');
+  assert.strictEqual(by('2433:f303').brand, 'Asetek SimSports');
+  assert.ok(/RaceHub/.test(by('2433:f303').note));
+  assert.strictEqual(by('2433:f203').name, 'Asetek La Prima steering wheel');
+  assert.strictEqual(by('2433:f203').kind, 'wheel');
+  assert.ok(/Asetek wheel:/.test(by('2433:f203').note));
+  assert.strictEqual(by('2433:f300').name, 'Invicta DD', 'a real name from Windows is kept');
+  assert.strictEqual(by('2433:f1a0').name, 'Asetek SimSports accessory', 'an unknown f-series id still listed');
+  assert.ok(!by('2433:b200'), 'liquid cooler hidden');
+});
+
 // ---- telemetry frame -> LED snapshot ----
 const frameOf = (o = {}) => ({ connected: true, session: { onTrack: true, flag: 'green', sectorFlags: ['none', 'none', 'none'], ...(o.session || {}) },
   player: { rpm: 7000, maxRpm: 8000, lap: { sector: 2 }, pit: { phase: 'none', limiterOn: false }, ...(o.player || {}) }, relative: o.relative || [] });

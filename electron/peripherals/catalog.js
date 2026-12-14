@@ -16,6 +16,7 @@ const BRANDS = {
   '0eb7': { brand: 'Fanatec', kind: 'wheelbase' },
   '0483': { brand: 'STM32-based device (Simagic and others)', kind: 'wheelbase' }, // shared ST vendor id, also DIY boards
   '16d0': { brand: 'Simucube', kind: 'wheelbase' },
+  '2433': { brand: 'Asetek SimSports', kind: 'wheelbase' }, // also Asetek PC liquid coolers: see asetek() below
   '046d': { brand: 'Logitech', kind: 'wheel' }, // also mice/keyboards; filtered by name below
   '044f': { brand: 'Thrustmaster', kind: 'wheel' },
   '1dd2': { brand: 'Leo Bodnar', kind: 'button box' },
@@ -29,6 +30,31 @@ const BRANDS = {
   '2e8a': { brand: 'Raspberry Pi Pico', kind: 'diy' },
   '303a': { brand: 'ESP32', kind: 'diy' },
 };
+
+/**
+ * Asetek: one vendor id (2433) for SimSports kit AND Asetek's PC liquid
+ * coolers. The sim racing ids known so far (github moonrail/asetek_wheelbase_cli
+ * and the Linux hid-universal-pidff device list) are all f-series: bases f3xx,
+ * wheels f2xx. So f-series = sim racing, anything else is a cooler and hidden
+ * like other PC kit. Windows often names these "HID-compliant game
+ * controller", so a known id gets its model name.
+ */
+const ASETEK_MODELS = {
+  f300: { name: 'Asetek Invicta wheelbase', kind: 'wheelbase' },
+  f301: { name: 'Asetek Forte wheelbase', kind: 'wheelbase' },
+  f303: { name: 'Asetek La Prima wheelbase', kind: 'wheelbase' },
+  f203: { name: 'Asetek La Prima steering wheel', kind: 'wheel' },
+};
+function asetek(d) {
+  const pid = String(d.pid || '').toLowerCase();
+  if (!pid.startsWith('f')) return null; // a liquid cooler, not sim kit
+  const m = ASETEK_MODELS[pid];
+  const kind = m ? m.kind : pid.startsWith('f3') ? 'wheelbase' : pid.startsWith('f2') ? 'wheel' : 'accessory';
+  const generic = !d.name || /^(hid-compliant|usb input device|game controller)/i.test(d.name);
+  const name = m && generic ? m.name : d.name || `Asetek SimSports ${kind}`;
+  const what = kind === 'wheel' ? 'wheel' : kind === 'wheelbase' ? 'base' : 'device';
+  return { name, kind, note: `Asetek ${what}: its lights are run by RaceHub. Apex can’t drive them yet` };
+}
 
 // Any MOZA device with a serial port is treated as a base: the rim answering
 // a read is what proves we can drive it (see peripheralsWorker connect()).
@@ -59,6 +85,12 @@ function classify(devices) {
       continue;
     }
     let support = 'planned', note = '';
+    if (d.vid === '2433') {
+      const a = asetek(d);
+      if (!a) continue;
+      out.push({ ...d, name: a.name, brand: b.brand, kind: a.kind, support, note: a.note });
+      continue;
+    }
     if (d.vid === '346e') {
       if (d.port) { support = 'supported'; note = 'Rim RPM lights, live from Apex while Pit House is closed'; }
       else { note = 'MOZA accessory (wheel lights go through the base)'; }
@@ -73,4 +105,4 @@ function classify(devices) {
   return out.sort((a, b) => rank[a.support] - rank[b.support] || a.name.localeCompare(b.name));
 }
 
-module.exports = { classify, BRANDS };
+module.exports = { classify, BRANDS, ASETEK_MODELS };
