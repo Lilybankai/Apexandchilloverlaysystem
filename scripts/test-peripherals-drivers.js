@@ -88,11 +88,13 @@ t('simhub: LED frames fit 32-byte packets and paint exactly what was asked', () 
 // ---- a simulated SimHub board ---------------------------------------------------
 
 /**
- * Behaves like ESP-SimHub's documented firmware: ACKs every packet (even
- * out-of-sequence ones, which it discards), expects ids 0,1,..,127,128,0,...
- * Optional: deaf for the first `bootMs` (reset on open).
+ * Behaves like ESP-SimHub's firmware (src/ArqSerial.h): ACKs every packet
+ * (even out-of-sequence ones, which it discards), expects ids 0,1,..,127,128,0,..,
+ * a Hello restarts the count. Optional: deaf for the first `bootMs` (reset on
+ * open), `noDone` (firmware that never sends 0x15), `lose(n, id)` (packet n
+ * never arrives), `debug` (DebugPrint text after each ACK).
  */
-function fakeBoard({ count = 16, name = 'Test bar', bootMs = 0, wrapTo128 = true } = {}) {
+function fakeBoard({ count = 16, name = 'Test bar', bootMs = 0, wrapTo128 = true, noDone = false, lose = null, debug = false } = {}) {
   const leds = new Array(count).fill(null).map(() => [0, 0, 0]);
   const born = Date.now();
   let expected = 0;
@@ -115,14 +117,17 @@ function fakeBoard({ count = 16, name = 'Test bar', bootMs = 0, wrapTo128 = true
         const data = rx.subarray(4, 4 + len);
         rx = rx.subarray(5 + len);
         log.packets++;
+        if (lose && lose(log.packets, id)) { log.lost = (log.lost || 0) + 1; continue; } // never arrived: no ACK
         reply([0x03, id]);
+        if (debug) reply([0x07, 0x04, 0x6c, 0x65, 0x64, 0x0a, 0x20]); // DebugPrintLn("led"): length 4 looks like a NACK
         if (id !== 0xff && id !== expected) { log.dropped++; continue; }
         if (id !== 0xff) expected = expected === 127 ? (wrapTo128 ? 128 : 0) : expected >= 128 ? 0 : expected + 1;
+        else expected = 0; // a Hello restarts the count (ArqSerial: Arq_LastValidPacket = 255)
         const c = String.fromCharCode(data[1]);
         if (c === '1') reply([0x08, 0x6a]);
         else if (c === '4') reply([0x08, count]);
         else if (c === 'N') reply([0x06, name.length, ...Buffer.from(name), 0x20, 0x06, 0x01, 0x0a, 0x20]);
-        else if (c === '6') { log.ledCommands++; applyLedCommand(leds, [...data]); reply([0x08, 0x15]); }
+        else if (c === '6') { log.ledCommands++; applyLedCommand(leds, [...data]); if (!noDone) reply([0x08, 0x15]); }
       }
       return true;
     },
@@ -189,6 +194,52 @@ t('simhub driver: survives the packet-id wrap whichever way the firmware counts'
     }
     assert.strictEqual(s.failed, '');
   }
+});
+
+async function paintFrames(board, s, frames, gapMs = 0) {
+  for (let k = 1; k <= frames; k++) {
+    const c = { r: k, g: 0, b: 0 };
+    s.frame([c, c, c, c], [true, true, true, true]);
+    for (let w = 0; w < 200 && board.leds[0][0] !== k && !s.failed; w++) { await sleep(5); s.tick(Date.now()); }
+    assert.strictEqual(s.failed, '', `frame ${k}: ${s.failed}`);
+    assert.strictEqual(board.leds[0][0], k, `frame ${k} painted`);
+    if (gapMs) await sleep(gapMs);
+  }
+}
+
+t('simhub driver: firmware that never sends "done" (0x15) stays connected and painted', async () => {
+  const board = fakeBoard({ count: 4, noDone: true });
+  const s = sessionOn(board);
+  assert.ok((await s.start()).ok);
+  await paintFrames(board, s, 30);
+  assert.ok(board.log.packets < 30 * 2 + 10, `no needless resends (${board.log.packets} packets for 30 frames)`);
+});
+
+t('simhub driver: a packet lost on the wire (even 3 times running) is resent, numbering recovers', async () => {
+  // lose packet #6 and its two retries, then every 17th packet once
+  const lost = new Set([6, 7, 8]);
+  const board = fakeBoard({ count: 4, lose: (n) => lost.has(n) || n % 17 === 0 });
+  const s = sessionOn(board);
+  assert.ok((await s.start()).ok);
+  await paintFrames(board, s, 25);
+  assert.ok(board.log.lost >= 4);
+  for (const noDone of [true]) {
+    const lost2 = new Set([6, 7, 8]);
+    const b2 = fakeBoard({ count: 4, noDone, lose: (n) => lost2.has(n) });
+    const s2 = sessionOn(b2);
+    assert.ok((await s2.start()).ok);
+    await paintFrames(b2, s2, 15);
+  }
+});
+
+t('simhub driver: debug text from the firmware is skipped, not read as ACK/NACK', async () => {
+  const parser = new sh.ReplyParser();
+  const got = parser.push(Buffer.from([0x07, 0x04, 0x6c, 0x65, 0x64, 0x0a, 0x20, 0x03, 0x05, 0x08, 0x15]));
+  assert.deepStrictEqual(got, [{ type: 'debug', text: 'led\n' }, { type: 'ack', id: 5 }, { type: 'byte', value: 0x15 }]);
+  const board = fakeBoard({ count: 4, debug: true });
+  const s = sessionOn(board);
+  assert.ok((await s.start()).ok);
+  await paintFrames(board, s, 10);
 });
 
 t('simhub driver: a board that stops answering is reported as failed', async () => {

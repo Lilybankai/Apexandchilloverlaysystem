@@ -132,6 +132,14 @@ class ReplyParser {
         if (b[i + 2 + len] !== 0x20) { i += 1; continue; } // not a string frame: resync
         out.push({ type: 'string', text: b.subarray(i + 2, i + 2 + len).toString('latin1') });
         i += 3 + len;
+      } else if (t === 0x07) {
+        // DebugPrint: 07 len text 20. Its length byte can look like an ACK/NACK, so skip it whole.
+        if (i + 2 > b.length) break;
+        const len = b[i + 1];
+        if (i + 2 + len + 1 > b.length) break;
+        if (b[i + 2 + len] !== 0x20) { i += 1; continue; }
+        out.push({ type: 'debug', text: b.subarray(i + 2, i + 2 + len).toString('latin1') });
+        i += 3 + len;
       } else if (t === 0x09) {
         if (i + 3 > b.length) break;
         const len = b[i + 2];

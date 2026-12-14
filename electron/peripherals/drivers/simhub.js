@@ -9,8 +9,20 @@
  * has, 'N' gives its name.
  *
  * We only ever send Hello, the two questions above and RGB LED commands.
- * Packets go one at a time: each waits for the device's ACK and its "done"
- * byte (0x15) before the next, because the device has a 32-byte buffer.
+ * Packets go one at a time: each waits for the device's ACK, and for its
+ * "done" byte (0x15) on firmware that sends one, before the next, because the
+ * device has a 32-byte buffer.
+ *
+ * Firmware facts (ESP-SimHub src/ArqSerial.h, SHCommands.h):
+ *  - packet ids run 0..127, 128, 0..; a Hello (id 255) is always accepted and
+ *    restarts the count at 0
+ *  - an out-of-sequence packet is ACKed but thrown away, so after giving up
+ *    on a packet that was never ACKed we can't know where the count is: send
+ *    a Hello and start again from 0 (2026-12-14: without this one lost packet
+ *    broke the session until it reconnected)
+ *  - "done" comes from SimHub's own firmware after each LED command; other
+ *    firmware may never send it (2026-12-14 tester: connected, then
+ *    "Problem" every few seconds). The first LED packets tell us which.
  */
 const proto = require('../simhubProtocol');
 
@@ -20,29 +32,32 @@ const REPLY_MS = 400;
 const LED_REPLY_MS = 200;
 const RETRIES = 3;
 const RESEND_SAME_MS = 2000;     // repeat an unchanged frame this often (cheap: usually one packet)
-const FAIL_AFTER = 8;            // consecutive unconfirmed LED packets = the device is gone
+const FAIL_AFTER = 8;            // consecutive LED packets never ACKed = the device is gone
+const NO_DONE_GAP_MS = 25;       // firmware without "done": breathing room after an ACK before the next packet
 
 function createSession(io) {
   const parser = new proto.ReplyParser();
   let nextId = 0;
-  let wrapTo128 = true;          // after id 127: 128 then 0, or straight to 0; learned if a packet is dropped
   let waiter = null;             // handshake: (reply) => bool (true = consumed)
-  let inflight = null;           // { id, data, sentAt, tries, acked, done }
+  let inflight = null;           // { id, data, sentAt, tries, acked, ackedAt, done }
+  let sendsDone = null;          // does this firmware send "done" after an LED command? null = not known yet
   let queue = [];
   let lastKey = '', lastSentAt = 0;
   let misses = 0;
   let name = '';
   let ledCount = 0;
-  let lastIssued = -1;
 
   const takeId = () => {
     const id = nextId;
-    lastIssued = id;
-    if (nextId === 127) nextId = wrapTo128 ? 128 : 0;
-    else if (nextId >= 128) nextId = 0;
-    else nextId += 1;
+    nextId = nextId === 127 ? 128 : nextId >= 128 ? 0 : nextId + 1;
     return id;
   };
+
+  /** Put the device's packet count back to the start (Hello, id 255, is always accepted). */
+  function resync() {
+    io.write(proto.hello());
+    nextId = 0;
+  }
 
   function expect(match, timeoutMs) {
     return new Promise((resolve) => {
@@ -68,34 +83,50 @@ function createSession(io) {
     inflight.sentAt = now;
     inflight.tries += 1;
     inflight.acked = false;
-    if (!io.write(proto.packet(inflight.id, inflight.data))) misses = FAIL_AFTER;
+    inflight.done = false;
+    if (!io.write(proto.packet(inflight.id, inflight.data))) misses += 1; // a slow write is not the end; FAIL_AFTER of them is
+  }
+
+  function delivered() {
+    inflight = null;
+    misses = 0;
+  }
+
+  /** Give up on this send; try the packet again later unless a newer frame has replaced it. */
+  function giveUp() {
+    misses += 1;
+    if (!queue.length) queue.push(inflight.data);
+    inflight = null;
   }
 
   function pumpQueue(now) {
     if (inflight) {
-      if (inflight.acked && inflight.done) { inflight = null; misses = 0; }
-      else if (now - inflight.sentAt > LED_REPLY_MS) {
-        if (inflight.acked && !inflight.done && (inflight.id === 128 || (inflight.id === 0 && inflight.afterWrap))) {
-          // ACKed but not run: the device discarded it as out of sequence. We
-          // guessed the wrap after 127 wrong; take the other one.
-          wrapTo128 = !wrapTo128;
-          inflight.id = inflight.id === 128 ? 0 : 128;
-          nextId = inflight.id === 128 ? 0 : 1;
+      const late = now - inflight.sentAt > LED_REPLY_MS;
+      if (inflight.acked && inflight.done) { if (sendsDone !== true) sendsDone = true; delivered(); }
+      else if (inflight.acked && sendsDone === false && now - inflight.ackedAt >= NO_DONE_GAP_MS) delivered();
+      else if (late && inflight.acked) {
+        if (sendsDone === null) { sendsDone = false; delivered(); } // ACKed and run, but this firmware says nothing more
+        else {
+          // ACKed but never run: thrown away as out of sequence. Restart the count and resend it.
+          resync();
+          if (inflight.tries >= RETRIES) giveUp();
+          else { inflight.id = takeId(); sendInflight(now); }
         }
-        if (inflight.tries >= RETRIES) { misses += 1; inflight = null; }
+      } else if (late) {
+        // never ACKed: lost on the way (or the device is gone)
+        if (inflight.tries >= RETRIES) { giveUp(); resync(); }
         else sendInflight(now);
       }
     }
     if (!inflight && queue.length) {
-      const before = lastIssued;
-      const id = takeId();
-      inflight = { id, data: queue.shift(), tries: 0, acked: false, done: false, afterWrap: id === 0 && before >= 127 };
+      inflight = { id: takeId(), data: queue.shift(), tries: 0, acked: false, ackedAt: 0, done: false };
       sendInflight(now);
     }
   }
 
   return {
     get failed() { return misses >= FAIL_AFTER ? 'the light bar stopped answering' : ''; },
+    get sendsDone() { return sendsDone; },
     async start() {
       // Hello until it answers (covers the reset-on-open of Arduino clones)
       let version = null;
@@ -131,11 +162,11 @@ function createSession(io) {
       for (const r of parser.push(buf)) {
         if (waiter && waiter(r)) continue;
         if (!inflight) continue;
-        if (r.type === 'ack' && r.id === inflight.id) inflight.acked = true;
-        else if (r.type === 'byte' && r.value === 0x15) inflight.done = true;
-        else if (r.type === 'nack') inflight.sentAt = 0; // resend on the next tick
+        if (r.type === 'ack' && r.id === inflight.id) { if (!inflight.acked) inflight.ackedAt = io.now(); inflight.acked = true; }
+        else if (r.type === 'byte' && r.value === 0x15) { if (inflight.acked) inflight.done = true; }
+        else if (r.type === 'nack' && !inflight.acked) inflight.sentAt = 0; // garbled on the way: resend on the next tick
       }
-      if (inflight && inflight.acked && inflight.done) pumpQueue(io.now());
+      if (inflight && inflight.acked && (inflight.done || sendsDone === false)) pumpQueue(io.now());
     },
     frame(colors, lit) {
       const key = colors.map((c, i) => (lit[i] ? `${c.r},${c.g},${c.b}` : '0')).join(';');
