@@ -5,6 +5,23 @@
      app until it is renamed.
 -->
 
+## 1.3.27-beta.7 — 2026-12-14
+
+Fanatec wheels on the Peripherals tab: listed by name, with rev lights on
+the rim driven live by Apex.
+
+### Added
+
+- **Fanatec rev lights (Peripherals tab, beta).** Apex now recognises
+  Fanatec wheelbases and pedals by model name, works out which rim is on the
+  base, and drives that rim's rev lights from the car: the full-colour lights
+  on rims like the Formula V2, F1 Esports V2 and Podium GT3 wheels, the
+  one-colour lights on the BMW, RS and F1 IS rims, and the colour stripe on
+  the CSL P1 and WRC rims. Hubs without lights of their own are listed but
+  left alone. Turn off rev lights in FanaLab and in the game so they don't
+  fight Apex; when Apex closes it switches the lights off and hands them
+  back. This is new and not yet tried on every rim, so tell us how it goes.
+
 ## 1.3.27-beta.6 — 2026-12-14
 
 Asetek SimSports bases and wheels now show up by name on the Peripherals tab.
