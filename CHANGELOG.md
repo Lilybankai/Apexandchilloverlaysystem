@@ -60,8 +60,10 @@ coach, the Wheel tab and the new Peripherals tab are now open to everyone.
   switch it on with the car stationary and your hands off the wheel, turn
   your base's maximum strength down in its own software for your first
   runs, and keep the Output limit low (it starts at 30%). Switching it off,
-  or closing Apex, drops the force to zero straight away. LMU only: in any
-  other game it holds the force off. So far tried on a MOZA R9.
+  or closing Apex, drops the force to zero straight away. It is for Le Mans
+  Ultimate only, and it only holds your wheel while LMU is running: start
+  another game (or your wheel's own software) and it has the wheel to
+  itself, with no switch to flip. So far tried on a MOZA R9.
 - **The Peripherals tab: your rig as a gallery**, with a card for each
   device and a page per device. It lists the sim hardware plugged into your
   PC by name (MOZA, Fanatec, Asetek SimSports, Simucube and others) and
