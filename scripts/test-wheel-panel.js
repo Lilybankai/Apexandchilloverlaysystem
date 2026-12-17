@@ -94,6 +94,7 @@ console.log('\nLMU only');
   check('iRacing does not', !L.ffbSim('iracing'));
   check('RaceRoom does not', !L.ffbSim('r3e'));
   check('the iRacing line says LMU only', /Le Mans Ultimate only/.test(L.ffbUnavailableText('iracing')) && /iRacing's own/.test(L.ffbUnavailableText('iracing')));
+  check('…and that MyFFB lets go of the wheel outside LMU (nothing to switch off)', /lets go of your wheel/.test(L.ffbUnavailableText('iracing')) && !/switch.*off/i.test(L.ffbUnavailableText('iracing')));
   check('the RaceRoom line too', /RaceRoom's own/.test(L.ffbUnavailableText('r3e')));
   check('the iRacing-greying helpers are gone', L.blockedOn === undefined && L.effectiveGame === undefined && L.LMU_ONLY_TUNERS === undefined);
   check('MyFFB in iRacing: held off (from main)', L.heldOffGame({ heldFor: 'iracing' }) === 'iracing');
@@ -101,7 +102,7 @@ console.log('\nLMU only');
   check('LMU or no game: nothing held', L.heldOffGame({ status: { game: 'lmu' } }) === null && L.heldOffGame({ status: { game: 'none' } }) === null && L.heldOffGame(null) === null);
   const held = L.statusView({ state: 'running', heldFor: 'iracing', status: { game: 'iracing', active: false, reason: "'FFB enabled' is unticked" } });
   check('held off: the strip says so, not MyFFB\'s unticked line', held.chip === 'Held off' && held.tone === 'warn' && /iRacing is running/.test(held.line), JSON.stringify(held));
-  check('held off: the banner says LMU only and how to give iRacing its wheel back', /Le Mans Ultimate only/.test(held.banner) && /Switch Force feedback off/.test(held.banner));
+  check('held off: the banner says LMU only, and asks for no switch flipping (MyFFB lets go itself)', /Le Mans Ultimate only/.test(held.banner) && /keeps its own/.test(held.banner) && !/Switch Force feedback off/i.test(held.banner), held.banner);
   check('the game line in iRacing', L.gameText({ connected: true, game: 'iracing', car: 'x' }) === 'iRacing (not supported)');
 }
 
@@ -130,7 +131,10 @@ console.log('\nThe status strip, for every state');
   check('game line', L.gameText({ connected: true, game: 'lmu', car: 'BMW M4 GT3' }) === 'LMU · BMW M4 GT3');
   check('no game', L.gameText({ connected: false, game: 'lmu' }) === 'No game running');
   check('vJoy missing', L.vjoyText({ vjoy: { installed: false } }) === 'Not installed');
-  check('wheel not open', L.wheelText({ wheel: { open: false, name: '' } }) === 'No wheel open');
+  check('no wheel', L.wheelText({ wheel: { open: false, name: '' } }) === 'No wheel found');
+  check('wheel held (LMU running)', L.wheelText({ wheel: { open: true, held: true, name: 'MOZA R9 Base' } }) === 'MOZA R9 Base');
+  check('wheel released (no LMU): says it is free', L.wheelText({ wheel: { open: true, held: false, name: 'MOZA R9 Base' } }) === 'MOZA R9 Base · free until LMU starts');
+  check('an older MyFFB (no held field) reads as before', L.wheelText({ wheel: { open: true, name: 'MOZA R9 Base' } }) === 'MOZA R9 Base');
 }
 
 /* ========================================================================== */
@@ -255,10 +259,11 @@ console.log('\nThe steering lock in the strip');
 console.log('\nCalibration results, in words');
 /* ========================================================================== */
 {
-  const codes = ['wheel-didnt-move', 'no-wheel', 'no-reading', 'timeout', 'myffb-stopped', 'not-running'];
+  const codes = ['wheel-didnt-move', 'no-wheel', 'no-reading', 'wheel-busy', 'timeout', 'myffb-stopped', 'not-running'];
   check('every known code has its own words', codes.every((c) => !/Calibration failed/.test(L.calibrationError(c))));
   check('didn\'t move names LMU / Pit House holding force feedback', /LMU/.test(L.calibrationError('wheel-didnt-move')) && /Pit House/.test(L.calibrationError('wheel-didnt-move')));
   check('timeout says close the game', /Close the game/.test(L.calibrationError('timeout')));
+  check('wheel-busy says another app has the force feedback', /another game or app/i.test(L.calibrationError('wheel-busy')));
   check('an unknown code is still shown', /Calibration failed \(weird\)/.test(L.calibrationError('weird')));
 }
 
@@ -586,6 +591,25 @@ async function main() {
     await tick();
     check('iRacing panel: no Wheel body', r.$('wh-body').hidden && !r.$('wh-unavail').hidden);
     check('iRacing panel: says LMU only', /Le Mans Ultimate only/.test(r.$('wh-unavail-text').textContent));
+  }
+
+  {
+    // MyFFB 1.2.0 with no LMU running: the wheel is found but left free for other games.
+    const st = {
+      available: true, enabled: true, state: 'running', settings: Object.assign({}, SETTINGS, { dirSign: 0 }), wheels: WHEELS,
+      status: Object.assign({}, STATUS, {
+        game: 'none', connected: false, onTrack: false, active: false, calibrated: false, car: '',
+        reason: 'waiting for Le Mans Ultimate (wheel left free for other games)',
+        wheel: { open: true, held: false, name: 'MOZA R9 Base' },
+      }),
+    };
+    const r = boot({ bridge: fakeBridge(st) });
+    await tick();
+    check('released: not held off, no banner', r.$('wh-chip').textContent !== 'Held off' && r.$('wh-banner').hidden);
+    check('released: the wheel line says it is free until LMU starts', /free until LMU starts/.test(r.$('wh-wheel').textContent), r.$('wh-wheel').textContent);
+    check('released: step 1 says MyFFB leaves it free for other games', /free for other games/.test(r.$('wh-wheel-desc').textContent), r.$('wh-wheel-desc').textContent);
+    check('released: Calibrate still works with no game', !r.$('wh-calibrate').disabled);
+    check('released: no iRacing wording anywhere on the strip', !/iRacing/.test(r.$('wh-line').textContent + r.$('wh-wheel').textContent));
   }
 
   {

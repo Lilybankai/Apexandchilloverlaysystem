@@ -2,10 +2,12 @@
  * electron/wheel.js — the Wheel tab's main-process half: MyFFB as a child.
  * -----------------------------------------------------------------------------
  * MyFFB.exe (repo Lilybankai/lmuffb) builds force feedback from LMU telemetry
- * at ~1 kHz and drives the wheelbase. In Apex it is LMU ONLY (Carl,
- * 2026-12-17): MyFFB can read iRacing too, and picks iRacing first whenever
- * iRacing's memory map is live, so Apex holds MyFFB's "FFB enabled" switch
- * off unless MyFFB says the game is LMU or none (enforceLmuOnly, below).
+ * at ~1 kHz and drives the wheelbase. It is LMU ONLY (Carl, 2026-12-17):
+ * MyFFB 1.2.0 reads nothing else, and holds the wheel only while LMU runs (or
+ * for a calibrate / test pulse), so other games' own force feedback works
+ * with Apex open. Apex still holds MyFFB's "FFB enabled" switch off unless
+ * MyFFB says the game is LMU or none (enforceLmuOnly, below): belt and braces
+ * against an older MyFFB that could read iRacing.
  * Apex runs it with `--apex`: no window, NDJSON commands on its stdin, NDJSON events on its stdout. The whole
  * contract is docs/wheel-contract.md; this file is section 6 of it.
  *
@@ -14,7 +16,8 @@
  *   - the gate (`wheelOnThisChannel`: every channel since 1.3.27) and the one
  *     Apex setting (`wheel: { enabled }`), normalised like every other setting;
  *   - the LMU-only guard: MyFFB's forces are held off whenever it reports
- *     any game but LMU (or none), and calibrate / test pulse are refused there;
+ *     any game but LMU (or none), and calibrate / test pulse are refused there
+ *     (never triggers with MyFFB 1.2.0, which reports only those two);
  *   - finding the exe (APEX_MYFFB_EXE, then the packaged resources, then the
  *     dev staging folder);
  *   - spawning it hidden, reading its stdout line by line (a line can arrive
@@ -61,13 +64,13 @@ function wheelOnThisChannel(settings, runningVersion) {
 }
 
 /**
- * The games MyFFB may send forces in. MyFFB reads LMU and iRacing (it checks
- * iRacing FIRST, lmuffb src/telemetry.cpp Telemetry::Run) and has no setting
- * to stop it, so this is Apex's side of "LMU only": its `status.game` must be
- * one of these or the FFB switch is held off. 'none' is allowed because no
- * game means no game forces (MyFFB: "waiting for LMU or iRacing"), and it is
- * where a driver calibrates. Anything else — 'iracing', or a game a newer
- * MyFFB learns — is refused.
+ * The games MyFFB may send forces in. MyFFB 1.2.0 reads LMU only and reports
+ * just 'lmu' or 'none'; MyFFB before it also read iRacing (and checked it
+ * first). This is Apex's side of "LMU only", kept as belt and braces: its
+ * `status.game` must be one of these or the FFB switch is held off. 'none' is
+ * allowed because no game means no game forces (and MyFFB has let go of the
+ * wheel), and it is where a driver calibrates. Anything else — 'iracing' from
+ * an older MyFFB, or a game a newer one learns — is refused.
  */
 const FFB_GAMES = Object.freeze(['lmu', 'none']);
 
@@ -593,11 +596,12 @@ function createWheelService(opts) {
   }
 
   /**
-   * Apex's half of "the Wheel tab is LMU only". MyFFB picks its game itself
-   * and reads iRacing first, so on every status: forces may be on only when
-   * MyFFB says LMU (or no game) AND the driver wants them; anything else gets
-   * `enable false`, re-sent until MyFFB's own status agrees. A spawn starts
-   * held off (spawnNow), so the very first iRacing frame never has forces.
+   * Apex's half of "the Wheel tab is LMU only" (MyFFB 1.2.0 is LMU only
+   * itself; this guards against an older one that read iRacing). On every
+   * status: forces may be on only when MyFFB says LMU (or no game) AND the
+   * driver wants them; anything else gets `enable false`, re-sent until
+   * MyFFB's own status agrees. A spawn starts held off (spawnNow), so a first
+   * frame from another game never has forces.
    */
   function enforceLmuOnly(status) {
     const ok = ffbAllowedFor(status);
@@ -772,8 +776,8 @@ function createWheelService(opts) {
     // A pipe error (EPIPE on a dying child) must never become an uncaught
     // exception in main.
     if (proc.stdin) proc.stdin.on('error', () => {});
-    // Held off until MyFFB's first status names LMU (or no game): MyFFB reads
-    // iRacing first, and its own switch starts on (enforceLmuOnly).
+    // Held off until MyFFB's first status names LMU (or no game): its own
+    // switch starts on, and an older MyFFB could report iRacing (enforceLmuOnly).
     send({ type: 'enable', on: false });
     if (proc.stdout) {
       proc.stdout.setEncoding('utf8');
@@ -1097,7 +1101,7 @@ function createWheelService(opts) {
         msg = { type: 'enable', on: msg.on && ffbAllowedFor(last.status) };
       } else if ((name === 'calibrate' || name === 'testPulse') && refusedGame) {
         // Both push the wheel. Not with another game holding it.
-        throw new Error('wheel: force feedback is LMU only; close iRacing first');
+        throw new Error('wheel: force feedback is for LMU only; close the other game first');
       }
       if (!send(msg)) throw new Error('wheel: MyFFB is not accepting input');
       if (name === 'calibrate') {

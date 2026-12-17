@@ -21,7 +21,9 @@
  *     missing: each one paints something sensible.
  *
  * LMU only since 1.3.27: in any other panel sim the body is replaced by one
- * line, and while MyFFB reports iRacing the strip says forces are held off.
+ * line. MyFFB 1.2.0 lets go of the wheel while LMU isn't running (the wheel
+ * line says so); only if a MyFFB reports another game does the strip say
+ * forces are held off.
  *
  * No hex colour literals here: test-panel-parity.js reads a quoted hash-word as an id.
  */
@@ -341,7 +343,7 @@
 
     const status = st.status || null;
     const running = st.state === 'running';
-    // MyFFB is in a game Apex does not drive (iRacing): forces held off by main.
+    // MyFFB reports a game Apex does not drive (an older MyFFB): forces held off by main.
     const held = running ? L.heldOffGame(st) : null;
     const sv = L.statusView(st);
 
@@ -671,7 +673,9 @@
         ? 'Switch force feedback on to find your wheel.'
         : list.length
           ? status && status.wheel && status.wheel.open
-            ? 'Driving ' + (status.wheel.name || 'your wheel') + '.'
+            ? status.wheel.held === false
+              ? 'Found ' + (status.wheel.name || 'your wheel') + ". MyFFB drives it while LMU runs, and leaves it free for other games the rest of the time."
+              : 'Driving ' + (status.wheel.name || 'your wheel') + '.'
             : 'The wheelbase MyFFB should drive.'
           : "No force-feedback wheel found. Plug it in, start its software (Pit House, Fanatec, Simucube…), then look again.",
     );

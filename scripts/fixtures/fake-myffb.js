@@ -16,6 +16,10 @@
  *
  * FAKE_GAME sets the game its status reports (default "none"); `enable`
  * commands set the `enabled` its status reports, as the real one does.
+ * Like MyFFB 1.2.0 its `wheel` is { open, held, name }: held only while the
+ * game is LMU (the real one lets go of the wheel outside LMU so other games
+ * keep their own force feedback). FAKE_GAME=iracing plays a MyFFB from before
+ * 1.2.0, which could report iRacing (and held the wheel whenever open).
  *
  * Every line received, plus the argv, is appended to FAKE_MYFFB_LOG (if set)
  * as JSON, one per line, so the test can see what was forwarded.
@@ -89,6 +93,7 @@ if (mode === 'split') {
 }
 
 let tick = 0;
+const held = game !== 'none'; // 1.2.0: held only in LMU; an older MyFFB ('iracing') held it always
 const timer = setInterval(() => {
   tick += 1;
   out({
@@ -98,8 +103,13 @@ const timer = setInterval(() => {
     onTrack: false,
     active: false,
     enabled,
-    reason: enabled ? 'waiting for a game' : "'FFB enabled' is unticked",
+    reason: !enabled
+      ? "'FFB enabled' is unticked"
+      : game === 'none'
+        ? 'waiting for Le Mans Ultimate (wheel left free for other games)'
+        : 'not in a car',
     calibrated: settings.dirSign !== 0,
+    wheel: { open: true, held, name: 'Fake Base', fxRestarts: 0 },
     tick,
   });
 }, statusMs);
@@ -132,6 +142,7 @@ process.stdin.on('data', (chunk) => {
         break;
       case 'calibrate':
         // FAKE_CALIBRATE: ok (default) | silent (never answers) | die (exits 9) | didnt-move
+        //   | busy (1.2.0: another app holds the wheel's force feedback)
         if (calibrateMode === 'silent') break;
         if (calibrateMode === 'die') {
           clearInterval(timer);
@@ -139,6 +150,10 @@ process.stdin.on('data', (chunk) => {
         }
         if (calibrateMode === 'didnt-move') {
           out({ type: 'calibration', ok: false, error: 'wheel-didnt-move' });
+          break;
+        }
+        if (calibrateMode === 'busy') {
+          out({ type: 'calibration', ok: false, error: 'wheel-busy' });
           break;
         }
         settings.dirSign = 1;

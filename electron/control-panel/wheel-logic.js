@@ -9,8 +9,10 @@
  * throttle that keeps a dragged slider from flooding MyFFB's stdin.
  *
  * LMU only since 1.3.27 (Carl, 2026-12-17): the iRacing sliders, the iRacing
- * greying and the iRacing texts are gone. MyFFB still knows iRacing; main
- * holds its forces off there (electron/wheel.js enforceLmuOnly).
+ * greying and the iRacing texts are gone. MyFFB 1.2.0 is LMU only too, and
+ * lets go of the wheel whenever LMU isn't running (status.wheel.held), so any
+ * other game's own force feedback just works. Main still holds MyFFB's forces
+ * off if one ever reports another game (electron/wheel.js enforceLmuOnly).
  *
  * Loaded as a classic script by the panel (window.APEX_WHEEL_LOGIC) and
  * require()d by scripts/test-wheel-panel.js — keep it dependency-free and
@@ -150,14 +152,15 @@
   /** The line the Wheel tab shows instead of its body in any sim but LMU. */
   function ffbUnavailableText(panelSim) {
     const name = SIM_NAME[panelSim] || 'this sim';
-    return `Wheel force feedback is for Le Mans Ultimate only. Keep using ${name}'s own force feedback; ` +
-      'switch to LMU from the chip at the top to set it up.';
+    return `Wheel force feedback is for Le Mans Ultimate only. ${name}'s own force feedback works as normal: ` +
+      "MyFFB lets go of your wheel whenever LMU isn't running. Switch to LMU from the chip at the top to set it up.";
   }
 
   /**
-   * Whether MyFFB is in a game Apex does not drive (iRacing): main then holds
-   * its forces off (wheel.js enforceLmuOnly) and says so in `heldFor`; an
-   * older main without that field is read from the status itself.
+   * Whether MyFFB reports a game Apex does not drive: main then holds its
+   * forces off (wheel.js enforceLmuOnly) and says so in `heldFor`; an older
+   * main without that field is read from the status itself. MyFFB 1.2.0 only
+   * ever reports LMU or none, so this is the guard for an older MyFFB.
    */
   function heldOffGame(st) {
     if (st && typeof st.heldFor === 'string' && st.heldFor) return st.heldFor;
@@ -184,8 +187,8 @@
         chip: 'Held off',
         tone: 'warn',
         line: 'Forces are off: ' + name + ' is running.',
-        banner: name + ' is running. Force feedback in Apex is for Le Mans Ultimate only, so MyFFB sends no forces. ' +
-          'Switch Force feedback off here while you drive ' + name + ', so it can use your wheel itself.',
+        banner: name + ' is running. Force feedback in Apex is for Le Mans Ultimate only, so MyFFB sends no forces ' +
+          'and ' + name + ' keeps its own.',
         action: null,
       };
     }
@@ -239,11 +242,19 @@
     return status.car ? 'LMU · ' + status.car : 'LMU';
   }
 
+  /**
+   * The wheel line. `open` = the chosen wheel is there; MyFFB 1.2.0 adds `held`
+   * (false while LMU isn't running: the wheel is left to other games). An
+   * older MyFFB has no `held` and held the wheel whenever it was open.
+   */
   function wheelText(status) {
     const w = status && status.wheel;
     if (!w) return '—';
-    if (w.open) return w.name || 'Wheel open';
-    return w.name ? w.name + ' (not open)' : 'No wheel open';
+    if (w.open) {
+      const name = w.name || 'Wheel found';
+      return w.held === false ? name + ' · free until LMU starts' : name;
+    }
+    return w.name ? w.name + ' (not open)' : 'No wheel found';
   }
 
   function vjoyText(status) {
@@ -308,7 +319,9 @@
         return "The wheel didn't move. Is LMU or your wheel's software (Pit House, Fanatec…) holding force feedback? " +
           'Close the game and try again, hands off. Output limit must be above 0.';
       case 'no-wheel':
-        return 'No wheel open. Pick your wheel first (step 1).';
+        return 'No wheel found. Pick your wheel first (step 1).';
+      case 'wheel-busy':
+        return "Another game or app is using your wheel's force feedback, so MyFFB couldn't take it. Close it and try again.";
       case 'no-reading':
         return "MyFFB couldn't read the wheel during the push: another app has it. Close LMU and try again.";
       case 'timeout':

@@ -1,42 +1,46 @@
 # Wheel tab — the contract between its three parts
 
-Status: v1, 2026-12-01; **LMU only and on every channel since stable 1.3.27 (2026-12-17)** — see
-"LMU only" below. Three parts are built in parallel against this file; change it only by agreement
-(edit here, and mention the change in your report).
+Status: v1, 2026-12-01; **LMU only and on every channel since stable 1.3.27 (2026-12-17)**; MyFFB
+1.2.0 (2026-12-17) is LMU only itself and lets go of the wheel outside LMU — see "LMU only" below.
+Three parts are built in parallel against this file; change it only by agreement (edit here, and
+mention the change in your report).
 
-## LMU only (1.3.27)
+## LMU only (1.3.27, MyFFB 1.2.0)
 
-Carl, 2026-12-17: the Wheel tab's iRacing support is deleted. Apex must never let MyFFB drive force
-feedback in iRacing.
+Carl, 2026-12-17: iRacing is deleted from the Wheel tab and from MyFFB itself. Apex must never let
+MyFFB drive force feedback in any game but LMU, and MyFFB must not stop other games' own force
+feedback.
 
-How MyFFB picks its game: it decides by itself, with no setting or command to restrict it. Its
-telemetry thread (lmuffb `src/telemetry.cpp`, `Telemetry::Run`) checks iRacing FIRST — if iRacing's
-memory map is live (`IRacingLive()`) it runs the iRacing reader — and only then LMU. `status.game`
-reports the result.
+**MyFFB 1.2.0** (lmuffb branch `lmu-only`):
 
-What Apex enforces (electron/wheel.js, `enforceLmuOnly`, without changing MyFFB):
+- Reads LMU only. The iRacing reader, its settings (`refTorqueIrNm`, `irTorqueSign`, `irLead`,
+  `irDetail`), sliders and status fields are deleted. `status.game` is only `"lmu"` or `"none"`.
+  An old myffb.ini with the iRacing keys still loads; the keys are ignored and left in the file.
+- **Holds the wheel only while it needs it** (lmuffb `src/wheelhold.h`, `Engine::Run`). DirectInput
+  lets one program at a time drive force feedback in exclusive mode, and MyFFB used to hold the
+  wheel from start to quit, which silenced iRacing's (or any game's) own force feedback while Apex
+  was open. Now the wheel is taken when LMU is live — LMU's process (`Le Mans Ultimate.exe`) is
+  running, or, as a fallback, its telemetry changed in the last 3 s — and let go about 0.5 s after
+  LMU quits: force zeroed and effects stopped first, then unacquired and released. `calibrate` and
+  `testPulse` take it for the push with no game running, and let it go again straight after. While
+  LMU runs, the pit-exit / focus reopen is unchanged.
+- While the wheel is not held, `status.wheel` still names the chosen wheel (from the last
+  enumeration, refreshed every 10 s); `wheel.held` says whether MyFFB has it right now (section 5).
+- `status.connected` means LMU is live (as above), not merely that its shared memory exists: Apex
+  itself keeps that mapping open after LMU quits.
+
+**What Apex keeps** (electron/wheel.js, `enforceLmuOnly`; belt and braces, it costs nothing):
 
 - Every spawn starts with `enable false` written to stdin before anything else.
 - On every `status`, MyFFB's "FFB enabled" switch may be on only when `status.game` is `"lmu"` or
-  `"none"` (and the driver has not switched it off with `enable`). Anything else — `"iracing"`, or
-  a game a later MyFFB learns — gets `enable false`, re-sent until MyFFB's own `status.enabled`
-  agrees. MyFFB's engine requires `enabled_` for `active` (and for the bump stop), and fades the
-  game force out over 0.25 s, so held off means no forces.
-- While held, `calibrate` and `testPulse` (both push the wheel) are refused, and the state carries
-  `heldFor: "iracing"` so the tab says why.
-- MyFFB keeps running (vJoy passthrough still steers), and keeps the wheel open: iRacing's own
-  force feedback on that wheel needs the Wheel switch off; the tab's banner says so.
-- Apex never writes MyFFB's iRacing-only keys (`refTorqueIrNm`, `irTorqueSign`, `irLead`,
-  `irDetail`); `set` refuses them. A profile cannot be tagged for iRacing; one stored with the old
-  tag reads back untagged (loads only by hand), and iRacing never loads a profile.
-
-Residual window: up to one status period (100 ms) after MyFFB first reports iRacing, plus the
-0.5 s fade-in, IF the driver is already on track at that instant — in practice impossible, since
-iRacing's map goes live at sim launch, long before a car is on track, and a new spawn starts held.
-Closing it completely needs a MyFFB change (not made; lmuffb is untouched): a `--lmu-only` flag or
-`games` setting that skips `IRacingLive()` / `RunIRacing()` in `Telemetry::Run`, so MyFFB never
-reads iRacing at all (and never reports `game: "iracing"`), ideally releasing the wheel while no
-LMU session is open so iRacing's own force feedback can take it.
+  `"none"` (and the driver has not switched it off with `enable`). Anything else (an older MyFFB
+  reporting `"iracing"`, or a game a later MyFFB learns) gets `enable false`, re-sent until MyFFB's
+  own `status.enabled` agrees, and the state carries `heldFor` so the tab says why; `calibrate` and
+  `testPulse` are refused while held. With MyFFB 1.2.0 this never triggers.
+- Apex never writes MyFFB's old iRacing keys; `set` refuses them. A profile cannot be tagged for
+  iRacing; one stored with the old tag reads back untagged (loads only by hand).
+- The driver never has to touch the Wheel switch for another game: MyFFB has already let go of the
+  wheel, so the other game's own force feedback works with Apex open.
 
 ```
  Apex renderer (Wheel tab)  <-- window.apex.wheel (preload) -->  Apex main (electron/wheel.js)
@@ -48,8 +52,8 @@ LMU session is open so iRacing's own force feedback can take it.
                                                                  the wheelbase
 ```
 
-MyFFB already exists as a standalone Win32 app (github.com/Lilybankai/lmuffb). It reads LMU or
-iRacing telemetry, builds force feedback at ~1 kHz and drives the wheel; LMU/iRacing steer with a
+MyFFB already exists as a standalone Win32 app (github.com/Lilybankai/lmuffb). It reads LMU
+telemetry, builds force feedback at ~1 kHz and drives the wheel while LMU runs; LMU steers with a
 vJoy axis that MyFFB feeds from the real wheel. In Apex it runs as a child process with no window.
 
 ## 1. Process: MyFFB.exe in Apex mode
@@ -74,12 +78,12 @@ Command line: `MyFFB.exe --apex --settings-dir "<dir>"`
 |---|---|---|
 | `set` | `key`, `value` | change one setting (keys in section 4); applied live, saved after 1 s of no changes |
 | `enable` | `on` (bool) | the "FFB enabled" switch (not persisted; starts true) |
-| `calibrate` | | direction calibration: a +0.12 push for 0.4 s of wall clock; exactly one `calibration` result follows, within 3 s |
-| `testPulse` | | short push that should turn the wheel RIGHT (uses `dirSign`); ignored if not calibrated |
+| `calibrate` | | direction calibration: a +0.12 push for 0.4 s of wall clock; exactly one `calibration` result follows, within 3 s. No game needed: MyFFB takes the wheel for it and lets go after |
+| `testPulse` | | short push that should turn the wheel RIGHT (uses `dirSign`); ignored if not calibrated. Takes the wheel like `calibrate`; if it can't, a `log` warn says so |
 | `forgetCar` | | clear auto-tune data for the current car |
 | `record` | `seconds` | write a CSV log to `<settings-dir>\logs` |
 | `listWheels` | | reply `wheels` |
-| `reconnect` | | reopen wheel and vJoy |
+| `reconnect` | | reopen vJoy, release the wheel and enumerate again (it is taken back at once if LMU runs) |
 | `quit` | | zero, release, exit 0 |
 
 Unknown types are ignored (logged to stderr). Malformed lines are ignored.
@@ -92,7 +96,7 @@ Unknown types are ignored (logged to stderr). Malformed lines are ignored.
 | `settings` | `settings` (object, every key in section 4). Sent after hello and after any change from `set`, `calibrate` or learning |
 | `status` | the object in section 5, **10 times a second** |
 | `wheels` | `list`: `[{ "name": "MOZA R9 Base", "guid": "{...}", "product": "{...}", "selected": true }]` (force-feedback-capable devices only). `guid` is the instance GUID; `product` the product GUID, whose first 8 hex digits are PID then VID (`{0004346E-…}` = VID 346E PID 0004), the same string LMU stores as `"product guid"` |
-| `calibration` | `ok` (bool), `dirSign` (+1/-1 when ok), `error?`: "wheel-didnt-move" (moved under 150 units: held by the game's own FFB, a vendor SDK, a hand, or output limit 0), "no-wheel" (none open, or it closed during the push), "no-reading" (the wheel could not be read during the push: another app took it), "timeout" (the engine did not finish within 3 s, e.g. stalled in a DirectInput call; the calibration is dropped), "failed" (any other engine code) |
+| `calibration` | `ok` (bool), `dirSign` (+1/-1 when ok), `error?`: "wheel-didnt-move" (moved under 150 units: held by the game's own FFB, a vendor SDK, a hand, or output limit 0), "no-wheel" (none open, or it closed during the push), "no-reading" (the wheel could not be read during the push: another app took it), "wheel-busy" (MyFFB 1.2.0: the wheel is attached but could not be taken, because another program holds its force feedback exclusively, e.g. a game running with its own FFB on it), "timeout" (the engine did not finish within 3 s, e.g. stalled in a DirectInput call; the calibration is dropped), "failed" (any other engine code) |
 | `recorded` | `path` |
 | `log` | `level` ("info"/"warn"/"error"), `msg` |
 
@@ -102,22 +106,24 @@ Keys are the current `Settings` struct names. Numbers are the stored values (per
 0..1 or 0..2), not display values.
 
 ffbGain, dynamicDamping, minimumDamper, damperGain, curbs, road, slips, abs, audio,
-refTorqueNm, refTorqueIrNm, smoothingMs, centerBoost, prediction, hsDamping, lowSpeedDamping,
+refTorqueNm, smoothingMs, centerBoost, prediction, hsDamping, lowSpeedDamping,
 parkingForce, masterLimit, useGameFfb, invert, vjoyPassthrough, vjoyId, oversteerCue,
 understeer, lockups, wheelspin, surfaceFx, impacts, autoStrength, wobbleGuard, autoUndersteer,
-autoOversteer, autoRotation, baseRotation, rotGT, rotProto, softLock, dirSign, irTorqueSign,
-irLead (iRacing latency compensation, 0..1), irDetail (iRacing road & tyre detail, 0..2),
+autoOversteer, autoRotation, baseRotation, rotGT, rotProto, softLock, dirSign,
 lmuSpikeLimiter (LMU torque spikes: 0 = 2-frame average as before, 1 = spike limiter, 0..1),
 deviceGuid (new, string: selected wheel; empty = use deviceMatch), deviceMatch (string).
 
-Slider ranges are the ones in MyFFB's `kSliders` table (main.cpp); the tab copies them.
+Slider ranges are the ones in MyFFB's `kSliders` table (sliders.h); the tab copies them.
+
+Removed in MyFFB 1.2.0: `refTorqueIrNm`, `irTorqueSign`, `irLead`, `irDetail` (iRacing). `set`
+answers them with a `log` warn ("unknown key"); they are no longer in `settings`.
 
 **New-user defaults** (no myffb.ini in the settings dir): as today EXCEPT
 `masterLimit = 0.30`, `dirSign = 0` (not calibrated), `deviceMatch = ""`, `deviceGuid = ""`,
 `invert = false`, `baseRotation = 900`. Carl's existing values stay as they are.
 
-**Force direction (changed for v1):** forces in BOTH games are only sent once `dirSign != 0`.
-LMU's direction now comes from `dirSign` exactly like iRacing's (`total *= dirSign`); `invert`
+**Force direction (changed for v1):** forces are only sent once `dirSign != 0`.
+LMU's direction now comes from `dirSign` (`total *= dirSign`); `invert`
 becomes an extra flip on top, default false. A legacy ini (no `dirModel` key) is migrated on
 load: `invert_new = invert_old XOR (dirSign == -1)`, then `dirModel=2` is written. (Carl's ini,
 invert=1 dirSign=-1, migrates to invert=0 and must feel identical — unit test this.)
@@ -127,24 +133,28 @@ invert=1 dirSign=-1, migrates to invert=0 and must feel identical — unit test 
 ```json
 {
   "type": "status",
-  "game": "none" | "lmu" | "iracing",
-  "connected": true,            // game's shared memory is open
+  "game": "none" | "lmu",
+  "connected": true,            // LMU is live: its process runs (or its telemetry changed in the last 3 s)
   "onTrack": true,
   "active": false,              // forces are being sent right now
   "enabled": true,
   "reason": "sending forces",   // MyFFB's one-line FFB state, human readable
   "calibrated": true,           // dirSign != 0
-  "wheel":  { "open": true, "name": "MOZA R9 Base", "fxRestarts": 0 },   // fxRestarts: effects restarted after the wheel was lost (diagnostic)
+  "wheel":  { "open": true, "held": false, "name": "MOZA R9 Base", "fxRestarts": 0 },
+            // open: the chosen wheel is there to drive (attached, or held); name is its name.
+            // held (MyFFB 1.2.0): MyFFB has it acquired right now, only while LMU runs or for a
+            //   calibrate / test pulse; false = left free for other games. Absent = older MyFFB,
+            //   which held it whenever open.
+            // fxRestarts: effects restarted after the wheel was lost (diagnostic)
   "vjoy":   { "installed": true, "open": true, "text": "vJoy 1 active" },
-  "car": "iRacing BMW M4 GT3", "carClass": "GT3",
-  "rotationDeg": 400, "carLockDeg": 540,        // carLockDeg 0 = unknown / LMU
-  "steerDeg": 12.5, "gameSteerDeg": 12.1,       // + = right; gameSteerDeg iRacing only
+  "car": "BMW M4 GT3 #31", "carClass": "GT3",
+  "rotationDeg": 400,
+  "steerDeg": 12.5,                             // + = right; only updates while the wheel is held
   "speedKmh": 144, "gear": 3, "rpm": 6000,
   "output": 0.31, "baseNorm": 0.42, "clipPct": 0.0, "damper": 0.02,
   "effects": { "road": 0.0, "curb": 0.0, "slip": 0.0, "abs": 0.0, "audio": 0.0 },
   "feel": { "surface": "asphalt", "oversteer": 0, "understeer": 0, "lock": 0, "spin": 0, "impact": 0,
             "slideDirLearned": false, "slideLearnPct": 40 },
-  "iracing": { "torqueSignKnown": true, "signLearnPct": 100, "torque360": true, "shocks": true, "surface": true },
   "autotune": { "refLearned": true, "refNm": 21.6, "p98Nm": 41.1, "refLearnPct": 100,
                 "usLearned": false, "usOnsetDeg": 6.0, "osLearned": true, "osDeadbandDeg": 0.3,
                 "wobbleBoost": 0.0, "wobbleEvents": 0 },
@@ -152,6 +162,8 @@ invert=1 dirSign=-1, migrates to invert=0 and must feel identical — unit test 
   "recordingLeft": 0
 }
 ```
+
+Removed in MyFFB 1.2.0: `carLockDeg`, `gameSteerDeg` and the `iracing` block (iRacing only).
 
 ## 6. Apex main process (electron/wheel.js)
 
@@ -215,8 +227,10 @@ byGame, lastLoaded, max }` (values never leave main).
 ## 7. Renderer: the Wheel tab
 
 - Tab `data-tab="wheel"`, label **Wheel**, on every channel since 1.3.27, LMU only (in any other
-  sim the body is replaced by an "LMU only" line). While MyFFB reports iRacing the strip reads
-  "Held off" with a banner, and Calibrate / Test pulse are locked.
+  sim the body is replaced by an "LMU only" line). The strip says when the wheel is released
+  ("free for other games while LMU isn't running"); MyFFB 1.2.0 never needs the switch turned off for
+  another game. Only if a MyFFB reports a game other than LMU does the strip read "Held off", with
+  Calibrate / Test pulse locked.
 - Sections: status strip (on/off switch, game, wheel, vJoy, FFB state line, live output meter
   with clipping); setup checklist until done (pick wheel, vJoy installed, bind steering to
   vJoy in LMU, calibrate direction, set rotation); Feel (AC EVO sliders); Real-car feel;

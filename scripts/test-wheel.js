@@ -7,7 +7,9 @@
  * (scripts/fixtures/fake-myffb.js) that speaks the contract's NDJSON:
  *
  *   1. the gate: open on every channel since 1.3.27 (stable runs it too);
- *  1b. LMU only: MyFFB's forces are held off in iRacing (enforceLmuOnly);
+ *  1b. LMU only: MyFFB 1.2.0 lets go of the wheel with no LMU (calibrate still
+ *      works there); an older MyFFB's forces are held off in iRacing
+ *      (enforceLmuOnly);
  *   2. what the renderer may send: setting keys, value types and ranges from
  *      contract §4, and the command allow-list (no `quit`, no strays);
  *   3. hello → settings → status, set/command forwarding, the 10 Hz push cap;
@@ -161,6 +163,23 @@ async function main() {
 
   /* ------------------------------------------------------------------------ */
   console.log('\n1b) LMU only: MyFFB is never let drive iRacing');
+  {
+    // MyFFB 1.2.0 with no game running: it has let go of the wheel by itself.
+    const h = harness({ settings: { wheel: { enabled: true } }, game: 'none', statusMs: 20, calibrate: 'busy' });
+    h.svc.arm(h.store);
+    await waitFor(() => h.svc.getState().state === 'running');
+    await waitFor(() => h.svc.getState().status && h.svc.getState().status.enabled === true);
+    const st = h.svc.getState();
+    check('no game: the wheel is named but not held (left free for other games)',
+      st.status.wheel && st.status.wheel.open === true && st.status.wheel.held === false && st.status.wheel.name === 'Fake Base', JSON.stringify(st.status.wheel));
+    check('no game: nothing held off, no switch to touch', st.heldFor === null && st.status.enabled === true);
+    await h.svc.command('calibrate');
+    check('no game: calibrate goes to MyFFB (it takes the wheel for the push)', await waitFor(() => h.received().some((m) => m.type === 'calibrate')));
+    check('a busy wheel comes back as wheel-busy', await waitFor(() => h.svc.getState().calibration && h.svc.getState().calibration.error === 'wheel-busy'),
+      JSON.stringify(h.svc.getState().calibration));
+    await h.svc.setEnabled(false);
+    await waitFor(() => h.svc.getState().state === 'off');
+  }
   check('FFB games are LMU and none only', JSON.stringify(wheel.FFB_GAMES) === '["lmu","none"]');
   check('iRacing status: refused', !wheel.ffbAllowedFor({ game: 'iracing' }));
   check('an unknown game: refused', !wheel.ffbAllowedFor({ game: 'ac' }));
@@ -183,6 +202,7 @@ async function main() {
       return !h.received().some((m) => m.type === 'enable' && m.on === true) && h.svc.getState().status.enabled === false;
     })());
     check('iRacing: calibrate refused (it pushes the wheel)', await rejects(() => h.svc.command('calibrate')));
+    check('…with words that need no game name', await h.svc.command('calibrate').then(() => false, (e) => /LMU only/.test(e.message) && !/iRacing/.test(e.message)));
     check('iRacing: test pulse refused', await rejects(() => h.svc.command('testPulse')));
     check('iRacing: nothing pushing the wheel reached MyFFB', !h.received().some((m) => m.type === 'calibrate' || m.type === 'testPulse'));
     check('the guard is logged', h.logs.some((l) => /held off/.test(l)));
