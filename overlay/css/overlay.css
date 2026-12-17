@@ -550,9 +550,6 @@
   height: calc(var(--fs-body) * 1.2);
   /* The class square before it keeps 7px; the name after it gets the same. */
   margin-right: 7px;
-  /* The display face sits its digits low in a line-height:1 box: lift them
-     back to the middle of the chip. */
-  padding-bottom: 0.12em;
   box-sizing: border-box;
   vertical-align: middle;
   position: relative;
