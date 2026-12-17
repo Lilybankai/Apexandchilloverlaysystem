@@ -224,6 +224,35 @@ const round1 = (v: number): number => Math.round(v * 10) / 10;
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 const round3 = (v: number): number => Math.round(v * 1000) / 1000;
 const posOrUnknown = (v: number): number => (fin(v) && v > 0 ? v : UNKNOWN_VALUE);
+
+/**
+ * A car's best and last lap for the standings: the live CarIdx arrays, with the
+ * session's `ResultsPositions` (FastestTime / LastTime) filling the gaps.
+ *
+ * iRacing writes -1 into `CarIdxBestLapTime`/`CarIdxLastLapTime` for a car that
+ * is not in the world (in the garage, between runs — most of a practice field
+ * most of the time), while its results row keeps the session's times. Seen in
+ * the cap1 practice: every not-in-world car read -1 live with a FastestTime in
+ * the YAML. Reading the live arrays alone left a 61-car practice tower blank
+ * (no LAST/BEST/INT) for everyone but the driver, and the FASTEST LAP banner
+ * named the only car with a time (tester report 2026-12-16).
+ *
+ * Best is the lower of the two: the YAML lags the line by a few seconds, so the
+ * live value is the newer one when both exist (never slower in the captures).
+ * Last prefers live and only falls back to the results row.
+ */
+export function shownLapTimes(
+  liveBest: number,
+  liveLast: number,
+  result: { fastestTime: number; lastTime: number } | undefined,
+): { best: number; last: number } {
+  const pos = (v: number | undefined): number => (typeof v === 'number' && fin(v) && v > 0 ? v : -1);
+  const lb = pos(liveBest);
+  const rb = pos(result?.fastestTime);
+  const best = lb > 0 && rb > 0 ? Math.min(lb, rb) : lb > 0 ? lb : rb;
+  const ll = pos(liveLast);
+  return { best, last: ll > 0 ? ll : pos(result?.lastTime) };
+}
 const DEG = 180 / Math.PI;
 
 /**
@@ -372,8 +401,16 @@ interface CarRow {
   pct: number;
   surface: number;
   onPitRoad: boolean;
+  /** Live `CarIdxBestLapTime` / `CarIdxLastLapTime` (-1 = none). */
   best: number;
   last: number;
+  /**
+   * What the tower shows: the live value, falling back to the session's
+   * `ResultsPositions` (see {@link shownLapTimes}). Display only — the LapGate
+   * and pace average keep reading the live `last`.
+   */
+  bestSec: number;
+  lastSec: number;
   f2: number;
   est: number;
   result?: IrResult;
@@ -815,6 +852,9 @@ export class IRacingProvider implements TelemetryProvider {
     const rows: CarRow[] = entrants.map((d) => {
       const i = d.carIdx;
       const r = results.get(i);
+      const best = or(f.num('CarIdxBestLapTime', i), -1);
+      const last = or(f.num('CarIdxLastLapTime', i), -1);
+      const shown = shownLapTimes(best, last, r);
       return {
         driver: d,
         idx: i,
@@ -823,8 +863,10 @@ export class IRacingProvider implements TelemetryProvider {
         pct: or(f.num('CarIdxLapDistPct', i), -1),
         surface: or(f.num('CarIdxTrackSurface', i), TRK.NotInWorld),
         onPitRoad: f.bool('CarIdxOnPitRoad', i),
-        best: or(f.num('CarIdxBestLapTime', i), -1),
-        last: or(f.num('CarIdxLastLapTime', i), -1),
+        best,
+        last,
+        bestSec: shown.best,
+        lastSec: shown.last,
         f2: or(f.num('CarIdxF2Time', i), 0),
         est: or(f.num('CarIdxEstTime', i), -1),
         ...(r ? { result: r } : {}),
@@ -916,7 +958,7 @@ export class IRacingProvider implements TelemetryProvider {
     );
 
     const leader = rows[0];
-    const leaderBest = leader && leader.best > 0 ? leader.best : -1;
+    const leaderBest = leader && leader.bestSec > 0 ? leader.bestSec : -1;
     const leaderF2 = leader ? Math.max(0, leader.f2) : 0;
     // Grid (race, QualifyResultsInfo) + compound: irStandingsExtras.ts.
     const standings: StandingEntry[] = rows.map((r, n) => {
@@ -933,8 +975,8 @@ export class IRacingProvider implements TelemetryProvider {
       else if (live && live.gapToLeaderSec.size > 0) gapToLeader = UNKNOWN_VALUE;
       else if (isRace) {
         if (lapsBehind === 0 && r.f2 > 0) gapToLeader = round3(Math.max(0, r.f2 - leaderF2));
-      } else if (r.best > 0 && leaderBest > 0) {
-        gapToLeader = round3(r.best - leaderBest);
+      } else if (r.bestSec > 0 && leaderBest > 0) {
+        gapToLeader = round3(r.bestSec - leaderBest);
       }
       const pa = avg.get(r.idx);
       const tyre = irTyreCompound(f, info, r.idx, ownIdx);
@@ -950,8 +992,8 @@ export class IRacingProvider implements TelemetryProvider {
         gapToLeaderSec: gapToLeader,
         gapToAheadSec: UNKNOWN_VALUE,
         lapsBehind,
-        bestLapSec: posOrUnknown(r.best),
-        lastLapSec: posOrUnknown(r.last),
+        bestLapSec: posOrUnknown(r.bestSec),
+        lastLapSec: posOrUnknown(r.lastSec),
         ...(pa ? { avg5Sec: round3(pa.avgSec), avg5Laps: pa.laps } : {}),
         lapsCompleted: lapsOf(r),
         ...(r.pct >= 0 && r.pct <= 1 ? { lapFraction: Math.round(r.pct * 10000) / 10000 } : {}),
@@ -1424,8 +1466,8 @@ export class IRacingProvider implements TelemetryProvider {
     const L =
       fd.carClassEstLapTime > 0
         ? fd.carClassEstLapTime
-        : focus.best > 0
-          ? focus.best
+        : focus.bestSec > 0
+          ? focus.bestSec
           : info.driverCarEstLapTime > 0
             ? info.driverCarEstLapTime
             : 90;
