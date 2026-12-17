@@ -1631,7 +1631,9 @@
     var licText = lic ? String(lic.text) : "";
     if (row.cache.lic !== licText) {
       row.cache.lic = licText;
-      row.licChip.textContent = licText;
+      // Pro reads "P 4.99", not "PWC 4.99": every chip is then the same
+      // width, so the names line up and the Pro chip isn't clipped.
+      row.licChip.textContent = licText.replace(/^PWC\s+/, "P ");
       row.licChip.hidden = !licText;
       row.licChip.title = licText ? "Licence " + licText : "";
     }

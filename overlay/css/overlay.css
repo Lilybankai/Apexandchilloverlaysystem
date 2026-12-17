@@ -544,10 +544,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: calc(var(--fs-label) * 3.5);
-  height: calc(var(--fs-body) * 1.15);
-  margin-right: 5px;
+  /* A fixed width so the names after it line up down the tower; the
+     longest grade ("P 4.99", "A 3.70") fits with room either side. */
+  width: calc(var(--fs-label) * 3.8);
+  height: calc(var(--fs-body) * 1.2);
+  /* The class square before it keeps 7px; the name after it gets the same. */
+  margin-right: 7px;
+  /* The display face sits its digits low in a line-height:1 box: lift them
+     back to the middle of the chip. */
+  padding-bottom: 0.12em;
+  box-sizing: border-box;
   vertical-align: middle;
+  position: relative;
+  top: -1px;
   overflow: hidden;
   border-radius: 3px;
   background: var(--bg-control);

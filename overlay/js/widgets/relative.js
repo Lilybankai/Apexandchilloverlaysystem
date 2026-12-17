@@ -549,7 +549,7 @@
     var licText = lic ? String(lic.text) : "";
     if (row.cache.lic !== licText) {
       row.cache.lic = licText;
-      row.licChip.textContent = licText;
+      row.licChip.textContent = licText.replace(/^PWC\s+/, "P "); // same width as every other chip
       row.licChip.hidden = !licText;
       row.licChip.title = licText ? "Licence " + licText : "";
       row.cache.licTitle = undefined;
