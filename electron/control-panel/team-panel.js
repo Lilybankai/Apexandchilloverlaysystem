@@ -866,7 +866,7 @@
       const why = s && s.source && s.source !== 'lmu'
         ? 'Le Mans Ultimate only for now.'
         : teamView()
-          ? 'Nothing reported yet. It shows once the driver is in LMU on the latest Apex beta.'
+          ? 'Nothing reported yet. It shows once the driver is in LMU on the latest Apex.'
           : "Nothing read yet. It shows a few seconds after LMU's garage answers.";
       setCard(els.setup, `<p class="team-note">${why}</p>`);
       return;

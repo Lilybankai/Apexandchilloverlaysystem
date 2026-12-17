@@ -7936,7 +7936,9 @@
         text = 'Waiting for the sim. Training overlays come up when you join a practice session or a test day.';
         break;
       default:
-        text = 'Training is on the beta channel only.';
+        // 'channel' (trainingGate's historic 'beta' reason): since 1.3.27 that
+        // means a sim without training, not the update channel.
+        text = 'Training is not available in this sim.';
     }
     trainingStatusEl.textContent = text;
     trainingStatusEl.setAttribute('data-live', String(!!t.windowOpen));

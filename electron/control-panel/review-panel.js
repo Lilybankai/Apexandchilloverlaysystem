@@ -1991,7 +1991,7 @@
           <button type="button" data-mapmode="inputs" data-on="${String(!showing && mapMode === 'inputs')}"
                   title="The pedals along the road — red braking, green on the throttle — with a bar where each lap's braking begins">Inputs</button>
           ${steps ? `<button type="button" data-mapmode="showme" data-on="${String(showing)}"
-                  title="The coach's worst corners, one at a time, drawn on the map and the charts (beta)">Show me</button>` : ''}
+                  title="The coach's worst corners, one at a time, drawn on the map and the charts">Show me</button>` : ''}
         </span>
         ${linesToggleHtml(view)}
         ${lineStyleHtml(view)}
