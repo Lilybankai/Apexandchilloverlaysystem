@@ -1246,6 +1246,7 @@
     }
 
     var seenGroups = new Set();
+    var unnamedOnly = order.length === 1 && order[0] === "—";
     domCursor = 0;
     for (var g = 0; g < order.length; g++) {
       var cls = order[g];
@@ -1258,6 +1259,17 @@
         groups.set(cls, grp);
       }
       seenGroups.add(cls);
+      // A field with no class names at all (iRacing AI races leave
+      // CarClassShortName empty) has nothing to introduce: a "■ —" row would
+      // only push the tower down a line. Its rows still sit in the one group.
+      if (unnamedOnly) {
+        if (grp.tr.parentNode) grp.tr.parentNode.removeChild(grp.tr);
+        for (var um = 0; um < members.length; um++) {
+          renderRow(members[um], fmt, now, perClass ? (classFastest[cls] ? classFastest[cls].slot : -1) : fastestSlot, -1, ctx, intervals, classRanks, cols);
+          seen.add(members[um].slotId);
+        }
+        continue;
+      }
       var col = classColor(cls);
       if (grp.cache.dot !== col) {
         grp.cache.dot = col;
@@ -1336,7 +1348,8 @@
         if (!cf || !fmt.has(cf.sec)) continue;
         lines.push({
           key: cls,
-          label: classLabel(cls),
+          // no class name (iRacing AI races): the banner says what it is, not "—"
+          label: cls === "—" ? "FASTEST LAP" : classLabel(cls),
           color: classColor(cls),
           entry: cf.entry,
           sec: cf.sec,

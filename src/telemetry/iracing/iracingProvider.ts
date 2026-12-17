@@ -1005,8 +1005,10 @@ export class IRacingProvider implements TelemetryProvider {
         isPlayer: r.idx === focusIdx,
         ...(r.idx === ownIdx && stint.drivingHere ? { isOwn: true } : {}),
         ...(r.idx === ownIdx && stint.teammateDriving ? { teammateDriving: true } : {}),
-        ...(d.iRating > 0 ? { iRating: d.iRating } : {}),
-        ...(d.licString
+        // AI drivers have no iRating or licence: iRacing fills "R 0.00", which
+        // put a meaningless chip on every row of an AI race.
+        ...(d.iRating > 0 && !d.isAI ? { iRating: d.iRating } : {}),
+        ...(d.licString && !d.isAI
           ? { license: { text: d.licString, ...(d.licColor ? { color: d.licColor } : {}) } }
           : {}),
         ...classColorOf(d),

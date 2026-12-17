@@ -1248,6 +1248,17 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   ir.update(field(), { source: 'lmu' });
   check('an LMU frame after an iRacing one restores the LMU columns', attrs(ir) === 'on,off,off', attrs(ir));
   check('…and clears every licence chip', licShown(ir).length === 0);
+
+  // An iRacing AI race names no class (CarClassShortName is empty): no "■ —"
+  // subheader row, and the banner says FASTEST LAP rather than "— ·".
+  const ai = irField(true).map((e) => { const c = { ...e }; delete c.carClass; return c; });
+  const a = mount();
+  a.update(ai, { source: 'iracing' });
+  check('no class names: no subheader row', a.headers().length === 0, JSON.stringify(a.headers()));
+  check('…every car still drawn', a.withClass('standings__lic').length === ai.length, String(a.withClass('standings__lic').length));
+  check('…and the banner reads FASTEST LAP, not a dash', a.banner().length === 1 && /^FASTEST LAP/.test(a.banner()[0]), JSON.stringify(a.banner()));
+  a.update(irField(true), { source: 'iracing' });
+  check('…named classes again bring their subheaders back', a.headers().length > 0, JSON.stringify(a.headers()));
 }
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
