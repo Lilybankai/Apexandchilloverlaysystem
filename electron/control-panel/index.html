@@ -127,7 +127,9 @@
       <span class="sim-menu__text"><strong>Le Mans Ultimate</strong><small>Every feature</small></span>
       <svg class="icon sim-menu__check"><use href="#i-check" /></svg>
     </button>
-    <button class="sim-menu__opt" type="button" role="menuitemradio" data-sim-pick="iracing">
+    <!-- Beta only (sims.js BETA_SIMS): control-panel.js shows it when main
+         offers it (sim:get `sims`). -->
+    <button class="sim-menu__opt" type="button" role="menuitemradio" data-sim-pick="iracing" hidden>
       <b class="sim-menu__tag">iR</b>
       <span class="sim-menu__text"><strong>iRacing</strong><small>Overlays, Team and Review</small></span>
       <svg class="icon sim-menu__check"><use href="#i-check" /></svg>

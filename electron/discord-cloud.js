@@ -171,6 +171,12 @@ function withSims(channels, rows) {
 
 let auth = null;
 let onState = () => {};
+/**
+ * The sims this driver is offered (main: sims.js offeredSims for the channel;
+ * iRacing is beta only). The panel draws a box for each; a sim a channel
+ * already announces but this driver is not offered stays as it was.
+ */
+let offeredSims = () => SIMS;
 
 const state = {
   /** Communities I am in, each with its roster count and (for admins) channels. */
@@ -197,7 +203,7 @@ function stateForUi() {
     personal: state.personal,
     loaded: state.loaded,
     kinds: KINDS,
-    sims: SIMS,
+    sims: offeredNow(),
     simsAvailable: state.simsAvailable,
   };
 }
@@ -425,9 +431,21 @@ function describeFetchError(err) {
 /*  Lifecycle                                                                 */
 /* -------------------------------------------------------------------------- */
 
+/** `offeredSims()`, as known sims in SIMS order, never empty (LMU at least). */
+function offeredNow() {
+  let list = null;
+  try {
+    list = normalizeSims(offeredSims());
+  } catch {
+    list = null;
+  }
+  return list && list.length ? list : ['lmu'];
+}
+
 function init(opts) {
   auth = opts.auth;
   if (typeof opts.onState === 'function') onState = opts.onState;
+  if (typeof opts.offeredSims === 'function') offeredSims = opts.offeredSims;
   if (signedIn()) void refresh();
 }
 

@@ -134,12 +134,13 @@ body {
 
 /* -------------------------------- cards --------------------------------- */
 
-/* One column per sim (LMU, iRacing, RaceRoom). */
+/* One column per sim offered (LMU, RaceRoom, and iRacing on beta). */
 .cards {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 18px;
 }
+.cards[data-count="2"] { grid-template-columns: repeat(2, 1fr); }
 
 .card {
   position: relative;

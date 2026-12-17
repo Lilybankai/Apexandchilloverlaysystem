@@ -93,6 +93,7 @@ vm.runInContext(
   [
     `var OVERLAY_CATALOG = ${arraySource(MAIN, 'OVERLAY_CATALOG')};`,
     `var TRAINING_CATALOG = ${arraySource(MAIN, 'TRAINING_CATALOG')};`,
+    fnSource(MAIN, 'betaOnThisChannel'),
     fnSource(MAIN, 'simOf'),
     fnSource(MAIN, 'overlayOnThisChannel'),
     fnSource(MAIN, 'buildServerConfig'),
@@ -133,7 +134,8 @@ check('RaceRoom mode runs the r3e provider', cfg({ sim: 'r3e', provider: 'lmu' }
 check('RaceRoom mode demos RaceRoom', cfg({ sim: 'r3e' }).demoSim === 'r3e');
 check('RaceRoom mode ignores a stored rf2 transport', cfg({ sim: 'r3e', provider: 'rf2' }).provider === 'r3e');
 check('a stored simulator still wins in RaceRoom mode', cfg({ sim: 'r3e', provider: 'simulator' }).provider === 'simulator');
-check('iRacing mode unchanged', cfg({ sim: 'iracing', provider: 'lmu' }).provider === 'iracing' && cfg({ sim: 'iracing' }).demoSim === 'iracing');
+check('iRacing mode unchanged on beta', cfg({ sim: 'iracing', provider: 'lmu', updateChannel: 'beta' }).provider === 'iracing' && cfg({ sim: 'iracing', updateChannel: 'beta' }).demoSim === 'iracing');
+check('iRacing chosen on stable runs as LMU (iRacing is beta only)', cfg({ sim: 'iracing', provider: 'lmu' }).provider === 'lmu' && cfg({ sim: 'iracing' }).demoSim === 'lmu');
 check('LMU mode unchanged (REST)', cfg({ sim: 'lmu', provider: 'lmu' }).provider === 'lmu' && cfg({ sim: 'lmu' }).demoSim === 'lmu');
 check('LMU mode keeps rf2', cfg({ sim: 'lmu', provider: 'rf2' }).provider === 'rf2');
 check('no sim at all is LMU', cfg({ provider: 'lmu' }).provider === 'lmu' && cfg({}).demoSim === 'lmu');
@@ -211,14 +213,15 @@ check('index.html loads sims.js before sim-boot.js',
 console.log('\nChooser, chip and menu');
 const CHOOSER = read('electron', 'control-panel', 'sim-select.html');
 for (const sim of SIMS.SIMS) {
-  check(`chooser has a ${sim} card`, new RegExp(`<label class="card" data-sim="${sim}">[\\s\\S]*?value="${sim}"`).test(CHOOSER));
+  // iRacing's card ships hidden (beta only, shown by sim-select.js).
+  check(`chooser has a ${sim} card`, new RegExp(`<label class="card" data-sim="${sim}"${sim === 'iracing' ? ' hidden' : ''}>[\\s\\S]*?value="${sim}"`).test(CHOOSER));
   check(`sim chip has a ${sim} tag`, new RegExp(`class="sim-chip__tag" data-sims="${sim}"`).test(INDEX));
   check(`sim chip names ${sim}`, INDEX.includes(`<span class="sim-chip__name" data-sims="${sim}">${SIMS.LABEL[sim]}</span>`));
   check(`sim menu offers ${sim}`, INDEX.includes(`data-sim-pick="${sim}"`));
 }
 check('the RaceRoom card is named RaceRoom', /data-sim="r3e"[\s\S]*?<span class="card__name">RaceRoom<\/span>/.test(CHOOSER));
 const chooserJs = read('electron', 'control-panel', 'sim-select.js');
-check('the chooser preselects any sim it has a card for', /radios\.some\(\(r\) => r\.value === s\.sim\)/.test(chooserJs));
+check('the chooser preselects any sim it has a card shown for', /radios\.some\(\(r\) => r\.value === s\.sim && !r\.disabled\)/.test(chooserJs));
 
 // ── 6. Which tabs RaceRoom gets ─────────────────────────────────────────────
 console.log('\nTabs on RaceRoom');

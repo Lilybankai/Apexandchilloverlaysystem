@@ -47,11 +47,21 @@ function boardSimChecks() {
   const src = main.match(/const BOARD_SIMS = [^\n]+\nfunction boardSim\(value\) \{[\s\S]*?\n\}/);
   check('boardSim and its whitelist are found', !!src);
   if (!src) return;
-  const ctx = {};
+  // iRacing is beta only (sims.js BETA_SIMS): boardSim reads the channel.
+  let channel = 'beta';
+  const ctx = {
+    SIM_FACTS: require('../electron/control-panel/sims.js'),
+    loadSettings: () => ({ updateChannel: channel }),
+    betaOnThisChannel: (s) => s.updateChannel === 'beta',
+  };
   vm.runInNewContext(`${src[0]}\nthis.boardSim = boardSim;`, ctx);
   const { boardSim } = ctx;
   check('lmu → lmu', boardSim('lmu') === 'lmu');
-  check('iracing → iracing', boardSim('iracing') === 'iracing');
+  check('iracing → iracing (beta)', boardSim('iracing') === 'iracing');
+  channel = 'stable';
+  check('iracing → lmu off beta (iRacing is beta only)', boardSim('iracing') === 'lmu');
+  check('r3e → r3e on stable', boardSim('r3e') === 'r3e');
+  channel = 'beta';
   check('r3e → r3e', boardSim('r3e') === 'r3e');
   check('absent → lmu (old clients)', boardSim(undefined) === 'lmu' && boardSim(null) === 'lmu' && boardSim('') === 'lmu');
   check('unknown / misspelt → lmu', boardSim('rf2') === 'lmu' && boardSim('R3E ') === 'lmu' && boardSim({}) === 'lmu');

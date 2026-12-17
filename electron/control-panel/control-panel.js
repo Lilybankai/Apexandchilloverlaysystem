@@ -8225,7 +8225,7 @@
     tab.addEventListener('click', () => showView(tab.dataset.tab));
   }
 
-  /* ---- the sim chip: switch between LMU and iRacing ----------------------
+  /* ---- the sim chip: switch between LMU, RaceRoom and (beta) iRacing ----
    *
    * The chip names the active sim (its labels are markup, shown by the
    * per-sim CSS rule); this only drives its menu. Picking the other sim hands
@@ -8265,6 +8265,14 @@
     try {
       const s = await window.apex.getSim();
       if (simRemember && s) simRemember.checked = !!s.remember;
+      // Only the sims main offers (iRacing on the beta channel only; its row
+      // ships hidden). The one in use always stays.
+      if (s && Array.isArray(s.sims)) {
+        for (const opt of simMenu.querySelectorAll('[data-sim-pick]')) {
+          opt.hidden = !s.sims.includes(opt.dataset.simPick) && opt.dataset.simPick !== SIM;
+        }
+        placeSimMenu();
+      }
     } catch {
       /* the box keeps its last state */
     }

@@ -35,6 +35,15 @@
   /** Short names (the sim chip's tag, a notice's "(LMU)"). */
   const SHORT = Object.freeze({ lmu: 'LMU', iracing: 'iR', r3e: 'R3E' });
 
+  /**
+   * Sims offered only to a driver on the beta channel (or running a beta
+   * build). iRacing went behind the beta rule for stable 1.3.27 (Carl,
+   * 2026-12-17): a stable install never shows it — no chooser card, no sim
+   * menu entry — and one that had it chosen runs as LMU (main.js simOf) with
+   * the stored choice kept, so going back to beta brings it back.
+   */
+  const BETA_SIMS = Object.freeze(['iracing']);
+
   /** Whether `s` names a sim this build knows. */
   function isKnownSim(s) {
     return typeof s === 'string' && SIMS.indexOf(s) !== -1;
@@ -43,6 +52,16 @@
   /** `s` when it is a known sim, else `fallback` (LMU unless told otherwise). */
   function simOr(s, fallback) {
     return isKnownSim(s) ? s : fallback === undefined ? 'lmu' : fallback;
+  }
+
+  /** Whether a known sim is offered to this driver (`beta`: following beta). */
+  function isOffered(s, beta) {
+    return isKnownSim(s) && (beta === true || BETA_SIMS.indexOf(s) === -1);
+  }
+
+  /** The sims offered to this driver, in chooser order. */
+  function offeredSims(beta) {
+    return SIMS.filter((s) => isOffered(s, beta));
   }
 
   /** The display name of a sim; unknown reads as LMU's. */
@@ -55,5 +74,5 @@
     return SHORT[simOr(s)];
   }
 
-  return { SIMS, LABEL, SHORT, isKnownSim, simOr, label, shortLabel };
+  return { SIMS, BETA_SIMS, LABEL, SHORT, isKnownSim, simOr, isOffered, offeredSims, label, shortLabel };
 });

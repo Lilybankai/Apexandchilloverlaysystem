@@ -41,6 +41,16 @@ window.apexDiscord = (function () {
   };
   /** A channel's sims; a cloud without 0048 reports none, which is LMU's alone. */
   const simsOf = (ch) => (ch && Array.isArray(ch.sims) && ch.sims.length ? ch.sims : ['lmu']);
+  /**
+   * The sims this driver is offered (main sends them: iRacing only on the beta
+   * channel). An older main sends every sim, so all three is the fallback.
+   */
+  const offered = () => (state.sims && state.sims.length ? state.sims : ['lmu', 'iracing', 'r3e']);
+  /** A channel's sims as this driver is shown them: none they are not offered. */
+  const shownSimsOf = (ch) => {
+    const list = simsOf(ch).filter((s) => offered().includes(s));
+    return list.length ? list : simsOf(ch);
+  };
   /** Which channel editor is open, as `${scope}:${id}` — 'new' for an unsaved one. */
   let editing = null;
   let openRoster = null;
@@ -194,7 +204,7 @@ window.apexDiscord = (function () {
         <span class="field__hint">
           ${esc((ch.kinds || []).map(kindLabel).join(', ') || 'Nothing selected')}${
             ch.watch_boards ? ' · plus records set by anyone on boards you race' : ''
-          } · ${esc(simsOf(ch).map((s) => SIM_LABEL[s] || s).join(' + '))}
+          } · ${esc(shownSimsOf(ch).map((s) => SIM_LABEL[s] || s).join(' + '))}
         </span>
         ${ch.last_error ? `<span class="field__hint" data-bad="true">${esc(ch.last_error)}</span>` : ''}
         <div class="lmu-bind__actions">
@@ -323,7 +333,8 @@ window.apexDiscord = (function () {
   function simsHtml(ch) {
     const on = ch ? simsOf(ch) : [activeSim()];
     const can = !!state.simsAvailable;
-    const boxes = (state.sims && state.sims.length ? state.sims : ['lmu', 'iracing', 'r3e'])
+    const list = offered();
+    const boxes = list
       .map(
         (s) => `
         <label class="field field--toggle">
@@ -332,16 +343,25 @@ window.apexDiscord = (function () {
         </label>`,
       )
       .join('');
+    // A sim the channel already announces but this driver is not offered
+    // (iRacing, set on beta, now on stable) is kept as it is on save, unseen.
+    const kept = on
+      .filter((s) => !list.includes(s) && SIM_LABEL[s])
+      .map((s) => `<input type="checkbox" data-sim="${esc(s)}" checked hidden${can ? '' : ' disabled'} />`)
+      .join('');
+    const short = { lmu: 'LMU', iracing: 'iRacing', r3e: 'RaceRoom' };
+    const names = list.map((s) => short[s] || s);
+    const named = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
     return `
         <div class="field">
           <span class="field__label">Sims this channel announces</span>
           <span class="field__hint">${
             can
-              ? 'LMU, iRacing and RaceRoom keep separate leaderboards. Tick a sim and its records and personal bests post here too.'
+              ? `${named} keep separate leaderboards. Tick a sim and its records and personal bests post here too.`
               : 'Choosing sims needs a cloud update that has not reached your account yet — this channel announces Le Mans Ultimate only for now.'
           }</span>
         </div>
-        ${boxes}`;
+        ${boxes}${kept}`;
   }
 
   /* ---------------------------------------------------------------- actions */

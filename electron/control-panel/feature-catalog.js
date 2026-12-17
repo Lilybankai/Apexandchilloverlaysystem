@@ -45,8 +45,8 @@
    * the argument showView() is called with — that is what makes the tab router
    * a single instrumentation point instead of thirteen.
    *
-   * `gated` marks a tab that is not visible to everyone (Fuel is behind the
-   * beta channel, Admin behind is_admin). Their adoption is measured against
+   * `gated` marks a tab that is not visible to everyone (Fuel and iRacing's
+   * board are behind the beta channel, Admin behind is_admin). Their adoption is measured against
    * a different population, so the admin pane says so rather than quietly
    * reporting 4% for something 96% of drivers cannot see.
    */
@@ -70,7 +70,8 @@
     { id: 'streamers', label: 'Streamers' },
     { id: 'leaderboard', label: 'Leaderboard' },
     // iRacing's boards: the same board, its own tab (shown in iRacing mode).
-    { id: 'iracingboard', label: 'Leaderboard (iRacing)' },
+    // iRacing is beta only since stable 1.3.27, so is its board.
+    { id: 'iracingboard', label: 'Leaderboard (iRacing)', gated: 'beta' },
     // RaceRoom's boards (0051): the same board, its own tab (RaceRoom mode).
     { id: 'r3eboard', label: 'Leaderboard (RaceRoom)' },
     { id: 'schedule', label: 'Schedule' },
@@ -175,8 +176,8 @@
     // Leaderboard.
     { slug: 'action:board.filter', tab: 'leaderboard', label: 'Filtered the board' },
     { slug: 'action:board.compare', tab: 'leaderboard', label: "Opened someone else's lap" },
-    { slug: 'action:irboard.filter', tab: 'iracingboard', label: 'Filtered the iRacing board' },
-    { slug: 'action:irboard.compare', tab: 'iracingboard', label: "Opened someone else's iRacing lap" },
+    { slug: 'action:irboard.filter', tab: 'iracingboard', gated: 'beta', label: 'Filtered the iRacing board' },
+    { slug: 'action:irboard.compare', tab: 'iracingboard', gated: 'beta', label: "Opened someone else's iRacing lap" },
     { slug: 'action:r3eboard.filter', tab: 'r3eboard', label: 'Filtered the RaceRoom board' },
     { slug: 'action:r3eboard.compare', tab: 'r3eboard', label: "Opened someone else's RaceRoom lap" },
 

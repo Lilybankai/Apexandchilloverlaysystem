@@ -566,9 +566,30 @@ const MAX_HZ = 120;
  */
 const SIMS = SIM_FACTS.SIMS;
 
-/** The sim a settings object is set up for, 'lmu' for anything unrecognised. */
+/**
+ * Whether this install follows beta: the beta channel chosen, or a beta build
+ * running (someone who installed a beta and then set the channel back to
+ * stable is still on it until the stable feed catches up). The panel's
+ * `followingBeta` is the same rule.
+ */
+function betaOnThisChannel(settings) {
+  return (
+    (!!settings && settings.updateChannel === 'beta') ||
+    updateChannel.isPrereleaseVersion(app.getVersion())
+  );
+}
+
+/**
+ * The sim a settings object is set up for, 'lmu' for anything unrecognised —
+ * and 'lmu' for a sim not offered on this channel (iRacing off beta, sims.js
+ * BETA_SIMS). The stored `sim` is left alone, so a driver who goes back to
+ * beta gets iRacing back; everything that asks which sim is running (the
+ * telemetry provider, the panel's ?sim=, the boards, the engineer, the
+ * in-game layer) asks here, so a stable install never runs iRacing.
+ */
 function simOf(settings) {
-  return settings && SIMS.includes(settings.sim) ? settings.sim : 'lmu';
+  const sim = settings && SIMS.includes(settings.sim) ? settings.sim : 'lmu';
+  return SIM_FACTS.isOffered(sim, betaOnThisChannel(settings)) ? sim : 'lmu';
 }
 
 /**
@@ -1645,11 +1666,17 @@ function buildServerConfig(settings) {
   };
 }
 
-/** Push the iRacing pit-commands switch (default OFF) into the running server. */
+/**
+ * Push the iRacing pit-commands switch (default OFF) into the running server.
+ * Beta only, with the rest of iRacing: off the beta channel it is always off,
+ * whatever is stored.
+ */
 function applyIracingPitCommands(settings) {
   try {
     if (serverModule && typeof serverModule.setIracingPitCommands === 'function') {
-      serverModule.setIracingPitCommands(settings.iracingPitCommands === true);
+      serverModule.setIracingPitCommands(
+        settings.iracingPitCommands === true && SIM_FACTS.isOffered('iracing', betaOnThisChannel(settings)),
+      );
     }
   } catch {
     /* a missing switch leaves commands off, which is the safe side */
@@ -3144,9 +3171,7 @@ function overlayOnThisChannel(settings, o) {
   // the usage counters.
   if (Array.isArray(o.sims) && !o.sims.includes(simOf(settings))) return false;
   if (o.gated !== 'beta') return true;
-  return (
-    settings.updateChannel === 'beta' || updateChannel.isPrereleaseVersion(app.getVersion())
-  );
+  return betaOnThisChannel(settings);
 }
 
 /**
@@ -4595,10 +4620,14 @@ function trainingStatusForUi() {
  * iRacing (migration 0047) and RaceRoom (0051) only, and anything else —
  * absent, misspelt, a value from a newer renderer — is LMU, which is what every
  * call meant before iRacing support and what an installed client still sends.
+ * iRacing's boards are beta only, with the rest of iRacing (sims.js
+ * BETA_SIMS): off beta an 'iracing' request reads LMU's, though no stable
+ * panel shows the tab that would ask.
  */
 const BOARD_SIMS = ['lmu', 'iracing', 'r3e'];
 function boardSim(value) {
-  return BOARD_SIMS.includes(value) ? value : 'lmu';
+  if (!BOARD_SIMS.includes(value)) return 'lmu';
+  return SIM_FACTS.isOffered(value, betaOnThisChannel(loadSettings())) ? value : 'lmu';
 }
 
 /**
@@ -4755,6 +4784,11 @@ async function chooseSim(req) {
   const sim = req && SIMS.includes(req.sim) ? req.sim : null;
   if (!sim) return { ok: false, error: 'unknown sim' };
   const current = loadSettings();
+  // iRacing is beta only (sims.js BETA_SIMS); the chooser and the sim menu do
+  // not offer it off beta, and this refuses it if anything asks anyway.
+  if (!SIM_FACTS.isOffered(sim, betaOnThisChannel(current))) {
+    return { ok: false, error: `${SIM_FACTS.label(sim)} is on the beta channel only: switch Updates to Beta in Settings to use it.` };
+  }
   const changed = simOf(current) !== sim;
   const next = { ...current, sim };
   if (req && typeof req.remember === 'boolean') next.simRemember = req.remember;
@@ -4796,7 +4830,14 @@ function registerIpc() {
   // sim chip. The panel itself also has it synchronously from `?sim=`.
   ipcMain.handle('sim:get', () => {
     const s = loadSettings();
-    return { sim: simOf(s), remember: !!s.simRemember, chosen: simChosenThisRun };
+    // `sims`: the ones to offer (the chooser's cards, the sim menu), without
+    // iRacing off beta. `sim` is the effective one, never a sim not offered.
+    return {
+      sim: simOf(s),
+      sims: SIM_FACTS.offeredSims(betaOnThisChannel(s)),
+      remember: !!s.simRemember,
+      chosen: simChosenThisRun,
+    };
   });
   ipcMain.handle('sim:choose', (_evt, req) => chooseSim(req));
 
@@ -8273,10 +8314,29 @@ function setupAutoUpdate() {
   ipcMain.handle('update:setChannel', (_evt, channel) => {
     const next = updateChannel.normalizeChannel(channel);
     const settings = loadSettings();
+    const simBefore = simOf(settings);
     if (settings.updateChannel !== next) {
       saveSettings({ ...settings, updateChannel: next });
     }
     applyUpdateChannel(next);
+    // iRacing follows the channel (simOf): a driver with iRacing chosen who
+    // leaves beta runs as LMU from here, and one who comes back gets iRacing
+    // back. Either way the sim changed under the running server and panel, so
+    // both start again on the new one, as a sim switch does. Fenced: the
+    // update check below must run whatever happens here.
+    try {
+      const after = loadSettings();
+      applyIracingPitCommands(after);
+      if (simOf(after) !== simBefore && simChosenThisRun) {
+        console.log(`[app] channel ${next}: sim ${simBefore} → ${simOf(after)}`);
+        syncLmuServices();
+        applyBindings(after);
+        loadPage('panel');
+        void startServer();
+      }
+    } catch (e) {
+      console.warn('[app] channel sim switch failed:', e && e.message ? e.message : e);
+    }
     // The training layer follows the channel (trainingOnThisChannel), and
     // with it the ghost-lap switch. It reads the settings back from disk,
     // where the channel was saved above. Fenced: the update check below must
@@ -8987,6 +9047,8 @@ app.whenReady().then(async () => {
       });
       discordCloud.init({
         auth: authService,
+        // iRacing's box only on beta (sims.js BETA_SIMS), like the sim itself.
+        offeredSims: () => SIM_FACTS.offeredSims(betaOnThisChannel(loadSettings())),
         onState: (state) => {
           if (mainWindow && !mainWindow.isDestroyed()) {
             try { mainWindow.webContents.send('discord:state', state); } catch { /* teardown */ }

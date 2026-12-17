@@ -71,6 +71,25 @@
     void submit();
   });
 
+  /**
+   * Show the cards for the sims main offers (`sim:get` `sims`): iRacing only
+   * on the beta channel. The iRacing card ships hidden, so a stable install
+   * never flashes it; an older main without `sims` shows every card.
+   */
+  function offer(sims) {
+    const list = Array.isArray(sims) && sims.length ? sims : cards.map((c) => c.dataset.sim);
+    let shown = 0;
+    for (const card of cards) {
+      const on = list.includes(card.dataset.sim);
+      card.hidden = !on;
+      const radio = card.querySelector('.card__radio');
+      if (radio) radio.disabled = !on;
+      if (on) shown++;
+    }
+    const grid = document.querySelector('.cards');
+    if (grid) grid.dataset.count = String(shown);
+  }
+
   // Preselect whichever sim was used last (LMU on an install from before
   // iRacing support), and the remembered box as it was.
   select('lmu');
@@ -79,9 +98,9 @@
       .getSim()
       .then((s) => {
         if (!s) return;
-        // Any sim with a card here (LMU, iRacing, RaceRoom); anything else
-        // keeps LMU preselected.
-        if (radios.some((r) => r.value === s.sim)) select(s.sim);
+        offer(s.sims);
+        // Any sim with a card shown here; anything else keeps LMU preselected.
+        if (radios.some((r) => r.value === s.sim && !r.disabled)) select(s.sim);
         remember.checked = !!s.remember;
       })
       .catch(() => {});

@@ -31,7 +31,7 @@
   <p class="pick__sub">Apex sets itself up for the game you pick — its overlays, its tabs, its telemetry.</p>
 
   <form class="pick__form" id="pick-form" novalidate>
-    <div class="cards" role="radiogroup" aria-label="Sim">
+    <div class="cards" role="radiogroup" aria-label="Sim" data-count="2">
       <label class="card" data-sim="lmu">
         <input class="card__radio" type="radio" name="sim" value="lmu" />
         <span class="card__top">
@@ -45,7 +45,9 @@
         </span>
       </label>
 
-      <label class="card" data-sim="iracing">
+      <!-- Beta only (sims.js BETA_SIMS): shown by sim-select.js when main
+           offers it (sim:get `sims`). -->
+      <label class="card" data-sim="iracing" hidden>
         <input class="card__radio" type="radio" name="sim" value="iracing" />
         <span class="card__top">
           <b class="card__tag">iR</b>

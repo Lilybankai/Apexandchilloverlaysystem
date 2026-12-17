@@ -112,12 +112,13 @@ async function main() {
     if (at < 0) throw new Error(`no function ${name}`);
     return src.slice(at, src.indexOf('{', src.indexOf(')', at))) + arrayAt(src, src.indexOf('{', src.indexOf(')', at)));
   };
-  const ctx = vm.createContext({ SIMS: SIMS.SIMS, app: { getVersion: () => '9.9.9' }, updateChannel: { isPrereleaseVersion: () => false } });
+  const ctx = vm.createContext({ SIMS: SIMS.SIMS, SIM_FACTS: SIMS, app: { getVersion: () => '9.9.9' }, updateChannel: { isPrereleaseVersion: () => false } });
   vm.runInContext(
     [
       `var OVERLAY_CATALOG = ${arrayAt(MAIN, MAIN.indexOf('[', MAIN.indexOf('const OVERLAY_CATALOG = [')))};`,
       `var TRAINING_CATALOG = ${arrayAt(MAIN, MAIN.indexOf('[', MAIN.indexOf('const TRAINING_CATALOG = [')))};`,
       `var COACHING_SIMS = ${arrayAt(MAIN, MAIN.indexOf('Object.freeze(', MAIN.indexOf('const COACHING_SIMS =')) + 'Object.freeze'.length)};`,
+      fnAt(MAIN, 'betaOnThisChannel'),
       fnAt(MAIN, 'simOf'),
       fnAt(MAIN, 'overlayOnThisChannel'),
       fnAt(MAIN, 'practiceOnThisChannel'),
