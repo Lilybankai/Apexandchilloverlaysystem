@@ -20,6 +20,9 @@
  *   - Never throw. No bridge, an old bridge, a state with half its fields
  *     missing: each one paints something sensible.
  *
+ * LMU only since 1.3.27: in any other panel sim the body is replaced by one
+ * line, and while MyFFB reports iRacing the strip says forces are held off.
+ *
  * No hex colour literals here: test-panel-parity.js reads a quoted hash-word as an id.
  */
 
@@ -53,9 +56,6 @@
     banner: $('#wh-banner'),
     bannerText: $('#wh-banner-text'),
     retry: $('#wh-retry'),
-    learn: $('#wh-learn'),
-    learnFill: $('#wh-learn-fill'),
-    learnPct: $('#wh-learn-pct'),
     game: $('#wh-game'),
     wheel: $('#wh-wheel'),
     vjoy: $('#wh-vjoy'),
@@ -77,7 +77,6 @@
     vjoyGet: $('#wh-vjoy-get'),
     reconnect: $('#wh-reconnect'),
     bindTitle: $('#wh-bind-title'),
-    bindRot: $('#wh-bind-rot'),
     bindDone: $('#wh-bind-done'),
     calibrate: $('#wh-calibrate'),
     calibResult: $('#wh-calib-result'),
@@ -88,7 +87,6 @@
     offnote: $('#wh-offnote'),
     feelGrid: $('#wh-feel-grid'),
     realGrid: $('#wh-real-grid'),
-    realIr: $('#wh-real-ir'),
     autoCar: $('#wh-auto-car'),
     autoList: $('#wh-auto-list'),
     forget: $('#wh-forget'),
@@ -176,7 +174,7 @@
   if (!api || typeof api.getState !== 'function') {
     el.body.hidden = true;
     el.unavail.hidden = false;
-    setText(el.unavailText, "This build of Apex doesn't include wheel force feedback yet. Update to the latest beta.");
+    setText(el.unavailText, "This build of Apex doesn't include wheel force feedback. Update to the latest version.");
     window.apexWheel = { shown() {}, hidden() {} };
     return;
   }
@@ -194,8 +192,6 @@
   const throttle = L.createThrottle((key, value) => {
     call(() => api.set(key, value));
   }, THROTTLE_MS);
-
-  const IR_NOTE = "LMU only — iRacing doesn't publish tyre slide or wheel speed";
 
   function buildSlider(def) {
     const row = document.createElement('div');
@@ -224,12 +220,6 @@
       hint.textContent = def.hint;
       row.append(hint);
     }
-    if (def.lmuOnly || def.irOnly) {
-      const ir = document.createElement('span');
-      ir.className = 'wh-slider__ir';
-      ir.textContent = def.irOnly ? 'iRacing only' : def.irWhy || IR_NOTE;
-      row.append(ir);
-    }
     wireSlider(def, input, value);
     sliders[def.key] = { input, value, row, def };
     return row;
@@ -249,7 +239,6 @@
       const v = L.snap(def, input.value);
       touched[def.key] = Date.now();
       setText(value, L.format(def, v));
-      if (def.key === 'baseRotation') afterRotationMoved(v);
       throttle.push(def.key, v);
     });
     input.addEventListener('change', () => {
@@ -318,10 +307,6 @@
     wireSlider(def, el.rotation, el.rotationValue);
   }
 
-  function afterRotationMoved(v) {
-    setText(el.bindRot, L.format(L.slider('baseRotation'), v));
-  }
-
   /* ---- state ------------------------------------------------------------- */
 
   let st = null;
@@ -340,11 +325,11 @@
     if (st.available === false) {
       el.body.hidden = true;
       el.unavail.hidden = false;
-      setText(el.unavailText, 'Wheel force feedback is a beta feature. Choose Beta under Settings → Updates to use it.');
+      setText(el.unavailText, "Wheel force feedback isn't available on this install.");
       return;
     }
-    // A sim MyFFB has no reader for (RaceRoom): say so instead of a body
-    // whose every control would talk about LMU.
+    // Any sim but LMU (RaceRoom; iRacing on the beta channel): say so instead
+    // of a body whose every control talks about LMU.
     if (typeof L.ffbSim === 'function' && !L.ffbSim(panelSim())) {
       el.body.hidden = true;
       el.unavail.hidden = false;
@@ -356,7 +341,8 @@
 
     const status = st.status || null;
     const running = st.state === 'running';
-    const game = L.effectiveGame(status, panelSim());
+    // MyFFB is in a game Apex does not drive (iRacing): forces held off by main.
+    const held = running ? L.heldOffGame(st) : null;
     const sv = L.statusView(st);
 
     // -- the strip
@@ -367,15 +353,6 @@
     el.banner.hidden = !sv.banner;
     if (sv.banner) setText(el.bannerText, sv.banner);
     el.retry.hidden = sv.action !== 'retry';
-
-    const ir = status && status.iracing;
-    const learning = running && status && status.game === 'iracing' && ir && !ir.torqueSignKnown;
-    el.learn.hidden = !learning;
-    if (learning) {
-      const pct = Math.max(0, Math.min(100, Math.round(Number(ir.signLearnPct) || 0)));
-      el.learnFill.style.width = pct + '%';
-      setText(el.learnPct, pct + '%');
-    }
 
     const live = running && status;
     // Nothing to read while MyFFB is not running: the strip is the switch and
@@ -398,10 +375,10 @@
     setText(el.clip, c.text);
     el.clip.dataset.high = String(c.high);
 
-    renderLmuCheck(game);
-    renderSetup(status, game, running);
-    renderSettings(status, game, running);
-    renderProfiles(status, game);
+    renderLmuCheck(held);
+    renderSetup(status, running, held);
+    renderSettings(status, running, held);
+    renderProfiles();
   }
 
   /* ---- profiles (main keeps them: electron/wheel-profiles.js) ------------ */
@@ -413,7 +390,7 @@
   let profListKey = '';
   let profNewGameTouched = false;
 
-  const GAME_NAME = { lmu: 'LMU', iracing: 'iRacing' };
+  const GAME_NAME = { lmu: 'LMU' };
 
   /** focus / blur / select, where the element has it (never throw). */
   function poke(node, method) {
@@ -437,11 +414,10 @@
     }
   }
 
-  function renderProfiles(status, game) {
+  function renderProfiles() {
     if (!el.profSelect) return;
     const pv = profView();
     const act = pv.list.find((p) => p.id === pv.active) || null;
-    const liveGame = status && (status.game === 'lmu' || status.game === 'iracing') ? status.game : null;
 
     // The list: rebuilt only when it changes, so an open dropdown is not reset.
     const key = JSON.stringify(pv.list.map((p) => [p.id, p.name, p.game]));
@@ -455,14 +431,14 @@
       for (const p of pv.list) {
         const o = document.createElement('option');
         o.value = p.id;
-        o.textContent = p.game ? p.name + ' · ' + GAME_NAME[p.game] : p.name;
+        o.textContent = p.game && GAME_NAME[p.game] ? p.name + ' · ' + GAME_NAME[p.game] : p.name;
         el.profSelect.append(o);
       }
     }
     if (document.activeElement !== el.profSelect) el.profSelect.value = act ? act.id : '';
     el.profCurrent.hidden = pv.list.length === 0;
     el.profGame.disabled = !act || profBusy;
-    if (act && document.activeElement !== el.profGame) el.profGame.value = act.game || '';
+    if (act && document.activeElement !== el.profGame) el.profGame.value = act.game === 'lmu' ? 'lmu' : '';
     el.profGame.hidden = !act;
     el.profRename.disabled = !act || profBusy;
     el.profDelete.disabled = !act || profBusy;
@@ -470,9 +446,8 @@
     setText(el.profDelete, profDeleteArmed ? 'Press again to delete' : 'Delete');
     el.profDelete.dataset.armed = String(!!profDeleteArmed);
 
-    // The new-profile box: tagged for the game in front of the driver unless
-    // they chose otherwise.
-    if (!profNewGameTouched && !profRenaming) el.profNewGame.value = liveGame || game || 'lmu';
+    // The new-profile box: tagged for LMU unless the driver chose otherwise.
+    if (!profNewGameTouched && !profRenaming) el.profNewGame.value = 'lmu';
     el.profNewGame.hidden = !!profRenaming;
     el.profCancel.hidden = !profRenaming;
     setText(el.profSave, profRenaming ? 'Rename' : 'Save as new profile');
@@ -484,15 +459,11 @@
     if (act) {
       line =
         '"' + act.name + '" is on the wheel. Changes you make save into it as you go. ' +
-        (act.game ? 'It loads by itself whenever ' + GAME_NAME[act.game] + ' starts.' : 'It loads only when you pick it.');
-    } else if (ll && !ll.id && ll.game && liveGame === ll.game) {
-      line =
-        'No profile is tagged for ' + GAME_NAME[ll.game] + ' yet, so the wheel kept the settings it had. ' +
-        'Changes here are not saved to any profile: save them as one to keep this tune.';
+        (GAME_NAME[act.game] ? 'It loads by itself whenever ' + GAME_NAME[act.game] + ' starts.' : 'It loads only when you pick it.');
     } else if (pv.list.length) {
       line = 'No profile in use: changes here are not saved to any profile.';
     } else {
-      line = 'Save these settings under a name and tag them to a game: they load by themselves when that game starts.';
+      line = 'Save these settings under a name: tagged for LMU, they load by themselves when LMU starts.';
     }
     setText(el.profLine, line);
 
@@ -639,8 +610,8 @@
       });
   }
 
-  function renderLmuCheck(game) {
-    const warnings = game === 'lmu' ? L.lmuControlWarnings(lmuCtrl, st) : [];
+  function renderLmuCheck(held) {
+    const warnings = held ? [] : L.lmuControlWarnings(lmuCtrl, st);
     el.lmuCheck.hidden = !warnings.length;
     const sig = warnings.map((w) => w.text).join('|');
     if (el.lmuList.dataset.sig === sig) return;
@@ -655,7 +626,7 @@
     );
   }
 
-  function renderSetup(status, game, running) {
+  function renderSetup(status, running, held) {
     const steps = L.setupSteps(st, flags());
     const doneCount = steps.filter((s) => s.done).length;
     const allDone = L.setupDone(steps);
@@ -720,14 +691,13 @@
     el.vjoyGet.hidden = !!(vj && vj.installed);
     el.reconnect.hidden = !(running && vj && vj.installed && !vj.open);
 
-    // 3. bind steering — the steps for the game in play
-    setText(el.bindTitle, 'Bind steering to vJoy in ' + (game === 'iracing' ? 'iRacing' : 'LMU'));
-    for (const ul of el.setup.querySelectorAll('.wh-bind')) ul.hidden = ul.dataset.game !== game;
+    // 3. bind steering in LMU
+    setText(el.bindTitle, 'Bind steering to vJoy in LMU');
     const bound = !!flags().bound;
     setText(el.bindDone, bound ? 'Done — undo' : "I've done this");
 
-    // 4. calibrate
-    paintCalibration(status, running);
+    // 4. calibrate (it pushes the wheel: never with another game holding it)
+    paintCalibration(status, running, held);
 
     // 5. rotation
     const rot = flags().rotation;
@@ -771,17 +741,20 @@
     calibTone = error ? 'bad' : 'ok';
   }
 
-  function paintCalibration(status, running) {
+  function paintCalibration(status, running, held) {
     const calibrated = !!(status && status.calibrated);
     settleCalibration(status);
     const busy = !!calib;
     const wheelOpen = !!(status && status.wheel && status.wheel.open);
-    el.calibrate.disabled = busy || !running || !wheelOpen;
+    el.calibrate.disabled = busy || !running || !wheelOpen || !!held;
     setText(el.calibrate, busy ? 'Calibrating…' : calibrated ? 'Calibrate again' : 'Calibrate');
     let msg = calibMsg;
     let tone = calibTone;
     if (busy) {
       msg = 'Hands off — the wheel is moving.';
+      tone = '';
+    } else if (held && running) {
+      msg = 'Close ' + (held === 'iracing' ? 'iRacing' : 'the other game') + ' first: force feedback is for LMU only.';
       tone = '';
     } else if (!msg) {
       msg = calibrated
@@ -797,7 +770,7 @@
     el.calibResult.dataset.tone = tone;
   }
 
-  function renderSettings(status, game, running) {
+  function renderSettings(status, running, held) {
     const s = st.settings;
     // Locked sliders are no use to anyone: the settings show while MyFFB runs.
     el.offnote.hidden = running || st.state === 'missing-exe';
@@ -806,34 +779,27 @@
     const now = Date.now();
 
     for (const key of Object.keys(sliders)) {
-      const { input, value, row, def } = sliders[key];
-      const blocked = L.blockedOn(game, key);
-      if (row) row.dataset.blocked = String(blocked);
-      input.disabled = !running || blocked;
+      const { input, value, def } = sliders[key];
+      input.disabled = !running;
       const mine = dragKey === key || throttle.pending(key) || now - (touched[key] || 0) < HANDS_OFF_MS;
       if (mine || !(key in s)) continue;
       const v = L.snap(def, s[key]);
       if (Number(input.value) !== v) input.value = String(v);
       setText(value, L.format(def, v));
     }
-    if ('baseRotation' in s) afterRotationMoved(L.snap(L.slider('baseRotation'), s.baseRotation));
 
     for (const key of Object.keys(toggles)) {
-      const { input, row } = toggles[key];
-      const blocked = L.blockedOn(game, key);
-      row.dataset.blocked = String(blocked);
-      input.disabled = !running || blocked;
+      const { input } = toggles[key];
+      input.disabled = !running;
       if (now - (touched[key] || 0) >= HANDS_OFF_MS && key in s) input.checked = !!s[key];
     }
-
-    el.realIr.hidden = game !== 'iracing';
 
     // LMU's oversteer cue waits until it has learned which way the rear slides.
     const feel = status && status.feel;
     const os = sliders.oversteerCue;
     if (os && os.row) {
       const hint = os.row.querySelector('.wh-slider__hint');
-      const learningSlide = running && game === 'lmu' && status.connected && feel && feel.slideDirLearned === false;
+      const learningSlide = running && !held && status.connected && feel && feel.slideDirLearned === false;
       setText(
         hint,
         learningSlide
@@ -843,18 +809,18 @@
     }
 
     // Auto-tune: what is learned for the car in the seat.
-    const car = status && status.connected && status.car;
+    const car = !held && status && status.connected && status.car;
     setText(
       el.autoCar,
       car
         ? 'In the ' + car + (status.carClass ? ' (' + status.carClass + ')' : '') + '. Learned per car and remembered.'
         : 'Learns each car as you drive and remembers it.',
     );
-    const rows = L.autotuneRows(running ? status : null, game);
+    const rows = L.autotuneRows(running ? status : null);
     for (const r of rows) {
       const t = toggles[r.key];
       if (!t) continue;
-      setText(t.sub, car || r.blocked ? r.text : t.def.sub);
+      setText(t.sub, car ? r.text : t.def.sub);
       t.sub.dataset.learned = String(!!(car && r.learned));
     }
     el.forget.disabled = !running || !car;
@@ -864,12 +830,14 @@
 
     // Tests.
     const calibrated = !!(status && status.calibrated);
-    el.testPulse.disabled = !running || !calibrated;
+    el.testPulse.disabled = !running || !calibrated || !!held;
     setText(
       el.testHint,
-      calibrated
-        ? 'A short push that should turn the wheel right. Hold it lightly.'
-        : 'Calibrate direction first (setup step 4).',
+      held
+        ? 'Not while another game is running: force feedback is for LMU only.'
+        : calibrated
+          ? 'A short push that should turn the wheel right. Hold it lightly.'
+          : 'Calibrate direction first (setup step 4).',
     );
     const left = Math.round(Number(status && status.recordingLeft) || 0);
     el.record.disabled = !running || left > 0;
@@ -1022,7 +990,7 @@
       });
     if (st) render();
     // LMU's binds change only in LMU's Controls screen: one read per visit.
-    if (panelSim() === 'lmu' || (st && st.status && st.status.game === 'lmu')) refreshLmuControls();
+    if (L.ffbSim(panelSim())) refreshLmuControls();
   }
 
   function hidden() {

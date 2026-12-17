@@ -14,6 +14,9 @@
  *   already   hello { ok:false, error:"already-running" }, exit 3
  *   stubborn  as normal, but ignores quit and stdin EOF (must be killed)
  *
+ * FAKE_GAME sets the game its status reports (default "none"); `enable`
+ * commands set the `enabled` its status reports, as the real one does.
+ *
  * Every line received, plus the argv, is appended to FAKE_MYFFB_LOG (if set)
  * as JSON, one per line, so the test can see what was forwarded.
  */
@@ -26,6 +29,8 @@ const mode = process.env.FAKE_MYFFB_MODE || 'normal';
 const logFile = process.env.FAKE_MYFFB_LOG || '';
 const statusMs = Number(process.env.FAKE_STATUS_MS) || 100;
 const calibrateMode = process.env.FAKE_CALIBRATE || 'ok';
+const game = process.env.FAKE_GAME || 'none';
+let enabled = true; // MyFFB's "FFB enabled" starts on (contract §2)
 
 function record(obj) {
   if (!logFile) return;
@@ -88,12 +93,12 @@ const timer = setInterval(() => {
   tick += 1;
   out({
     type: 'status',
-    game: 'none',
-    connected: false,
+    game,
+    connected: game !== 'none',
     onTrack: false,
     active: false,
-    enabled: true,
-    reason: 'waiting for a game',
+    enabled,
+    reason: enabled ? 'waiting for a game' : "'FFB enabled' is unticked",
     calibrated: settings.dirSign !== 0,
     tick,
   });
@@ -118,6 +123,9 @@ process.stdin.on('data', (chunk) => {
       case 'set':
         settings[msg.key] = msg.value;
         out({ type: 'settings', settings });
+        break;
+      case 'enable':
+        if (typeof msg.on === 'boolean') enabled = msg.on;
         break;
       case 'listWheels':
         out({ type: 'wheels', list: [{ name: 'Fake Base', guid: '{F}', selected: true }] });

@@ -1,22 +1,22 @@
 /**
- * electron/wheel-profiles.js — named force-feedback profiles, one per game.
+ * electron/wheel-profiles.js — named force-feedback profiles.
  * -----------------------------------------------------------------------------
- * MyFFB keeps ONE set of settings (myffb.ini). A driver who tunes for iRacing
- * one night and for LMU the next overwrote the first tune with the second
- * (Carl, 2026-12-03). A profile is a named copy of the FEEL settings, tagged
- * with the game it belongs to; Apex keeps them in its own settings under
- * `wheel.profiles` and pushes one to MyFFB with ordinary `set` messages.
+ * MyFFB keeps ONE set of settings (myffb.ini). A profile is a named copy of
+ * the FEEL settings (Carl, 2026-12-03); Apex keeps them in its own settings
+ * under `wheel.profiles` and pushes one to MyFFB with ordinary `set` messages.
  *
  * Rules:
  *   - Only feel settings travel. The wheel itself (which device, vJoy id and
- *     passthrough), the calibrated direction (dirSign, invert) and the learned
- *     iRacing torque sign are this PC's hardware facts, not a tune: loading a
- *     profile must never undo a calibration.
+ *     passthrough) and the calibrated direction (dirSign, invert) are this
+ *     PC's hardware facts, not a tune: loading a profile must never undo a
+ *     calibration.
  *   - The profile in use follows the driver's changes (wheel.js captures each
  *     `set`), so there is no Save to forget.
- *   - When a game starts, the profile tagged for it loads. If none is, the one
- *     in use is put down if it belongs to the other game, so LMU tweaks can
- *     never land in the iRacing profile again.
+ *   - A profile is tagged for LMU (it loads by itself when LMU starts) or for
+ *     nothing (it loads only when picked). The Wheel tab is LMU only since
+ *     1.3.27: the iRacing tag, and the switching to and from iRacing's
+ *     profile, are gone. A profile stored with the old iRacing tag reads back
+ *     untagged — kept, but it loads only by hand.
  *
  * Pure: no Electron, no IO. scripts/test-wheel-profiles.js drives it.
  */
@@ -25,10 +25,11 @@
 
 /** Settings that are this PC's hardware, never part of a profile. */
 const HARDWARE_KEYS = Object.freeze(
-  new Set(['dirSign', 'invert', 'irTorqueSign', 'deviceGuid', 'deviceMatch', 'vjoyId', 'vjoyPassthrough']),
+  new Set(['dirSign', 'invert', 'deviceGuid', 'deviceMatch', 'vjoyId', 'vjoyPassthrough']),
 );
 
-const GAMES = Object.freeze(['lmu', 'iracing']);
+/** The games a profile can be tagged for. LMU only since 1.3.27. */
+const GAMES = Object.freeze(['lmu']);
 const MAX_PROFILES = 24;
 const MAX_NAME = 40;
 
@@ -69,9 +70,9 @@ function cleanValues(values, specs, validate) {
  * The stored `wheel.profiles` block, normalised. Unknown fields go; a profile
  * without an id or name goes; duplicates by id keep the first.
  *
- *   { list: [{ id, name, game: 'lmu'|'iracing'|null, values, updatedAt }],
+ *   { list: [{ id, name, game: 'lmu'|null, values, updatedAt }],
  *     active: id|null,            // the one in use, edits land here
- *     byGame: { lmu?: id, iracing?: id } }  // last chosen per game
+ *     byGame: { lmu?: id } }      // last chosen for LMU
  */
 function normalizeProfiles(stored, specs, validate) {
   const src = stored && typeof stored === 'object' ? stored : {};

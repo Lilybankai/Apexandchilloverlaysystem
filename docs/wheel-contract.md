@@ -1,7 +1,42 @@
 # Wheel tab — the contract between its three parts
 
-Status: v1, 2026-12-01. Beta-only feature. Three parts are built in parallel against this file;
-change it only by agreement (edit here, and mention the change in your report).
+Status: v1, 2026-12-01; **LMU only and on every channel since stable 1.3.27 (2026-12-17)** — see
+"LMU only" below. Three parts are built in parallel against this file; change it only by agreement
+(edit here, and mention the change in your report).
+
+## LMU only (1.3.27)
+
+Carl, 2026-12-17: the Wheel tab's iRacing support is deleted. Apex must never let MyFFB drive force
+feedback in iRacing.
+
+How MyFFB picks its game: it decides by itself, with no setting or command to restrict it. Its
+telemetry thread (lmuffb `src/telemetry.cpp`, `Telemetry::Run`) checks iRacing FIRST — if iRacing's
+memory map is live (`IRacingLive()`) it runs the iRacing reader — and only then LMU. `status.game`
+reports the result.
+
+What Apex enforces (electron/wheel.js, `enforceLmuOnly`, without changing MyFFB):
+
+- Every spawn starts with `enable false` written to stdin before anything else.
+- On every `status`, MyFFB's "FFB enabled" switch may be on only when `status.game` is `"lmu"` or
+  `"none"` (and the driver has not switched it off with `enable`). Anything else — `"iracing"`, or
+  a game a later MyFFB learns — gets `enable false`, re-sent until MyFFB's own `status.enabled`
+  agrees. MyFFB's engine requires `enabled_` for `active` (and for the bump stop), and fades the
+  game force out over 0.25 s, so held off means no forces.
+- While held, `calibrate` and `testPulse` (both push the wheel) are refused, and the state carries
+  `heldFor: "iracing"` so the tab says why.
+- MyFFB keeps running (vJoy passthrough still steers), and keeps the wheel open: iRacing's own
+  force feedback on that wheel needs the Wheel switch off; the tab's banner says so.
+- Apex never writes MyFFB's iRacing-only keys (`refTorqueIrNm`, `irTorqueSign`, `irLead`,
+  `irDetail`); `set` refuses them. A profile cannot be tagged for iRacing; one stored with the old
+  tag reads back untagged (loads only by hand), and iRacing never loads a profile.
+
+Residual window: up to one status period (100 ms) after MyFFB first reports iRacing, plus the
+0.5 s fade-in, IF the driver is already on track at that instant — in practice impossible, since
+iRacing's map goes live at sim launch, long before a car is on track, and a new spawn starts held.
+Closing it completely needs a MyFFB change (not made; lmuffb is untouched): a `--lmu-only` flag or
+`games` setting that skips `IRacingLive()` / `RunIRacing()` in `Telemetry::Run`, so MyFFB never
+reads iRacing at all (and never reports `game: "iracing"`), ideally releasing the wheel while no
+LMU session is open so iRacing's own force feedback can take it.
 
 ```
  Apex renderer (Wheel tab)  <-- window.apex.wheel (preload) -->  Apex main (electron/wheel.js)
@@ -120,9 +155,8 @@ invert=1 dirSign=-1, migrates to invert=0 and must feel identical — unit test 
 
 ## 6. Apex main process (electron/wheel.js)
 
-- Offered only where `wheelOnThisChannel(settings)` is true: the same rule as
-  `vrOnThisChannel` (beta channel chosen, or a beta build running). Use `updateChannel.js`, never
-  re-implement "is this a beta".
+- Offered on every channel since 1.3.27 (`wheelOnThisChannel` is true for any settings; it was the
+  beta rule from 1.3.18-beta.4). Still behind the account rule (signed in + entitled).
 - Apex config gains `wheel: { enabled: false }` only. When enabled AND on channel: spawn MyFFB;
   otherwise make sure it is stopped (send `quit`, then kill after 2 s).
 - Exe location: packaged `process.resourcesPath\wheel\MyFFB.exe`; dev/override env
@@ -171,29 +205,27 @@ onState(cb)                -> unsubscribe fn      // full state object above, on
 
 Named copies of the feel settings, kept by Apex in `settings.wheel.profiles`
 (`electron/wheel-profiles.js`), pushed to MyFFB as ordinary `set`s. Hardware never travels:
-dirSign, invert, irTorqueSign, deviceGuid, deviceMatch, vjoyId, vjoyPassthrough. Each profile is
-tagged `lmu`, `iracing` or none. When `status.game` changes to a game (not on a "none" blink back
-to the same game), that game's profile loads: the one last picked for it, else the newest tagged
-for it; main shows an in-game notice. With none tagged, a profile of the OTHER game in use is put
-down, so edits cannot land in it. Every renderer `set` of a feel key is copied into the profile in
+dirSign, invert, deviceGuid, deviceMatch, vjoyId, vjoyPassthrough. Each profile is tagged `lmu`
+or none (the `iracing` tag was removed in 1.3.27). When `status.game` changes to LMU (not on a
+"none" blink back to the same game), LMU's profile loads: the one last picked for it, else the
+newest tagged for it; main shows an in-game notice. iRacing loads nothing. Every renderer `set` of a feel key is copied into the profile in
 use (saved 0.8 s after the last). `state.profiles` = `{ list: [{id,name,game,updatedAt}], active,
 byGame, lastLoaded, max }` (values never leave main).
 
 ## 7. Renderer: the Wheel tab
 
-- Tab `data-tab="wheel"`, label **Wheel**, hidden unless `followingBeta` (same as VR/Fuel), shown
-  for both sims. If it disappears mid-visit, land on Dashboard.
+- Tab `data-tab="wheel"`, label **Wheel**, on every channel since 1.3.27, LMU only (in any other
+  sim the body is replaced by an "LMU only" line). While MyFFB reports iRacing the strip reads
+  "Held off" with a banner, and Calibrate / Test pulse are locked.
 - Sections: status strip (on/off switch, game, wheel, vJoy, FFB state line, live output meter
   with clipping); setup checklist until done (pick wheel, vJoy installed, bind steering to
-  vJoy for LMU/iRacing, calibrate direction, set rotation); Feel (AC EVO sliders); Real-car
-  feel (greyed "LMU only" on iRacing: slips, oversteer cue, understeer, lock-ups, wheelspin);
+  vJoy in LMU, calibrate direction, set rotation); Feel (AC EVO sliders); Real-car feel;
   Auto-tune (learned values for this car, Forget this car); Advanced (collapsed: torque refs,
   smoothing, center boost, prediction, stability, parking force, output limit, rotation
   per class, bump stop, record 30 s).
 - Forces can't start until calibrated: the checklist says so plainly.
 - The strip's lock is labelled as what it is: `rotationDeg` is the lock in force now, so with
-  autoRotation on it reads "Car lock 400° (GT3, auto per class)" (iRacing: "from iRacing, per
-  car"), and otherwise "Lock 900° (full wheel)". Never a bare number: testers read it as their
+  autoRotation on it reads "Car lock 400° (GT3, auto per class)", and otherwise "Lock 900° (full wheel)". Never a bare number: testers read it as their
   wheel rotation.
 - LMU mode: a "Check LMU's controls" card, read on each visit and on Check again, never per push.
   Warns (advice only, no fixing) when steering is not bound to vJoy, when LMU's own force

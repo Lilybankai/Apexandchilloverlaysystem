@@ -1,15 +1,20 @@
 /**
  * electron/wheel.js — the Wheel tab's main-process half: MyFFB as a child.
  * -----------------------------------------------------------------------------
- * MyFFB.exe (repo Lilybankai/lmuffb) builds force feedback from LMU / iRacing
- * telemetry at ~1 kHz and drives the wheelbase. Apex runs it with `--apex`: no
- * window, NDJSON commands on its stdin, NDJSON events on its stdout. The whole
+ * MyFFB.exe (repo Lilybankai/lmuffb) builds force feedback from LMU telemetry
+ * at ~1 kHz and drives the wheelbase. In Apex it is LMU ONLY (Carl,
+ * 2026-12-17): MyFFB can read iRacing too, and picks iRacing first whenever
+ * iRacing's memory map is live, so Apex holds MyFFB's "FFB enabled" switch
+ * off unless MyFFB says the game is LMU or none (enforceLmuOnly, below).
+ * Apex runs it with `--apex`: no window, NDJSON commands on its stdin, NDJSON events on its stdout. The whole
  * contract is docs/wheel-contract.md; this file is section 6 of it.
  *
  * What lives here, so main.js only has to wire it in:
  *
- *   - the gate (`wheelOnThisChannel`, the same rule as VR's) and the one Apex
- *     setting (`wheel: { enabled }`), normalised like every other setting;
+ *   - the gate (`wheelOnThisChannel`: every channel since 1.3.27) and the one
+ *     Apex setting (`wheel: { enabled }`), normalised like every other setting;
+ *   - the LMU-only guard: MyFFB's forces are held off whenever it reports
+ *     any game but LMU (or none), and calibrate / test pulse are refused there;
  *   - finding the exe (APEX_MYFFB_EXE, then the packaged resources, then the
  *     dev staging folder);
  *   - spawning it hidden, reading its stdout line by line (a line can arrive
@@ -37,7 +42,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const childProcess = require('node:child_process');
-const updateChannel = require('./updateChannel');
 const profilesLib = require('./wheel-profiles');
 
 /* -------------------------------------------------------------------------- */
@@ -45,15 +49,31 @@ const profilesLib = require('./wheel-profiles');
 /* -------------------------------------------------------------------------- */
 
 /**
- * The Wheel tab is a beta feature. Same rule VR followed while it was beta
- * (1.2.0 → 1.3.19) and the panel's `followingBeta`: the beta channel chosen, or a beta build
- * running. "Is this a beta" is decided by updateChannel.js and nowhere else.
+ * Whether the Wheel tab is offered. It was beta-only (1.3.18-beta.4 →
+ * 1.3.27-beta.9, the panel's `followingBeta`); since stable 1.3.27 it is on
+ * every channel (Carl, 2026-12-17), LMU only. The sign-in + entitlement rule
+ * (`allowed`, below) still applies. Kept as a function, with the version
+ * argument main passes, so a later re-gate is one line.
  */
+// eslint-disable-next-line no-unused-vars
 function wheelOnThisChannel(settings, runningVersion) {
-  return (
-    !!settings &&
-    (settings.updateChannel === 'beta' || updateChannel.isPrereleaseVersion(runningVersion))
-  );
+  return !!settings && typeof settings === 'object';
+}
+
+/**
+ * The games MyFFB may send forces in. MyFFB reads LMU and iRacing (it checks
+ * iRacing FIRST, lmuffb src/telemetry.cpp Telemetry::Run) and has no setting
+ * to stop it, so this is Apex's side of "LMU only": its `status.game` must be
+ * one of these or the FFB switch is held off. 'none' is allowed because no
+ * game means no game forces (MyFFB: "waiting for LMU or iRacing"), and it is
+ * where a driver calibrates. Anything else — 'iracing', or a game a newer
+ * MyFFB learns — is refused.
+ */
+const FFB_GAMES = Object.freeze(['lmu', 'none']);
+
+/** Whether MyFFB may have its forces on with this status. */
+function ffbAllowedFor(status) {
+  return !!status && typeof status === 'object' && FFB_GAMES.includes(status.game);
 }
 
 /**
@@ -90,7 +110,6 @@ const SETTING_SPECS = Object.freeze({
   abs: { type: 'number', min: 0, max: 2 },
   audio: { type: 'number', min: 0, max: 2 },
   refTorqueNm: { type: 'number', min: 3, max: 60 },
-  refTorqueIrNm: { type: 'number', min: 3, max: 60 },
   smoothingMs: { type: 'number', min: 0, max: 30 },
   centerBoost: { type: 'number', min: 0, max: 0.3 },
   prediction: { type: 'number', min: 0, max: 1 },
@@ -118,12 +137,9 @@ const SETTING_SPECS = Object.freeze({
   rotProto: { type: 'number', min: 180, max: 1080 },
   softLock: { type: 'number', min: 0, max: 1 },
   dirSign: { type: 'int', min: -1, max: 1 },
-  irTorqueSign: { type: 'int', min: -1, max: 1 },
-  // Added to MyFFB after the v1 contract (iRacing lead + detail, LMU spike
-  // limiter). The tab had sliders for them from 1.3.18-beta.6 but this table
-  // did not, so every move was refused here and the slider sprang back.
-  irLead: { type: 'number', min: 0, max: 1 },
-  irDetail: { type: 'number', min: 0, max: 2 },
+  // Added to MyFFB after the v1 contract. MyFFB's iRacing-only keys
+  // (refTorqueIrNm, irTorqueSign, irLead, irDetail) are deliberately absent:
+  // the Wheel tab is LMU only since 1.3.27, so Apex never writes them.
   lmuSpikeLimiter: { type: 'number', min: 0, max: 1 },
   deviceGuid: { type: 'string', maxLength: 128 },
   deviceMatch: { type: 'string', maxLength: 128 },
@@ -411,6 +427,14 @@ function createWheelService(opts) {
   let profileSaveTimer = null;
   let lastLoaded = null; // { id, name, game, auto, at } — the tab's "loaded …" line
   let lastRealGame = null; // the last game MyFFB saw (not "none"), this run
+
+  /* ---- the LMU-only guard ---- */
+  // The driver's own "FFB enabled" (contract §2 `enable`, never persisted by
+  // MyFFB, true at every start). What MyFFB is told is this AND the game
+  // being LMU or none: see enforceLmuOnly.
+  let ffbWanted = true;
+  // The game MyFFB is in that Apex refuses to drive ('iracing'), or null.
+  let refusedGame = null;
   let settingsFresh = false; // last.settings came from the MyFFB running now
 
   /** End the calibration in flight with this result (MyFFB's, or ours). */
@@ -457,6 +481,9 @@ function createWheelService(opts) {
       recorded: last.recorded,
       // Additive: the named profiles, without their values.
       profiles: profilesLib.publicView(getProfiles(), lastLoaded),
+      // Additive (1.3.27): the game MyFFB is in that Apex holds its forces
+      // off for ('iracing'), or null. The tab says so.
+      heldFor: refusedGame,
     };
   }
   function pushNow() {
@@ -553,26 +580,37 @@ function createWheelService(opts) {
   }
 
   /**
-   * A game has started (or MyFFB came up with one running). Load its profile;
-   * with none tagged for it, put down a profile that belongs to the OTHER
-   * game, so these edits cannot overwrite that game's tune.
+   * LMU has started (or MyFFB came up with it running): load the profile
+   * tagged for LMU, if there is one. LMU is the only game a profile can be
+   * tagged for since 1.3.27, so there is no other game's tune to put down.
    */
   function onGameArrived(game) {
-    const ps = getProfiles();
-    const p = profilesLib.profileForGame(ps, game);
-    if (p) {
-      log(`[wheel] ${game} started: loading profile "${p.name}"`);
-      useProfile(p, true);
-      return;
-    }
-    const cur = ps.list.find((x) => x.id === ps.active);
-    if (cur && cur.game && cur.game !== game) {
-      log(`[wheel] ${game} started with no profile for it; "${cur.name}" (${cur.game}) put down`);
-      ps.active = null;
-      lastLoaded = { id: null, name: '', game, auto: true, at: Date.now() };
-      persistProfiles();
+    if (game !== 'lmu') return;
+    const p = profilesLib.profileForGame(getProfiles(), game);
+    if (!p) return;
+    log(`[wheel] ${game} started: loading profile "${p.name}"`);
+    useProfile(p, true);
+  }
+
+  /**
+   * Apex's half of "the Wheel tab is LMU only". MyFFB picks its game itself
+   * and reads iRacing first, so on every status: forces may be on only when
+   * MyFFB says LMU (or no game) AND the driver wants them; anything else gets
+   * `enable false`, re-sent until MyFFB's own status agrees. A spawn starts
+   * held off (spawnNow), so the very first iRacing frame never has forces.
+   */
+  function enforceLmuOnly(status) {
+    const ok = ffbAllowedFor(status);
+    const game = status && typeof status.game === 'string' ? status.game : null;
+    const nextRefused = ok ? null : game || 'unknown';
+    if (nextRefused !== refusedGame) {
+      if (nextRefused) log(`[wheel] MyFFB reports game "${nextRefused}": force feedback held off (the Wheel tab is LMU only)`);
+      else if (refusedGame) log('[wheel] back to LMU / no game: force feedback released');
+      refusedGame = nextRefused;
       changed();
     }
+    const on = ok && ffbWanted;
+    if (!status || status.enabled !== on) send({ type: 'enable', on });
   }
 
   /** A `set` the driver made: the profile in use follows it. */
@@ -618,9 +656,12 @@ function createWheelService(opts) {
         break;
       case 'status':
         last.status = msg;
-        if ((msg.game === 'lmu' || msg.game === 'iracing') && msg.game !== lastRealGame) {
-          // Only a change of game loads a profile: the "none" blink of a
-          // reconnect, or a pit exit, must not undo a profile picked by hand.
+        enforceLmuOnly(msg);
+        if (typeof msg.game === 'string' && msg.game && msg.game !== 'none' && msg.game !== lastRealGame) {
+          // Only a change of game counts: the "none" blink of a reconnect, or
+          // a pit exit, must not undo a profile picked by hand. Any game is
+          // remembered (so LMU after an iRacing session loads LMU's profile
+          // again), but only LMU loads one (onGameArrived).
           lastRealGame = msg.game;
           onGameArrived(msg.game);
         }
@@ -724,11 +765,16 @@ function createWheelService(opts) {
     last.status = null;
     settingsFresh = false;
     lastRealGame = null;
+    ffbWanted = true; // MyFFB's own switch starts on (contract §2)
+    refusedGame = null;
     setState('starting', null);
 
     // A pipe error (EPIPE on a dying child) must never become an uncaught
     // exception in main.
     if (proc.stdin) proc.stdin.on('error', () => {});
+    // Held off until MyFFB's first status names LMU (or no game): MyFFB reads
+    // iRacing first, and its own switch starts on (enforceLmuOnly).
+    send({ type: 'enable', on: false });
     if (proc.stdout) {
       proc.stdout.setEncoding('utf8');
       proc.stdout.on('error', () => {});
@@ -959,7 +1005,7 @@ function createWheelService(opts) {
 
     /**
      * Save MyFFB's current feel settings as a new profile, tagged for `game`
-     * ('lmu' | 'iracing' | null = loads only by hand). It becomes the one in
+     * ('lmu' | null = loads only by hand). It becomes the one in
      * use, so later changes keep landing in it.
      */
     async profileSave(spec) {
@@ -1043,8 +1089,16 @@ function createWheelService(opts) {
 
     /** Forward one allow-listed command. Throws on a bad name/args or no MyFFB. */
     async command(name, args) {
-      const msg = validateCommand(name, args);
+      let msg = validateCommand(name, args);
       if (!child) throw new Error('wheel: MyFFB is not running');
+      if (name === 'enable') {
+        // The driver's switch; the LMU-only guard still has the last word.
+        ffbWanted = msg.on;
+        msg = { type: 'enable', on: msg.on && ffbAllowedFor(last.status) };
+      } else if ((name === 'calibrate' || name === 'testPulse') && refusedGame) {
+        // Both push the wheel. Not with another game holding it.
+        throw new Error('wheel: force feedback is LMU only; close iRacing first');
+      }
       if (!send(msg)) throw new Error('wheel: MyFFB is not accepting input');
       if (name === 'calibrate') {
         // Every calibrate ends in exactly one result the tab can see: MyFFB's,
@@ -1133,6 +1187,8 @@ function createWheelService(opts) {
 module.exports = {
   createWheelService,
   wheelOnThisChannel,
+  ffbAllowedFor,
+  FFB_GAMES,
   normalizeWheel,
   validateSetting,
   validateCommand,

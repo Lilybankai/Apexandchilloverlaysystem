@@ -6,7 +6,8 @@
  * Everything here runs electron/wheel.js from plain Node against a fake MyFFB
  * (scripts/fixtures/fake-myffb.js) that speaks the contract's NDJSON:
  *
- *   1. the gate: a stable build on the stable channel never spawns anything;
+ *   1. the gate: open on every channel since 1.3.27 (stable runs it too);
+ *  1b. LMU only: MyFFB's forces are held off in iRacing (enforceLmuOnly);
  *   2. what the renderer may send: setting keys, value types and ranges from
  *      contract §4, and the command allow-list (no `quit`, no strays);
  *   3. hello → settings → status, set/command forwarding, the 10 Hz push cap;
@@ -84,7 +85,7 @@ const STABLE = '1.3.18';
  * A service wired to the fake. `mode` may be changed between spawns via
  * h.mode = '...'; every spawn is recorded with its exe, args and options.
  */
-function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', statusMs = 100, env, allowed, calibrate = 'ok', lmuPlayerDir, readFile } = {}) {
+function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', statusMs = 100, env, allowed, calibrate = 'ok', lmuPlayerDir, readFile, game = 'none' } = {}) {
   const logFile = path.join(TMP, `log-${Date.now()}-${Math.random().toString(36).slice(2)}.ndjson`);
   const h = {
     mode,
@@ -124,7 +125,7 @@ function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', 
       h.spawns.push({ exe, args, opts, at: Date.now() });
       return cp.spawn(process.execPath, [FAKE, ...args], {
         ...opts,
-        env: { ...opts.env, FAKE_MYFFB_MODE: h.mode, FAKE_MYFFB_LOG: logFile, FAKE_STATUS_MS: String(statusMs), FAKE_CALIBRATE: calibrate },
+        env: { ...opts.env, FAKE_MYFFB_MODE: h.mode, FAKE_MYFFB_LOG: logFile, FAKE_STATUS_MS: String(statusMs), FAKE_CALIBRATE: calibrate, FAKE_GAME: game },
       });
     },
   });
@@ -133,12 +134,11 @@ function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', 
 
 async function main() {
   /* ------------------------------------------------------------------------ */
-  console.log('\n1) the channel gate (beta channel or a beta build)');
-  check('stable build, stable channel: off', !wheel.wheelOnThisChannel({ updateChannel: 'stable' }, STABLE));
+  console.log('\n1) the channel gate: open on every channel since 1.3.27');
+  check('stable build, stable channel: on', wheel.wheelOnThisChannel({ updateChannel: 'stable' }, STABLE));
   check('stable build, beta channel: on', wheel.wheelOnThisChannel({ updateChannel: 'beta' }, STABLE));
   check('beta build, stable channel: on', wheel.wheelOnThisChannel({ updateChannel: 'stable' }, BETA));
   check('no settings: off', !wheel.wheelOnThisChannel(null, BETA));
-  check('junk channel on a stable build: off', !wheel.wheelOnThisChannel({ updateChannel: 'BETA ' }, STABLE));
   check('normalizeWheel: default off', wheel.normalizeWheel(undefined).enabled === false);
   check('normalizeWheel: only literal true is on', wheel.normalizeWheel({ enabled: 'yes' }).enabled === false);
   check('normalizeWheel: true stays true', wheel.normalizeWheel({ enabled: true }).enabled === true);
@@ -146,15 +146,62 @@ async function main() {
   {
     const h = harness({ version: STABLE, settings: { updateChannel: 'stable', wheel: { enabled: true } } });
     h.svc.arm(h.store);
+    check('stable+stable with wheel.enabled: runs MyFFB', await waitFor(() => h.svc.getState().state === 'running'), h.svc.getState().state);
+    check('…reports available:true', h.svc.getState().available === true);
+    await h.svc.setEnabled(false);
+    check('…and the switch still stops it', await waitFor(() => h.svc.getState().state === 'off'));
+  }
+  {
+    // Still behind the account rule: not signed in / not entitled = no MyFFB.
+    const h = harness({ version: STABLE, settings: { updateChannel: 'stable', wheel: { enabled: true } }, allowed: () => false });
+    h.svc.arm(h.store);
     await sleep(150);
-    check('stable+stable with wheel.enabled: never spawns', h.spawns.length === 0, h.spawns.length);
-    const st = h.svc.getState();
-    check('…reports available:false, state off', st.available === false && st.state === 'off', JSON.stringify([st.available, st.state]));
-    const after = await h.svc.setEnabled(true);
+    check('stable, not entitled: never spawns', h.spawns.length === 0, h.spawns.length);
+  }
+
+  /* ------------------------------------------------------------------------ */
+  console.log('\n1b) LMU only: MyFFB is never let drive iRacing');
+  check('FFB games are LMU and none only', JSON.stringify(wheel.FFB_GAMES) === '["lmu","none"]');
+  check('iRacing status: refused', !wheel.ffbAllowedFor({ game: 'iracing' }));
+  check('an unknown game: refused', !wheel.ffbAllowedFor({ game: 'ac' }));
+  check('no status at all: refused', !wheel.ffbAllowedFor(null));
+  check('LMU and none: allowed', wheel.ffbAllowedFor({ game: 'lmu' }) && wheel.ffbAllowedFor({ game: 'none' }));
+  {
+    const h = harness({ settings: { wheel: { enabled: true } }, game: 'iracing', statusMs: 20 });
+    h.svc.arm(h.store);
+    await waitFor(() => h.svc.getState().state === 'running');
+    // The fake says hello before it reads stdin: wait for it to log a line.
+    await waitFor(() => h.received().some((m) => m.type !== '_argv'));
+    const first = h.received().find((m) => m.type !== '_argv');
+    check('the very first command a spawn gets is enable:false', first && first.type === 'enable' && first.on === false, JSON.stringify(first));
+    check('iRacing: MyFFB reports its FFB switch off', await waitFor(() => h.svc.getState().status && h.svc.getState().status.enabled === false));
+    check('iRacing: never an enable:true sent', !h.received().some((m) => m.type === 'enable' && m.on === true));
+    check('iRacing: the tab is told why (heldFor)', h.svc.getState().heldFor === 'iracing', h.svc.getState().heldFor);
+    check('iRacing: the driver turning FFB on is still held off', await (async () => {
+      await h.svc.command('enable', { on: true });
+      await sleep(80);
+      return !h.received().some((m) => m.type === 'enable' && m.on === true) && h.svc.getState().status.enabled === false;
+    })());
+    check('iRacing: calibrate refused (it pushes the wheel)', await rejects(() => h.svc.command('calibrate')));
+    check('iRacing: test pulse refused', await rejects(() => h.svc.command('testPulse')));
+    check('iRacing: nothing pushing the wheel reached MyFFB', !h.received().some((m) => m.type === 'calibrate' || m.type === 'testPulse'));
+    check('the guard is logged', h.logs.some((l) => /held off/.test(l)));
+    await h.svc.setEnabled(false);
+    await waitFor(() => h.svc.getState().state === 'off');
+  }
+  {
+    const h = harness({ settings: { wheel: { enabled: true } }, game: 'lmu', statusMs: 20 });
+    h.svc.arm(h.store);
+    await waitFor(() => h.svc.getState().state === 'running');
+    check('LMU: forces released once MyFFB says LMU', await waitFor(() => h.received().some((m) => m.type === 'enable' && m.on === true)));
+    check('LMU: MyFFB reports its switch on', await waitFor(() => h.svc.getState().status && h.svc.getState().status.enabled === true));
+    check('LMU: nothing held', h.svc.getState().heldFor === null);
+    await h.svc.command('enable', { on: false });
+    check('LMU: the driver can still switch forces off', await waitFor(() => h.svc.getState().status.enabled === false));
     await sleep(100);
-    check('…setEnabled(true) still spawns nothing', h.spawns.length === 0);
-    check('…and does not persist the switch on', h.saved.length === 0 && after.available === false);
-    check('…IPC set refuses (nothing running)', await rejects(() => h.svc.set('ffbGain', 0.5)));
+    check('…and it stays off (the guard does not re-enable it)', h.svc.getState().status.enabled === false);
+    await h.svc.setEnabled(false);
+    await waitFor(() => h.svc.getState().state === 'off');
   }
 
   /* ------------------------------------------------------------------------ */
@@ -188,14 +235,17 @@ async function main() {
   check('string key: long string refused', bad(() => wheel.validateSetting('deviceGuid', 'x'.repeat(500))));
   check('string key: a GUID allowed', wheel.validateSetting('deviceGuid', '{ABC-123}') === '{ABC-123}');
   const contractKeys = (
-    'ffbGain dynamicDamping minimumDamper damperGain curbs road slips abs audio refTorqueNm refTorqueIrNm ' +
+    'ffbGain dynamicDamping minimumDamper damperGain curbs road slips abs audio refTorqueNm ' +
     'smoothingMs centerBoost prediction hsDamping lowSpeedDamping parkingForce masterLimit useGameFfb invert ' +
     'vjoyPassthrough vjoyId oversteerCue understeer lockups wheelspin surfaceFx impacts autoStrength wobbleGuard ' +
-    'autoUndersteer autoOversteer autoRotation baseRotation rotGT rotProto softLock dirSign irTorqueSign irLead irDetail lmuSpikeLimiter deviceGuid deviceMatch'
+    'autoUndersteer autoOversteer autoRotation baseRotation rotGT rotProto softLock dirSign lmuSpikeLimiter deviceGuid deviceMatch'
   ).split(' ');
   const specKeys = Object.keys(wheel.SETTING_SPECS);
+  for (const k of ['refTorqueIrNm', 'irTorqueSign', 'irLead', 'irDetail']) {
+    check(`iRacing-only key ${k} is refused`, bad(() => wheel.validateSetting(k, 0)));
+  }
   check(
-    'setting keys are exactly contract §4',
+    'setting keys are exactly contract §4, less the iRacing ones',
     contractKeys.length === specKeys.length && contractKeys.every((k) => specKeys.includes(k)),
     `${specKeys.length} vs ${contractKeys.length}`,
   );
@@ -272,22 +322,28 @@ async function main() {
     check('recording path kept', await waitFor(() => /rec-30s/.test(h.svc.getState().recorded || '')));
     check('calibration result kept', await waitFor(() => (h.svc.getState().calibration || {}).dirSign === 1));
     check('…with a seq, so a repeat is a new result', h.svc.getState().calibration.seq === 1);
-    const got = h.received().filter((m) => !String(m.type).startsWith('_'));
+    // `enable` also comes from the LMU-only guard (held off at spawn, released
+    // on the first status, re-sent while MyFFB disagrees), so the renderer's
+    // commands are checked with the enables set aside.
+    const all = h.received().filter((m) => !String(m.type).startsWith('_'));
+    const got = all.filter((m) => m.type !== 'enable');
     const types = got.map((m) => m.type);
     check(
       'MyFFB received exactly what was sent, in order',
-      JSON.stringify(types) === JSON.stringify(['set', 'listWheels', 'record', 'enable', 'calibrate', 'testPulse', 'forgetCar', 'reconnect']),
+      JSON.stringify(types) === JSON.stringify(['set', 'listWheels', 'record', 'calibrate', 'testPulse', 'forgetCar', 'reconnect']),
       types.join(','),
     );
     check('set carried key + value', got[0] && got[0].key === 'ffbGain' && got[0].value === 0.55);
-    check('enable carried on:false', got[3] && got[3].on === false);
+    const enables = all.filter((m) => m.type === 'enable');
+    check('the guard held it off at spawn, then released it (no game)', enables[0] && enables[0].on === false && enables[1] && enables[1].on === true, JSON.stringify(enables));
+    check('enable carried on:false, and is the last word', enables.length >= 3 && enables[enables.length - 1].on === false);
 
     check('bad key rejected by set()', await rejects(() => h.svc.set('evil', 1)));
     check('bad value rejected by set()', await rejects(() => h.svc.set('masterLimit', 9)));
     check('quit rejected by command()', await rejects(() => h.svc.command('quit')));
     check('unknown command rejected', await rejects(() => h.svc.command('format-c')));
     await sleep(100);
-    check('nothing rejected reached MyFFB', h.received().filter((m) => !String(m.type).startsWith('_')).length === 8);
+    check('nothing rejected reached MyFFB', h.received().filter((m) => !String(m.type).startsWith('_') && m.type !== 'enable').length === 7);
 
     // IPC: the four handlers, by name.
     const handlers = {};
@@ -449,15 +505,17 @@ async function main() {
     await waitFor(() => h.svc.getState().state === 'off', 2000);
   }
   {
-    // Channel switch while running: the beta channel on a stable build, then
-    // back to stable — the same path update:setChannel takes via saveSettings.
+    // Channel switch while running: since 1.3.27 the channel no longer
+    // decides, so leaving beta must NOT pull force feedback mid-session.
     const h = harness({ version: STABLE, settings: { updateChannel: 'beta', wheel: { enabled: true } } });
     h.svc.arm(h.store);
     check('beta channel on a stable build runs it', await waitFor(() => h.svc.getState().state === 'running'));
     h.svc.sync({ ...h.store, updateChannel: 'stable' });
-    check('switching to stable stops it', await waitFor(() => h.svc.getState().state === 'off'));
-    check('…and marks it unavailable', h.svc.getState().available === false);
-    check('…via quit', h.received().some((m) => m.type === 'quit'));
+    await sleep(200);
+    check('switching to stable keeps it running', h.svc.getState().state === 'running' && h.svc.getState().available === true);
+    check('…no quit sent', !h.received().some((m) => m.type === 'quit'));
+    await h.svc.setEnabled(false);
+    await waitFor(() => h.svc.getState().state === 'off');
   }
   {
     // App quit: before-quit is held until MyFFB has gone, then quit re-issued.
@@ -607,7 +665,7 @@ async function main() {
     check('pushes go out on wheel:state', /'wheel:state'/.test(mainSrc));
     const wheelSrc = fs.readFileSync(path.join(ROOT, 'electron', 'wheel.js'), 'utf8');
     check('wheel.js never spawns synchronously', !/spawnSync|execSync|execFileSync/.test(wheelSrc));
-    check('wheel.js asks updateChannel what a beta is', /updateChannel\.isPrereleaseVersion/.test(wheelSrc));
+    check('wheel.js holds MyFFB off outside LMU on every status', /case 'status':[\s\S]{0,120}enforceLmuOnly\(msg\)/.test(wheelSrc));
   }
 
   /* ------------------------------------------------------------------------ */

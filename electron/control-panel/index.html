@@ -1041,8 +1041,8 @@
           <div>
             <h1 class="view__title">Wheel <span class="chip" data-tone="warn">Early alpha</span></h1>
             <p class="view__sub">
-              Force feedback for your wheelbase, built from LMU or iRacing
-              telemetry. Apex runs MyFFB for you in the background.
+              Force feedback for your wheelbase in Le Mans Ultimate, built from
+              LMU's telemetry. Apex runs MyFFB for you in the background.
             </p>
           </div>
           <div class="view__head-actions">
@@ -1091,11 +1091,6 @@
               <svg class="icon"><use href="#i-alert" /></svg>
               <span class="wh-banner__text" id="wh-banner-text"></span>
               <button class="btn btn--sm" id="wh-retry" type="button">Try again</button>
-            </div>
-            <div class="wh-learn" id="wh-learn" hidden>
-              <span class="wh-learn__text">Learning torque direction — drive a few corners</span>
-              <span class="wh-learn__bar"><span class="wh-learn__fill" id="wh-learn-fill"></span></span>
-              <span class="wh-learn__pct" id="wh-learn-pct">0%</span>
             </div>
             <div class="wh-facts" id="wh-facts">
               <div class="wh-fact"><span class="wh-fact__label">Game</span><span class="wh-fact__value" id="wh-game">—</span></div>
@@ -1166,17 +1161,12 @@
               <li class="wh-step" data-step="bind">
                 <span class="wh-step__mark" aria-hidden="true"></span>
                 <div class="wh-step__body">
-                  <h3 class="wh-step__title" id="wh-bind-title">Bind steering to vJoy</h3>
+                  <h3 class="wh-step__title" id="wh-bind-title">Bind steering to vJoy in LMU</h3>
                   <ul class="wh-bind" data-game="lmu">
                     <li>In LMU's <strong>Controls</strong>, bind <strong>Steering</strong> to the <strong>vJoy Device X axis</strong>. Turn your real wheel to bind it, and check LMU shows <strong>vJoy Device</strong>, not your wheel. If it lists more than one vJoy Device, use the one that moves now.</li>
                     <li>In the same screen, turn <strong>Force Feedback off</strong> for your real wheel (or its strength to 0). MyFFB drives the wheel now; if LMU does too, the two fight.</li>
                     <li>Leave pedals, paddles and buttons on your real devices.</li>
                     <li><strong>Steering wheel range from vehicle</strong>: on. <strong>Maximum rotation from driver</strong>: off, with maximum rotation at its highest.</li>
-                  </ul>
-                  <ul class="wh-bind" data-game="iracing">
-                    <li>In iRacing's controls, bind and calibrate <strong>Steering</strong> on the <strong>vJoy Device X axis</strong>.</li>
-                    <li>Calibrate it as a <strong id="wh-bind-rot">900°</strong> wheel, the same as your wheel rotation (step 5).</li>
-                    <li>iRacing's own force feedback isn't used, so it doesn't matter what it's set to.</li>
                   </ul>
                   <div class="wh-step__row">
                     <button class="btn btn--ghost btn--sm" id="wh-bind-done" type="button">I've done this</button>
@@ -1223,17 +1213,16 @@
                only while it runs: a page of locked sliders helps nobody. -->
           <div class="wh-settings" id="wh-settings" hidden>
 
-            <!-- Profiles: named copies of the feel settings, one per game.
-                 Main keeps them (electron/wheel-profiles.js); the one in use
-                 follows every change, and a game's own loads when it starts. -->
+            <!-- Profiles: named copies of the feel settings. Main keeps them
+                 (electron/wheel-profiles.js); the one in use follows every
+                 change, and the one tagged for LMU loads when LMU starts. -->
             <section class="card wh-prof" id="wh-prof">
               <h2 class="card__title"><svg class="icon"><use href="#i-folder" /></svg>Profiles</h2>
-              <p class="card__desc" id="wh-prof-line">Save these settings under a name and tag them to a game: they load by themselves when that game starts.</p>
+              <p class="card__desc" id="wh-prof-line">Save these settings under a name: tagged for LMU, they load by themselves when LMU starts.</p>
               <div class="wh-prof__row" id="wh-prof-current" hidden>
                 <select class="field__input field__input--wide" id="wh-prof-select" aria-label="Profile in use"></select>
-                <select class="field__input" id="wh-prof-game" aria-label="Loads in which game">
+                <select class="field__input" id="wh-prof-game" aria-label="When it loads">
                   <option value="lmu">Loads in LMU</option>
-                  <option value="iracing">Loads in iRacing</option>
                   <option value="">Only when I pick it</option>
                 </select>
                 <button class="btn btn--ghost btn--sm" id="wh-prof-rename" type="button">Rename</button>
@@ -1242,9 +1231,8 @@
               <form class="wh-prof__row wh-prof__new" id="wh-prof-new">
                 <input class="field__input field__input--wide" id="wh-prof-name" type="text" maxlength="40"
                   placeholder="Name, e.g. GT3 LMU" aria-label="Profile name" />
-                <select class="field__input" id="wh-prof-newgame" aria-label="Loads in which game">
+                <select class="field__input" id="wh-prof-newgame" aria-label="When it loads">
                   <option value="lmu">Loads in LMU</option>
-                  <option value="iracing">Loads in iRacing</option>
                   <option value="">Only when I pick it</option>
                 </select>
                 <button class="btn btn--accent btn--sm" id="wh-prof-save" type="submit">Save as new profile</button>
@@ -1262,10 +1250,6 @@
             <section class="card" id="wh-real">
               <h2 class="card__title"><svg class="icon"><use href="#i-activity" /></svg>Real-car feel</h2>
               <p class="card__desc">What a real car tells you through the rim, added on top.</p>
-              <p class="wh-irnote" id="wh-real-ir" hidden>
-                <svg class="icon"><use href="#i-info" /></svg>
-                <span>Lock-ups are LMU only — iRacing doesn't publish front wheel speed.</span>
-              </p>
               <div class="wh-grid" id="wh-real-grid"></div>
             </section>
 

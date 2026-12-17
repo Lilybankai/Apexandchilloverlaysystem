@@ -107,40 +107,6 @@
 .wh-lmucheck__list li { margin: 4px 0; }
 .wh-lmucheck__note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
 
-.wh-learn {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 14px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(38, 187, 244, 0.4);
-  background: rgba(38, 187, 244, 0.06);
-  font-size: 13px;
-}
-.wh-learn__text { flex: 1 1 auto; min-width: 0; }
-.wh-learn__bar {
-  flex: 0 0 160px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--panel-3);
-  overflow: hidden;
-}
-.wh-learn__fill {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--grad);
-  transition: width 200ms ease;
-}
-.wh-learn__pct {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-2);
-  min-width: 36px;
-  text-align: right;
-}
-
 .wh-facts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -362,23 +328,6 @@
    tallest neighbour and drop its thumb below the ones beside it. */
 .wh-slider .field__range { flex: 0 0 auto; max-width: none; width: 100%; margin: 4px 0; }
 .wh-slider__hint { line-height: 1.35; }
-.wh-slider__ir { display: none; font-size: 12px; color: var(--warn); }
-.wh-slider[data-blocked="true"] .field__label,
-.wh-slider[data-blocked="true"] .wh-slider__value,
-.wh-slider[data-blocked="true"] .field__range { opacity: 0.4; }
-/* Greyed: the reason replaces the description rather than stacking under it. */
-.wh-slider[data-blocked="true"] .wh-slider__hint { display: none; }
-.wh-slider[data-blocked="true"] .wh-slider__ir { display: block; }
-
-.wh-irnote {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0 0;
-  font-size: 13px;
-  color: var(--warn);
-}
-.wh-irnote .icon { width: 14px; height: 14px; flex: 0 0 auto; }
 
 /* Two columns, always: four auto-tuners and three advanced switches would
    leave one orphaned on a row of three. */
@@ -409,10 +358,6 @@
 }
 .wh-toggle__sub { font-size: 12px; color: var(--text-3); line-height: 1.35; }
 .wh-toggle__sub[data-learned="true"] { color: var(--ok); }
-.wh-toggle[data-blocked="true"] { cursor: default; }
-.wh-toggle[data-blocked="true"] .switch,
-.wh-toggle[data-blocked="true"] .wh-toggle__label { opacity: 0.4; }
-.wh-toggle[data-blocked="true"] .wh-toggle__sub { color: var(--warn); }
 
 #wh-auto .card__desc { margin-top: 2px; }
 .wh .btn[data-armed="true"] { border-color: var(--bad); color: var(--bad); }
@@ -453,7 +398,6 @@
 @media (max-width: 900px) {
   .wh-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wh-toggles { grid-template-columns: minmax(0, 1fr); }
-  .wh-learn__bar { flex-basis: 90px; }
 }
 
 /* A recording's saved path is long and has no spaces to break at. */

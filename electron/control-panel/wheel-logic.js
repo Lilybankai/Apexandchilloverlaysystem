@@ -4,9 +4,13 @@
  * Everything the Wheel tab decides that does not need a DOM: the slider table
  * (copied from MyFFB's `kSliders` in lmuffb/src/main.cpp, so the ranges here
  * and in MyFFB's own window are one list), how a stored value is shown, what
- * the status strip says for each process state, which setup steps are done,
- * which effects iRacing cannot drive, the output meter's geometry, and the
+ * the status strip says for each process state (including "held off: not
+ * LMU"), which setup steps are done, the output meter's geometry, and the
  * throttle that keeps a dragged slider from flooding MyFFB's stdin.
+ *
+ * LMU only since 1.3.27 (Carl, 2026-12-17): the iRacing sliders, the iRacing
+ * greying and the iRacing texts are gone. MyFFB still knows iRacing; main
+ * holds its forces off there (electron/wheel.js enforceLmuOnly).
  *
  * Loaded as a classic script by the panel (window.APEX_WHEEL_LOGIC) and
  * require()d by scripts/test-wheel-panel.js — keep it dependency-free and
@@ -30,15 +34,8 @@
    * the shown one, `unit` and `dp` are the printf format MyFFB uses
    * (`%.0f%%` → unit '%', dp 0). lo/hi/step are kSliders' exactly.
    *
-   * `group` is the card the slider lives on. `lmuOnly` marks the settings
-   * MyFFB ignores in iRacing (lmuffb README, "Off on iRacing"), so the tab
-   * greys them out there, with `irWhy` as the reason (default: no tyre slide
-   * or wheel speed). Since lmuffb iracing-lead, Road, Audio, Extra smoothing
-   * and Centre boost are LMU only too: iRacing's own torque carries the road,
-   * and the rest only blurs or delays it. `irOnly` marks the reverse: the
-   * iRacing latency compensation and detail, greyed in LMU. The oversteer cue,
-   * understeer drop-off and wheelspin are NOT marked: since lmuffb b941dc5,
-   * MyFFB derives them in iRacing from the car's velocity, yaw rate and RPM.
+   * `group` is the card the slider lives on. MyFFB's iRacing-only settings
+   * (refTorqueIrNm, irLead, irDetail) have no slider: the tab is LMU only.
    */
   const SLIDERS = [
     // --- Feel: AC EVO's Controls and FFB Enhancements pages ---
@@ -52,27 +49,21 @@
       hint: 'Overall strength of both damping settings above. 0% switches damping off.' },
     { key: 'curbs', label: 'Kerbs', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Rumble when your front tyres run over a kerb.' },
-    { key: 'road', label: 'Road', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
-      irWhy: "LMU only — iRacing's own force already carries the road (use Road & tyre detail)",
+    { key: 'road', label: 'Road', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Bumps and ripples in the road surface. Too high and it drowns out the steering weight.' },
-    { key: 'slips', label: 'Tyre slips', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
-      hint: 'A fine vibration as the tyres start to slide (LMU only).' },
+    { key: 'slips', label: 'Tyre slips', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
+      hint: 'A fine vibration as the tyres start to slide.' },
     { key: 'abs', label: 'ABS', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'A pulse in the wheel while ABS is working under braking.' },
     { key: 'audio', label: 'Audio-based FFB', group: 'feel', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
-      hint: 'Engine and gear-shift buzz.', lmuOnly: true, irWhy: 'LMU only' },
-    // --- iRacing only (lmuffb iracing-lead, docs/iracing-lead.md) ---
-    { key: 'irLead', label: 'Latency compensation', group: 'feel', lo: 0, hi: 1, step: 0.05, disp: 100, unit: '%', dp: 0,
-      irOnly: true, hint: 'Plays the force up to a frame earlier. 0% = a frame late, as iRacing sends it.' },
-    { key: 'irDetail', label: 'Road & tyre detail', group: 'feel', lo: 0, hi: 2, step: 0.05, disp: 100, unit: '%', dp: 0,
-      irOnly: true, hint: "Everything above 6 Hz in iRacing's own force. 100% = as sent." },
+      hint: 'Engine and gear-shift buzz.' },
 
     // --- Real-car feel (MyFFB's own additions) ---
     { key: 'oversteerCue', label: 'Oversteer cue', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'The wheel pulls towards opposite lock as the rear slides.' },
     { key: 'understeer', label: 'Understeer drop-off', group: 'real', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'The wheel goes light as the fronts lose grip.' },
-    { key: 'lockups', label: 'Lock-ups', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0, lmuOnly: true,
+    { key: 'lockups', label: 'Lock-ups', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Judder when a tyre locks under braking.' },
     { key: 'wheelspin', label: 'Wheelspin', group: 'real', lo: 0, hi: 2, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Buzz when the rears spin up on power.' },
@@ -82,19 +73,16 @@
       hint: 'A jolt on contact.' },
 
     // --- Advanced: the game bridge, stability and safety ---
-    { key: 'refTorqueNm', label: 'LMU torque reference', group: 'adv', lo: 3, hi: 60, step: 0.5, disp: 1, unit: ' Nm', dp: 1,
+    { key: 'refTorqueNm', label: 'Torque reference', group: 'adv', lo: 3, hi: 60, step: 0.5, disp: 1, unit: ' Nm', dp: 1,
       hint: 'The LMU steering torque that counts as full strength. Lower is heavier.' },
-    { key: 'refTorqueIrNm', label: 'iRacing torque reference', group: 'adv', lo: 3, hi: 60, step: 0.5, disp: 1, unit: ' Nm', dp: 1,
-      hint: 'The same for iRacing.' },
     { key: 'smoothingMs', label: 'Extra smoothing', group: 'adv', lo: 0, hi: 30, step: 0.5, disp: 1, unit: ' ms', dp: 1,
-      hint: 'Add 2–5 ms if it feels grainy.', lmuOnly: true, irWhy: 'LMU only — in iRacing it only delays the force' },
+      hint: 'Add 2–5 ms if it feels grainy.' },
     { key: 'centerBoost', label: 'Centre boost', group: 'adv', lo: 0, hi: 0.3, step: 0.01, disp: 100, unit: '%', dp: 0,
-      hint: 'Fills the dead spot around centre.', lmuOnly: true, irWhy: 'LMU only' },
+      hint: 'Fills the dead spot around centre.' },
     { key: 'prediction', label: 'Signal prediction', group: 'adv', lo: 0, hi: 1, step: 0.05, disp: 100, unit: '%', dp: 0,
       hint: 'Leave at 0 for LMU.' },
     { key: 'lmuSpikeLimiter', label: 'LMU spike limiter', group: 'adv', lo: 0, hi: 1, step: 0.05, disp: 100, unit: '%', dp: 0,
-      hint: "Trims one-frame torque spikes instead of averaging two frames: about 3 ms quicker. 0% = as before.",
-      lmuOnly: true, irWhy: 'LMU only' },
+      hint: "Trims one-frame torque spikes instead of averaging two frames: about 3 ms quicker. 0% = as before." },
     { key: 'hsDamping', label: 'High-speed stability', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
       hint: 'Extra resistance at high speed, so the wheel stays steady on long straights.' },
     { key: 'lowSpeedDamping', label: 'Low-speed damping', group: 'adv', lo: 0, hi: 1, step: 0.01, disp: 100, unit: '%', dp: 0,
@@ -144,46 +132,37 @@
     return (n * def.disp).toFixed(def.dp) + def.unit;
   }
 
-  /* ---- the iRacing gate -------------------------------------------------- */
+  /* ---- LMU only ---------------------------------------------------------- */
 
-  /** Auto-tuners that read tyre slip and so do nothing on iRacing. */
-  /** Auto-tuners that can't learn on iRacing. None since lmuffb b941dc5; kept so one can be added back. */
-  const LMU_ONLY_TUNERS = [];
-
-  /**
-   * Which game the tab is talking about. MyFFB's own word when it has one
-   * open; otherwise the panel's sim, so an iRacing driver sees the iRacing
-   * view before the game is even running.
-   */
-  /** The sims MyFFB can drive a wheel in. RaceRoom has no MyFFB reader yet. */
-  const FFB_SIMS = ['lmu', 'iracing'];
+  /** The sims the Wheel tab drives a wheel in. LMU only since 1.3.27. */
+  const FFB_SIMS = ['lmu'];
 
   /**
    * Whether the Wheel tab can do anything in this panel's sim. Absent reads
-   * as LMU (every harness and install from before iRacing support).
+   * as LMU (every harness and install from before other sims).
    */
   function ffbSim(panelSim) {
     return !panelSim || FFB_SIMS.includes(panelSim);
   }
 
-  /** The line the Wheel tab shows instead of its body in a sim MyFFB lacks. */
+  const SIM_NAME = { iracing: 'iRacing', r3e: 'RaceRoom' };
+
+  /** The line the Wheel tab shows instead of its body in any sim but LMU. */
   function ffbUnavailableText(panelSim) {
-    const name = panelSim === 'r3e' ? 'RaceRoom' : 'this sim';
-    return `Wheel force feedback is not available for ${name} yet — MyFFB drives LMU and iRacing only. ` +
-      `Keep using the game's own force feedback; switch sims from the chip at the top to use it there.`;
+    const name = SIM_NAME[panelSim] || 'this sim';
+    return `Wheel force feedback is for Le Mans Ultimate only. Keep using ${name}'s own force feedback; ` +
+      'switch to LMU from the chip at the top to set it up.';
   }
 
-  function effectiveGame(status, panelSim) {
-    const g = status && status.game;
-    if (g === 'lmu' || g === 'iracing') return g;
-    return panelSim === 'iracing' ? 'iracing' : 'lmu';
-  }
-
-  /** Whether a setting is greyed out on this game. */
-  function blockedOn(game, key) {
-    const def = BY_KEY[key];
-    if (game !== 'iracing') return !!(def && def.irOnly);
-    return !!(def && def.lmuOnly) || LMU_ONLY_TUNERS.includes(key);
+  /**
+   * Whether MyFFB is in a game Apex does not drive (iRacing): main then holds
+   * its forces off (wheel.js enforceLmuOnly) and says so in `heldFor`; an
+   * older main without that field is read from the status itself.
+   */
+  function heldOffGame(st) {
+    if (st && typeof st.heldFor === 'string' && st.heldFor) return st.heldFor;
+    const g = st && st.status && st.status.game;
+    return typeof g === 'string' && g !== 'lmu' && g !== 'none' && g ? g : null;
   }
 
   /* ---- the status strip -------------------------------------------------- */
@@ -198,6 +177,18 @@
     const state = (st && st.state) || 'off';
     const status = st && st.status;
     const lastError = st && st.lastError ? String(st.lastError) : '';
+    const held = state === 'running' ? heldOffGame(st) : null;
+    if (held) {
+      const name = SIM_NAME[held] || 'Another game';
+      return {
+        chip: 'Held off',
+        tone: 'warn',
+        line: 'Forces are off: ' + name + ' is running.',
+        banner: name + ' is running. Force feedback in Apex is for Le Mans Ultimate only, so MyFFB sends no forces. ' +
+          'Switch Force feedback off here while you drive ' + name + ', so it can use your wheel itself.',
+        action: null,
+      };
+    }
     switch (state) {
       case 'running': {
         const active = !!(status && status.active);
@@ -233,7 +224,7 @@
           chip: 'Missing',
           tone: 'bad',
           line: 'Forces are off.',
-          banner: "MyFFB isn't part of this install. Reinstall Apex, or update to the latest beta.",
+          banner: "MyFFB isn't part of this install. Reinstall Apex, or update to the latest version.",
           action: null,
         };
       default:
@@ -241,11 +232,11 @@
     }
   }
 
-  /** The game line: "LMU · BMW M4 GT3" / "No game running". */
+  /** The game line: "LMU · BMW M4 GT3" / "No game running" / "iRacing (not supported)". */
   function gameText(status) {
     if (!status || !status.connected || status.game === 'none' || !status.game) return 'No game running';
-    const name = status.game === 'iracing' ? 'iRacing' : 'LMU';
-    return status.car ? name + ' · ' + status.car : name;
+    if (status.game !== 'lmu') return (SIM_NAME[status.game] || status.game) + ' (not supported)';
+    return status.car ? 'LMU · ' + status.car : 'LMU';
   }
 
   function wheelText(status) {
@@ -304,7 +295,6 @@
     const base = Math.round(Number(s.baseRotation) || 0);
     const auto = s.autoRotation === true;
     if (!auto || (base && deg >= base - 1)) return 'Lock ' + deg + '° (full wheel)';
-    if (status.game === 'iracing') return 'Car lock ' + deg + '° (from iRacing, per car)';
     const cls = status.connected && status.carClass ? String(status.carClass) + ', ' : '';
     return 'Car lock ' + deg + '° (' + cls + 'auto per class)';
   }
@@ -478,11 +468,8 @@
 
   /* ---- auto-tune --------------------------------------------------------- */
 
-  /**
-   * What has been learned for the car in the seat, one line per tuner.
-   * `blocked` marks any that cannot learn on iRacing (LMU_ONLY_TUNERS).
-   */
-  function autotuneRows(status, game) {
+  /** What has been learned for the car in the seat, one line per tuner. */
+  function autotuneRows(status) {
     const a = (status && status.autotune) || {};
     const pct = (n) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
     return [
@@ -503,19 +490,17 @@
       },
       {
         key: 'autoUndersteer',
-        text: blockedOn(game, 'autoUndersteer') ? 'LMU only' : a.usLearned
+        text: a.usLearned
           ? 'Grip peaks at ' + Number(a.usOnsetDeg).toFixed(1) + '° front slip'
           : 'Learning — push to the limit in a few corners',
-        learned: !blockedOn(game, 'autoUndersteer') && !!a.usLearned,
-        blocked: blockedOn(game, 'autoUndersteer'),
+        learned: !!a.usLearned,
       },
       {
         key: 'autoOversteer',
-        text: blockedOn(game, 'autoOversteer') ? 'LMU only' : a.osLearned
+        text: a.osLearned
           ? 'Cue starts past ' + Number(a.osDeadbandDeg).toFixed(1) + '° of rear slide'
           : 'Learning — a few seconds of steady cornering',
-        learned: !blockedOn(game, 'autoOversteer') && !!a.osLearned,
-        blocked: blockedOn(game, 'autoOversteer'),
+        learned: !!a.osLearned,
       },
     ];
   }
@@ -567,7 +552,6 @@
 
   return {
     SLIDERS,
-    LMU_ONLY_TUNERS,
     slider,
     slidersIn,
     snap,
@@ -575,8 +559,7 @@
     FFB_SIMS,
     ffbSim,
     ffbUnavailableText,
-    effectiveGame,
-    blockedOn,
+    heldOffGame,
     statusView,
     gameText,
     wheelText,
