@@ -1,7 +1,10 @@
 'use strict';
 /**
  * MOZA wheels through the base's serial port (Pit House must be closed: it
- * holds the port). Verified on an R12 + KS, 2026-12-14. Only three writes are
+ * holds the port). Verified on an R12 + KS, 2026-12-14. A Windows serial port
+ * has one owner, so while Apex holds it Pit House can't reach the base (and
+ * can't change force-feedback settings): Apex steps aside whenever Pit House
+ * is running (yieldTo, checked by the worker every second). Only three writes are
  * ever sent (see mozaProtocol's whitelist): telemetry mode, live colours,
  * live mask. Telemetry mode is a stored setting, so stop() puts it back.
  */
@@ -62,6 +65,8 @@ module.exports = {
   id: 'moza',
   label: 'MOZA wheel',
   serial: { baud: 115200, dtr: true, rts: true },
+  // both Pit House processes share this name (launcher + bin\)
+  yieldTo: { exe: ['moza pit house.exe'], detail: 'Pit House is open' },
   // Any MOZA device with a serial port: the rim answering a read proves it.
   autoConnect: (d) => d.vid === '346e' && !!d.port,
   mayProbe: () => false,

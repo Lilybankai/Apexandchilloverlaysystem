@@ -59,6 +59,15 @@
       case 'busy': {
         const simhub = conn.driver === 'simhub';
         const fanatec = conn.driver === 'fanatec';
+        if (conn.driver === 'moza' && conn.detail === 'Pit House is open') {
+          // Apex stepped aside on purpose (one owner per serial port): Pit House needs the base for wheel settings
+          return {
+            unavailable: '',
+            chip: { text: 'Pit House open', tone: 'warn' },
+            line: `${conn.name || target.name}: Pit House is open, so Apex has let go of the wheel.`,
+            banner: 'Pit House is open, so Apex has stepped aside and Pit House can change your wheel and force-feedback settings. Apex takes the rim lights back a few seconds after you fully quit Pit House (right-click its icon by the clock, then Exit).',
+          };
+        }
         return {
           unavailable: '',
           chip: { text: simhub ? 'SimHub open' : fanatec ? 'In use' : 'Pit House open', tone: 'warn' },

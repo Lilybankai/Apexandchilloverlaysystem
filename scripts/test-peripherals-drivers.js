@@ -24,6 +24,22 @@ const hex = (s) => Buffer.from(s.replace(/\s+/g, ''), 'hex');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- protocol ---------------------------------------------------------------
+t('moza: steps aside for Pit House (lower-case exe names, a reason the page knows)', () => {
+  assert.deepStrictEqual(mozaDrv.yieldTo.exe, ['moza pit house.exe']);
+  assert.strictEqual(mozaDrv.yieldTo.detail, 'Pit House is open');
+  for (const d of drivers.DRIVERS) if (d.yieldTo) assert.ok(d.yieldTo.exe.every((e) => e === e.toLowerCase() && /\.exe$/.test(e)), d.id);
+});
+
+t('processes: finds a running program by exe name, any case, and nothing made up', () => {
+  if (process.platform !== 'win32') return;
+  const pr = P('processes.js');
+  const self = require('path').basename(process.execPath).toUpperCase();
+  const r = pr.running([self, 'no-such-program-apex.exe']);
+  assert.ok(r.has(self.toLowerCase()), [...r].join(','));
+  assert.ok(!r.has('no-such-program-apex.exe'));
+  assert.strictEqual(pr.running([]).size, 0);
+});
+
 
 t('simhub: packets match every complete example in PROTOCOL.md', () => {
   const V = [

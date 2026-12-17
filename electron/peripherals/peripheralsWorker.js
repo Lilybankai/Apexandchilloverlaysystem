@@ -14,6 +14,9 @@
  * Messages in (from main):
  *   { cmd: 'scan' }
  *   { cmd: 'connect', port, driver }    open the port, run the driver's start()
+ *                                       (refused as busy while the driver's
+ *                                       yieldTo app runs; a live session is
+ *                                       stopped within a second of it starting)
  *   { cmd: 'disconnect', port?, exit? } driver stop() (restore), close; no port = all
  *   { cmd: 'profile', profile }         light profile to run (fitted to each device)
  *   { cmd: 'telemetry', url }           ws://127.0.0.1:<port>/ws, or null to drop
@@ -30,6 +33,7 @@
 const { parentPort } = require('worker_threads');
 const serial = require('./serialPort');
 const hidPort = require('./hidPort');
+const processes = require('./processes');
 const drivers = require('./drivers');
 const { createLedLoop } = require('./ledLoop');
 
@@ -113,9 +117,33 @@ function status(portName, driverId, state, detail = '', extra = {}) {
   post({ ev: 'status', port: portName, driver: driverId, state, detail, ...extra });
 }
 
+/**
+ * A driver's vendor app (driver.yieldTo, e.g. MOZA Pit House) is running: its
+ * detail line, else ''. That app needs the same port, so Apex lets go.
+ */
+function yieldingTo(driver) {
+  if (!driver || !driver.yieldTo) return '';
+  try { return processes.running(driver.yieldTo.exe).size ? driver.yieldTo.detail : ''; } catch { return ''; }
+}
+
+const YIELD_CHECK_MS = 1000;
+let yieldCheckAt = 0;
+function checkYield(now) {
+  if (now - yieldCheckAt < YIELD_CHECK_MS) return;
+  yieldCheckAt = now;
+  const seen = new Map(); // driver id -> detail ('' = carry on)
+  for (const [name, s] of live) {
+    if (s.state !== 'connected' || !s.driver.yieldTo) continue;
+    if (!seen.has(s.driver.id)) seen.set(s.driver.id, yieldingTo(s.driver));
+    const why = seen.get(s.driver.id);
+    if (why) disconnect(name, 'busy', why); // clean stop: MOZA gets its telemetry mode back
+  }
+}
+
 let pumpTimer = null;
 function pumpAll() {
   const now = Date.now();
+  checkYield(now);
   for (const [name, s] of live) {
     const buf = s.port.read();
     if (buf === null) { drop(name, s.port.lastError || 'device unplugged'); continue; }
@@ -149,6 +177,8 @@ async function connect(portName, driverId) {
   const have = live.get(portName);
   if (have && have.driver.id === driverId && have.state !== 'stopping') { if (have.state === 'connected') status(portName, driverId, 'connected', '', { name: have.name, ledCount: have.loop.ledCount }); return; }
   if (have) await disconnect(portName);
+  const yieldWhy = yieldingTo(driver);
+  if (yieldWhy) { status(portName, driverId, 'busy', yieldWhy); return; } // never touch the port while its vendor app runs
   status(portName, driverId, 'connecting');
   const hid = driver.transport === 'hid';
   const hidPid = hid ? (/^HID:[0-9a-f]{4}:([0-9a-f]{4})$/i.exec(portName) || [])[1] : '';
@@ -186,7 +216,7 @@ async function connect(portName, driverId) {
   status(portName, driverId, 'connected', res.detail || '', { name: s.name, ledCount: s.loop.ledCount });
 }
 
-async function disconnect(portName) {
+async function disconnect(portName, endState = 'idle', endDetail = '') {
   const names = portName ? [portName] : [...live.keys()];
   await Promise.all(names.map(async (name) => {
     const s = live.get(name);
@@ -195,7 +225,7 @@ async function disconnect(portName) {
     try { await s.session.stop(); } catch { /* restore is best effort */ }
     pumpAll(); // drain replies (MOZA logs the restore)
     if (live.get(name) === s) { live.delete(name); s.port.close(); }
-    status(name, s.driver.id, 'idle');
+    status(name, s.driver.id, endState, endDetail);
   }));
   ensureTimers();
 }
