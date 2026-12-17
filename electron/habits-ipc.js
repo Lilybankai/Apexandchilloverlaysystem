@@ -14,8 +14,9 @@
  * asynchronously, yielding every few ms, because this is Electron's main
  * process and the in-game overlay hangs off it.
  *
- * Beta-only like the rest of the Practice tab: off the beta channel it answers
- * `ok: false` and the panel hides the piece.
+ * Gated like the rest of the Practice tab (`practiceOnThisChannel`: every
+ * channel since 1.3.27, coaching sims only): outside it, it answers `ok: false`
+ * and the panel hides the piece.
  *
  * Wired from main.js with one line next to the `practice:*` handlers:
  *
@@ -46,10 +47,10 @@ function register(ipcMain, deps = {}) {
     if (!trackKey) return { ok: false, report: null, error: 'no track' };
     try {
       if (typeof deps.allowed === 'function' && !deps.allowed()) {
-        return { ok: false, report: null, error: 'beta only' };
+        return { ok: false, report: null, error: 'not offered in this sim' };
       }
     } catch {
-      return { ok: false, report: null, error: 'beta only' };
+      return { ok: false, report: null, error: 'not offered in this sim' };
     }
     try {
       const { loadDrivingHabits } = require(path.join(distDir, 'telemetry', 'drivingHabitsLoad.js'));

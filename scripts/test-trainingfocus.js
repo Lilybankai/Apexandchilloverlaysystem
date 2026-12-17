@@ -436,7 +436,7 @@ console.log('\n7) The map');
     check('the race overlay never loads it', !/trainingfocus|training-focus/.test(read('overlay', 'ingame.html')));
     const main = read('electron', 'main.js');
     const entry = /\{\s*(?:\/\/[^\n]*\n\s*)*id: 'trainingfocus',[\s\S]*?\n {2}\}/.exec(main);
-    check('main.js catalogues it: beta, training group, on by default', !!entry && /gated: 'beta'/.test(entry[0]) && /group: 'training'/.test(entry[0]) && /ingameDefault: true/.test(entry[0]));
+    check('main.js catalogues it: every channel, training group, on by default', !!entry && !/gated:/.test(entry[0]) && /group: 'training'/.test(entry[0]) && /ingameDefault: true/.test(entry[0]));
     check('ingame.js places it on the training layer', /trainingfocus: \{ x: /.test(read('overlay', 'js', 'ingame.js')));
     check('an icon in the panel', /trainingfocus: '[a-z-]+'/.test(read('electron', 'control-panel', 'icons.js')));
     check('the bench keeps it off the race layer', /'trainingfocus'/.test(read('scripts', 'bench-widgets.js')));

@@ -70,8 +70,8 @@
  * this run beside v1's `focus` (always `work[0]`).
  *
  * ## When it runs
- * Practice and test days only, on the beta channel only (main's
- * `practiceOnThisChannel`), with the Engineer tab's "Live practice coach"
+ * Practice and test days only, where the Practice tab is offered (main's
+ * `practiceOnThisChannel`: every channel since 1.3.27, coaching sims only), with the Engineer tab's "Live practice coach"
  * switch on (`settings.engineer.liveCoach`, default on), and with the engine
  * built. The card is published whenever the coach is active; the radio lines
  * also need the engineer running (`deps.say` answers false otherwise and the

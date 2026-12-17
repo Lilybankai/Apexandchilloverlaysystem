@@ -83,18 +83,16 @@
     <span class="nav__spacer"></span>
 
     <!-- Race / Training. Training opens the Training tab, which is where
-         Ghost HUD lives. Beta-channel only for now, so the whole switch is
-         SHOWN (and Training enabled) by control-panel.js
-         (applyTrainingVisibility) rather than in the markup — it ships hidden
-         so a stable install never shows a greyed-out mode it cannot use. The
-         lap database and audio markers this toggle was originally drawn for
-         are still unbuilt. -->
-    <div class="seg" id="mode-seg" data-sims="lmu r3e" hidden
+         Ghost HUD lives. On every channel since stable 1.3.27 (beta-only
+         before); the coaching sims only (data-sims). The lap database and
+         audio markers this toggle was originally drawn for are still
+         unbuilt. -->
+    <div class="seg" id="mode-seg" data-sims="lmu r3e"
          title="Race = lightweight. Training = Ghost HUD and the tools for chasing a reference lap.">
       <button type="button" data-mode="race" data-active="true">
         <svg class="icon"><use href="#i-zap" /></svg><span class="seg__label">Race</span>
       </button>
-      <button type="button" data-mode="training" disabled>
+      <button type="button" data-mode="training">
         <svg class="icon"><use href="#i-graduation-cap" /></svg><span class="seg__label">Training</span>
       </button>
     </div>
@@ -205,16 +203,15 @@
       <button class="tab" type="button" data-tab="setups" data-sims="lmu">
         <svg class="icon"><use href="#i-sliders-horizontal" /></svg><span class="tab__label">Setups</span>
       </button>
-      <!-- Force feedback through MyFFB (docs/wheel-contract.md). Beta-only, on
-           the VR tab's gate (applyWheelTabVisibility), and for both sims, so no
-           data-sims. Hidden in the markup for the same reason as Fuel. -->
-      <button class="tab" type="button" data-tab="wheel" hidden>
+      <!-- Force feedback through MyFFB (docs/wheel-contract.md). LMU only,
+           on every channel since stable 1.3.27 (beta-only before). -->
+      <button class="tab" type="button" data-tab="wheel" data-sims="lmu">
         <svg class="icon"><use href="#i-steering-wheel" /></svg><span class="tab__label">Wheel</span>
       </button>
-      <!-- Wheel RPM lights + detected sim hardware (electron/peripherals/).
-           Beta-only on the Wheel tab's gate (applyPeripheralsTabVisibility);
-           every sim feeds the same frame, so no data-sims. -->
-      <button class="tab" type="button" data-tab="peripherals" hidden>
+      <!-- Wheel RPM lights, bass shakers, pedal haptics + detected sim
+           hardware (electron/peripherals/). On every channel since stable
+           1.3.27; every sim feeds the same frame, so no data-sims. -->
+      <button class="tab" type="button" data-tab="peripherals">
         <svg class="icon"><use href="#i-shift-lights" /></svg><span class="tab__label">Peripherals</span>
       </button>
       <!-- Beta-channel feature for now: hidden until the update state says the
@@ -223,10 +220,8 @@
       <button class="tab" type="button" data-tab="fuel" data-sims="lmu" hidden>
         <svg class="icon"><use href="#i-fuel" /></svg><span class="tab__label">Fuel</span>
       </button>
-      <!-- Shown only on the beta channel AND only in Training mode, so this
-           one answers to two gates rather than Fuel's one — see
-           applyTrainingVisibility. Hidden in the markup for the same reason as
-           Fuel: a stable install must never flash a tab it cannot keep. -->
+      <!-- Shown only in Training mode (applyTrainingVisibility), so it is
+           hidden in the markup until the mode is known. -->
       <button class="tab" type="button" data-tab="training" data-sims="lmu r3e" hidden>
         <svg class="icon"><use href="#i-graduation-cap" /></svg><span class="tab__label">Training</span>
       </button>
@@ -250,10 +245,10 @@
            2026-09-30. -->
       <!-- Practice review (docs/PRACTICE-REVIEW-PLAN.md): every practice session
            against the lap the driver chased, and where the time went. Its own
-           tab, not a view inside Review (Carl, 2026-10-08). Beta-only,
-           hidden until the channel is known (applyPracticeTabVisibility): Carl
-           held it out of the 1.3.8 stable release. -->
-      <button class="tab" type="button" data-tab="practice" data-sims="lmu r3e" hidden>
+           tab, not a view inside Review (Carl, 2026-10-08). Beta-only from
+           1.3.8 until stable 1.3.27; on every channel now, in the coaching
+           sims (data-sims). -->
+      <button class="tab" type="button" data-tab="practice" data-sims="lmu r3e">
         <svg class="icon"><use href="#i-target" /></svg><span class="tab__label">Practice</span>
       </button>
 
@@ -1035,7 +1030,7 @@
          wheel list are built by wheel-panel.js from wheel-logic.js's table,
          which copies MyFFB's own kSliders. Everything talks to
          window.apex.wheel; with no bridge the page says so and stops. -->
-    <section class="view" data-view="wheel">
+    <section class="view" data-view="wheel" data-sims="lmu">
       <div class="wrap wh">
         <div class="view__head">
           <div>
@@ -1302,7 +1297,7 @@
           <div class="ovg prg" id="pr-gallery">
             <div class="view__head">
               <div>
-                <h1 class="view__title">Peripherals <span class="chip" data-tone="warn">Beta</span></h1>
+                <h1 class="view__title">Peripherals</h1>
                 <p class="view__sub">
                   Everything on your rig that reacts to the car. Apex drives it straight from the sim,
                   so MOZA Pit House and SimHub can stay closed.
@@ -2843,9 +2838,9 @@
                 </label>
 
                 <!-- The live practice coach (2026-11-03, electron/live-coach.js).
-                     Beta only, like the Practice tab: control-panel.js shows
-                     the field with the tab (applyPracticeTabVisibility). -->
-                <label class="field field--toggle" id="eng-live-coach-field" data-sims="lmu r3e" hidden>
+                     Where the Practice tab is (data-sims); every channel since
+                     stable 1.3.27. -->
+                <label class="field field--toggle" id="eng-live-coach-field" data-sims="lmu r3e">
                   <span class="field__label">Live practice coach</span>
                   <span class="switch">
                     <input type="checkbox" id="eng-live-coach" />
@@ -2860,9 +2855,8 @@
                   </span>
                 </label>
 
-                <!-- Coach v2 (2026-11-04): beta only, shown with the switch above
-                     (control-panel.js applyPracticeTabVisibility). -->
-                <label class="field field--toggle" id="eng-live-coach-approach-field" data-sims="lmu r3e" hidden>
+                <!-- Coach v2 (2026-11-04): with the switch above. -->
+                <label class="field field--toggle" id="eng-live-coach-approach-field" data-sims="lmu r3e">
                   <span class="field__label">Coach cues before corners</span>
                   <span class="switch">
                     <input type="checkbox" id="eng-live-coach-approach" />
@@ -2875,7 +2869,7 @@
                   </span>
                 </label>
 
-                <label class="field" id="eng-live-coach-corners-field" data-sims="lmu r3e" hidden>
+                <label class="field" id="eng-live-coach-corners-field" data-sims="lmu r3e">
                   <span class="field__label">Corners to work on</span>
                   <select class="field__input" id="eng-live-coach-corners">
                     <option value="1">One · the costliest corner</option>
@@ -5291,7 +5285,7 @@
         <svg class="icon"><use href="#i-circle-dot" /></svg><span id="foot-feed-text">STOPPED</span>
       </span>
       <span class="foot__item foot__hide-sm" id="foot-source">—</span>
-      <span class="foot__item foot__mode foot__hide-sm" data-sims="lmu r3e" hidden>RACE MODE · lightweight</span>
+      <span class="foot__item foot__mode foot__hide-sm" data-sims="lmu r3e">RACE MODE · lightweight</span>
     </span>
     <span class="foot__group">
       <span class="foot__item foot__hide-sm" id="foot-url">—</span>

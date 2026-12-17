@@ -133,13 +133,14 @@ async function main() {
   const r3eBeta = training('r3e', 'beta');
   check('RaceRoom (beta) is offered every coaching widget', COACH_WIDGETS.every((id) => r3eBeta.includes(id)), r3eBeta.join(','));
   check('…but not Reference Pace (Ohne Speed\'s LMU sheet)', !r3eBeta.includes('trainingrefpace'));
-  check('RaceRoom on stable: no training widget (the same beta gate as LMU)', training('r3e', 'stable').length === 0, training('r3e', 'stable').join(','));
+  check('RaceRoom on stable: every coaching widget too (training is stable since 1.3.27)', COACH_WIDGETS.every((id) => training('r3e', 'stable').includes(id)), training('r3e', 'stable').join(','));
+  check('LMU on stable: all eight', training('lmu', 'stable').join(',') === [...COACH_WIDGETS, 'trainingrefpace'].join(','), training('lmu', 'stable').join(','));
   check('LMU (beta) unchanged: all eight', training('lmu', 'beta').join(',') === [...COACH_WIDGETS, 'trainingrefpace'].join(','), training('lmu', 'beta').join(','));
   check('iRacing still gets no training widget', training('iracing', 'beta').length === 0);
   const gate = (fn, sim, ch) => run(`${fn}({ sim: ${JSON.stringify(sim)}, updateChannel: ${JSON.stringify(ch)} })`);
   for (const fn of ['practiceOnThisChannel', 'trainingOnThisChannel']) {
-    check(`${fn}: RaceRoom beta on, stable off`, gate(fn, 'r3e', 'beta') === true && gate(fn, 'r3e', 'stable') === false);
-    check(`${fn}: LMU unchanged (beta on, stable off)`, gate(fn, 'lmu', 'beta') === true && gate(fn, 'lmu', 'stable') === false);
+    check(`${fn}: RaceRoom on, beta and stable`, gate(fn, 'r3e', 'beta') === true && gate(fn, 'r3e', 'stable') === true);
+    check(`${fn}: LMU on, beta and stable`, gate(fn, 'lmu', 'beta') === true && gate(fn, 'lmu', 'stable') === true);
     check(`${fn}: iRacing off`, gate(fn, 'iracing', 'beta') === false);
   }
   const HTML = read('electron', 'control-panel', 'index.html');

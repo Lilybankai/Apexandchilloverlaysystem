@@ -19,12 +19,11 @@
  * so it can be require()d by its test in plain Node. The panel owns the
  * loading, the canvases and the clicks.
  *
- * The gate lives here too, so the test can pin it: the tab is BETA. It shows
- * only to a driver following the beta channel (control-panel.js pushes that
- * signal, the one the Practice tab is gated on), only once the build has the
- * coach's IPC (`apex.reviewCoach` — the renderer must cope with it missing),
- * and only for a race or qualifying session (practice has its own coach on
- * the Practice tab).
+ * The gate lives here too, so the test can pin it. Beta-only from 1.3.15
+ * until stable 1.3.27 (Carl, 2026-12-17); now it shows to every driver, once
+ * the build has the coach's IPC (`apex.reviewCoach` — the renderer must cope
+ * with it missing), and only for a race or qualifying session (practice has
+ * its own coach on the Practice tab).
  *
  * Units are the contract's (src/telemetry/coachContract.ts): seconds, and
  * positive means LOSING.
@@ -60,11 +59,12 @@
 
   /**
    * Whether the Coach tab exists for this driver and this session.
-   * `{ followingBeta, hasApi, sessionType }` — all three, or no tab.
+   * `{ hasApi, sessionType }` — both, or no tab. Any `followingBeta` in the
+   * context is ignored: the coach is on every channel since 1.3.27.
    */
   function allowed(ctx) {
     const c = ctx || {};
-    return !!c.followingBeta && !!c.hasApi && coachableType(c.sessionType);
+    return !!c.hasApi && coachableType(c.sessionType);
   }
 
   /** A tab list with the coach's tabs (`coach: true`) taken out unless allowed. */
@@ -134,7 +134,6 @@
       <section class="rv-card rvx-card rvc-report">
         <div class="rvx-card__head">
           <h3>Coach</h3>
-          <span class="rvc-beta" title="A beta feature: only drivers following the beta channel see it">Beta</span>
           ${report.source === 'ai' ? '<span class="rvc-src">AI</span>' : ''}
           ${c.vsLine ? `<span class="rvc-vs">${c.vsLine}</span>` : ''}
         </div>

@@ -78,9 +78,9 @@ const { normalizeVr, mergeVr, vrForSim } = require('./vr/placement');
 const { watchingAnotherCar, scoresReferencePace, engineerSim } = require('./sim-gates');
 // The sims list and display names, shared with the panel (window.APEX_SIMS).
 const SIM_FACTS = require('./control-panel/sims.js');
-// The Wheel tab's force feedback: MyFFB.exe as a child process (beta).
+// The Wheel tab's force feedback (LMU only): MyFFB.exe as a child process.
 const wheelFfb = require('./wheel');
-// The Peripherals tab (beta): wheel RPM lights driven live by Apex, with Pit
+// The Peripherals tab: wheel RPM lights driven live by Apex, with Pit
 // House closed. Hardware + the 30 Hz light loop live in a worker thread.
 const peripherals = require('./peripherals/service');
 // Bass shakers: a hidden synth window plays effects on the sound card the
@@ -437,7 +437,8 @@ const OVERLAY_CATALOG = [
 ];
 
 /**
- * The training widgets. Drawn by their OWN window (the training layer), never
+ * The training widgets, on every channel since stable 1.3.27 (beta-only from
+ * 1.3.8-beta.1; Carl, 2026-12-17). Drawn by their OWN window (the training layer), never
  * the race layer above, and only while Training mode is on in a practice
  * session — see electron/trainingGate.js. Their on/off lives in
  * `trainingOverlays` and their placement in `trainingLayout`, so nothing here
@@ -452,7 +453,6 @@ const TRAINING_CATALOG = [
   {
     id: 'ghosthud',
     label: 'Ghost HUD',
-    gated: 'beta',
     sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'A fast lap’s racing line on the road ahead, with the live delta',
@@ -462,7 +462,6 @@ const TRAINING_CATALOG = [
   {
     id: 'traininginputs',
     label: 'Telemetry',
-    gated: 'beta',
     sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'Throttle, brake, speed and the gap against the reference lap by distance — with its next braking zone coming',
@@ -472,7 +471,6 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingcorner',
     label: 'Corner Analysis',
-    gated: 'beta',
     sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'How the corner you just left went against the reference: time, speed through it, and what to change',
@@ -482,7 +480,6 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingsectors',
     label: 'Lap Strip',
-    gated: 'beta',
     sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'Sectors against the reference, and every corner of the lap coloured by time won or lost',
@@ -492,7 +489,6 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingcoach',
     label: 'Coach',
-    gated: 'beta',
     sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'Your pedals, speed and gear against the reference right now, with the last few seconds of inputs',
@@ -502,7 +498,6 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingbrake',
     label: 'Brake Cue',
-    gated: 'beta',
     sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'A red light that comes on at the reference lap’s braking point',
@@ -519,7 +514,6 @@ const TRAINING_CATALOG = [
     // `trainingWindowPlan`.
     id: 'trainingfocus',
     label: 'Focus',
-    gated: 'beta',
     sims: ['lmu', 'r3e'],
     group: 'training',
     description: 'The live coach’s one corner to work on, what to change there, and a light as you come to it',
@@ -534,7 +528,6 @@ const TRAINING_CATALOG = [
     // credit on the card.
     id: 'trainingrefpace',
     label: 'Reference Pace',
-    gated: 'beta',
     sims: ['lmu'],
     group: 'training',
     description: "Your lap vs the class benchmark — Alien to Offline (times by Ohne Speed)",
@@ -714,14 +707,14 @@ function defaultSettings() {
     // costs nothing until switched on. Each widget has its own switch and
     // placement (Phase 2: one panel per widget).
     vr: normalizeVr({}),
-    // The Wheel tab (beta): whether Apex runs MyFFB. Only the switch lives
+    // The Wheel tab (LMU only): whether Apex runs MyFFB. Only the switch lives
     // here; every FFB setting is MyFFB's own, in <userData>\wheel\myffb.ini.
     // See electron/wheel.js and docs/wheel-contract.md.
     wheel: { enabled: false },
-    // The Peripherals tab (beta): on/off + the light profile. See
+    // The Peripherals tab: on/off + the light profile. See
     // electron/peripherals/ (service.js, ledEngine.js).
     peripherals: peripherals.normalizeSettings(null),
-    // Bass shakers (Peripherals tab, beta): off and no output until picked.
+    // Bass shakers (Peripherals tab): off and no output until picked.
     shakers: shakerEngine.normalizeSettings(null),
     // Pedal haptics (same tab and gate): off and no output until picked.
     pedals: pedalEngine.normalizeSettings(null),
@@ -3372,24 +3365,16 @@ const vrOverlay = new VrOverlay({
 });
 
 /**
- * The Wheel tab's MyFFB child process. Gated on the beta channel (or a
- * beta build: wheelFfb.wheelOnThisChannel) and by `wheel.enabled`, and kept in
- * step by saveSettings. Spawning, the NDJSON pipe, restarts and the IPC all
- * live in electron/wheel.js.
- */
-/**
  * The Peripherals tab: detects sim hardware and drives a MOZA wheel's RPM
- * lights live while Pit House is closed. Beta channel only (same rule as the
- * Wheel tab) and the same signed-in + entitled gate. All hardware work and
- * the 30 Hz light loop run in electron/peripherals/peripheralsWorker.js.
+ * lights live while Pit House is closed. On every channel since stable
+ * 1.3.27 (beta-only from 1.3.27-beta.2), behind the signed-in + entitled
+ * gate. All hardware work and the 30 Hz light loop run in
+ * electron/peripherals/peripheralsWorker.js.
  */
 const peripheralsService = peripherals.createPeripheralsService({
   getSettings: () => loadSettings().peripherals,
   saveSettings: (slice) => saveSettings({ ...loadSettings(), peripherals: slice }),
-  allowed: (settings) =>
-    wheelFfb.wheelOnThisChannel(settings || loadSettings(), app.getVersion()) &&
-    authService.stateForUi().signedIn &&
-    billingService.entitledNow(),
+  allowed: () => authService.stateForUi().signedIn && billingService.entitledNow(),
   log: (line) => console.log(line),
   onChange: (state) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('peripherals:state', state);
@@ -3431,10 +3416,7 @@ function createHapticService(rig) {
     },
     getSettings: () => loadSettings()[rig],
     saveSettings: (slice) => saveSettings({ ...loadSettings(), [rig]: slice }),
-    allowed: (settings) =>
-      wheelFfb.wheelOnThisChannel(settings || loadSettings(), app.getVersion()) &&
-      authService.stateForUi().signedIn &&
-      billingService.entitledNow(),
+    allowed: () => authService.stateForUi().signedIn && billingService.entitledNow(),
     log: (line) => console.log(line),
     onChange: (state) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(`${rig}:state`, state);
@@ -3445,6 +3427,12 @@ const shakerService = createHapticService('shakers');
 const pedalService = createHapticService('pedals');
 const hapticServices = [shakerService, pedalService];
 
+/**
+ * The Wheel tab's MyFFB child process: LMU only, every channel since stable
+ * 1.3.27, signed in + entitled, and switched by `wheel.enabled`; kept in step
+ * by saveSettings. Spawning, the NDJSON pipe, restarts, the LMU-only guard
+ * and the IPC all live in electron/wheel.js.
+ */
 const wheelService = wheelFfb.createWheelService({
   app,
   loadSettings,
@@ -3504,8 +3492,8 @@ function syncVr(settings) {
  * Tell the server whether anything will draw a ghost, so it chooses a ghost
  * lap — and reads the lap store to do it — only then.
  *
- * That is exactly "training is live" (trainingActive): Training mode, the beta
- * channel, the server running and a practice session. Every training widget
+ * That is exactly "training is live" (trainingActive): Training mode, a
+ * coaching sim, the server running and a practice session. Every training widget
  * chases the reference lap and nothing outside Training mode does, so a race
  * or Race mode costs the server nothing. It does NOT wait for the training
  * window or a widget switched on in it: a training widget added to OBS draws
@@ -4066,7 +4054,7 @@ function toggleIngameInteract() {
 /* -------------------------------------------------------------------------- */
 /*
  * Training widgets get their own window, built only while Training mode is on,
- * the install follows beta, the server runs and the sim is in practice. The
+ * the sim is a coaching sim, the server runs and the sim is in practice. The
  * race layer above knows nothing of it: the only shared pieces are the
  * geometry functions (passed this window) and the bridge (ingame-preload.js),
  * whose messages main routes by sender — see `layerOf` in registerIpc.
@@ -4286,15 +4274,15 @@ function finishPracticeSession(ended) {
 const COACHING_SIMS = Object.freeze(['lmu', 'r3e']);
 
 /**
- * The Practice tab is beta-only (Carl, 2026-10-13: it stayed out of the 1.3.8
- * stable release). Off the beta channel a finished practice session writes no
- * review and posts no notice, so nothing points a stable driver at a tab the
- * panel hides.
+ * Whether the Practice tab, its reviews and notices, the habits and the live
+ * practice coach run. Beta-only from 1.3.8 (Carl, 2026-10-13) until stable
+ * 1.3.27 (Carl, 2026-12-17): every channel now, in the coaching sims only.
+ * The name is kept: coach-ipc, habits-ipc and the live coach all take it.
  */
 function practiceOnThisChannel(settings) {
-  // The coaching sims as well: the Practice tab and the live coach read the
-  // lap traces and the lap at the line, which LMU and RaceRoom both give.
-  return overlayOnThisChannel(settings, { gated: 'beta', sims: COACHING_SIMS });
+  // The coaching sims: the Practice tab and the live coach read the lap
+  // traces and the lap at the line, which LMU and RaceRoom both give.
+  return overlayOnThisChannel(settings, { sims: COACHING_SIMS });
 }
 
 const practiceWatch = createPracticeWatch({
@@ -4310,7 +4298,7 @@ const practiceWatch = createPracticeWatch({
 /**
  * The live practice coach (electron/live-coach.js): after each practice lap,
  * one line on the radio about the corner costing the most and the in-game
- * Focus card (`player.coach`). Beta only, practice and test days only, the
+ * Focus card (`player.coach`). Practice and test days only, the
  * Engineer tab's switch. Measuring runs on a worker thread.
  */
 let coachIpcApi = null; // coach-ipc.js register(): { askAi }
@@ -4346,7 +4334,7 @@ const trainingGate = createTrainingGate();
 /**
  * The live coach's Focus card (trainingfocus) has a gate of its own, so a
  * driver in Race mode who is practising — chasing nothing — still sees the
- * corner the coach is on. Same rules as the training gate (beta, server up,
+ * corner the coach is on. Same rules as the training gate (channel, server up,
  * practice or test day, 10 s hold), with "the Focus card is switched on" for
  * the mode and "the live coach is publishing `player.coach`" folded into the
  * session (trainingGate.js `coachSessionOfFrame`). It only ever opens the
@@ -4369,10 +4357,10 @@ const trainingLayer = createTrainingLayer({
   onChange: () => pushStatus(),
 });
 
-/** Training is beta-only, by the rule every `gated: 'beta'` entry follows. */
+/** Training mode: every channel since stable 1.3.27, in the coaching sims. */
 function trainingOnThisChannel(settings) {
-  // The coaching sims as well, like the widgets in TRAINING_CATALOG.
-  return overlayOnThisChannel(settings, { gated: 'beta', sims: COACHING_SIMS });
+  // The coaching sims, like the widgets in TRAINING_CATALOG.
+  return overlayOnThisChannel(settings, { sims: COACHING_SIMS });
 }
 
 /** Whether the training overlays are running right now. */
@@ -6007,8 +5995,7 @@ function registerIpc() {
    */
   let pendingPracticeLoaded = false;
   ipcMain.handle('review:pending', () => {
-    // A review left from a beta spell must not drag a stable driver to the
-    // hidden Practice tab.
+    // Not in a sim without the Practice tab (iRacing): nothing to open.
     if (!practiceOnThisChannel(loadSettings())) return null;
     if (!pendingPracticeLoaded) {
       pendingPracticeLoaded = true;
@@ -9031,11 +9018,10 @@ app.whenReady().then(async () => {
   pruneRemovedBindings();
   applyBindings(loadSettings());
   syncGamepad();
-  // Starts MyFFB if the Wheel switch is on and this install is on the beta
-  // channel. Never blocks: the spawn returns at once, and all device work is
+  // Starts MyFFB if the Wheel switch is on (and the account may). Never blocks: the spawn returns at once, and all device work is
   // MyFFB's.
   wheelService.arm(loadSettings());
-  // Starts the Peripherals worker if this install is on the beta channel.
+  // Starts the Peripherals worker if the account may use it.
   peripheralsService.sync();
   for (const h of hapticServices) h.sync(loadSettings());
   // Auto-start the server so overlays are live as soon as the app opens — but

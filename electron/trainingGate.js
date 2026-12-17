@@ -6,7 +6,8 @@
  * AND the session is one where training makes sense. Four things must all hold:
  *
  *   mode     Training mode is selected (settings.trainingMode)
- *   beta     the install follows the beta channel (main's channel helper)
+ *   beta     training is offered here (main's trainingOnThisChannel: every
+ *            channel since 1.3.27, coaching sims only; the name is historic)
  *   running  the overlay server is up
  *   session  the sim is in a practice session or a test day
  *

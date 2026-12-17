@@ -59,9 +59,9 @@
   const readoutsHint = $('#eng-readouts-hint');
   const paceReminder = $('#eng-pace-reminder');
   const straights = $('#eng-straights');
-  const liveCoachToggle = $('#eng-live-coach'); // beta; control-panel.js shows its field
-  const liveCoachApproach = $('#eng-live-coach-approach'); // beta, as above
-  const liveCoachCorners = $('#eng-live-coach-corners'); // beta, as above
+  const liveCoachToggle = $('#eng-live-coach'); // coaching sims only (data-sims)
+  const liveCoachApproach = $('#eng-live-coach-approach'); // as above
+  const liveCoachCorners = $('#eng-live-coach-corners'); // as above
   const toneSelect = $('#eng-tone'); // not `tone`: render() has its own
   const toneHint = $('#eng-tone-hint');
   const volume = $('#eng-volume');

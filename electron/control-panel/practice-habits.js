@@ -22,7 +22,7 @@
  * The Practice tab owns the mount (`#pr-habits`) and calls this whenever the
  * open session's track or class changes. A call that is overtaken by a newer
  * one for the same element paints nothing. Everything is feature-detected:
- * with no `apex.practiceHabits`, or `ok: false` (off the beta channel, no
+ * with no `apex.practiceHabits`, or `ok: false` (a sim without Practice, no
  * sessions here), the element is emptied and hidden, never an error box.
  *
  * Inline SVG and plain DOM only — no chart library, and the panel's CSP

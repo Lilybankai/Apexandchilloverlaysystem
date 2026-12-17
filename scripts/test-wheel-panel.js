@@ -794,15 +794,14 @@ async function main() {
   /* ---- placement ------------------------------------------------------- */
   const html = fs.readFileSync(path.join(PANEL, 'index.html'), 'utf8');
   const panelJs = fs.readFileSync(path.join(PANEL, 'control-panel.js'), 'utf8');
-  check('the tab is in the rail, hidden by default', /<button class="tab" type="button" data-tab="wheel" hidden>/.test(html));
-  check('for both sims (no data-sims on it)', !/data-tab="wheel"[^>]*data-sims/.test(html) && !/data-view="wheel"[^>]*data-sims/.test(html));
+  check('the tab is in the rail, not hidden (every channel since 1.3.27)', /<button class="tab" type="button" data-tab="wheel" data-sims="lmu">/.test(html));
+  check('LMU only: the tab and the view are tagged data-sims="lmu"', /data-view="wheel" data-sims="lmu"/.test(html));
   check('logic loads before the panel', html.indexOf('src="wheel-logic.js"') > 0 &&
     html.indexOf('src="wheel-logic.js"') < html.indexOf('src="wheel-panel.js"'));
   check('both after control-panel.js', html.indexOf('src="control-panel.js"') < html.indexOf('src="wheel-logic.js"'));
   check('its stylesheet is linked', html.includes('href="wheel-panel.css"'));
-  // Was "like VR"; VR left the beta channel in 1.3.20, the Wheel tab did not.
-  check('gated on followingBeta', /function applyWheelTabVisibility\(\)[\s\S]{0,400}showView\('dashboard'\)/.test(panelJs) &&
-    /applyFuelTabVisibility\(\);[\s\S]{0,200}applyWheelTabVisibility\(\);/.test(panelJs));
+  // Beta-gated (followingBeta) from 1.3.18-beta.4 until stable 1.3.27.
+  check('no channel gate on the tab any more', !/applyWheelTabVisibility\(/.test(panelJs));
   check('the router starts and stops it', /window\.apexWheel\?\.shown\(\)/.test(panelJs) && /window\.apexWheel\?\.hidden\(\)/.test(panelJs));
   const wp = fs.readFileSync(path.join(PANEL, 'wheel-panel.js'), 'utf8') + fs.readFileSync(path.join(PANEL, 'wheel-logic.js'), 'utf8');
   check('no hex colours in the panel files (parity scanner)', !/['"]#[0-9a-fA-F]{3,8}['"]/.test(wp));

@@ -443,7 +443,7 @@ function fakeDom() {
 }
 
 /* ========================================================================== */
-console.log('Review Coach tab — the beta gate');
+console.log('Review Coach tab — the gate (every channel since 1.3.27)');
 /* ========================================================================== */
 {
   const TABS = [
@@ -451,7 +451,9 @@ console.log('Review Coach tab — the beta gate');
     { id: 'coach', coach: true }, { id: 'racelog', race: true },
   ];
   const ids = (ctx) => COACH.filterTabs(TABS, ctx).map((t) => t.id).join();
-  check('stable: no Coach tab', !ids({ followingBeta: false, hasApi: true, sessionType: 'Race' }).includes('coach'));
+  check('stable, a race: Coach tab (opened to stable in 1.3.27)', ids({ followingBeta: false, hasApi: true, sessionType: 'Race' }).includes('coach'));
+  check('stable, qualifying: Coach tab', COACH.allowed({ followingBeta: false, hasApi: true, sessionType: 'Qualify' }));
+  check('no channel given at all: Coach tab', COACH.allowed({ hasApi: true, sessionType: 'Race' }));
   check('beta, but a build without reviewCoach: no Coach tab',
     !ids({ followingBeta: true, hasApi: false, sessionType: 'Race' }).includes('coach'));
   check('beta, a race: Coach tab', ids({ followingBeta: true, hasApi: true, sessionType: 'Race' }).includes('coach'));
@@ -461,9 +463,11 @@ console.log('Review Coach tab — the beta gate');
   check('nothing known: no', !COACH.allowed(null) && !COACH.allowed({}));
   check('the other tabs are untouched by the gate',
     ids({ followingBeta: false }) === 'overview,laps,tyres,compare,racelog');
+  check('beta unchanged: a race still has the Coach tab', ids({ followingBeta: true, hasApi: true, sessionType: 'Race' }).includes('coach'));
 
   // The wiring, read from the sources: the gate is only a gate if the panel
-  // asks it, and only beta if control-panel.js tells the panel which channel.
+  // asks it. control-panel.js still tells the panel the channel (nothing in
+  // Review uses it to hide anything since 1.3.27).
   const panel = fs.readFileSync(path.join(PANEL, 'review-panel.js'), 'utf8');
   const cp = fs.readFileSync(path.join(PANEL, 'control-panel.js'), 'utf8');
   const html = fs.readFileSync(path.join(PANEL, 'index.html'), 'utf8');
@@ -481,7 +485,7 @@ console.log('Review Coach tab — the beta gate');
   check('…and before practice-panel.js, which uses Show me too', at('show-me.js') < at('practice-panel.js'));
   check('the stylesheets are linked', html.includes('href="show-me.css"') && html.includes('href="review-coach.css"'));
   const gated = catalog.ACTIONS.filter((a) => /^action:review\.(coach|showme)$/.test(a.slug));
-  check('the feature catalog counts the coach, as beta', gated.length === 2 && gated.every((a) => a.gated === 'beta' && a.tab === 'review'));
+  check('the feature catalog counts the coach, for everyone (no gated, no "(beta)")', gated.length === 2 && gated.every((a) => !a.gated && a.tab === 'review' && !/beta/i.test(a.label)));
   check('…and the panel notes both slugs',
     panel.includes("note('action:review.coach')") && panel.includes("note('action:review.showme')"));
   check('the coach is asked with the same args as review:lap',
@@ -533,7 +537,7 @@ console.log('Review Coach tab — the markup');
   check('three takeaways at most', (rh.match(/class="rvc-take"/g) || []).length === 3);
   check('the worst corner with its phase and tip', /rvc-worst__id">C1/.test(rh) && /Braking/.test(rh) && /Brake later/.test(rh));
   check('a fairness warning is a chip', /fuel/.test(rh));
-  check('it says beta on it', /Beta/.test(rh));
+  check('no Beta chip on it (stable since 1.3.27)', !/rvc-beta|>Beta</.test(rh));
   check('no report, no markup', COACH.reportHtml(null) === '');
   check('fmtLoss signs and minus', COACH.fmtLoss(0.123) === '+0.12 s' && COACH.fmtLoss(-0.1) === '−0.10 s' && COACH.fmtLoss(0.001) === '0.00 s');
 }

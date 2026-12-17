@@ -29,8 +29,8 @@
  * `register` returns `{ askAi }`: the `coach:ai` handler's body, for the live
  * practice coach's summary in main (electron/live-coach.js).
  *
- * The three practice ones are beta-gated like the rest of the Practice tab
- * (`practiceOnThisChannel`). `review:coach` and `coach:ai` are not: Review is
+ * The three practice ones are gated like the rest of the Practice tab
+ * (`practiceOnThisChannel`: every channel since 1.3.27, coaching sims only). `review:coach` and `coach:ai` are not: Review is
  * a stable tab, and the coach function checks membership itself.
  *
  * ## The AI cache
@@ -255,7 +255,7 @@ function register(ipcMain, deps) {
       return '';
     }
   };
-  const gated = { ok: false, report: null, error: 'Practice is a beta feature.' };
+  const gated = { ok: false, report: null, error: 'Practice is not available in this sim.' };
 
   /** The leaderboard target behind `targetLapId`, fetched as review:practice fetches it. */
   const loaderDeps = async (args) => {

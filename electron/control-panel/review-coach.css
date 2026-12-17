@@ -53,7 +53,6 @@
 }
 .rvc-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
-.rvc-beta,
 .rvc-src {
   font: 600 9.5px var(--font-display);
   letter-spacing: 0.1em;

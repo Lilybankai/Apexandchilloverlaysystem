@@ -15,7 +15,8 @@
  *    printer, a button box), so we never knock on those ports unasked. A board
  *    that doesn't answer is left alone for the rest of the session.
  *
- * Beta-only: it does nothing unless allowed() says so (channel gate in main).
+ * It does nothing unless allowed() says so (main: signed in + entitled; every
+ * channel since stable 1.3.27, beta-only before).
  */
 const path = require('path');
 const { Worker } = require('worker_threads');

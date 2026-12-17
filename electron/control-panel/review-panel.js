@@ -140,12 +140,13 @@
   let selLapNo = null;
   let lapFilter = 'all';
   /**
-   * The Coach tab and the lap view's "Show me" (BETA, 2026-10-29) — the
-   * markup is review-coach.js, the step-through show-me.js. The tab is shown
-   * only to a driver following beta: control-panel.js pushes that through
-   * `apexReview.setBeta` (and leaves it on `window.apexFollowingBeta` for a
-   * push that lands before this file has run). The coach's answer for a lap
-   * pair is kept, so the tab and the lap view share one `reviewCoach` call.
+   * The Coach tab and the lap view's "Show me" (2026-10-29; beta-only until
+   * stable 1.3.27, on every channel since) — the markup is review-coach.js,
+   * the step-through show-me.js. `followingBeta` is still pushed by
+   * control-panel.js (`apexReview.setBeta`, or `window.apexFollowingBeta` for
+   * a push that lands before this file has run) but no longer gates anything
+   * here. The coach's answer for a lap pair is kept, so the tab and the lap
+   * view share one `reviewCoach` call.
    */
   const COACH = window.APEX_REVIEW_COACH || null;
   let followingBeta = !!window.apexFollowingBeta;
@@ -700,7 +701,7 @@
     { id: 'laps', label: 'Laps &amp; stints' },
     { id: 'tyres', label: 'Tyres &amp; fuel' },
     { id: 'compare', label: 'Compare' },
-    // BETA: see review-coach.js for who gets it.
+    // See review-coach.js for who gets it (race and qualifying sessions).
     { id: 'coach', label: 'Coach', coach: true },
     { id: 'racelog', label: 'Race log', race: true },
   ];
@@ -715,7 +716,7 @@
 
   /**
    * The tabs this session has: Race log only when the game saved the race,
-   * Coach only when following beta (review-coach.js `filterTabs`).
+   * Coach only for a race or qualifying (review-coach.js `filterTabs`).
    */
   const tabsFor = (s) => {
     // Coach is for the coaching sims — Le Mans Ultimate and RaceRoom, whose
@@ -1860,8 +1861,8 @@
       body = `<p class="rv-board__note">${esc(note)}</p>`;
     } else {
       // Fairness pills (fair-chips.js): asked once per board, repainted when they land.
-      // Beta only, like the leaderboard-lap target they come with (1.3.15).
-      const fair = followingBeta && window.FairChips ? window.FairChips.sync(s && s.id, board.rows, refreshBoardCards) : null;
+      // On every channel since stable 1.3.27 (beta-only from 1.3.15).
+      const fair = window.FairChips ? window.FairChips.sync(s && s.id, board.rows, refreshBoardCards) : null;
       const rows = board.rows.map((row) => {
         const ref = boardRefOf(row);
         const on = !!pin && pin.driverId === row.driver_id;
@@ -3877,15 +3878,11 @@
     },
     /**
      * Whether this driver follows the beta channel — control-panel.js, from
-     * the update state, the same signal the Practice tab is gated on. The
-     * Coach tab and the lap view's Show me exist only while it is true.
+     * the update state. Kept for the coach context; nothing in Review is
+     * beta-only since 1.3.27, so it changes nothing on screen.
      */
     setBeta(on) {
-      const next = !!on;
-      if (next === followingBeta) return;
-      followingBeta = next;
-      if (!next) showmeOn = false;
-      if (ready && (current || currentRace)) renderDetail();
+      followingBeta = !!on;
     },
     /** …and this on the way out. Nothing here runs while the tab is hidden. */
     hidden() {

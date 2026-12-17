@@ -54,13 +54,14 @@
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'engineer', label: 'Race Engineer' },
     { id: 'setups', label: 'Setups' },
-    { id: 'wheel', label: 'Wheel (force feedback)', gated: 'beta' },
-    { id: 'peripherals', label: 'Peripherals (wheel lights)', gated: 'beta' },
+    // Wheel, Peripherals, Training and Practice: beta-gated until stable 1.3.27.
+    { id: 'wheel', label: 'Wheel (force feedback, LMU)' },
+    { id: 'peripherals', label: 'Peripherals (lights, shakers, pedals)' },
     { id: 'fuel', label: 'Fuel & Strategy', gated: 'beta' },
-    { id: 'training', label: 'Training (Ghost HUD)', gated: 'beta' },
+    { id: 'training', label: 'Training (Ghost HUD)' },
     { id: 'team', label: 'Team' },
     { id: 'review', label: 'Review (Analyse)' },
-    { id: 'practice', label: 'Practice review', gated: 'beta' },
+    { id: 'practice', label: 'Practice review' },
     // Folded into Review on 2026-10-19: no tab to visit any more, and its
     // history stays under its own id.
     { id: 'racelog', label: 'Race log (retired)', retired: true },
@@ -94,10 +95,9 @@
     { slug: 'action:review.lap', tab: 'review', label: 'Opened a lap' },
     { slug: 'action:review.compare', tab: 'review', label: 'Compared against another lap' },
     // The driving coach (2026-10-29): Review's Coach sub-tab and Show me.
-    // BETA — the sub-tab exists only for drivers following beta, so its
-    // adoption is measured against them (see `gated` on TABS).
-    { slug: 'action:review.coach', tab: 'review', gated: 'beta', label: 'Read the lap coach (beta)' },
-    { slug: 'action:review.showme', tab: 'review', gated: 'beta', label: 'Stepped through Show me (beta)' },
+    // Beta-gated until stable 1.3.27; every channel since.
+    { slug: 'action:review.coach', tab: 'review', label: 'Read the lap coach' },
+    { slug: 'action:review.showme', tab: 'review', label: 'Stepped through Show me' },
 
     // The Practice tab: a debrief read, and a lap studied against the target.
     { slug: 'action:practice.debrief', tab: 'practice', label: 'Opened a practice debrief' },

@@ -7796,56 +7796,15 @@
     }
   }
 
-  /**
-   * The Wheel tab (force feedback through MyFFB, docs/wheel-contract.md) is
-   * beta-channel only, on Fuel's signal. Main applies the same rule to MyFFB
-   * itself (wheelOnThisChannel), so hiding the tab is not the only guard.
+  /*
+   * The Wheel, Peripherals and Practice tabs (with the Engineer tab's live
+   * practice coach switches) sat behind this same `followingBeta` gate until
+   * stable 1.3.27 (Carl, 2026-12-17). They are simply visible now — their
+   * markup no longer carries `hidden`, and the sims each one has are its
+   * `data-sims` (Wheel: LMU; Practice: LMU and RaceRoom) — so there is no
+   * applyWheelTabVisibility / applyPeripheralsTabVisibility /
+   * applyPracticeTabVisibility any more. Fuel deliberately stays gated.
    */
-  /**
-   * The Peripherals tab (wheel RPM lights, electron/peripherals/) is beta
-   * only, on the Wheel tab's signal. Main gates the service itself on the
-   * same rule, so hiding the tab is not the only guard.
-   */
-  function applyPeripheralsTabVisibility() {
-    const tab = tabButtons.find((t) => t.dataset.tab === 'peripherals');
-    if (tab) tab.hidden = !followingBeta;
-    if (!followingBeta) {
-      const v = views.find((x) => x.dataset.view === 'peripherals');
-      if (v && v.getAttribute('data-active') === 'true') showView('dashboard');
-    }
-  }
-
-  function applyWheelTabVisibility() {
-    const tab = tabButtons.find((t) => t.dataset.tab === 'wheel');
-    if (tab) tab.hidden = !followingBeta;
-    if (!followingBeta) {
-      const wheelView = views.find((v) => v.dataset.view === 'wheel');
-      if (wheelView && wheelView.getAttribute('data-active') === 'true') showView('dashboard');
-    }
-  }
-
-  /**
-   * The Practice tab is beta-channel only, on Fuel's signal: Carl held it out
-   * of the 1.3.8 stable release. Main applies the same rule to the review
-   * notice and the pending review (practiceOnThisChannel), so a stable driver
-   * is never sent to a tab they cannot see.
-   */
-  function applyPracticeTabVisibility() {
-    const tab = tabButtons.find((t) => t.dataset.tab === 'practice');
-    if (tab) tab.hidden = !followingBeta;
-    // The Engineer tab's "Live practice coach" switch rides with the Practice tab.
-    // So do its v2 settings (cues before corners, corners to work on).
-    const coachFields = [
-      document.getElementById('eng-live-coach-field'),
-      document.getElementById('eng-live-coach-approach-field'),
-      document.getElementById('eng-live-coach-corners-field'),
-    ];
-    for (const field of coachFields) if (field) field.hidden = !followingBeta;
-    if (!followingBeta) {
-      const view = views.find((v) => v.dataset.view === 'practice');
-      if (view && view.getAttribute('data-active') === 'true') showView('dashboard');
-    }
-  }
 
   /* ---- Race / Training mode ---------------------------------------------
    *
@@ -7854,12 +7813,10 @@
    * exist. Ghost HUD is the first thing to land in it, so the toggle is now
    * real.
    *
-   * Two gates, not one. The Fuel tab answers only to `followingBeta`;
-   * the Training tab needs the beta channel AND Training mode selected, since
-   * the mode is the thing the driver is choosing. Off the beta channel the
-   * mode cannot be entered at all and any stored preference is dropped rather
-   * than silently kept — a driver who moves to stable should not have an
-   * invisible mode still set.
+   * On every channel since stable 1.3.27 (beta-only from 1.3.8-beta.1). The
+   * Training tab shows while Training mode is selected; the switch itself and
+   * the tab are tagged `data-sims="lmu r3e"`, so a sim without training
+   * (iRacing) never shows either.
    *
    * Deliberately NOT built here: the lap database and audio markers the
    * original markup comment promised. Those are the rest of Phase 5 of
@@ -7869,9 +7826,7 @@
    * The mode is MAIN's (settings.trainingMode): main decides whether the
    * training layer's window exists, so it has to know. localStorage only
    * paints the switch before the settings arrive; adoptTrainingMode then
-   * takes main's answer. The channel gate below still repaints the panel to
-   * Race off beta, and main's own gate ignores the mode off beta, so nothing
-   * here needs to write the mode back when the gate closes.
+   * takes main's answer.
    */
   const MODE_STORAGE_KEY = 'apex.panel.mode';
   /** Set once the localStorage mode has been handed to main (adoptTrainingMode). */
@@ -7894,20 +7849,7 @@
   }
 
   function applyTrainingVisibility() {
-    // Off beta there is only one mode, so the Race/Training switch and the
-    // footer's mode text say nothing a stable driver can act on: both hide.
-    const seg = document.getElementById('mode-seg');
-    if (seg) seg.hidden = !followingBeta;
-    const foot = document.querySelector('.foot__mode');
-    if (foot) foot.hidden = !followingBeta;
-    const btn = document.querySelector('#mode-seg button[data-mode="training"]');
-    if (btn) btn.disabled = !followingBeta;
-    if (!followingBeta && panelMode !== 'race') {
-      panelMode = 'race';
-      paintMode();
-      try { localStorage.setItem(MODE_STORAGE_KEY, 'race'); } catch { }
-    }
-    const on = followingBeta && panelMode === 'training';
+    const on = panelMode === 'training';
     const tab = tabButtons.find((t) => t.dataset.tab === 'training');
     if (tab) tab.hidden = !on;
     if (!on) {
@@ -7918,7 +7860,6 @@
 
   function setMode(next) {
     const target = next === 'training' ? 'training' : 'race';
-    if (target === 'training' && !followingBeta) return;
     const changed = target !== panelMode;
     panelMode = target;
     paintMode();
@@ -7938,9 +7879,7 @@
   /**
    * Take main's mode. Called with every settings render, so a change made
    * elsewhere — or simply main's answer arriving after the localStorage paint —
-   * lands on the switch. Off beta it stays Race, by the same gate as above;
-   * until the update state has landed there is no answer to that yet, so the
-   * gate is left for renderUpdatesCard to apply.
+   * lands on the switch.
    */
   function adoptTrainingMode(settings) {
     if (settings && typeof settings.trainingMode === 'boolean') {
@@ -7959,13 +7898,12 @@
       }
     }
     if (mainTrainingMode === null) return;
-    const target =
-      mainTrainingMode && (followingBeta || !updateStateSeen) ? 'training' : 'race';
+    const target = mainTrainingMode ? 'training' : 'race';
     if (target === panelMode) return;
     panelMode = target;
     paintMode();
     try { localStorage.setItem(MODE_STORAGE_KEY, target); } catch { }
-    if (updateStateSeen) applyTrainingVisibility();
+    applyTrainingVisibility();
   }
 
   /** Training-layer copy for the status line, by the gate's reason. */
@@ -8037,14 +7975,14 @@
   for (const b of document.querySelectorAll('#mode-seg button[data-mode]')) {
     b.addEventListener('click', () => setMode(b.dataset.mode));
   }
-  // Restore the stored mode now and paint it; `applyTrainingVisibility` runs
-  // again once the update state lands and will drop it if this install is not
-  // on beta after all.
+  // Restore the stored mode now and paint it; main's answer (adoptTrainingMode)
+  // overrides it when the settings arrive.
   try {
     const saved = localStorage.getItem(MODE_STORAGE_KEY);
     if (saved === 'training') panelMode = 'training';
   } catch { }
   paintMode();
+  applyTrainingVisibility();
 
   /*
    * The Team tab used to sit behind the same `followingBeta` gate as Fuel
@@ -9747,15 +9685,9 @@
     updateStateSeen = true;
     applyUpdatesCardVisibility();
     applyFuelTabVisibility();
-    applyWheelTabVisibility();
-    applyPeripheralsTabVisibility();
-    applyPracticeTabVisibility();
-    // Review's Coach sub-tab (beta) answers to the same signal.
+    // Review is told too; nothing there is beta-only since 1.3.27.
     window.apexFollowingBeta = followingBeta;
     window.apexReview?.setBeta?.(followingBeta);
-    applyTrainingVisibility();
-    // The channel is known now, so main's mode can be taken at its word.
-    adoptTrainingMode(null);
     updateChannelHint.textContent = beta
       ? 'Prereleases included. These are ours to test — expect them to be rough.'
       : 'Only full releases. This is what the league is running.';
