@@ -5,198 +5,106 @@
      app until it is renamed.
 -->
 
-## 1.3.27-beta.9 — 2026-12-14
+## 1.3.27 — 2026-12-17
 
-Rev lights clear the instant you change up.
+RaceRoom joins Le Mans Ultimate. Training mode, the Practice tab, the lap
+coach, the Wheel tab and the new Peripherals tab are now open to everyone.
 
-### Changed
+### Added
 
-- **Rev lights go dark the moment you change up (Peripherals tab, beta).**
-  The lights used to follow the revs down after an upshift, so they faded
-  out one by one and seemed to hang for a moment. Now the bar goes dark as
-  soon as the gear changes and lights again as the revs climb in the new
-  gear. Flags and the pit limiter still show. Prefer the old behaviour?
-  Turn off "Lights off the moment you change up" in the Shift flash
-  section. The lights also react a little faster to the car in general.
-
-## 1.3.27-beta.8 — 2026-12-14
-
-SimHub-compatible light bars stay connected.
+- **RaceRoom support.** Choose **RaceRoom** on the sim chooser (or from the
+  sim chip at the top of the app). No plugin or setup is needed: the app
+  reads RaceRoom directly while it runs.
+  - **The overlays in RaceRoom:** standings, relative, delta, track map,
+    radar, tyres (with live temperatures), fuel, damage, inputs, speedo and
+    the rest, in the same Apex style. The track map and radar show every
+    car's real position.
+  - **Your ranked rating and reputation, live.** In ranked races the
+    standings and relative show every driver's rating and reputation, and
+    how yours will change if the race finished now.
+  - **A live leaderboard in ranked qualifying.** In the Leaderboard
+    Challenge the standings become the global leaderboard for the track and
+    class: where your best lap ranks, and where you'd rank if you beat it.
+  - **RaceRoom leaderboards** on their own tab, one board per layout and
+    class. Records and personal bests can post to your league's Discord.
+  - **RaceRoom races in Review**, with the classification, your laps,
+    positions and incidents. A ranked race is completed from RaceRoom's
+    published result, including your rating and reputation change.
+  - **A RaceRoom Pit panel:** the pit window, what the pit menu will do at
+    your stop, and the stop's progress.
+  - **The race engineer in RaceRoom:** incident points ("plus four, contact
+    — 8 of 30"), cut warnings as you near the limit, the time to give back
+    after a cut, penalties with their reason, flags, the start, the last lap
+    and your projected rating. Ask it about incidents, penalties, damage,
+    fuel or your rating.
+- **Training mode for everyone.** The Race / Training switch at the top
+  opens the Training tab: Ghost HUD (a racing line on the road from a lap
+  you have already set), Reference Pace, the Chase card, and the training
+  widgets (Coach, inputs, corners, sectors, brake points, focus). In Le Mans
+  Ultimate and RaceRoom.
+- **The Practice tab for everyone.** A review of every practice and test day
+  run, your habits corner by corner, a lap-by-lap study of any lap, and the
+  live practice coach (switch it on in the Engineer tab) that works on up to
+  three things with you while you drive.
+- **The lap coach in Review.** Compare a race or qualifying lap with a
+  reference and the Coach tab says where the time went: up to three
+  takeaways and the corners worth working on, split into braking, turn-in,
+  mid-corner and exit. **Show me** steps the map and charts through the
+  worst corners.
+- **Is that lap fair to chase?** Laps on the Review boards carry small
+  chips saying when a quicker lap was set on less fuel, on a cooler track or
+  in another car, so you know which ones are worth chasing.
+- **Wheel tab: force feedback for Le Mans Ultimate (ALPHA).** Apex builds
+  the force feedback itself from LMU telemetry, with profiles, auto-tuning
+  and a hint on every slider. It is still an early alpha, so be careful:
+  switch it on with the car stationary and your hands off the wheel, turn
+  your base's maximum strength down in its own software for your first
+  runs, and keep the Output limit low (it starts at 30%). Switching it off,
+  or closing Apex, drops the force to zero straight away. LMU only: in any
+  other game it holds the force off. So far tried on a MOZA R9.
+- **The Peripherals tab: your rig as a gallery**, with a card for each
+  device and a page per device. It lists the sim hardware plugged into your
+  PC by name (MOZA, Fanatec, Asetek SimSports, Simucube and others) and
+  says what Apex can do with it. Apex only reads device names for this list
+  and never talks to a device it doesn't support.
+  - **Rev lights on your MOZA wheel, run by Apex:** a rev bar that fits
+    every car, a shift flash, a pattern on the pit limiter, and the whole
+    bar flashing for a blue flag, a yellow in your sector or the chequered
+    flag. The lights go dark the moment you change up (switch this off in
+    the Shift flash section if you prefer them to follow the revs down).
+    Click a light to change its colour and the point it comes on. Tested on
+    a MOZA R12 with a KS wheel. **Pit House:** Apex steps aside whenever
+    Pit House is open, so Pit House can always change your wheel and force
+    feedback settings; Apex takes the lights back a few seconds after you
+    quit it.
+  - **Fanatec rev lights (new).** Apex works out which rim is on your
+    Fanatec base and drives its lights: full-colour (Formula V2, F1 Esports
+    V2, Podium GT3 and similar), one-colour (BMW, RS, F1 IS) and the colour
+    stripe (CSL P1, WRC). Turn rev lights off in FanaLab and in the game so
+    they don't fight Apex. Not yet tried on every rim, so tell us how it
+    goes.
+  - **SimHub-compatible light bars.** Bars and strips running SimHub's
+    Arduino firmware work with Apex, with SimHub closed. Boards named for
+    SimHub connect by themselves; for others, close SimHub and press
+    **Find lights**. One light design fits any number of lights.
+  - **Bass shakers.** Gear-change thumps, kerbs (left and right if you have
+    a shaker each side), an engine hum, ABS, lock-ups, wheelspin and
+    impacts, each with its own switch, strength and **Feel it** button.
+  - **Pedal haptics.** Shakers on your brake and throttle: ABS pulses and
+    lock-up judder on the brake; traction control, wheelspin, the rev
+    limiter and gear changes on the throttle. One stereo amp can drive both.
+  - Shakers and pedal haptics never play on your Windows default output, so
+    nothing comes out of your speakers by mistake, and they go quiet in
+    menus, replays and (unless you change it) the pit lane. Motorised pedals
+    (MOZA mBooster, Simucube ActivePedal, Simagic, Fanatec ClubSport V3) are
+    named but left to their own apps.
 
 ### Fixed
 
-- **SimHub light bars kept dropping out (Peripherals tab, beta).** Some
-  bars showed Connected, then Problem a few seconds later, over and over,
-  with the lights only half working. Apex was waiting for a reply that not
-  every bar's firmware sends, and one lost update could leave the bar
-  ignoring everything after it until it reconnected. Apex now works with
-  either kind of firmware, recovers from a lost update by itself and
-  resends it, and only reports a problem when the bar has really stopped
-  answering.
-
-## 1.3.27-beta.7 — 2026-12-14
-
-Fanatec wheels on the Peripherals tab: listed by name, with rev lights on
-the rim driven live by Apex.
-
-### Added
-
-- **Fanatec rev lights (Peripherals tab, beta).** Apex now recognises
-  Fanatec wheelbases and pedals by model name, works out which rim is on the
-  base, and drives that rim's rev lights from the car: the full-colour lights
-  on rims like the Formula V2, F1 Esports V2 and Podium GT3 wheels, the
-  one-colour lights on the BMW, RS and F1 IS rims, and the colour stripe on
-  the CSL P1 and WRC rims. Hubs without lights of their own are listed but
-  left alone. Turn off rev lights in FanaLab and in the game so they don't
-  fight Apex; when Apex closes it switches the lights off and hands them
-  back. This is new and not yet tried on every rim, so tell us how it goes.
-
-## 1.3.27-beta.6 — 2026-12-14
-
-Asetek SimSports bases and wheels now show up by name on the Peripherals tab.
-
-### Added
-
-- **Asetek SimSports on the Peripherals device list.** Invicta, Forte and
-  La Prima wheelbases and the La Prima steering wheel are listed by model
-  name (Windows often just calls them a game controller), and other Asetek
-  SimSports kit is listed as an Asetek wheelbase, wheel or accessory instead
-  of an unknown USB device. Their lights are still run by Asetek RaceHub;
-  Apex can't drive them yet. Asetek PC liquid coolers, which share the same
-  maker id, stay hidden. (Beta.)
-
-## 1.3.27-beta.5 — 2026-12-14
-
-Pedal haptics: feel ABS, lock-ups and traction control through your pedals.
-
-### Added
-
-- **Pedal haptics (Peripherals tab, beta).** Fit a small shaker to your
-  brake and throttle pedals, plug them into a spare sound card or amp, and
-  Apex drives them from the car: the brake pulses when ABS is working and
-  judders when the fronts lock, and the throttle buzzes when traction
-  control cuts in, flutters on wheelspin, taps on the rev limiter and gives
-  one tap per gear change. Each effect has its own switch, strength and
-  Feel it button, with live meters while you drive. By default the brake
-  plays on the left channel and the throttle on the right, so one stereo
-  amp drives both; one shaker can play everything instead. Like the bass
-  shakers, it never plays on the Windows default output and goes quiet in
-  menus, replays and (unless you change it) the pit lane.
-- **Motorised pedals are named, not driven.** If you have a MOZA mBooster,
-  Simucube ActivePedal, Simagic haptic pedal or Fanatec ClubSport V3
-  plugged in, the pedal page says so and that its own app runs its motor.
-  Keep those effects on; pedal shakers set up in Apex play alongside them.
-
-## 1.3.27-beta.4 — 2026-12-14
-
-Two iRacing changes: the damage widget now shows what a hit is costing you
-in lap time, and the standings no longer leave a car stuck a lap ahead.
-
-### Added
-
-- **Damage & Repair in iRacing: how much the damage is costing you.**
-  iRacing doesn't say how damaged a car is, only that it needs a repair, so
-  the widget now measures it in lap time. From the moment iRacing first asks
-  for a repair, a new PACE LOST line compares your clean laps since the hit
-  with your clean laps before it, e.g. "+1.4 s/lap", amber under a second a
-  lap and red from there. It says "measuring" until your first clean lap
-  after the hit, "no loss" when the difference is too small to matter, and
-  it clears once the car is repaired. LAST HIT now also names the lap the
-  hit happened on. Laps with an off, a new incident, a caution or a pit
-  visit are left out on both sides. (iRacing, beta.)
-
-### Fixed
-
-- **iRacing standings: a car could sit a lap up for the rest of the race.**
-  After an odd lap-count blip (a pit stop or tow to the box can cause one),
-  Apex could keep a car a whole lap ahead of where iRacing has it, so you
-  showed P2 while leading on iRacing's own board. Apex now goes back to
-  iRacing's lap count after 30 seconds, so the order puts itself right.
-
-## 1.3.27-beta.3 — 2026-12-14
-
-Bass shakers in the Peripherals tab, SimHub-style light bars, and a new
-look for the tab: your rig as a gallery, with a page for each device.
-
-### Added
-
-- **Bass shakers (beta).** Apex now plays shaker effects from live
-  telemetry, with SimHub closed: a thump on each gear change, a buzz for
-  kerbs and rumble strips (on that side of the seat if you have a shaker
-  each side), an engine hum that rises with the revs, a pulse while ABS is
-  working, a judder when the fronts lock, a flutter for wheelspin, and a
-  knock for impacts. Switch each one on or off, set how strong it is, and
-  press **Feel it** to try it in the garage. Live meters show what every
-  effect is sending while you drive. Effects stop in the menus, in replays
-  and (unless you say otherwise) in the pit lane.
-- **Pick the sound output your shaker amp is on.** Apex never plays shaker
-  effects on your Windows default output, so nothing comes out of your
-  speakers or headset by mistake. If the amp's sound card is unplugged,
-  Apex says so and picks it up again when it's back.
-- **SimHub-compatible light bars.** Rev-light bars and strips running the
-  SimHub Arduino firmware now work with Apex, with SimHub closed. Boards
-  named for SimHub connect by themselves. For any other Arduino-type board,
-  close SimHub and press **Find lights** (or **Add a device**): Apex asks the
-  board what it is and remembers it if it answers. Your light design fits
-  any number of lights, so one design works on the wheel and on the bar.
-  "Stop using this light bar" forgets a board.
-
-### Changed
-
-- **The Peripherals tab is now a gallery of your rig**, like Overlays and
-  VR: a card for each device (showing its own lights), then a page per
-  device with the lights large on the left and the settings folded on the
-  right. Active pedals and wheel screens are shown as coming next.
-
-## 1.3.27-beta.2 — 2026-12-14
-
-A new Peripherals tab. Apex now drives the rev lights on a MOZA wheel
-itself, from live telemetry, so they work with Pit House closed.
-
-### Added
-
-- **Peripherals tab (beta): your MOZA wheel's lights, run by Apex.** With
-  Pit House closed the wheel's lights normally go dark, because nothing is
-  sending them telemetry. Close Pit House fully and Apex takes them over:
-  a rev bar that fits every car (each light comes on at a percentage of
-  the car's maximum RPM), a shift flash at the top, a pattern on the pit
-  limiter, and the whole bar flashing for a blue flag, a yellow in your
-  sector or the chequered flag. When Apex closes, your wheel gets its own
-  light settings back.
-- **Edit the lights to taste.** Click a light to change its colour and the
-  point it comes on, choose the shift flash point, and switch each flag on
-  or off with its own colour. "Show on the wheel" plays revs, shift, pit
-  limiter or a flag on the real wheel so you can see a change before you
-  drive, and "Find it on the wheel" lights just the one you picked.
-  Changes save as you go; "Reset to default" puts the green, yellow, red
-  and blue bar back.
-- **Detected devices.** The tab lists the sim hardware plugged into your
-  PC and whether Apex supports it yet. Apex only reads device names for
-  this list and never talks to a device it doesn't support. If yours isn't
-  supported, "Copy list" gives you the details to send us on Discord.
-  Tested on a MOZA R12 with a KS wheel. Other MOZA bases and wheels should
-  work the same way, so tell us if yours doesn't.
-
-## 1.3.27-beta.1 — 2026-12-14
-
-The beta moves above stable 1.3.26, which brings the new VR tab, partner
-skins and their designer, the Classic dash's readout switch and the MFD
-Screens fixes to everyone. RaceRoom, the iRacing work and everything else
-in the beta stay here, plus one fix for both.
-
-### Changed
-
-- **Beta reopened above stable 1.3.26.** Everything in 1.3.26 is in this
-  beta too.
-
-### Fixed
-
-- **ABS no longer jumps from 0 to 100 on the inputs widgets in iRacing and
-  RaceRoom.** Neither sim says how much ABS is taking off the brake, only
-  that it is working, so the ABS line went to full height every time it
-  came on, even under light braking. It now follows your brake pedal while
-  ABS is working, so the trace shows where ABS was active in each braking
-  zone. RaceRoom's traction control works the same way on the throttle.
+- **ABS no longer jumps from 0 to 100 on the inputs widgets in RaceRoom.**
+  The ABS line now follows your brake pedal while ABS is working, so the
+  trace shows where it was active in each braking zone. Traction control
+  works the same way on the throttle.
 
 ## 1.3.26 — 2026-12-14
 
