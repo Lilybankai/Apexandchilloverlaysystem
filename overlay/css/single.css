@@ -191,3 +191,22 @@ body {
 .single-page[data-text-zoom] #widget-mfd {
   width: calc((100vw - 12px) / var(--fs-zoom, 1));
 }
+
+/* =========================================================================
+ * FITTING THE TOWER TO THE SOURCE (js/single-fit.js)
+ *
+ * When the standings tower needs more width than the Browser Source has — a
+ * big Text size, or iRacing's extra columns — the script sets data-fit and
+ * --fit-scale on the mount, and the whole tower is drawn at that scale, which
+ * replaces the Text size zoom above (hence !important: that rule's :not()s
+ * outrank this one). Its width divides the scale back out, so the tower still
+ * ends exactly at the source's right edge with every column on screen,
+ * instead of the right-hand columns being cut off the stream.
+ * ========================================================================= */
+.single-page[data-fit] {
+  transform-origin: 0 0;
+  transform: scale(var(--fit-scale, 1)) !important;
+}
+.single-page[data-fit] #widget-standings {
+  width: calc((100vw - 12px) / var(--fit-scale, 1));
+}
