@@ -5,6 +5,20 @@
      app until it is renamed.
 -->
 
+## 1.3.29-beta.1 — 2026-12-18
+
+The beta moves above stable 1.3.28. Peripherals is back here on the beta,
+alongside iRacing.
+
+### Changed
+
+- **Beta reopened above stable 1.3.28.** Everything in 1.3.28 is in this
+  beta too, including the standings fitting their OBS source at larger text
+  sizes.
+- **The Peripherals tab is beta-only again.** Rev lights, SimHub bars, bass
+  shakers and pedal haptics carry on working for beta testers exactly as
+  before.
+
 ## 1.3.28 — 2026-12-18
 
 The standings fit their OBS source at any text size, and the Peripherals tab
