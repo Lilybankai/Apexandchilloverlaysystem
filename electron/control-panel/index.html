@@ -211,9 +211,10 @@
         <svg class="icon"><use href="#i-steering-wheel" /></svg><span class="tab__label">Wheel</span>
       </button>
       <!-- Wheel RPM lights, bass shakers, pedal haptics + detected sim
-           hardware (electron/peripherals/). On every channel since stable
-           1.3.27; every sim feeds the same frame, so no data-sims. -->
-      <button class="tab" type="button" data-tab="peripherals">
+           hardware (electron/peripherals/). Beta-only again from 1.3.28
+           (applyPeripheralsTabVisibility); every sim feeds the same frame,
+           so no data-sims. -->
+      <button class="tab" type="button" data-tab="peripherals" hidden>
         <svg class="icon"><use href="#i-shift-lights" /></svg><span class="tab__label">Peripherals</span>
       </button>
       <!-- Beta-channel feature for now: hidden until the update state says the
@@ -1300,7 +1301,7 @@
           <div class="ovg prg" id="pr-gallery">
             <div class="view__head">
               <div>
-                <h1 class="view__title">Peripherals</h1>
+                <h1 class="view__title">Peripherals <span class="chip" data-tone="warn">Beta</span></h1>
                 <p class="view__sub">
                   Everything on your rig that reacts to the car. Apex drives it straight from the sim,
                   so MOZA Pit House and SimHub can stay closed.

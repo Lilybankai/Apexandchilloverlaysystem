@@ -4,9 +4,11 @@
  * -----------------------------------------------------------------------------
  * Carl, 2026-12-17: stable now ships from the beta line. Opened to every
  * channel (sign-in / membership rules unchanged): the Wheel tab (LMU only),
- * Peripherals (lights, shakers, pedal haptics), Training mode and its widgets,
+ * Training mode and its widgets,
  * the Practice tab with the live practice coach, Review's lap coach + Show me,
  * and the fair-comparison chips on Review boards. Still beta: Fuel & Strategy,
+ * Peripherals (on stable in 1.3.27 only; beta again from 1.3.28, Carl
+ * 2026-12-18),
  * and ALL of iRacing — a stable install never offers it, and one that had it
  * chosen runs as LMU with the stored choice kept for a return to beta.
  *
@@ -204,7 +206,6 @@ check('Discord: the channel summary names offered sims only', /shownSimsOf\(ch\)
 // ── 5. The opened features ──────────────────────────────────────────────────
 console.log('\n5) Opened to stable');
 check('Wheel tab: visible, LMU only', /<button class="tab" type="button" data-tab="wheel" data-sims="lmu">/.test(HTML) && /data-view="wheel" data-sims="lmu"/.test(HTML));
-check('Peripherals tab: visible', /<button class="tab" type="button" data-tab="peripherals">/.test(HTML));
 check('Practice tab: visible in the coaching sims', /<button class="tab" type="button" data-tab="practice" data-sims="lmu r3e">/.test(HTML));
 check('Race/Training switch: not hidden, Training not disabled', /<div class="seg" id="mode-seg" data-sims="lmu r3e"\s*\n/.test(HTML) && /data-mode="training">/.test(HTML) && !/data-mode="training" disabled/.test(HTML));
 check('footer mode text: not hidden', /foot__mode foot__hide-sm" data-sims="lmu r3e">/.test(HTML));
@@ -212,17 +213,16 @@ for (const id of ['eng-live-coach-field', 'eng-live-coach-approach-field', 'eng-
   check(`${id}: not hidden`, new RegExp(`id="${id}" data-sims="lmu r3e">`).test(HTML));
 }
 check('Training tab still waits for Training mode', /data-tab="training"[^>]*hidden/.test(HTML) && /function applyTrainingVisibility\(\) \{\s*const on = panelMode === 'training';/.test(PANEL));
-check('no beta gate left on Wheel / Peripherals / Practice in the panel',
-  !/applyWheelTabVisibility\(|applyPeripheralsTabVisibility\(|applyPracticeTabVisibility\(/.test(PANEL));
+check('no beta gate left on Wheel / Practice in the panel',
+  !/applyWheelTabVisibility\(|applyPracticeTabVisibility\(/.test(PANEL));
 check('no beta gate left on Training mode', !/followingBeta/.test(fnSource(PANEL, 'applyTrainingVisibility')) && !/followingBeta/.test(fnSource(PANEL, 'setMode')) && !/followingBeta/.test(fnSource(PANEL, 'adoptTrainingMode')));
 check('Fuel keeps its beta gate', /function applyFuelTabVisibility\(\)[\s\S]{0,400}followingBeta/.test(PANEL));
-check('Peripherals: no Beta chip', !/Peripherals <span class="chip"[^>]*>Beta/.test(HTML));
 const COACH = require('../electron/control-panel/review-coach.js');
 check('Review lap coach: a stable driver gets it', COACH.allowed({ followingBeta: false, hasApi: true, sessionType: 'Race' }));
 check('Review fair chips: no channel check', /const fair = window\.FairChips \?/.test(read('electron', 'control-panel', 'review-panel.js')));
 const CAT = require('../electron/control-panel/feature-catalog.js');
 const tab = (id) => CAT.TABS.find((t) => t.id === id) || {};
-for (const id of ['wheel', 'peripherals', 'training', 'practice']) check(`catalog: tab ${id} not gated`, !tab(id).gated);
+for (const id of ['wheel', 'training', 'practice']) check(`catalog: tab ${id} not gated`, !tab(id).gated);
 check('catalog: Fuel still gated beta', tab('fuel').gated === 'beta');
 check('catalog: iRacing\'s board gated beta, with its actions', tab('iracingboard').gated === 'beta' &&
   CAT.ACTIONS.filter((x) => x.tab === 'iracingboard').every((x) => x.gated === 'beta'));
@@ -230,11 +230,21 @@ for (const slug of ['action:review.coach', 'action:review.showme']) {
   const a = CAT.ACTIONS.find((x) => x.slug === slug) || {};
   check(`catalog: ${slug} not gated, no "(beta)"`, !a.gated && !/beta/i.test(a.label || ''));
 }
-check('main: Peripherals + haptics need sign-in + membership, no channel',
-  (MAIN.match(/allowed: \(\) => authService\.stateForUi\(\)\.signedIn && billingService\.entitledNow\(\)/g) || []).length >= 2);
 const WHEEL = require('../electron/wheel.js');
 check('Wheel (MyFFB) allowed on a stable 1.3.27', WHEEL.wheelOnThisChannel({ updateChannel: 'stable' }, '1.3.27') === true);
-check('Peripherals unavailable text: membership, not beta', /Sign in/.test(require('../electron/control-panel/peripherals-logic.js').statusView({ available: false }).unavailable));
+
+// ── 5b. Peripherals: back to beta (Carl, 2026-12-18) ─────────────────────────
+console.log('\n5b) Peripherals beta-only again');
+check('Peripherals tab: hidden until the channel is known', /<button class="tab" type="button" data-tab="peripherals" hidden>/.test(HTML));
+check('Peripherals tab: shown only when following beta', /function applyPeripheralsTabVisibility\(\) \{[\s\S]{0,200}tab\.hidden = !followingBeta/.test(PANEL));
+check('Peripherals tab: re-checked when the update state arrives', /applyFuelTabVisibility\(\);\s*applyPeripheralsTabVisibility\(\);/.test(PANEL));
+check('Peripherals: Beta chip back', /Peripherals <span class="chip"[^>]*>Beta/.test(HTML));
+check('catalog: Peripherals gated beta', tab('peripherals').gated === 'beta');
+check('main: peripheralsOnThisChannel is the beta rule', /function peripheralsOnThisChannel\(settings\) \{[\s\S]{0,200}overlayOnThisChannel\(settings, \{ gated: 'beta' \}\)/.test(MAIN));
+check('main: lights, shakers and pedals all check the channel, sign-in and membership',
+  (MAIN.match(/allowed: \(settings\) =>\s*peripheralsOnThisChannel\(settings \|\| loadSettings\(\)\) &&\s*authService\.stateForUi\(\)\.signedIn &&\s*billingService\.entitledNow\(\)/g) || []).length === 2);
+check('Wheel (MyFFB) keeps no channel gate', /const wheelService[\s\S]{0,600}allowed: \(\) => authService\.stateForUi\(\)\.signedIn && billingService\.entitledNow\(\)/.test(MAIN));
+check('Peripherals unavailable text names beta', /beta channel/.test(require('../electron/control-panel/peripherals-logic.js').statusView({ available: false }).unavailable));
 
 // ── 6. Beta unchanged ──────────────────────────────────────────────────────
 console.log('\n6) Beta unchanged');

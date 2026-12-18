@@ -1,5 +1,5 @@
 /* =========================================================================
- * peripherals-panel.js — the Peripherals tab
+ * peripherals-panel.js — the Peripherals tab (beta)
  * -------------------------------------------------------------------------
  * Built like the Overlays and VR tabs: a GALLERY of the devices on the rig
  * (light devices Apex drives, bass shakers, pedal haptics, and wheel screens

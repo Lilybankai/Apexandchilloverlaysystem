@@ -35,7 +35,7 @@
     const s = state || {};
     if (!s.available) {
       return {
-        unavailable: 'Sign in with an active membership to use Peripherals.',
+        unavailable: 'Peripherals is a beta feature. Switch Updates to the beta channel in Settings, and sign in with an active membership, to use it.',
         chip: { text: 'Off', tone: 'muted' }, line: '', banner: '',
       };
     }

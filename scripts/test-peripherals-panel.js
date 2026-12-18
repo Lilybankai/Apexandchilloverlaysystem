@@ -23,7 +23,7 @@ const st = (o) => Object.assign({ available: true, enabled: true, devices: [], c
 console.log('\n1) status words');
 {
   const off = L.statusView(st({ available: false }));
-  check('unavailable (signed out / not entitled): says sign in, no beta hint', /Sign in/.test(off.unavailable) && !/beta/i.test(off.unavailable));
+  check('unavailable: the beta hint and sign-in (beta-only again from 1.3.28)', /beta channel/.test(off.unavailable) && /sign in/i.test(off.unavailable));
   const drv = L.statusView(st({ connection: { state: 'connected' }, reason: 'shift' }));
   check('driving: ok chip + what the lights show', drv.chip.tone === 'ok' && /shift/.test(drv.line), drv.line);
   const noFeed = L.statusView(st({ connection: { state: 'connected' }, telemetry: false }));
@@ -166,7 +166,7 @@ function fakeBridge(state, profile, shakers, pedals) {
     const b = fakeBridge(st({ available: false }), PROFILE);
     const r = boot({ bridge: b });
     await sleep(20);
-    check('not allowed: body hidden, sign-in text', !r.error && r.ids['pr-body'].hidden && /Sign in/.test(r.ids['pr-unavail-text'].textContent));
+    check('not allowed: body hidden, beta text', !r.error && r.ids['pr-body'].hidden && /beta/.test(r.ids['pr-unavail-text'].textContent));
   }
   {
     const b = fakeBridge(st({ available: true }), PROFILE);
@@ -417,13 +417,13 @@ function fakeBridge(state, profile, shakers, pedals) {
     check('loadSettings keeps peripherals', /peripherals: peripherals\.normalizeSettings\(stored\.peripherals\)/.test(main));
     check('saveSettings re-syncs the gate', /peripheralsService\.sync\(settings\)/.test(main));
     check('auth/billing pushes re-sync the gate', /function syncWheelGate\(\)[\s\S]{0,300}peripheralsService\.sync\(\)/.test(main));
-    check('gate = signed in + entitled, no channel (stable since 1.3.27)', /const peripheralsService = [\s\S]{0,300}allowed: \(\) => authService\.stateForUi\(\)\.signedIn && billingService\.entitledNow\(\)/.test(main));
-    check('haptics: the same gate, no channel', /createShakerService\([\s\S]{0,1600}allowed: \(\) => authService\.stateForUi\(\)\.signedIn && billingService\.entitledNow\(\)/.test(main) && !/wheelOnThisChannel/.test(main));
+    check('gate = beta channel + signed in + entitled', /const peripheralsService = [\s\S]{0,300}allowed: \(settings\) =>\s*peripheralsOnThisChannel\([\s\S]{0,120}signedIn &&\s*billingService\.entitledNow\(\)/.test(main));
+    check('haptics: the same gate', /createShakerService\([\s\S]{0,1600}allowed: \(settings\) =>\s*peripheralsOnThisChannel\(/.test(main));
     check('server start hands over the WS port', /connectStatusFeed\(config\.httpPort, config\.wsPath\);[\s\S]{0,300}peripheralsService\.setTelemetryPort\(config\.httpPort, config\.wsPath\)/.test(main));
     check('server stop drops it', /disconnectStatusFeed\(\);\s*try {\s*peripheralsService\.setTelemetryPort\(null\)/.test(main));
     check('IPC + quit hold registered', /peripheralsService\.registerIpc\(ipcMain\)/.test(main) && /peripheralsService\.installQuitHooks\(app\)/.test(main));
-    check('rail button visible on every channel, no data-sims', /<button class="tab" type="button" data-tab="peripherals">/.test(html));
-    check('no Beta chip on the page title', !/Peripherals <span class="chip"[^>]*>Beta/.test(html));
+    check('rail button hidden, no data-sims', /<button class="tab" type="button" data-tab="peripherals" hidden>/.test(html));
+    check('Beta chip on the page title', /Peripherals <span class="chip"[^>]*>Beta/.test(html));
     check('scripts load in order after wheel', /wheel-panel\.js"><\/script>[\s\S]{0,300}peripherals-logic\.js"><\/script>\s*<script src="\.\.\/peripherals\/shakerEngine\.js"><\/script>\s*<script src="\.\.\/peripherals\/pedalEngine\.js"><\/script>\s*<script src="peripherals-panel\.js">/.test(html));
     check('both haptic services built', /const hapticServices = \[shakerService, pedalService\]/.test(main) && /createHapticService\('shakers'\)/.test(main) && /createHapticService\('pedals'\)/.test(main));
     check('haptic services wired: settings, telemetry, IPC, closed with the main window', /for \(const h of hapticServices\) h\.sync\(settings\)/.test(main) && /for \(const h of hapticServices\) h\.setTelemetryPort\(config\.httpPort, config\.wsPath\)/.test(main) && /for \(const h of hapticServices\) h\.setTelemetryPort\(null\)/.test(main) && /for \(const h of hapticServices\) h\.registerIpc\(ipcMain\)/.test(main) && /mainWindow\.on\('closed'[\s\S]{0,600}for \(const h of hapticServices\) \{ try \{ h\.close\(\)/.test(main));
@@ -433,7 +433,8 @@ function fakeBridge(state, profile, shakers, pedals) {
     const synthHtml = fs.readFileSync(path.join(ROOT, 'electron', 'shakers', 'shakers.html'), 'utf8');
     check('synth page loads both engines, shaker first', /shakerEngine\.js"><\/script>\s*<script src="\.\.\/peripherals\/pedalEngine\.js"><\/script>\s*<script src="shakers-window\.js">/.test(synthHtml));
     check('stylesheet linked', /href="peripherals-panel\.css"/.test(html));
-    check('no channel gate on the tab any more', !/function applyPeripheralsTabVisibility\(/.test(cp) && !/applyPeripheralsTabVisibility\(\)/.test(cp));
+    check('tab hidden off beta, and leaves if open', /function applyPeripheralsTabVisibility\(\)[\s\S]{0,400}showView\('dashboard'\)/.test(cp));
+    check('gate applied with Fuel\'s', /applyFuelTabVisibility\(\);\s*applyPeripheralsTabVisibility\(\);/.test(cp));
     check('router shows/hides the page', /window\.apexPeripherals\?\.shown\(\)/.test(cp) && /window\.apexPeripherals\?\.hidden\(\)/.test(cp));
     const svc = fs.readFileSync(path.join(ROOT, 'electron', 'peripherals', 'service.js'), 'utf8');
     const wk = fs.readFileSync(path.join(ROOT, 'electron', 'peripherals', 'peripheralsWorker.js'), 'utf8');

@@ -80,7 +80,7 @@ const { watchingAnotherCar, scoresReferencePace, engineerSim } = require('./sim-
 const SIM_FACTS = require('./control-panel/sims.js');
 // The Wheel tab's force feedback (LMU only): MyFFB.exe as a child process.
 const wheelFfb = require('./wheel');
-// The Peripherals tab: wheel RPM lights driven live by Apex, with Pit
+// The Peripherals tab (beta): wheel RPM lights driven live by Apex, with Pit
 // House closed. Hardware + the 30 Hz light loop live in a worker thread.
 const peripherals = require('./peripherals/service');
 // Bass shakers: a hidden synth window plays effects on the sound card the
@@ -3391,15 +3391,23 @@ const vrOverlay = new VrOverlay({
 
 /**
  * The Peripherals tab: detects sim hardware and drives a MOZA wheel's RPM
- * lights live while Pit House is closed. On every channel since stable
- * 1.3.27 (beta-only from 1.3.27-beta.2), behind the signed-in + entitled
- * gate. All hardware work and the 30 Hz light loop run in
+ * lights live while Pit House is closed. Beta channel only (it was on
+ * stable in 1.3.27 alone), behind the signed-in + entitled gate. All hardware work and the 30 Hz light loop run in
  * electron/peripherals/peripheralsWorker.js.
  */
+function peripheralsOnThisChannel(settings) {
+  // Beta-only again from 1.3.28 (Carl, 2026-12-18): stable had it in 1.3.27
+  // alone. The beta channel, or a beta build: the same rule as Fuel.
+  return overlayOnThisChannel(settings, { gated: 'beta' });
+}
+
 const peripheralsService = peripherals.createPeripheralsService({
   getSettings: () => loadSettings().peripherals,
   saveSettings: (slice) => saveSettings({ ...loadSettings(), peripherals: slice }),
-  allowed: () => authService.stateForUi().signedIn && billingService.entitledNow(),
+  allowed: (settings) =>
+    peripheralsOnThisChannel(settings || loadSettings()) &&
+    authService.stateForUi().signedIn &&
+    billingService.entitledNow(),
   log: (line) => console.log(line),
   onChange: (state) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('peripherals:state', state);
@@ -3441,7 +3449,10 @@ function createHapticService(rig) {
     },
     getSettings: () => loadSettings()[rig],
     saveSettings: (slice) => saveSettings({ ...loadSettings(), [rig]: slice }),
-    allowed: () => authService.stateForUi().signedIn && billingService.entitledNow(),
+    allowed: (settings) =>
+      peripheralsOnThisChannel(settings || loadSettings()) &&
+      authService.stateForUi().signedIn &&
+      billingService.entitledNow(),
     log: (line) => console.log(line),
     onChange: (state) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(`${rig}:state`, state);

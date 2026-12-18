@@ -7787,6 +7787,20 @@
    * `followingBeta` signal the Updates card uses. If it disappears from under
    * someone mid-visit, they land on Dashboard rather than a blank view.
    */
+  /**
+   * The Peripherals tab is beta-only again from 1.3.28 (Carl, 2026-12-18).
+   * Main's services refuse off beta too (peripheralsOnThisChannel), so
+   * hiding the tab is not the only guard.
+   */
+  function applyPeripheralsTabVisibility() {
+    const tab = tabButtons.find((t) => t.dataset.tab === 'peripherals');
+    if (tab) tab.hidden = !followingBeta;
+    if (!followingBeta) {
+      const v = views.find((x) => x.dataset.view === 'peripherals');
+      if (v && v.getAttribute('data-active') === 'true') showView('dashboard');
+    }
+  }
+
   function applyFuelTabVisibility() {
     const tab = tabButtons.find((t) => t.dataset.tab === 'fuel');
     if (tab) tab.hidden = !followingBeta;
@@ -9695,6 +9709,7 @@
     updateStateSeen = true;
     applyUpdatesCardVisibility();
     applyFuelTabVisibility();
+    applyPeripheralsTabVisibility();
     // Review is told too; nothing there is beta-only since 1.3.27.
     window.apexFollowingBeta = followingBeta;
     window.apexReview?.setBeta?.(followingBeta);

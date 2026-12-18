@@ -54,9 +54,10 @@
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'engineer', label: 'Race Engineer' },
     { id: 'setups', label: 'Setups' },
-    // Wheel, Peripherals, Training and Practice: beta-gated until stable 1.3.27.
+    // Wheel, Training and Practice: beta-gated until stable 1.3.27.
+    // Peripherals: on stable in 1.3.27 only, beta-gated again from 1.3.28.
     { id: 'wheel', label: 'Wheel (force feedback, LMU)' },
-    { id: 'peripherals', label: 'Peripherals (lights, shakers, pedals)' },
+    { id: 'peripherals', label: 'Peripherals (lights, shakers, pedals)', gated: 'beta' },
     { id: 'fuel', label: 'Fuel & Strategy', gated: 'beta' },
     { id: 'training', label: 'Training (Ghost HUD)' },
     { id: 'team', label: 'Team' },
