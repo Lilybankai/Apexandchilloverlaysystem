@@ -5,35 +5,31 @@
      app until it is renamed.
 -->
 
-## 1.3.28-beta.1 — 2026-12-17
+## 1.3.28 — 2026-12-18
 
-The beta reopens above stable 1.3.27, which brings RaceRoom, Training,
-Practice, the lap coach, the Wheel tab and the Peripherals tab to everyone.
-iRacing stays here on the beta, with three fixes to its standings.
+The standings fit their OBS source at any text size, and the Peripherals tab
+goes back to the beta for now.
 
 ### Changed
 
-- **Beta reopened above stable 1.3.27.** Everything in 1.3.27 is in this
-  beta too.
-- **The Wheel tab is Le Mans Ultimate only.** Its iRacing force feedback
-  has been removed. Apex now only holds your wheel while LMU is running,
-  so iRacing uses its own force feedback with Apex open: switch iRacing's
-  force feedback back on for your wheel if you turned it off for Apex.
+- **Peripherals is a beta feature again.** The Peripherals tab (rev lights,
+  SimHub bars, bass shakers and pedal haptics) is back on the beta channel
+  while it gets more testing on real hardware. To keep using it, switch
+  Updates to the beta channel in Settings. Your Peripherals settings are
+  kept.
 
 ### Fixed
 
-- **iRacing practice: everyone's lap times show.** In a busy practice the
-  standings showed "—" for every car but yours, because iRacing blanks the
-  live times of cars sitting in the garage. Apex now takes those cars'
-  times from the session results, so LAST, BEST and the gaps fill in, and
-  the fastest-lap banner names the real fastest driver.
-- **iRacing AI races look tidy.** The empty "■ —" row above the field is
-  gone, the banner reads FASTEST LAP, and AI drivers no longer wear an
-  "R 0.00" licence badge.
-- **Licence badges line up.** The grade sits in the middle of the badge,
-  every badge is the same width so the names start in a straight line,
-  there's a little more room before the name, and a Pro licence reads
-  "P 4.99" instead of being cut off.
+- **The standings fit their OBS source when you raise the text size.** A
+  larger text size made the standings wider than the Browser Source, so OBS
+  cut off the right-hand columns, and a full field was cut through the
+  middle of a row at the bottom. The standings now shrink just enough to
+  keep every column in the source, and the list ends on a whole driver row.
+  For bigger text on stream, make the source wider in OBS: the standings'
+  page in the Overlays tab shows the width it needs.
+- **Licence badges line up.** The grade sits in the middle of the badge at
+  every text size, and every badge is the same width so the names start in
+  a straight line.
 
 ## 1.3.27 — 2026-12-17
 
