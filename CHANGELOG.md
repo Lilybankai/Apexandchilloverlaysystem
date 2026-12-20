@@ -17,6 +17,16 @@
   and an arrow marks the side the last hard hit came from, worked out from
   how the car was thrown. The list view's LAST HIT line now names the side
   too, for example "front-left · 8s ago".
+
+### Fixed
+
+- **The engineer hears you on Windows in any language.** On a PC set to a
+  language other than English (Hungarian, for example), the engineer could
+  not hear you unless you switched all of Windows to English and restarted.
+  It now always listens in English, whatever language Windows is in, so
+  your display language and keyboard can stay as they are. If Windows has
+  no speech recognition installed at all, the Engineer tab says how to add
+  it.
 -->
 
 ## 1.3.29-beta.1 — 2026-12-18
