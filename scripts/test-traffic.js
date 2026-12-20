@@ -9,7 +9,8 @@
  *   node scripts/test-traffic.js
  *       The unit suite: synthetic frame sequences through the real
  *       EngineerTriggers + phrasebook. A steady approach fires once, at the
- *       right time, with the right number; noise, pit cars, same-class cars, a
+ *       right time, speaking the car's measured GAP (never a countdown — see
+ *       section 13 for why); noise, pit cars, same-class cars, a
  *       start/finish wrap, a car already alongside, and a blue-flag car never
  *       produce a (second) call.
  *
@@ -118,18 +119,24 @@ function seq(t0, t1, mk) {
   return out;
 }
 
-/** The number spoken in a traffic line. */
-const spokenSecs = (line) => {
-  const m = /about (\d+)/.exec(line || '');
-  return m ? Number(m[1]) : null;
+/** The gap spoken in a traffic line, seconds ("about a second and a half" → 1.5). */
+const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+const spokenGap = (line) => {
+  const m = /about (a second and a half|a second|(\w+) and a half seconds|(\w+) seconds)/.exec(line || '');
+  if (!m) return null;
+  if (m[1] === 'a second') return 1;
+  if (m[1] === 'a second and a half') return 1.5;
+  return m[2] ? NUM[m[2]] + 0.5 : NUM[m[3]];
 };
+/** What 1.3.29 spoke for the same cue: the countdown, coalesce and speech lead off. */
+const oldCountdown = (cue) => Math.round((cue.triggers[0].facts.contactAtMs - cue.atMs) / 1000 - T.SPEECH_LEAD_SEC);
 const words = (line) => line.replace(/—/g, ' ').split(/\s+/).filter(Boolean).length;
 
 /* -------------------------------------------------------------------------- */
 /*  1) A steady approach fires once, at the right time, with the right number  */
 /* -------------------------------------------------------------------------- */
 
-console.log('\n1) Steady approaches — one call, the right number');
+console.log('\n1) Steady approaches — one call, the gap as it is when heard');
 
 {
   // A Hypercar (88 s) reeling in a GT3 player (100 s): 0.12 s/s, from 5 s back.
@@ -148,12 +155,12 @@ console.log('\n1) Steady approaches — one call, the right number');
     check('…emitted inside the window (after the coalesce)',
       trueTtc >= T.CALL_MIN_TTC_SEC - 1.6 && trueTtc <= T.CALL_MAX_TTC_SEC, trueTtc.toFixed(1));
     const line = phraseForCue(c.cue, c.frame, 0);
-    const n = spokenSecs(line);
-    const heard = trueTtc - T.SPEECH_LEAD_SEC;
-    check('…and the number is right when it is heard (±1 s)', n !== null && Math.abs(n - heard) <= 1,
-      `${line} | true ${heard.toFixed(1)} s`);
-    check('…in the class drivers use, as time-to-contact, never a gap',
-      /^Hypercar behind, with you in about \d+ seconds\.$/.test(line), line);
+    const n = spokenGap(line);
+    const heardGap = gapAt(emitT + T.SPEECH_LEAD_SEC);
+    check('…and the gap spoken is the gap when it is heard (±0.3 s)', n !== null && Math.abs(n - heardGap) <= 0.3,
+      `${line} | true ${heardGap.toFixed(2)} s`);
+    check('…in the class drivers use, as a gap, never a countdown',
+      /^Hypercar behind, about [a-z ]+ back, closing\.$/.test(line) && !/with you in|\d/.test(line), line);
     check('…facts carry the slot and the contact moment',
       c.cue.triggers[0].facts.slots === '7' && typeof c.cue.triggers[0].facts.contactAtMs === 'number',
       JSON.stringify(c.cue.triggers[0].facts));
@@ -170,7 +177,7 @@ console.log('\n1) Steady approaches — one call, the right number');
   const traffic = r.cues.filter((c) => c.cue.kind === 'trafficAhead');
   check('slower-class traffic ahead is called exactly once', traffic.length === 1, r.kinds().join() || 'none');
   const line = traffic[0] && phraseForCue(traffic[0].cue, traffic[0].frame, 0);
-  check('…"GT3 ahead, you\'ll be on it in about N seconds."', /^GT3 ahead, you'll be on it in about \d+ seconds\.$/.test(line || ''), line);
+  check('…"GT3 ahead, about <gap> up the road."', /^GT3 ahead, about [a-z ]+ up the road\.$/.test(line || ''), line);
 }
 
 {
@@ -337,8 +344,8 @@ console.log('\n5) Cars close together are one line');
   const line = c && phraseForCue(c.cue, c.frame, 0);
   check('…naming both', c && c.cue.triggers[0].facts.count === 2 && c.cue.triggers[0].facts.slots === '9,10',
     c && JSON.stringify(c.cue.triggers[0].facts));
-  check('…"Two GT3s ahead, you\'ll be on them in about N seconds."',
-    /^Two GT3s ahead, you'll be on them in about \d+ seconds\.$/.test(line || ''), line);
+  check('…"Two GT3s ahead, first about <gap> away."',
+    /^Two GT3s ahead, first about [a-z ]+ away\.$/.test(line || ''), line);
 }
 
 {
@@ -373,11 +380,18 @@ console.log('\n6) A car the radar already shows is never called');
 }
 {
   // A cue phrased after the car has drawn alongside says nothing.
-  const facts = { count: 1, carClass: 'HYPERCAR', contactAtMs: 20_000, slots: '7', fast: false };
+  const facts = { count: 1, carClass: 'HYPERCAR', contactAtMs: 20_000, slots: '7', fast: false,
+    gapSec: 1.7, gapAtMs: 10_000, rate: 0.12, gapTrue: true };
+  check('(the same cue with no radar blip does speak)', !!T.trafficSentence('trafficBehind', facts, 10_000, 0));
   const late = T.trafficSentence('trafficBehind', facts, 10_000, 0, [{ slotId: 7, longitudinalM: -3, alongside: true }]);
   check('…and the phrase layer re-checks the radar before speaking', late === null, String(late));
   const stale = T.trafficSentence('trafficBehind', facts, 16_000, 0);
-  check('a countdown held until it is stale is dropped, not spoken late', stale === null, String(stale));
+  check('a cue held until the car is in the mirror is dropped, not spoken late', stale === null, String(stale));
+  const ancient = T.trafficSentence('trafficBehind', { ...facts, rate: 0.01 }, 16_000, 0);
+  check('…and a gap is never carried forward more than a few seconds', ancient === null, String(ancient));
+  const untimed = T.trafficSentence('trafficBehind', { ...facts, gapTrue: false }, 10_000, 0);
+  check('a road-distance gap (lapped car, no lap clock yet) is never read out', untimed === 'Hypercar behind, closing.', String(untimed));
+  check('a cue with no gap at all says nothing', T.trafficSentence('trafficBehind', { count: 1, carClass: 'HYPERCAR', contactAtMs: 20_000, slots: '7' }, 10_000, 0) === null);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -474,10 +488,10 @@ console.log('\n8) Location — only when it cannot be wrong');
 /*  9) Words                                                                   */
 /* -------------------------------------------------------------------------- */
 
-console.log('\n9) Short lines, the classes drivers say, a number that means time');
+console.log('\n9) Short lines, the classes drivers say, a gap in half seconds');
 
 {
-  const base = { contactAtMs: 9000, slots: '7', fast: false };
+  const base = { contactAtMs: 9000, slots: '7', fast: false, gapSec: 2.75, gapAtMs: 0, rate: 0.12, gapTrue: true };
   const cases = [
     ['trafficBehind', { ...base, count: 1, carClass: 'HYPERCAR' }],
     ['trafficBehind', { ...base, count: 1, carClass: 'LMP2_ELMS', fast: true }],
@@ -496,19 +510,23 @@ console.log('\n9) Short lines, the classes drivers say, a number that means time
       const line = T.trafficSentence(kind, facts, 0, v);
       const w = line ? words(line) : 99;
       if (w > worst) { worst = w; worstLine = line; }
-      if (!line || !/about \d+/.test(line) || /\bgap\b|back\b/.test(line)) allOk = false;
+      if (!line || spokenGap(line) !== 2.5 || /with you in|you'll be on|\d/.test(line.replace(/GT3|LMP2/g, ''))) allOk = false;
     }
   }
-  check('every variant speaks "about N" and never a gap', allOk);
-  check('every variant is ≤ 11 words', worst <= 11, `${worst}: ${worstLine}`);
+  check('every variant speaks the gap ("about two and a half seconds"), never a countdown', allOk);
+  check('every variant is ≤ 12 words, even with the longest gap', worst <= 12, `${worst}: ${worstLine}`);
   check('Hypercar / LMP2 / GT3 as drivers say them',
     /^Hypercar/.test(T.trafficSentence('trafficBehind', cases[0][1], 0, 0)) &&
       /^LMP2 /.test(T.trafficSentence('trafficBehind', cases[1][1], 0, 0)) &&
       /^Three GT3s/.test(T.trafficSentence('trafficAhead', cases[6][1], 0, 0)),
     T.trafficSentence('trafficBehind', cases[1][1], 0, 0));
-  check('the number is whole seconds, the speech lead already taken off',
-    spokenSecs(T.trafficSentence('trafficAhead', { ...base, count: 1, carClass: 'GT3', contactAtMs: 8400 }, 0, 0)) === 6,
-    T.trafficSentence('trafficAhead', { ...base, count: 1, carClass: 'GT3', contactAtMs: 8400 }, 0, 0));
+  check('the gap is carried forward over the speech lead, to the half second',
+    spokenGap(T.trafficSentence('trafficAhead', { ...base, count: 1, carClass: 'GT3', gapSec: 2.0, rate: 0.2 }, 500, 0)) === 1.5,
+    T.trafficSentence('trafficAhead', { ...base, count: 1, carClass: 'GT3', gapSec: 2.0, rate: 0.2 }, 500, 0));
+  check('half seconds as the radio says them',
+    T.spokenHalfSeconds(0.8) === 'a second' && T.spokenHalfSeconds(1.4) === 'a second and a half' &&
+      T.spokenHalfSeconds(2.1) === 'two seconds' && T.spokenHalfSeconds(2.6) === 'two and a half seconds',
+    [0.8, 1.4, 2.1, 2.6].map(T.spokenHalfSeconds).join(' | '));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -632,7 +650,7 @@ function profileRace(withFractions) {
 /*  12) The voice side: preset tier and a short hold                           */
 /* -------------------------------------------------------------------------- */
 
-console.log('\n12) electron/engineer.js — Standard tier, and a countdown never waits long');
+console.log('\n12) electron/engineer.js — Standard tier, and a traffic line never waits long');
 
 {
   const os = require('node:os');
@@ -649,7 +667,7 @@ console.log('\n12) electron/engineer.js — Standard tier, and a countdown never
   };
   const cue = (kind) => ({
     atMs: 0, kind, line: kind,
-    triggers: [{ kind, atMs: 0, priority: 46, detail: kind, facts: { count: 1, carClass: 'HYPERCAR', contactAtMs: 9000, slots: '7', fast: false } }],
+    triggers: [{ kind, atMs: 0, priority: 46, detail: kind, facts: { count: 1, carClass: 'HYPERCAR', contactAtMs: 9000, slots: '7', fast: false, gapSec: 1.8, gapAtMs: -1500, rate: 0.12, gapTrue: true } }],
     context: { sessionType: 'race', phase: 'green', flag: 'green', track: 'T', position: 7, classPosition: 3, carClass: 'GT3', numCars: 10, currentLap: 4, lapsRemaining: 10 },
   });
   const e = rig('essential');
@@ -657,12 +675,158 @@ console.log('\n12) electron/engineer.js — Standard tier, and a countdown never
   check('Essential preset: timed traffic stays quiet', e.spoken.length === 0, e.spoken.join('|'));
   const s = rig('standard');
   s.svc.onCue(cue('trafficBehind'), s.svc.lastFrame);
-  check('Standard preset: it speaks', s.spoken.length === 1 && /^Hypercar behind, with you in about 7 seconds\.$/.test(s.spoken[0]), s.spoken.join('|'));
+  check('Standard preset: it speaks', s.spoken.length === 1 && /^Hypercar behind, about a second and a half back, closing\.$/.test(s.spoken[0]), s.spoken.join('|'));
   const h = rig('standard');
   h.svc.audioInFlight = 1;
   h.svc.onCue(cue('trafficAhead'), h.svc.lastFrame);
   const wait = h.svc.heldReadout ? h.svc.heldReadout.expiresAt - Date.now() : -1;
-  check('a held countdown expires in under a second (not the usual 4 s)', wait > 0 && wait <= 800, `${wait} ms`);
+  check('a held traffic line expires in under a second (not the usual 4 s)', wait > 0 && wait <= 800, `${wait} ms`);
+}
+
+/* -------------------------------------------------------------------------- */
+/*  13) Two classes with their OWN speed profiles: why the line is a gap       */
+/* -------------------------------------------------------------------------- */
+
+console.log('\n13) A Hypercar and a GT3 on their own speed profiles — the gap, not a countdown');
+
+/**
+ * The owner's report on 1.3.29: "when engineer says car behind within 6
+ * seconds its almost always wrong, they're often within a second or 2".
+ *
+ * Every approach above closes at a constant rate. A real faster class does
+ * not: it has more top speed, brakes later and carries a little more through
+ * the corners, so on the slower car's lap clock it closes a few percent in a
+ * corner, ~20% down a straight and most of a second in one go where the
+ * slower car is already braking. This builds the two profiles from one corner
+ * list (top speed, braking, traction and corner speed per class), runs the
+ * approach from many starting gaps so contact lands all round the lap, and
+ * drives the real trigger layer + phrasebook on lap fractions, as LMU does.
+ *
+ * Returned per call: what 1.3.29 would have SAID (the countdown), the true
+ * time from hearing it until the car is at CONTACT_GAP_SEC, the true interval
+ * when the words land, and the line spoken now.
+ */
+function twoClassApproaches(playerIs, runs) {
+  const L = 5500;
+  const CORNERS = [[700, 25, 50], [1500, 45, 70], [2100, 30, 50], [3400, 22, 40], [3900, 55, 80], [4500, 38, 60], [5100, 28, 50]];
+  const profile = (hyp) => {
+    const vmax = hyp ? 92 : 75; // 330 / 270 km/h
+    const brake = hyp ? 21 : 15; // m/s²
+    const a0 = hyp ? 11 : 7.5;
+    const cap = new Float64Array(L).fill(vmax);
+    for (const [x0, v0, h] of CORNERS) {
+      const vc = hyp ? v0 * (v0 > 40 ? 1.14 : 1.07) : v0;
+      for (let x = x0 - h; x <= x0 + h; x++) cap[x] = Math.min(cap[x], vc);
+    }
+    const v = Float64Array.from(cap);
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < 2 * L; i++) {
+        const a = i % L, b = (i + 1) % L;
+        v[b] = Math.min(v[b], Math.sqrt(v[a] * v[a] + 2 * a0 * Math.max(0, 1 - (v[a] / vmax) ** 2)));
+      }
+      for (let i = 2 * L; i > 0; i--) {
+        const a = i % L, b = (i - 1) % L;
+        v[b] = Math.min(v[b], Math.sqrt(v[a] * v[a] + 2 * brake));
+      }
+    }
+    let lap = 0;
+    for (let i = 0; i < L; i++) lap += 1 / v[i];
+    return { v, lap };
+  };
+  const G = profile(false);
+  const H = profile(true);
+  const ahead = playerIs === 'HYPERCAR';
+  const P = ahead ? H : G; // the player's car
+  const O = ahead ? G : H; // the other car
+  const vAt = (pr, x) => pr.v[Math.floor(((x % L) + L) % L)];
+  const frac = (x) => Math.round(((((x % L) + L) % L) / L) * 10000) / 10000;
+  const dt = 0.02;
+  const out = [];
+  let silent = 0;
+  for (let k = 0; k < runs; k++) {
+    const start = 700 + k * 53; // metres apart at t = 0
+    let xp = 0;
+    let xo = ahead ? start : -start;
+    let tl = 0;
+    let laps = 0;
+    const hp = [];
+    const ho = [];
+    const trig = new EngineerTriggers();
+    const cues = [];
+    const steps = Math.round((4.2 * P.lap) / dt);
+    for (let i = 1; i <= steps; i++) {
+      xp += vAt(P, xp) * dt;
+      xo += vAt(O, xo) * dt;
+      tl += dt;
+      if (xp >= L * (laps + 1)) { laps++; tl = (xp - L * laps) / vAt(P, xp); }
+      hp.push(xp);
+      ho.push(xo);
+      if (i % 5) continue; // 10 Hz frames
+      const t = i * dt;
+      const f = frame(t, { cls: playerIs, pace: P.lap, cars: [] });
+      f.player.lap.current = tl;
+      f.standings[0].lapFraction = frac(xp);
+      f.standings.push({ slotId: 7, position: 1, classPosition: 1, driverName: 'Other Car', carClass: ahead ? 'GT3' : 'Hypercar',
+        bestLapSec: O.lap, lastLapSec: O.lap, lapsCompleted: 6, gapToLeaderSec: 0, inPit: false, isPlayer: false, lapFraction: frac(xo) });
+      const cue = trig.update(f);
+      if (cue && cue.kind.startsWith('traffic')) cues.push({ cue, frame: f });
+    }
+    // The true interval at time tt: how long between the two cars passing the
+    // spot the chasing car is on (the player's own clock, either direction).
+    const at = (tt) => Math.min(hp.length - 1, Math.max(0, Math.round(tt / dt) - 1));
+    const interval = (tt) => {
+      const i0 = at(tt);
+      const x = ho[i0];
+      if (ahead ? x <= hp[i0] : x >= hp[i0]) return 0;
+      let lo = ahead ? i0 : 0;
+      let hi = ahead ? hp.length - 1 : i0;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (hp[m] < x) lo = m; else hi = m; }
+      return Math.abs(hi - i0) * dt;
+    };
+    if (!cues.length) silent++;
+    for (const { cue, frame: f } of cues) {
+      const heardT = cue.atMs / 1000 + T.SPEECH_LEAD_SEC;
+      let toContact = null;
+      for (let tt = heardT; tt < steps * dt; tt += 0.05) if (interval(tt) <= T.CONTACT_GAP_SEC) { toContact = tt - heardT; break; }
+      out.push({ old: oldCountdown(cue), toContact, gapHeard: interval(heardT), line: phraseForCue(cue, f, 0) });
+    }
+  }
+  return { calls: out, silent, paceRate: (G.lap - H.lap) / G.lap, laps: [G.lap, H.lap] };
+}
+
+for (const playerIs of ['GT3', 'HYPERCAR']) {
+  const kindName = playerIs === 'GT3' ? 'faster class behind' : 'slower class ahead';
+  const { calls, silent, paceRate, laps } = twoClassApproaches(playerIs, 30);
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+  const timed = calls.filter((c) => c.toContact !== null);
+  console.log(`  [${kindName}: GT3 ${laps[0].toFixed(1)} s, Hypercar ${laps[1].toFixed(1)} s (${(paceRate * 100).toFixed(1)}%), ${calls.length} calls from 30 approaches, ${silent} silent]`);
+  check(`${kindName}: enough calls to judge`, calls.length >= 12, calls.length);
+
+  // (a) What 1.3.29 said, against the truth.
+  const sixes = calls.filter((c) => c.old === 6).length;
+  const within1 = timed.filter((c) => Math.abs(c.old - c.toContact) <= 1).length;
+  const wayOut = timed.filter((c) => c.old - c.toContact >= 3).length;
+  console.log(`  [1.3.29 said: ${calls.map((c) => c.old).join(' ')}]`);
+  console.log(`  [truly at contact after: ${calls.map((c) => (c.toContact === null ? '-' : c.toContact.toFixed(0))).join(' ')}]`);
+  check('1.3.29: the countdown was nearly a constant — "about 6" on most calls', sixes >= calls.length * 0.6, `${sixes}/${calls.length}`);
+  check('1.3.29: …said about a car that is 1–2 s away when the words land',
+    mean(calls.map((c) => c.gapHeard)) > 1 && mean(calls.map((c) => c.gapHeard)) < 2 && calls.every((c) => c.gapHeard <= 2.3),
+    `mean ${mean(calls.map((c) => c.gapHeard)).toFixed(2)} s, ${Math.min(...calls.map((c) => c.gapHeard)).toFixed(1)}–${Math.max(...calls.map((c) => c.gapHeard)).toFixed(1)} s`);
+  check('1.3.29: …and within ±1 s of its own contact on under half the calls', within1 < timed.length / 2, `${within1}/${timed.length}`);
+  check('1.3.29: …with some calls 3 s or more too long ("6", there in under 3)', wayOut >= 1, `${wayOut}/${timed.length}`);
+
+  // (b) What is said now.
+  const said = calls.filter((c) => c.line);
+  const errs = said.map((c) => spokenGap(c.line) - c.gapHeard);
+  console.log(`  [now: ${[...new Set(said.map((c) => c.line))].join(' | ')}]`);
+  check('now: no line speaks a countdown', said.every((c) => !/with you in|you'll be on|\d/.test(c.line.replace('GT3', ''))));
+  const close = errs.filter((e) => Math.abs(e) <= 0.5).length;
+  check('now: the spoken gap is within half a second of the true interval when heard on 3 lines in 4',
+    close >= errs.length * 0.75, `${close}/${errs.length}`);
+  check('now: …and never more than three quarters of a second out',
+    errs.every((e) => Math.abs(e) <= 0.75), `worst ${Math.max(...errs.map(Math.abs)).toFixed(2)} s, mean error ${mean(errs).toFixed(2)} s over ${said.length} lines`);
+  check('now: a car that will be in the mirror by then is not announced',
+    calls.filter((c) => !c.line).every((c) => c.gapHeard < 1.1), calls.filter((c) => !c.line).map((c) => c.gapHeard.toFixed(1)).join());
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -951,14 +951,14 @@ async function matureRadio() {
   check('the cloud prompt takes the addendum only for banter / savage', /body\.tone === 'banter' \|\| body\.tone === 'savage'/.test(fn) && /SYSTEM \+ toneAddendum/.test(fn));
 }
 
-/* A traffic countdown is frozen into its words: urgent, and a 750 ms cap. */
+/* A traffic call's gap is frozen into its words: urgent, and a 750 ms cap. */
 function trafficHold() {
-  console.log('\nT) Traffic countdowns never land late');
+  console.log('\nT) Traffic calls never land late');
   const gate = require('../dist/telemetry/radioGate.js');
   check('trafficBehind / trafficAhead are urgent', gate.urgencyOf('trafficBehind') === 'urgent' && gate.urgencyOf('trafficAhead') === 'urgent');
   const r = service();
   r.svc.audioInFlight = 1; // the channel is busy: the line must be held
-  r.svc.sayReadout('Hypercar behind, with you in about 6 seconds.', { kind: 'trafficBehind', priority: 46 });
+  r.svc.sayReadout('Hypercar behind, about a second and a half back, closing.', { kind: 'trafficBehind', priority: 46 });
   const h = r.svc.heldReadout;
   check('held while the channel is busy', !!h && h.kind === 'trafficBehind');
   check('…for 750 ms, not the urgent budget', !!h && h.expiresAt - h.heldAtMs === 750, h && String(h.expiresAt - h.heldAtMs));

@@ -725,7 +725,7 @@ function leadSentence(
     }
 
     // Timed traffic: the words live beside the rules (trafficCalls.ts), and the
-    // countdown is recomputed against THIS cue's emit time — null if stale.
+    // gap is carried forward to THIS cue's emit time — null if stale.
     case 'trafficBehind':
     case 'trafficAhead':
       return trafficSentence(lead.kind, f, cue.atMs, v, frame?.radar);

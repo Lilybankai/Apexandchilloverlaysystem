@@ -149,7 +149,7 @@ export type EngineerTriggerKind =
   | 'pitWindowOpen'
   /** A faster-class car with the right of way is closing — blue flags coming. */
   | 'yieldTo'
-  /** A faster class arriving from behind, TIMED — "with you in about 6 s" (trafficCalls.ts). */
+  /** A faster class arriving from behind, with its measured gap — "about a second and a half back" (trafficCalls.ts). */
   | 'trafficBehind'
   /** Slower-class traffic ahead the player is about to catch, TIMED (trafficCalls.ts). */
   | 'trafficAhead'
@@ -203,7 +203,7 @@ export const TRIGGER_PRIORITY: Readonly<Record<EngineerTriggerKind, number>> = {
   restart: 50,
   sectorClear: 48, // worth saying promptly — the driver can push again
   yieldTo: 47, // timely: the faster car is arriving NOW
-  trafficBehind: 46, // timed: a countdown is worthless late
+  trafficBehind: 46, // an arriving car: worthless late
   trafficAhead: 44,
   raceStart: 45,
   fuelWindow: 40,
@@ -1609,7 +1609,7 @@ export class EngineerTriggers {
    * Timed traffic — the faster class arriving, the backmarkers ahead. Every
    * accuracy rule lives in `trafficCalls.ts`; this only gates and records.
    * A kind still cooling is not offered (the tracker re-offers while the car
-   * stays in its window, and the countdown is recomputed at speech time), and
+   * stays in its window, and the gap is carried forward to speech time), and
    * a car is marked as called only once its offer is accepted.
    */
   private detectTraffic(frame: TelemetryFrame, now: number): void {

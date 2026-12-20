@@ -530,7 +530,7 @@ const TRIGGER_TIERS = {
   pitWindowOpen: 'standard',
   yieldTo: 'standard',
   // Timed traffic (trafficCalls.ts). Standard, not essential, for now: the
-  // faster class arriving IS a race-ending hazard, but its countdown has only
+  // faster class arriving IS a race-ending hazard, but its gates have only
   // been validated against noise replayed from a single-class recording —
   // promote trafficBehind once a live multiclass recording confirms it.
   trafficBehind: 'standard',
@@ -2371,7 +2371,7 @@ class EngineerService {
       return;
     }
     const now = this.clock();
-    // A traffic countdown is frozen into its words when phrased, so it may
+    // A traffic call's gap is frozen into its words when phrased, so it may
     // wait only a moment for the channel (HOLD_BUDGET_BY_KIND); every other
     // line takes its urgency's budget.
     const byKind = this.gateMod && this.gateMod.HOLD_BUDGET_BY_KIND && kind ? this.gateMod.HOLD_BUDGET_BY_KIND[kind] : undefined;
