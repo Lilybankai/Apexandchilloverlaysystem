@@ -5,19 +5,19 @@
      app until it is renamed.
 -->
 
-## 1.3.29-beta.1 — 2026-12-18
+## 1.3.29 — 2026-12-20
 
-The beta moves above stable 1.3.28. Peripherals is back here on the beta,
-alongside iRacing.
+The race engineer now hears you on Windows set to any language.
 
-### Changed
+### Fixed
 
-- **Beta reopened above stable 1.3.28.** Everything in 1.3.28 is in this
-  beta too, including the standings fitting their OBS source at larger text
-  sizes.
-- **The Peripherals tab is beta-only again.** Rev lights, SimHub bars, bass
-  shakers and pedal haptics carry on working for beta testers exactly as
-  before.
+- **The engineer hears you on Windows in any language.** On a PC set to a
+  language other than English (Hungarian, for example), the engineer could
+  not hear you unless you switched all of Windows to English and restarted.
+  It now always listens in English, whatever language Windows is in, so
+  your display language and keyboard can stay as they are. If Windows has
+  no speech recognition installed at all, the Engineer tab says how to add
+  it.
 
 ## 1.3.28 — 2026-12-18
 

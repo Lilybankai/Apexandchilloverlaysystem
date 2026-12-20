@@ -35,7 +35,9 @@
 # microphone was found" until the app restarted. Now the mic is retried on
 # every LISTEN and a failure is a MICERR line for THAT press.
 #
-# Lines out: MIC/NOMIC (which device, see mic-input.ps1) before READY and
+# Lines out: ENGINE (which recogniser, see Select-Recognizer) and MIC/NOMIC
+# (which device, see mic-input.ps1) before READY, NOENGLISH before a no-recogniser
+# ERROR, and MIC/NOMIC
 # again whenever the input is re-chosen; READY, DICTOK, ERROR<tab>msg (the
 # grammar would not load - the only fatal one); and exactly one per LISTEN -
 #   HEARD<tab>intent<tab>conf<tab>wav<tab>text
@@ -53,25 +55,70 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 Add-Type -AssemblyName System.Speech
 . (Join-Path $PSScriptRoot 'mic-input.ps1')
+# Which recogniser: ENGLISH, whatever language Windows is in (field report
+# 2026-12, Hungarian Windows: "every time I want to use the engineer I set my
+# PC to English and restart"). `New-Object SpeechRecognitionEngine` with no
+# argument takes the recogniser for Windows' display language, and every
+# GrammarBuilder takes that language too. Windows has no desktop recogniser
+# for most languages (Hungarian, Polish, Dutch, ...), so the listener never
+# started; and with an English one installed the phrase lists were still
+# built as Hungarian, and LoadGrammar refused them. The phrases are English
+# and whisper is told the speech is English, so the recogniser has to be
+# English too: en-GB, then en-US, then any English. The language pack only
+# needs its speech part - the display language and keyboard stay as they are.
+#
+# No English recogniser at all, but one in another language (a German PC
+# without English): the English phrase lists would be heard with German
+# sounds and match the wrong command, so only dictation is loaded - every
+# question goes to whisper as a FREE clip. No recogniser of any kind: ERROR
+# with NOENGLISH first, so the app can tell the driver what to install.
+#
+# ENGINE<tab>culture<tab>english|other is printed before READY.
+function Select-Recognizer {
+  $all = @([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers())
+  foreach ($want in @('en-GB', 'en-US')) {
+    foreach ($r in $all) { if ($r.Culture.Name -eq $want) { return $r } }
+  }
+  foreach ($r in $all) { if ($r.Culture.TwoLetterISOLanguageName -eq 'en') { return $r } }
+  if ($all.Count -gt 0) { return $all[0] }
+  return $null
+}
+
 try {
   $defs = Get-Content -Raw -LiteralPath $env:APEX_ENGINEER_GRAMMAR | ConvertFrom-Json
-  $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
-  foreach ($d in $defs) {
-    $choices = New-Object System.Speech.Recognition.Choices
-    foreach ($p in $d.phrases) { $choices.Add([string]$p) }
-    $exact = New-Object System.Speech.Recognition.GrammarBuilder($choices)
-    $g1 = New-Object System.Speech.Recognition.Grammar($exact)
-    $g1.Name = [string]$d.intent
-    $rec.LoadGrammar($g1)
-    $wrapped = New-Object System.Speech.Recognition.GrammarBuilder
-    $wrapped.AppendWildcard()
-    $wrapped.Append($choices)
-    $wrapped.AppendWildcard()
-    $g2 = New-Object System.Speech.Recognition.Grammar($wrapped)
-    # '~w' marks the wildcard-wrapped twin: a phrase found INSIDE a longer
-    # sentence. The app does not trust it on SAPI's word alone (see ask()).
-    $g2.Name = [string]$d.intent + '~w'
-    $rec.LoadGrammar($g2)
+  $info = Select-Recognizer
+  if ($null -eq $info) {
+    [Console]::Out.WriteLine('NOENGLISH'); [Console]::Out.Flush()
+    throw 'Windows has no speech recogniser installed.'
+  }
+  $culture = $info.Culture
+  $english = $culture.TwoLetterISOLanguageName -eq 'en'
+  # Belt and braces: anything that still reads the thread's language (a
+  # grammar built without an explicit culture) gets the recogniser's.
+  [System.Threading.Thread]::CurrentThread.CurrentCulture = $culture
+  [System.Threading.Thread]::CurrentThread.CurrentUICulture = $culture
+  $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($info)
+  [Console]::Out.WriteLine("ENGINE`t" + $culture.Name + "`t" + $(if ($english) { 'english' } else { 'other' })); [Console]::Out.Flush()
+  if ($english) {
+    foreach ($d in $defs) {
+      $choices = New-Object System.Speech.Recognition.Choices
+      foreach ($p in $d.phrases) { $choices.Add([string]$p) }
+      $exact = New-Object System.Speech.Recognition.GrammarBuilder($choices)
+      $exact.Culture = $culture
+      $g1 = New-Object System.Speech.Recognition.Grammar($exact)
+      $g1.Name = [string]$d.intent
+      $rec.LoadGrammar($g1)
+      $wrapped = New-Object System.Speech.Recognition.GrammarBuilder
+      $wrapped.Culture = $culture
+      $wrapped.AppendWildcard()
+      $wrapped.Append($choices)
+      $wrapped.AppendWildcard()
+      $g2 = New-Object System.Speech.Recognition.Grammar($wrapped)
+      # '~w' marks the wildcard-wrapped twin: a phrase found INSIDE a longer
+      # sentence. The app does not trust it on SAPI's word alone (see ask()).
+      $g2.Name = [string]$d.intent + '~w'
+      $rec.LoadGrammar($g2)
+    }
   }
   $dict = $null
   try {
@@ -79,6 +126,19 @@ try {
     $dict.Name = 'free'
     $rec.LoadGrammar($dict)
   } catch { $dict = $null }
+  # A non-English recogniser with no dictation either: nothing could win, so
+  # fall back to the phrase lists as before rather than not start at all.
+  if (-not $english -and $null -eq $dict) {
+    foreach ($d in $defs) {
+      $choices = New-Object System.Speech.Recognition.Choices
+      foreach ($p in $d.phrases) { $choices.Add([string]$p) }
+      $gb = New-Object System.Speech.Recognition.GrammarBuilder($choices)
+      $gb.Culture = $culture
+      $g = New-Object System.Speech.Recognition.Grammar($gb)
+      $g.Name = [string]$d.intent
+      $rec.LoadGrammar($g)
+    }
+  }
   # A driver's question has a breath in it ("what's my... average"). With the
   # wildcard grammars every partial match is AMBIGUOUS, so this is the pause
   # that ends the utterance; the 0.5 s default cut sentences mid-thought and

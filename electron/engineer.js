@@ -717,6 +717,17 @@ function describeFetchError(err) {
  */
 const PLAYER_SIDECAR = 'voice-player.ps1';
 const RECOGNIZER_SIDECAR = 'voice-recognizer.ps1';
+/**
+ * What the Engineer tab says when Windows has no speech recogniser at all
+ * (common on Windows in a language Microsoft's desktop speech doesn't cover,
+ * such as Hungarian). Adding English's speech recognition is enough: the
+ * display language and keyboard don't have to change.
+ */
+const NO_RECOGNISER_HELP =
+  "Windows speech recognition isn't installed, so the engineer can't hear you. " +
+  'In Windows Settings > Time & language > Language & region, add English (United Kingdom) ' +
+  'and tick Speech recognition when it asks (keep your own display language and keyboard), ' +
+  'then restart Apex.';
 // The Engineer tab's device scan and mic test (one-shot, on demand). Both it
 // and the recognizer dot-source mic-input.ps1, which owns the device choice.
 const MICS_SIDECAR = 'voice-mics.ps1';
@@ -1981,6 +1992,7 @@ class EngineerService {
     this.listenerMicId = id;
     this.freeFormLive = false;
     this.recognizerReady = false;
+    this.recognizerMissing = false;
     this.recognizerExited = false;
     this.mic = { state: 'starting', source: null, name: '', why: '', problem: null };
     const stderrTail = [];
@@ -2151,11 +2163,27 @@ class EngineerService {
       this.pushStatus();
       return;
     }
+    if (kind === 'ENGINE') {
+      // ENGINE<tab>culture<tab>english|other — the sidecar now picks an
+      // ENGLISH recogniser whatever Windows' display language is (Hungarian
+      // field report, 2026-12). 'other' = no English one installed: every
+      // question goes through whisper instead of the phrase list.
+      this.recognizerCulture = a || '';
+      this.recognizerEnglish = b === 'english';
+      this.log(`listener language ${this.recognizerCulture}${this.recognizerEnglish ? '' : ' (no English recogniser; whisper hears everything)'}`);
+      return;
+    }
+    if (kind === 'NOENGLISH') {
+      this.recognizerMissing = true;
+      return;
+    }
     if (kind === 'ERROR') {
       // The grammar would not load — the one failure the listener still
       // exits on. Microphone trouble arrives as NOMIC / MICERR instead.
       this.recognizerReady = false;
-      this.lastError = `The listener couldn't start: ${a}`;
+      this.lastError = this.recognizerMissing
+        ? NO_RECOGNISER_HELP
+        : `The listener couldn't start: ${a}`;
       this.log(`listener error: ${a}`);
       this.pushStatus();
       return;
