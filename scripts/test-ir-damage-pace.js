@@ -311,7 +311,7 @@ const ctx = {
     location: { search: '' },
     ApexOverlay: { registerWidget: (id, w) => { if (id === 'damage') widget = w; } },
   },
-  document: { createElement: el },
+  document: { createElement: el, createElementNS: (_ns, tag) => el(tag) },
   localStorage: { getItem: () => null, setItem() {} },
   URLSearchParams,
   Date,

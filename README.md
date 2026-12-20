@@ -534,6 +534,7 @@ mid-stint and cannot answer from the cockpit.
 | `?repair=off`  | **Repair**     | The sim's own repair seconds and the pit-menu choice   |
 | `?brakes=on`   | **Discs**      | Brake disc thickness per corner, mm                    |
 | `?exact=on`    | **Exact**      | Precise published seconds instead of the game-rounded ones |
+| `?damage=car`  | **Design**     | Draw components on a top-down car instead of as bars (`list`, the default) |
 
 Components and repair default **on**; discs default **off** — disc thickness is
 wear rather than damage, and it is the only channel here that is not about the
@@ -550,6 +551,20 @@ The repair figure is **the sim's own live estimate**, read straight through from
 19.5% FR, 93.7 s at 35.7% / 52.1%). Nothing here models, scales or calibrates
 it. When the sim publishes no figure the widget says `NO ESTIMATE` rather than
 showing a plausible zero.
+
+**The car design.** The Damage card's **Design** dropdown (or `?damage=car` on
+one Browser Source, which then ignores the dropdown) swaps the bars for a
+top-down car. On LMU the bodywork carries the aero grade and each corner's
+wishbones its suspension grade, the same grades and colours as the bars. On
+iRacing, which publishes no per-part damage, the whole car is tinted by the
+repair state (none / optional / mandatory) and a caption says so. The last hit
+over 4 g is drawn as an arrow on the side it landed. The side is read from the
+direction the car was thrown at the hit's peak (`impactDirection`,
+`src/telemetry/iracing/irPit.ts`), checked against the one recorded crash:
+thrown right and slowed hard, so front-left, with the clockwise spin that a blow
+there produces. A hit that was mostly vertical gets no side. On both sims each
+wheel is coloured by remaining tread on the Tyre widget's buckets. On iRacing
+that is the last pit-stall reading, and the caption says so.
 
 If tyres are selected in the pit menu, a **separate tyre line** appears under it
 — priced from the sim's `TwoTireChange` / `FourTireChange` against the corners

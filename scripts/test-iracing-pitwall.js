@@ -18,7 +18,7 @@
  */
 const path = require('path');
 const dist = (m) => require(path.join(__dirname, '..', 'dist', m));
-const { readDriverFlags, IrPitTracker } = dist('telemetry/iracing/irPit.js');
+const { readDriverFlags, IrPitTracker, impactDirection } = dist('telemetry/iracing/irPit.js');
 const B = dist('telemetry/iracing/irsdkBroadcast.js');
 const C = dist('server/irPitControl.js');
 const { CaptureSource } = dist('telemetry/iracing/captureSource.js');
@@ -106,11 +106,15 @@ console.log('\n2) repair + pit service over the cap4 crash / tow / stop timeline
   check('menu: tyres + tear-off + FR booked, autofuel, no fuel', states(x.s) === 'LF:r RF:r LR:r RR:r FUEL:o TEAR-OFF:r FR:r' && x.s.autoFuel && x.s.fuelAddL === UNKNOWN, states(x.s));
   check('pressures read back in kPa', x.s.pressuresKpa.every((p) => p === 199.9), x.s.pressuresKpa.join());
   check('PitRepairLeft 0 is "not published", never "0 s"', x.r.repairSec === UNKNOWN && x.r.optionalRepairSec === UNKNOWN);
-  x = step(248.8, { EngineWarnings: 0x100, LatAccel: -77.9, LongAccel: 60 });
+  check('no impact yet: no hit side', x.r.lastImpactDeg === undefined && x.r.lastImpactG === undefined);
+  // The impact tick exactly as captured (ir-cap4, SessionTime 248.78).
+  x = step(248.8, { EngineWarnings: 0x100, LatAccel: -77.9, LongAccel: -71.6, VertAccel: 1.1 });
   check('impact tick: optional repair', x.r.required === 'optional');
-  check('impact g recorded (10.8 g measured)', x.r.lastImpactG > 9 && x.r.lastImpactG < 11, x.r.lastImpactG);
-  x = step(248.9, { EngineWarnings: 0x180, LatAccel: 0, LongAccel: 0 });
+  check('impact g recorded (10.8 g measured)', x.r.lastImpactG === 10.8, x.r.lastImpactG);
+  check('the measured crash was a hit on the front-left (~313°)', x.r.lastImpactDeg >= 300 && x.r.lastImpactDeg <= 325, x.r.lastImpactDeg);
+  x = step(248.9, { EngineWarnings: 0x180, LatAccel: 0, LongAccel: 0, VertAccel: 9.81 });
   check('0.1 s later: mandatory', x.r.required === 'mandatory' && !x.r.meatball);
+  check('the hit side outlives the hit', x.r.lastImpactDeg === 313 && x.r.lastImpactG === 10.8, x.r.lastImpactDeg);
   x = step(259.6, {}, 0x10140000);
   check('meatball shown', x.r.meatball === true && x.r.required === 'mandatory');
   x = step(270.1, { EngineWarnings: 0x18c, PlayerCarTowTime: 127.5 }, 0x10140000, true);
@@ -140,6 +144,35 @@ console.log('\n2) repair + pit service over the cap4 crash / tow / stop timeline
   check('no PitSvFlags var: no service block', new IrPitTracker().service(frame({}), false) === undefined);
   const ws = new IrPitTracker().service(frame({ ...base, PitSvFlags: 0x10, PitSvFuel: 44.987, PlayerCarPitSvStatus: 102 }), false);
   check('fuel ticked: litres read back; status 102 = too far forward', ws.fuelAddL === 45 && ws.status === 'tooFarForward', `${ws.fuelAddL} ${ws.status}`);
+}
+
+/* -------------------------------------------------------------------------- */
+console.log('\n2b) which side of the car a hit landed on');
+{
+  const G = 9.80665;
+  // Body frame: LongAccel forward-positive (negative under braking), LatAccel
+  // LEFT-positive. A hit shoves the car away from the side that was struck.
+  check('head-on (car decelerates): 0°', impactDirection(0, -10 * G) === 0, impactDirection(0, -10 * G));
+  check('rear-ended (car shoved forward): 180°', impactDirection(0, 10 * G) === 180, impactDirection(0, 10 * G));
+  check('hit on the right (car shoved left, LatAccel > 0): 90°', impactDirection(8 * G, 0) === 90, impactDirection(8 * G, 0));
+  check('hit on the left (car shoved right, LatAccel < 0): 270°', impactDirection(-8 * G, 0) === 270, impactDirection(-8 * G, 0));
+  check('front-right: between 0 and 90', impactDirection(6 * G, -6 * G) === 45, impactDirection(6 * G, -6 * G));
+  check('under 4 g sideways + fore-aft: no side named', impactDirection(2 * G, -2 * G) === undefined);
+  check('garbage in: no side', impactDirection(NaN, 50) === undefined);
+  // A mostly vertical hit (kerb launch / landing) clears the g threshold but
+  // carries no side, so the tracker records the g and leaves the side off.
+  const t = new IrPitTracker();
+  t.noteAccel(frame({ LatAccel: 5, LongAccel: -5, VertAccel: 9.81 + 60 }), 1000);
+  const r = t.repair(frame({ EngineWarnings: 0 }), 0, 1500);
+  check('vertical hit: g recorded, side left off', r.lastImpactG > 4 && r.lastImpactDeg === undefined, JSON.stringify(r));
+  // One event, one side: a later, harder tick inside the same hit replaces it.
+  const u = new IrPitTracker();
+  u.noteAccel(frame({ LatAccel: 0, LongAccel: -50, VertAccel: 9.81 }), 0);
+  u.noteAccel(frame({ LatAccel: -90, LongAccel: 0, VertAccel: 9.81 }), 16);
+  const ru = u.repair(frame({ EngineWarnings: 0 }), 0, 100);
+  check('the side is read at the peak tick of the event', ru.lastImpactDeg === 270, ru.lastImpactDeg);
+  u.reset();
+  check('reset forgets the side', u.repair(frame({ EngineWarnings: 0 }), 0, 0).lastImpactDeg === undefined);
 }
 
 /* -------------------------------------------------------------------------- */

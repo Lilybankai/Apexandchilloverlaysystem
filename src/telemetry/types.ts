@@ -1051,6 +1051,15 @@ export interface RepairState {
   /** The lap (1-based) that impact landed on, when known. */
   lastImpactLap?: number;
   /**
+   * Where on the car that impact landed, degrees clockwise from the nose seen
+   * from above (0 = head-on, 90 = right, 180 = from behind, 270 = left). Read
+   * from the direction of the hit's peak acceleration, so it says where the car
+   * was STRUCK, not what broke: iRacing publishes no per-part damage. Absent
+   * when the hit was mostly vertical (a kerb launch, a landing). See
+   * `impactDirection` in telemetry/iracing/irPit.ts.
+   */
+  lastImpactDeg?: number;
+  /**
    * What the damage is costing in lap time, while the car is flagged for a
    * repair (iRacing; see irDamagePace.ts). Absent on a car that is whole.
    */

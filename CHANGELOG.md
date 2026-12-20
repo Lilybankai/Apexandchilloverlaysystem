@@ -3,6 +3,20 @@
 <!-- Unreleased — move under the next version heading when it is cut. The
      parser only reads "## x.y.z" headings, so nothing below is shown in the
      app until it is renamed.
+
+### Added
+
+- **A car view for the Damage widget.** The Damage card on the Overlays tab
+  has a new **Design** setting: the usual list, or a top-down car. In Le Mans
+  Ultimate the bodywork shows aero damage and each corner shows its
+  suspension damage, in the same colours as the bars. Each wheel is coloured
+  by how much tread is left, on both sims. Add `&damage=car` to a Browser
+  Source URL to keep that one source on the car view.
+- **Where you were hit, on iRacing.** iRacing doesn't say which part of the
+  car is damaged, so the car view is coloured by whether a repair is needed,
+  and an arrow marks the side the last hard hit came from, worked out from
+  how the car was thrown. The list view's LAST HIT line now names the side
+  too, for example "front-left · 8s ago".
 -->
 
 ## 1.3.29-beta.1 — 2026-12-18
