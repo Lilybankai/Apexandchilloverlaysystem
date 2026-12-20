@@ -213,7 +213,7 @@ export function toIracingDemo(frame: TelemetryFrame, clockSec?: number): Telemet
     fastRepairsUsed: 0,
     fastRepairQueued: false,
     towSec: 0,
-    ...(sinceContact < 600 ? { lastImpactG: 6.4, msSinceImpact: Math.round(sinceContact * 1000) } : {}),
+    ...(sinceContact < 600 ? { lastImpactG: 6.4, msSinceImpact: Math.round(sinceContact * 1000), lastImpactDeg: 35 } : {}),
   };
   p.repair = repair;
 

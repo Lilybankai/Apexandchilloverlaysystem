@@ -17,6 +17,28 @@
  *                                 Default OFF: it is wear, not damage, and it
  *                                 is the only channel here that is not about
  *                                 the pit decision.
+ *   ?damage=list|car DESIGN     — how COMPONENTS is drawn. `list` (default) is
+ *                                 the severity bars; `car` is a top-down car
+ *                                 outline (see "The car design" below). Pins
+ *                                 the OBS source; without it the card's Design
+ *                                 dropdown (main.js WIDGET_MODES.damage) rules.
+ *
+ * ## The car design
+ * The same answers drawn on the car instead of in rows, for a stream where the
+ * viewer should get "front-left is hurt" from a glance:
+ *
+ *   - LMU: the bodywork is tinted by the AERO grade and each corner's
+ *     suspension arms by that corner's SUSP grade, exactly the grades the bars
+ *     use (src/telemetry/damage.ts). Nothing is invented: a clean car is grey.
+ *   - iRacing publishes no per-part damage, so the car is tinted by what it DOES
+ *     publish — repair none / optional / mandatory — as one whole, and says so
+ *     under the drawing. The last hard hit is drawn as an arrow on the side it
+ *     landed (`repair.lastImpactDeg`, src/telemetry/iracing/irPit.ts): where the
+ *     car was struck, measured from the accelerometer, not a claim about what
+ *     broke.
+ *   - Both sims: each wheel is coloured by remaining tread, on the tyre
+ *     widget's own wear buckets. iRacing only refreshes wear in the pit stall,
+ *     so there it is the last pit reading, and the caption says that too.
  *
  * ## The stop itself
  * Once the car is stationary in its box, the repair figure has done its job —
@@ -80,6 +102,11 @@
   var CORNERS = ["FL", "FR", "RL", "RR"];
 
   var headerMeta = null;
+  /** 'list' (the bars) or 'car' (the outline). See "The car design". */
+  var design = "list";
+  /** True when `?damage=` pinned the design, so the card's choice is ignored. */
+  var designPinned = false;
+  var modesHooked = false;
   var modeDmg = true;
   var modeRepair = true;
   var modeBrakes = false;
@@ -279,6 +306,7 @@
     rowsBrake = [];
     planningEls = [];
     componentEls = [];
+    car = null;
     ir = null;
     irShown = null;
     planningVisible = true;
@@ -301,6 +329,7 @@
     modeDmg = !isOff("dmg");
     modeRepair = !isOff("repair");
     modeBrakes = isOn("brakes");
+    initDesign(params);
 
     buildOpacityControl(root, params);
 
@@ -457,6 +486,9 @@
     // The component bars, as elements, so iRacing (no per-component damage)
     // can hide them rather than draw five empty gauges that read as pristine.
     componentEls = modeDmg ? Array.prototype.slice.call(wrap.children, dmgStart) : [];
+    // The car design is built alongside the bars and swapped in by applyLayout,
+    // so the card's dropdown can change it live without a rebuild.
+    if (modeDmg) buildCar(wrap);
 
     if (modeBrakes) {
       if (modeDmg || modeRepair) makeSep(wrap);
@@ -485,6 +517,7 @@
     }
 
     mount.appendChild(wrap);
+    applyLayout();
   }
 
   /**
@@ -667,6 +700,7 @@
     if (iracing) {
       var irStop = modeRepair ? renderStop(p.pit, irSvc) : null;
       renderIracing(p.repair, irSvc, irStop);
+      renderCar("iracing", null, p.repair, p.tyres);
       return;
     }
 
@@ -694,6 +728,7 @@
       for (var n = 0; n < rowsDmg.length; n++) {
         paintDamageRow(rowsDmg[n], "d" + n, 0);
       }
+      renderCar("none", null, null, p && p.tyres);
       if (elSel) setText(elSel, "sel", "—");
       return;
     }
@@ -783,6 +818,7 @@
       for (var i = 0; i < 4; i++) {
         paintDamageRow(rowsDmg[i + 1], "d" + (i + 1), d.suspension[i], g && g.suspension && g.suspension[i]);
       }
+      renderCar("lmu", d, null, p.tyres);
     }
 
     if (modeBrakes) {
@@ -828,6 +864,370 @@
     }
   }
 
+  /* ------------------------------ the car ---------------------------------- */
+
+  var SVG_NS = "http://www.w3.org/2000/svg";
+
+  /** The car's own coordinates: nose at the top, 100 wide, 200 long. */
+  var CAR_CX = 50;
+  var CAR_CY = 100;
+  /**
+   * The box the hit arrow's tip runs round, a little outside the bodywork, so
+   * an arrow touches the car without covering it.
+   */
+  var HIT_RX = 40;
+  var HIT_RY = 102;
+  /** Arrow length beyond its tip, car units. */
+  var HIT_LEN = 22;
+  /** How long a hit stays drawn in alarm colour before it fades to a record, ms. */
+  var HIT_FRESH_MS = 60000;
+
+  /**
+   * Generic top-down closed-cockpit outline. Not any real car: a nose, flared
+   * arches front and rear, a waist and a squared tail.
+   */
+  var BODY_PATH =
+    "M50 6 C60 6 66 10 68 18 L71 34 C78 36 82 42 82 50 L82 70 C82 76 77 80 74 82 " +
+    "L74 118 C78 120 82 124 82 132 L82 170 C82 184 74 192 62 193 L38 193 " +
+    "C26 192 18 184 18 170 L18 132 C18 124 22 120 26 118 L26 82 C23 80 18 76 18 70 " +
+    "L18 50 C18 42 22 36 29 34 L32 18 C34 10 40 6 50 6 Z";
+
+  /** Wheel boxes [x, y, w, h], in the sim's wheel order FL FR RL RR. */
+  var WHEELS = [
+    [11, 40, 11, 25],
+    [78, 40, 11, 25],
+    [11, 136, 11, 26],
+    [78, 136, 11, 26],
+  ];
+
+  /** The tyre widget's wear buckets (widgets/tyres.js), so the two agree. */
+  function wearBucket(w) {
+    if (typeof w !== "number" || w < 0) return "unknown";
+    if (w > 0.4) return "good";
+    if (w > 0.15) return "low";
+    return "crit";
+  }
+
+  var SIDES = ["front", "front-right", "right", "rear-right", "rear", "rear-left", "left", "front-left"];
+
+  /** 313 → "front-left": the eighth of the car a hit landed on, or "". */
+  function impactSide(deg) {
+    if (typeof deg !== "number" || !isFinite(deg)) return "";
+    var i = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+    return SIDES[i];
+  }
+
+  /**
+   * Where the arrow for a hit at `deg` goes: its tip on the box round the car,
+   * pointing at the centre.
+   *
+   * The tip is placed by a squared mapping (the diagonals land on the corners)
+   * rather than by casting a ray from the centre. On a car twice as long as it
+   * is wide a true ray at 45° meets the flank, not the corner, so a front-left
+   * hit would be drawn beside the driver's door and contradict the
+   * "front-left" written under it.
+   */
+  function hitGeometry(deg) {
+    var a = (deg * Math.PI) / 180;
+    var sx = Math.sin(a);
+    var sy = Math.cos(a);
+    var clamp = function (v) {
+      return Math.max(-1, Math.min(1, v * Math.SQRT2));
+    };
+    var tipX = CAR_CX + HIT_RX * clamp(sx);
+    var tipY = CAR_CY - HIT_RY * clamp(sy);
+    // Outward direction (screen y grows downwards, so "up" is -y).
+    var ox = sx;
+    var oy = -sy;
+    var tailX = tipX + ox * HIT_LEN;
+    var tailY = tipY + oy * HIT_LEN;
+    // Head: a triangle at the tip, 10 long, 12 wide.
+    var bx = tipX + ox * 10;
+    var by = tipY + oy * 10;
+    var px = -oy * 6;
+    var py = ox * 6;
+    var head =
+      tipX.toFixed(1) + "," + tipY.toFixed(1) + " " +
+      (bx + px).toFixed(1) + "," + (by + py).toFixed(1) + " " +
+      (bx - px).toFixed(1) + "," + (by - py).toFixed(1);
+    return { x1: tailX, y1: tailY, x2: bx, y2: by, head: head };
+  }
+
+  function svgEl(name, attrs, parent) {
+    var el = document.createElementNS(SVG_NS, name);
+    for (var k in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, String(attrs[k]));
+    }
+    if (parent) parent.appendChild(el);
+    return el;
+  }
+
+  /** One corner's caption: FL, its suspension line (LMU) and its tread line. */
+  function makeCorner(parent, i) {
+    var box = document.createElement("div");
+    box.className = "damage__corner";
+    box.setAttribute("data-side", i % 2 === 0 ? "left" : "right");
+    var key = document.createElement("span");
+    key.className = "damage__corner-key";
+    key.textContent = CORNERS[i];
+    var susp = document.createElement("span");
+    susp.className = "damage__corner-line";
+    susp.textContent = "SUSP —";
+    var tyre = document.createElement("span");
+    tyre.className = "damage__corner-line";
+    tyre.textContent = "TYRE —";
+    box.appendChild(key);
+    box.appendChild(susp);
+    box.appendChild(tyre);
+    parent.appendChild(box);
+    return { box: box, susp: susp, tyre: tyre };
+  }
+
+  function buildCar(wrap) {
+    var root = document.createElement("div");
+    root.className = "damage__car";
+    root.hidden = true;
+    if (modeRepair) makeSep(root);
+
+    var grid = document.createElement("div");
+    grid.className = "damage__car-grid";
+
+    var corners = [];
+    // Grid order: FL, car, FR on the front row; RL, RR on the rear row (the car
+    // spans both rows in the middle column).
+    corners[0] = makeCorner(grid, 0);
+
+    var svg = svgEl("svg", {
+      class: "damage__car-svg",
+      viewBox: "-16 -26 132 252",
+      "aria-hidden": "true",
+    }, grid);
+
+    corners[1] = makeCorner(grid, 1);
+    corners[2] = makeCorner(grid, 2);
+    corners[3] = makeCorner(grid, 3);
+
+    var body = svgEl("g", { class: "damage__car-body", "data-state": "unknown" }, svg);
+    svgEl("path", { d: BODY_PATH }, body);
+    // Splitter and rear wing: part of the aero, so they share the body's tint.
+    svgEl("rect", { x: 30, y: 2, width: 40, height: 4, rx: 1.5 }, body);
+    svgEl("rect", { x: 16, y: 178, width: 68, height: 7, rx: 1.5 }, body);
+    // The canopy is there so the nose is unmistakable, nothing more.
+    svgEl("ellipse", { class: "damage__car-canopy", cx: 50, cy: 92, rx: 12, ry: 21 }, svg);
+
+    var susp = [];
+    var wheels = [];
+    for (var i = 0; i < 4; i++) {
+      var w = WHEELS[i];
+      var left = i % 2 === 0;
+      var inner = left ? w[0] + w[2] : w[0];
+      var toward = left ? inner + 14 : inner - 14;
+      var top = w[1] + 5;
+      var bottom = w[1] + w[3] - 5;
+      // Two wishbones from the wheel to the tub, coloured as one unit.
+      var arms = svgEl("g", { class: "damage__car-susp", "data-state": "unknown" }, svg);
+      svgEl("line", { x1: inner, y1: top, x2: toward, y2: top - 3 }, arms);
+      svgEl("line", { x1: inner, y1: bottom, x2: toward, y2: bottom + 3 }, arms);
+      susp.push(arms);
+      wheels.push(
+        svgEl("rect", {
+          class: "damage__car-wheel",
+          "data-wear": "unknown",
+          x: w[0],
+          y: w[1],
+          width: w[2],
+          height: w[3],
+          rx: 2.5,
+        }, svg),
+      );
+    }
+
+    var hit = svgEl("g", { class: "damage__car-hit", "data-fresh": "false" }, svg);
+    hit.style.display = "none";
+    var hitLine = svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 0 }, hit);
+    var hitHead = svgEl("polygon", { points: "0,0 0,0 0,0" }, hit);
+
+    root.appendChild(grid);
+
+    // Under the car: the aero figure on LMU, the last hit on iRacing.
+    var foot = document.createElement("div");
+    foot.className = "damage__tyre damage__car-foot";
+    var fk = document.createElement("span");
+    fk.className = "damage__tyre-key";
+    fk.textContent = "AERO";
+    var fn = document.createElement("span");
+    fn.className = "damage__tyre-note";
+    var fv = document.createElement("span");
+    fv.className = "damage__tyre-val";
+    fv.textContent = "—";
+    foot.appendChild(fk);
+    foot.appendChild(fn);
+    foot.appendChild(fv);
+    root.appendChild(foot);
+
+    var note = document.createElement("div");
+    note.className = "damage__car-note";
+    note.hidden = true;
+    root.appendChild(note);
+
+    wrap.appendChild(root);
+    car = {
+      root: root,
+      body: body,
+      susp: susp,
+      wheels: wheels,
+      corners: corners,
+      hit: hit,
+      hitLine: hitLine,
+      hitHead: hitHead,
+      footKey: fk,
+      footNote: fn,
+      footVal: fv,
+      foot: foot,
+      note: note,
+    };
+  }
+
+  /** Which of the two designs is on screen. Called on any change to either input. */
+  function applyLayout() {
+    var carOn = modeDmg && design === "car";
+    for (var i = 0; i < componentEls.length; i++) componentEls[i].hidden = carOn || !!irShown;
+    if (car) car.root.hidden = !carOn;
+    if (ir && ir.hit && carOn) ir.hit.row.hidden = true;
+  }
+
+  function setDesign(next) {
+    next = next === "car" ? "car" : "list";
+    if (design === next) return;
+    design = next;
+    // The iRacing hit row's visibility depends on the design too; the next
+    // frame re-decides it in renderIracing.
+    applyLayout();
+  }
+
+  function initDesign(params) {
+    var fromUrl = (params.get("damage") || "").trim().toLowerCase();
+    designPinned = fromUrl === "car" || fromUrl === "list";
+    design = designPinned ? fromUrl : design;
+    if (!modesHooked && window.ApexAppearance && window.ApexAppearance.onModes) {
+      modesHooked = true;
+      window.ApexAppearance.onModes(function (modes) {
+        if (designPinned) return;
+        setDesign(modes && modes.damage);
+      });
+    }
+  }
+
+  /** "87%" for a tread fraction, "—" when the sim has none. */
+  function wearText(w) {
+    return typeof w === "number" && w >= 0 ? Math.round(w * 100) + "%" : "—";
+  }
+
+  /**
+   * Paint the car.
+   *
+   * @param sim     'lmu' (per-part grades in `d`), 'iracing' (repair state in
+   *                `r`) or 'none' (no damage source yet: everything grey).
+   * @param tyres   `frame.player.tyres`, for the wheel colours, when present.
+   */
+  function renderCar(sim, d, r, tyres) {
+    if (!car || car.root.hidden) return;
+
+    // --- bodywork ---
+    var bodyState = "unknown";
+    if (sim === "lmu") {
+      bodyState = stateFor(d.aero, d.grades && d.grades.aero);
+    } else if (sim === "iracing") {
+      // One tint for the whole car, because that is all iRacing says.
+      bodyState = r.required === "mandatory" ? "major" : r.required === "optional" ? "minor" : "none";
+    }
+    setAttr(car.body, "car.body", "data-state", bodyState);
+
+    // --- corners ---
+    var keys = ["frontLeft", "frontRight", "rearLeft", "rearRight"];
+    for (var i = 0; i < 4; i++) {
+      var c = car.corners[i];
+      var suspState = "unknown";
+      if (sim === "lmu") {
+        var sev = d.suspension[i];
+        suspState = stateFor(sev, d.grades && d.grades.suspension && d.grades.suspension[i]);
+        setText(c.susp, "car.s" + i, "SUSP " + (suspState === "none" ? "OK" : (sev * 100).toFixed(0) + "%"));
+        setAttr(c.susp, "car.ss" + i, "data-state", suspState);
+      }
+      // iRacing has no suspension figure at all: the line goes rather than
+      // reading "OK" about a part nobody measured.
+      c.susp.hidden = sim !== "lmu";
+      setAttr(car.susp[i], "car.a" + i, "data-state", suspState);
+
+      var t = tyres && tyres[keys[i]];
+      var w = t ? t.wear : -1;
+      var bucket = wearBucket(w);
+      setAttr(car.wheels[i], "car.w" + i, "data-wear", bucket);
+      setText(c.tyre, "car.t" + i, "TYRE " + wearText(w));
+      setAttr(c.tyre, "car.ts" + i, "data-wear", bucket);
+    }
+
+    // --- the hit ---
+    var deg = sim === "iracing" && r && typeof r.lastImpactDeg === "number" ? r.lastImpactDeg : null;
+    if (deg === null) {
+      if (cache["car.hit"] !== "off") {
+        cache["car.hit"] = "off";
+        car.hit.style.display = "none";
+      }
+    } else {
+      var key = String(deg);
+      if (cache["car.hit"] !== key) {
+        cache["car.hit"] = key;
+        var gm = hitGeometry(deg);
+        car.hitLine.setAttribute("x1", gm.x1.toFixed(1));
+        car.hitLine.setAttribute("y1", gm.y1.toFixed(1));
+        car.hitLine.setAttribute("x2", gm.x2.toFixed(1));
+        car.hitLine.setAttribute("y2", gm.y2.toFixed(1));
+        car.hitHead.setAttribute("points", gm.head);
+        car.hit.style.display = "";
+      }
+      var fresh = (r.msSinceImpact || 0) < HIT_FRESH_MS;
+      setAttr(car.hit, "car.hitf", "data-fresh", fresh ? "true" : "false");
+    }
+
+    // --- caption under the car ---
+    if (sim === "lmu") {
+      var aeroState = stateFor(d.aero, d.grades && d.grades.aero);
+      car.foot.hidden = false;
+      setText(car.footKey, "car.fk", "AERO");
+      setText(car.footNote, "car.fn", "");
+      setText(car.footVal, "car.fv", aeroState === "none" ? "OK" : (d.aero * 100).toFixed(1) + "%");
+      setAttr(car.footVal, "car.fvs", "data-state", aeroState);
+    } else if (sim === "iracing") {
+      var hasHit = typeof r.lastImpactG === "number";
+      car.foot.hidden = false;
+      setText(car.footKey, "car.fk", "LAST HIT");
+      setText(
+        car.footNote,
+        "car.fn",
+        hasHit ? (impactSide(r.lastImpactDeg) ? impactSide(r.lastImpactDeg) + " · " : "") + agoText(r.msSinceImpact || 0) : "",
+      );
+      setText(car.footVal, "car.fv", hasHit ? r.lastImpactG.toFixed(1) + " g" : "none");
+      setAttr(
+        car.footVal,
+        "car.fvs",
+        "data-state",
+        hasHit && (r.msSinceImpact || 0) < HIT_FRESH_MS ? "major" : "none",
+      );
+    } else {
+      car.foot.hidden = true;
+    }
+
+    // --- what the drawing can and cannot say ---
+    var noteText = "";
+    if (sim === "iracing") {
+      noteText = "iRacing reports repairs, not which part";
+      if (tyres && typeof tyres.readingAgeSec === "number") noteText += " · tyres: last pit reading";
+    }
+    car.note.hidden = !noteText;
+    setText(car.note, "car.note", noteText);
+  }
+
   /* ------------------------------ iRacing ---------------------------------- */
 
   /**
@@ -838,6 +1238,8 @@
    * pristine car), and the slot says what the sim actually said.
    */
   var componentEls = [];
+  /** The car design's elements (buildCar), or null when COMPONENTS is off. */
+  var car = null;
   var ir = null;
   var irShown = null;
 
@@ -879,7 +1281,7 @@
     if (irShown === on) return;
     irShown = on;
     if (ir) ir.lines.hidden = !on;
-    for (var i = 0; i < componentEls.length; i++) componentEls[i].hidden = on;
+    applyLayout();
     if (!on && elClean) {
       // Back to LMU's meaning of the slot.
       var txt = elClean.querySelector(".damage__clean-text");
@@ -982,11 +1384,14 @@
     setText(ir.fast.val, "irfr", left);
     setText(ir.fast.note, "irfrn", r.fastRepairQueued ? "booked" : "");
 
+    // The car design draws the hit (arrow + caption), so the row would only
+    // repeat it there.
     var hit = typeof r.lastImpactG === "number";
-    ir.hit.row.hidden = !hit;
+    ir.hit.row.hidden = !hit || (modeDmg && design === "car");
     if (hit) {
+      var side = impactSide(r.lastImpactDeg);
       setText(ir.hit.val, "irhit", r.lastImpactG.toFixed(1) + " g");
-      setText(ir.hit.note, "irhitn", agoText(r.msSinceImpact || 0));
+      setText(ir.hit.note, "irhitn", (side ? side + " · " : "") + agoText(r.msSinceImpact || 0));
     }
 
     paintService(svc);
