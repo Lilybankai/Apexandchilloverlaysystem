@@ -137,6 +137,8 @@
   var mount, setSession, sessFastest, tbody;
   /** The section root, which carries `data-avg` for the AVG column's CSS. */
   var rootEl = null;
+  /** "SOF 2431" in the panel header, iRacing only (see updateSof). */
+  var sofEl = null;
   /** The tower's <table> (not the RaceRoom board's), for fitNameColumn. */
   var towerTable = null;
   /** What fitNameColumn last applied, so a frame with nothing changed costs a string compare. */
@@ -331,6 +333,13 @@
     // LMU frame both cells are collapsed (see `data-ir` in update()).
     var irTd = document.createElement("td");
     irTd.className = "standings__cell standings__ir";
+    // The rating and its projected change read as ONE white pill across the
+    // IR and IR± cells ("3.4k ▲26", owner's mock 2026-12-20): this span is its
+    // left half, the IR± chip its right, and the two cells' facing paddings
+    // are zero so the halves meet. RaceRoom keeps the plain look (data-irpill).
+    var irVal = document.createElement("span");
+    irVal.className = "standings__irval";
+    irTd.appendChild(irVal);
     var irdTd = document.createElement("td");
     irdTd.className = "standings__cell standings__irdelta";
     var irdChip = document.createElement("span");
@@ -426,6 +435,7 @@
       licChip: licChip,
       penChip: penChip,
       irTd: irTd,
+      irVal: irVal,
       irdTd: irdTd,
       irdChip: irdChip,
       repTd: repTd,
@@ -875,6 +885,17 @@
     rootEl.setAttribute("data-rep", "off");
     mount = root.querySelector('[data-role="mount"]');
     mount.innerHTML = "";
+    // Strength of field in the header bar, straight after the title: the
+    // lobby's one number, beside the driver's own position on the right.
+    var header = root.querySelector(".panel__header");
+    var title = header && header.querySelector(".panel__title");
+    if (title) {
+      sofEl = document.createElement("span");
+      sofEl.className = "panel__sof";
+      sofEl.hidden = true;
+      sofEl.title = "Strength of field: the lobby's average iRating, worked out the way iRacing does";
+      title.insertAdjacentElement("afterend", sofEl);
+    }
 
     // Session strip: the lap counter, the laps still to run, and a countdown
     // clock for timed sessions. Practice and qualifying have a clock but no lap
@@ -1186,6 +1207,9 @@
     setColumn("data-irdelta", irdCol, cols.irdelta, IRD_PX);
     setColumn("data-rep", repCol, cols.rep, cols.repd ? REPD_PX : REP_PX);
     labelRatingHeads(cols.r3e);
+    var pill = cols.ir && !cols.r3e ? "on" : "off";
+    if (rootEl && rootEl.getAttribute("data-irpill") !== pill) rootEl.setAttribute("data-irpill", pill);
+    updateSof(cols.ir && !cols.r3e && frame.source === "iracing" ? sofOf(full) : null);
     fitNameColumn();
 
     setSession(frame.session, window.ApexOverlay.playerLapsCompleted(frame));
@@ -1596,9 +1620,66 @@
    */
   function irDeltaText(d) {
     var n = Math.round(d);
-    if (n > 0) return { text: "+" + n, state: "gain" };
-    if (n < 0) return { text: "\u2212" + -n, state: "loss" };
+    if (n > 0) return { text: "\u25B2" + n, state: "gain" };
+    if (n < 0) return { text: "\u25BC" + -n, state: "loss" };
     return { text: "0", state: "flat" };
+  }
+
+  /** Show or hide the header's SOF; `sof` null hides it. */
+  function updateSof(sof) {
+    if (!sofEl) return;
+    var text = sof === null ? "" : "SOF " + sof;
+    if (sofEl.textContent !== text) sofEl.textContent = text;
+    if (sofEl.hidden !== !text) sofEl.hidden = !text;
+  }
+
+  /** An iRating as the pill writes it: "3.4k" from 1000 up, else whole. */
+  function irShort(ir) {
+    if (ir >= 1000) return (Math.round(ir / 100) / 10).toFixed(1) + "k";
+    return String(Math.round(ir));
+  }
+
+  /**
+   * Strength of field the way iRacing works it out:
+   * 1600/ln2 · ln(N / Σ e^(−iR·ln2/1600)) over every rated driver. Null under
+   * two rated drivers (a test session alone is not a field).
+   */
+  function sofOf(full) {
+    var n = 0;
+    var sum = 0;
+    for (var i = 0; i < full.length; i++) {
+      var r = full[i].iRating;
+      if (typeof r !== "number" || !(r > 0)) continue;
+      n++;
+      sum += Math.exp((-r * Math.LN2) / 1600);
+    }
+    if (n < 2 || !(sum > 0)) return null;
+    return Math.round((1600 / Math.LN2) * Math.log(n / sum));
+  }
+
+  /**
+   * The licence chip's two halves (owner's mock 2026-12-20): the safety
+   * rating on the class colour's dark shade, then the class letter on its
+   * bright one — "2.42 | A". Pro ("PWC 4.99") reads P. Anything that doesn't
+   * parse is written as it came.
+   */
+  function paintLicence(chip, text) {
+    chip.textContent = "";
+    if (!text) return;
+    var m = /^\s*(PWC|[RDCBAP])\s*([0-9]+(?:\.[0-9]+)?)?/i.exec(text);
+    if (!m) {
+      chip.textContent = text;
+      return;
+    }
+    var letter = m[1].toUpperCase() === "PWC" ? "P" : m[1].toUpperCase();
+    var sr = document.createElement("span");
+    sr.className = "lic__sr";
+    sr.textContent = m[2] || "";
+    var cls = document.createElement("span");
+    cls.className = "lic__cls";
+    cls.textContent = letter;
+    chip.appendChild(sr);
+    chip.appendChild(cls);
   }
 
   /**
@@ -1611,14 +1692,23 @@
     var r3e = !!cols.r3e;
     if (cols.ir) {
       var rv = r3e ? e.r3eRating : e.iRating;
-      var ir = typeof rv === "number" && rv > 0 ? String(Math.round(rv)) : "—";
-      set(row, "ir", row.irTd, "textContent", ir);
+      var hasR = typeof rv === "number" && rv > 0;
+      // iRacing: "3.4k", the full figure on the tooltip. RaceRoom: as before.
+      var ir = hasR ? (r3e ? String(Math.round(rv)) : irShort(rv)) : "—";
+      set(row, "ir", row.irVal, "textContent", ir);
+      set(row, "irTitle", row.irTd, "title", hasR && !r3e ? "iRating " + Math.round(rv) : "");
     }
     if (cols.irdelta) {
       var dv = r3e ? e.r3eRatingDelta : e.iRatingDelta;
       var has = typeof dv === "number" && isFinite(dv);
       var d = has ? (r3e ? r3eDeltaText(dv) : irDeltaText(dv)) : { text: "", state: "none" };
       set(row, "ird", row.irdChip, "textContent", d.text);
+      // No projection on this row: the value half closes its own pill.
+      var solo = has ? "0" : "1";
+      if (row.cache.irSolo !== solo) {
+        row.cache.irSolo = solo;
+        row.irTd.setAttribute("data-solo", solo);
+      }
       if (row.cache.irdState !== d.state) {
         row.cache.irdState = d.state;
         row.irdChip.setAttribute("data-state", d.state);
@@ -1631,15 +1721,12 @@
     var licText = lic ? String(lic.text) : "";
     if (row.cache.lic !== licText) {
       row.cache.lic = licText;
-      // Pro reads "P 4.99", not "PWC 4.99": every chip is then the same
-      // width, so the names line up and the Pro chip isn't clipped.
-      row.licChip.textContent = licText.replace(/^PWC\s+/, "P ");
+      paintLicence(row.licChip, licText);
       row.licChip.hidden = !licText;
       row.licChip.title = licText ? "Licence " + licText : "";
     }
-    // The chip wears the Apex palette, not iRacing's print colours: only the
-    // licence CLASS letter is passed to CSS (data-lic), which maps it onto the
-    // brand blue→purple ladder (overlay.css, .standings__lic).
+    // Only the licence CLASS letter goes to CSS (data-lic); overlay.css paints
+    // the two halves in that class's colours.
     var licCls = licText ? licClassOf(licText) : "";
     if (row.cache.licCls !== licCls) {
       row.cache.licCls = licCls;

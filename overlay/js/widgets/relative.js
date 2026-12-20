@@ -549,20 +549,41 @@
     var licText = lic ? String(lic.text) : "";
     if (row.cache.lic !== licText) {
       row.cache.lic = licText;
-      row.licChip.textContent = licText.replace(/^PWC\s+/, "P "); // same width as every other chip
+      paintLicence(row.licChip, licText); // "2.42 | A", as the tower draws it
       row.licChip.hidden = !licText;
       row.licChip.title = licText ? "Licence " + licText : "";
       row.cache.licTitle = undefined;
     }
-    // The chip wears the Apex palette, not iRacing's print colours: only the
-    // licence CLASS letter is passed to CSS (data-lic), which maps it onto the
-    // brand blue→purple ladder (overlay.css, .standings__lic).
+    // Only the licence CLASS letter goes to CSS (data-lic); overlay.css paints
+    // the two halves in that class's colours (.standings__lic).
     var licCls = licText ? licClassOf(licText) : "";
     if (row.cache.licCls !== licCls) {
       row.cache.licCls = licCls;
       if (licCls) row.licChip.setAttribute("data-lic", licCls);
       else row.licChip.removeAttribute("data-lic");
     }
+  }
+
+  /**
+   * The licence chip's two halves, the tower's exactly (standings.js
+   * paintLicence): safety rating, then the class letter. Pro reads P.
+   */
+  function paintLicence(chip, text) {
+    chip.textContent = "";
+    if (!text) return;
+    var m = /^\s*(PWC|[RDCBAP])\s*([0-9]+(?:\.[0-9]+)?)?/i.exec(text);
+    if (!m) {
+      chip.textContent = text;
+      return;
+    }
+    var sr = document.createElement("span");
+    sr.className = "lic__sr";
+    sr.textContent = m[2] || "";
+    var cls = document.createElement("span");
+    cls.className = "lic__cls";
+    cls.textContent = m[1].toUpperCase() === "PWC" ? "P" : m[1].toUpperCase();
+    chip.appendChild(sr);
+    chip.appendChild(cls);
   }
 
   /** "B 1.41" → "b"; "PWC 4.99"/"P 4.99" (Pro) → "p"; anything else → "". */

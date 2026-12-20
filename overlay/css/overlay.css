@@ -530,6 +530,68 @@
 .standings__irchip[data-state="gain"] { color: var(--pos-gain); }
 .standings__irchip[data-state="loss"] { color: var(--pos-loss); }
 .standings__irchip[data-state="none"] { padding: 0; }
+/* iRacing: rating and projection as one white pill across the two cells
+   ("3.4k ▲26", owner's mock 2026-12-20). The value half and the change half
+   meet at the cell boundary (facing paddings zeroed), each a fixed minimum
+   width so every pill down the tower is the same size. RaceRoom (data-irpill
+   off) keeps the quiet text above. */
+.standings__irval { display: inline; }
+/* Each half is top-aligned in a zero-height line, so both line boxes are
+   exactly the pill's height and the cells centre them identically: aligned on
+   "middle", the halves sat 1-2px apart (it is measured off each cell's font). */
+[data-irpill="on"] .standings__ir:not(.standings__head) { padding-right: 0; text-align: right; line-height: 0; }
+[data-irpill="on"] .standings__irdelta:not(.standings__head) { padding-left: 0; text-align: left; line-height: 0; }
+/* The two headings sit over their own halves rather than reading "IRIR±". */
+[data-irpill="on"] .standings__head.standings__ir,
+[data-irpill="on"] .standings__head.standings__irdelta { text-align: center; padding-left: 0; padding-right: 0; }
+[data-irpill="on"] .standings__irval,
+[data-irpill="on"] .standings__irchip {
+  display: inline-block;
+  box-sizing: border-box;
+  vertical-align: top;
+  height: calc(var(--fs-body) * 1.25);
+  line-height: calc(var(--fs-body) * 1.25);
+  background: #eef1f6;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+}
+[data-irpill="on"] .standings__irval {
+  min-width: 3.3em;
+  padding: 0 0.2em 0 0.45em;
+  border-radius: 3px 0 0 3px;
+  text-align: left;
+  color: #141821;
+}
+[data-irpill="on"] .standings__irchip {
+  min-width: 3em;
+  padding: 0 0.45em 0 0.15em;
+  border-radius: 0 3px 3px 0;
+  text-align: left;
+  color: #6b7280;
+}
+[data-irpill="on"] .standings__irchip[data-state="gain"] { color: #12923a; }
+[data-irpill="on"] .standings__irchip[data-state="loss"] { color: #d02a3a; }
+/* No projection (practice, qualifying, or IR± switched off): the value half
+   closes its own pill, and the empty change half draws nothing. */
+[data-irpill="on"] .standings__irchip[data-state="none"] { background: none; min-width: 0; padding: 0; }
+[data-irpill="on"] .standings__ir[data-solo="1"] .standings__irval,
+[data-irpill="on"][data-irdelta="off"] .standings__irval { border-radius: 3px; padding-right: 0.45em; }
+[data-irpill="on"][data-irdelta="off"] .standings__ir { padding-right: 5px; }
+
+/* Strength of field, in the header bar beside the title (iRacing). */
+.panel__sof {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  margin-right: auto;
+  white-space: nowrap;
+}
+.panel__sof[hidden] { display: none; }
 /* iRacing licence chip ("B 1.41") — one rule for both tables. Drawn in the
    Apex palette, NOT iRacing's licence print colours (red / orange / yellow /
    green / blue read as another product's UI on our tower — owner's call,
@@ -567,12 +629,40 @@
   letter-spacing: 0.02em;
   text-shadow: none;
 }
-.standings__lic[data-lic="r"], .relative__lic[data-lic="r"] { --lic-tone: #8a93a8; }
-.standings__lic[data-lic="d"], .relative__lic[data-lic="d"] { --lic-tone: #7f9cc8; }
-.standings__lic[data-lic="c"], .relative__lic[data-lic="c"] { --lic-tone: #5aa9e6; }
-.standings__lic[data-lic="b"], .relative__lic[data-lic="b"] { --lic-tone: var(--rank-blue); }
-.standings__lic[data-lic="a"], .relative__lic[data-lic="a"] { --lic-tone: #8b5cf0; }
-.standings__lic[data-lic="p"], .relative__lic[data-lic="p"] { --lic-tone: var(--purple-fastest); }
+/* The split licence chip (owner's mock, 2026-12-20, replacing the 2026-11-10
+   Apex-palette chip): the safety rating on the class colour's dark shade, the
+   class letter on its bright shade — "2.42 | A". The colours are the licence
+   colours drivers already know at a glance (R red, D orange, C yellow, B green,
+   A blue, Pro black), which is the point: it reads before the number does.
+   Only a chip with a class (data-lic) is split; RaceRoom's reputation chip in
+   the relative keeps the plain look above. */
+.standings__lic[data-lic], .relative__lic[data-lic] {
+  justify-content: stretch;
+  background: var(--lic-dark);
+  box-shadow: none;
+  color: #fff;
+  letter-spacing: 0;
+}
+.standings__lic[data-lic] .lic__sr, .relative__lic[data-lic] .lic__sr {
+  flex: 1 1 auto;
+  text-align: center;
+}
+.standings__lic[data-lic] .lic__cls, .relative__lic[data-lic] .lic__cls {
+  flex: 0 0 auto;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45em;
+  background: var(--lic-tone);
+  color: var(--lic-ink, #fff);
+}
+.standings__lic[data-lic="r"], .relative__lic[data-lic="r"] { --lic-tone: #e5484d; --lic-dark: #7d2126; }
+.standings__lic[data-lic="d"], .relative__lic[data-lic="d"] { --lic-tone: #f28c28; --lic-dark: #8a4a10; }
+.standings__lic[data-lic="c"], .relative__lic[data-lic="c"] { --lic-tone: #f2c518; --lic-dark: #7d6508; --lic-ink: #17140a; }
+.standings__lic[data-lic="b"], .relative__lic[data-lic="b"] { --lic-tone: #45b043; --lic-dark: #2f5e22; }
+.standings__lic[data-lic="a"], .relative__lic[data-lic="a"] { --lic-tone: #2f6fdc; --lic-dark: #1b3c80; }
+.standings__lic[data-lic="p"], .relative__lic[data-lic="p"] { --lic-tone: #3a3d45; --lic-dark: #121318; }
 /* In the relative panel it sits beside the class tag, so it takes the tag's
    height rather than the tower's tighter chip height. */
 .relative__lic { height: calc(var(--fs-body) * 1.35); }

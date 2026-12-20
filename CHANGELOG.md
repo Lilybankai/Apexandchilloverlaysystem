@@ -17,6 +17,15 @@
   and an arrow marks the side the last hard hit came from, worked out from
   how the car was thrown. The list view's LAST HIT line now names the side
   too, for example "front-left · 8s ago".
+- **iRacing: clearer licences and iRatings in the standings.** Each licence
+  badge is in its licence colour (A blue, B green, C yellow, D orange,
+  Rookie red, Pro black), with the safety rating first and the letter
+  after, for example "2.42 A". The iRating and how much it would change if
+  the race finished now share one white pill, "3.4k ▲26", green for a gain
+  and red for a loss. The relative's licence badges match.
+- **iRacing: strength of field in the standings header.** The bar at the
+  top of the standings shows the lobby's SOF, worked out the way iRacing
+  does it.
 
 ### Fixed
 

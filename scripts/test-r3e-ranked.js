@@ -867,7 +867,11 @@ function renderTests() {
   const heads = s.all((e) => /standings__head /.test(e.className)).map((e) => e.textContent);
   check('headings relabelled RTG / R± and REP', heads.includes('RTG') && heads.includes('R±') && heads.includes('REP') && !heads.includes('IR'), heads.join(' '));
   const cells = (cls) => s.all((e) => e.className === 'standings__cell standings__' + cls).map((e) => e);
-  check('rating written whole', cells('ir').map((e) => e.textContent).join('|') === '2283|1530|1975|1500|—', cells('ir').map((e) => e.textContent).join('|'));
+  // The figure sits in the cell's value span (the iRacing pill's left half,
+  // drawn plain on RaceRoom: data-irpill off).
+  const irText = (e) => (e.children && e.children.length ? e.children.map((c) => c.textContent).join('') : e.textContent);
+  check('rating written whole', cells('ir').map(irText).join('|') === '2283|1530|1975|1500|—', cells('ir').map(irText).join('|'));
+  check('…plain, not the iRacing pill', s.root.getAttribute('data-irpill') === 'off');
   const chips = s.all((e) => e.className === 'standings__irchip');
   check('R± one decimal, signed, coloured',
     chips[0].textContent === '+2.3' && chips[0].getAttribute('data-state') === 'gain' &&

@@ -233,7 +233,8 @@ function mount(search) {
     /** IR cell text, in table order. */
     irs: () => all((e) => e.className === 'relative__cell relative__ir').map((c) => c.textContent),
     /** Licence chips as drawn ("" when hidden), in table order. */
-    lics: () => all((e) => e.className === 'relative__lic').map((c) => (c.hidden ? '' : c.textContent)),
+    // Split chip (2026-12-20): "3.70 A" — safety rating, then the class letter.
+    lics: () => all((e) => e.className === 'relative__lic').map((c) => (c.hidden ? '' : c.children.length >= 2 ? c.children.slice(-2).map((k) => k.textContent).join(' ') : c.textContent)),
   };
 }
 
@@ -335,7 +336,7 @@ console.log('\niRacing — licence chip and iRating');
     w.irs().slice(0, 3).join('|') === '2.6k|987|1.6k', w.irs().join('|'));
   check('a row without one stays blank', w.irs()[3] === '', w.irs()[3]);
   check('licence chips in table order',
-    w.lics().join('|') === 'A 3.70|R 2.50|B 1.41||', w.lics().join('|'));
+    w.lics().join('|') === '3.70 A|2.50 R|1.41 B||', w.lics().join('|'));
   const pinned = mount('?relative=ir=off,lic=off');
   pinned.update(field({ 1: { iRating: 2643, license: { text: 'A 3.70' } } }));
   check('?relative=ir=off,lic=off drops both',

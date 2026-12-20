@@ -207,12 +207,27 @@ function mount(search) {
   if (!widget) throw new Error('standings.js registered no widget');
 
   const root = makeElement('div');
+  // The header bar, for the SOF chip the tower puts after its title.
+  const header = makeElement('header');
+  const title = makeElement('span');
+  title.className = 'panel__title';
+  title.insertAdjacentElement = (_pos, el) => header.appendChild(el);
+  header.appendChild(title);
+  const rootQuery = root.querySelector.bind(root);
+  root.querySelector = (sel) => (sel === '.panel__header' ? header : rootQuery(sel));
+  header.querySelector = (sel) => (sel === '.panel__title' ? title : null);
+  root.appendChild(header);
   const mountEl = makeElement('div');
   mountEl.setAttribute('data-role', 'mount');
   root.appendChild(mountEl);
   widget.init(root);
 
   return {
+    /** The header's SOF text, '' while hidden. */
+    sof: () => {
+      const el = header.children.find((c) => c.className === 'panel__sof');
+      return el && !el.hidden ? el.textContent : '';
+    },
     push: (view) => {
       if (onStandings) onStandings(view);
     },
@@ -1196,7 +1211,12 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
     const r = w.rootEl();
     return ['data-vecol', 'data-ir', 'data-irdelta'].map((k) => r.getAttribute(k)).join(',');
   };
-  const licShown = (w) => w.withClass('standings__lic').filter((c) => !c.hidden).map((c) => c.textContent);
+  // The chip is split (2026-12-20): safety rating, then the class letter.
+  // Read as "1.41 B" from its last two halves (the fake DOM's textContent
+  // setter does not drop children, so a repainted chip keeps its old pair).
+  const licText = (c) => (c.children.length >= 2 ? c.children.slice(-2).map((k) => k.textContent).join(' ') : c.textContent);
+  const licShown = (w) => w.withClass('standings__lic').filter((c) => !c.hidden).map(licText);
+  const irVal = (w) => w.withClass('standings__irval').map((c) => c.textContent);
   const cellText = (w, cls) =>
     w.withClass('standings__cell standings__' + cls).map((c) => c.textContent);
 
@@ -1210,17 +1230,29 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   const ir = mount();
   ir.update(irField(true), { source: 'iracing' });
   check('iRacing race: VE collapsed, IR and IR± open', attrs(ir) === 'off,on,on', attrs(ir));
-  check('the iRating is written whole', cellText(ir, 'ir')[0] === '1200', cellText(ir, 'ir').slice(0, 3).join(' '));
+  check('the iRating is written short, "1.2k"', irVal(ir)[0] === '1.2k', irVal(ir).slice(0, 3).join(' '));
+  check('…the full figure on the tooltip', ir.withClass('standings__cell standings__ir')[0].title === 'iRating 1200');
+  check('the rating and its change are one pill', ir.rootEl().getAttribute('data-irpill') === 'on');
   const chips = ir.withClass('standings__irchip');
   const chipOf = (n) => chips[n];
-  check('a gain reads "+23", green',
-    chipOf(0).textContent === '+23' && chipOf(0).getAttribute('data-state') === 'gain');
-  check('a loss reads "−41" with a real minus, red',
-    chipOf(1).textContent === '−41' && chipOf(1).getAttribute('data-state') === 'loss',
+  check('a gain reads "▲23", green',
+    chipOf(0).textContent === '▲23' && chipOf(0).getAttribute('data-state') === 'gain');
+  check('a loss reads "▼41", red',
+    chipOf(1).textContent === '▼41' && chipOf(1).getAttribute('data-state') === 'loss',
     chipOf(1).textContent);
   check('no change reads "0", muted',
     chipOf(2).textContent === '0' && chipOf(2).getAttribute('data-state') === 'flat');
-  check('every row shows its licence', licShown(ir).length === 12 && licShown(ir)[0] === 'B 1.41');
+  check('every row shows its licence', licShown(ir).length === 12 && licShown(ir)[0] === '1.41 B', licShown(ir)[0]);
+
+  // Strength of field in the header, iRacing's formula: equal ratings give
+  // that rating back; a spread sits a little under the plain average.
+  const ratings = irField(true).map((e) => e.iRating).filter((r) => r > 0);
+  const expectSof = Math.round((1600 / Math.LN2) * Math.log(ratings.length / ratings.reduce((a, r) => a + Math.exp((-r * Math.LN2) / 1600), 0)));
+  check('SOF in the header bar', ir.sof() === 'SOF ' + expectSof, ir.sof() + ' vs ' + expectSof);
+  const even = mount();
+  even.update(irField(true).map((e) => ({ ...e, iRating: 2000 })), { source: 'iracing' });
+  check('…a field all on 2000 is SOF 2000', even.sof() === 'SOF 2000', even.sof());
+  check('…and no SOF on an LMU tower', lmu.sof() === '');
 
   // Practice/qualifying: ratings but no projection — IR± stays shut.
   const prac = mount();
@@ -1235,7 +1267,7 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   const h = mount();
   h.update(holes, { source: 'iracing' });
   check('an unrated row draws a dash, no chip, no licence',
-    cellText(h, 'ir')[0] === '—' && h.withClass('standings__irchip')[0].textContent === '' &&
+    irVal(h)[0] === '—' && h.withClass('standings__irchip')[0].textContent === '' &&
       h.withClass('standings__lic')[0].hidden);
 
   // OBS sources can drop any of the three.
@@ -1248,6 +1280,7 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   ir.update(field(), { source: 'lmu' });
   check('an LMU frame after an iRacing one restores the LMU columns', attrs(ir) === 'on,off,off', attrs(ir));
   check('…and clears every licence chip', licShown(ir).length === 0);
+  check('…and the SOF', ir.sof() === '');
 
   // An iRacing AI race names no class (CarClassShortName is empty): no "■ —"
   // subheader row, and the banner says FASTEST LAP rather than "— ·".
