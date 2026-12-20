@@ -139,6 +139,8 @@
   "use strict";
 
   var classColor = window.ApexOverlay.classColor;
+  /** Which marker a car gets — see js/map-marks.js. */
+  var Marks = window.ApexMapMarks;
 
   /* -------------------------------- config -------------------------------- */
 
@@ -211,6 +213,14 @@
    * wears the skin's colour the way it wears the league's. See watchSkin.
    */
   var egoGrad = EGO_GRAD;
+  /**
+   * Our own entry while a TEAMMATE is driving it (a team event, between our
+   * stints): the player's marker in every respect but its paint, which is
+   * plain white. No class is white and the player's own dot never is on this
+   * design, so white says one thing — "that is our car, and it is not you in
+   * it". Asked for by a tester who could not find their teammate on the map.
+   */
+  var TEAM_FILL = "#ffffff";
   var skinWatched = false;
   function watchSkin() {
     var A = window.ApexAppearance;
@@ -1183,9 +1193,13 @@
     return null;
   }
 
-  /** One car: a shadow on the road, then the dot. */
-  function drawCar(car, info, pos) {
-    var isEgo = car.isPlayer;
+  /**
+   * One car: a shadow on the road, then the dot. `kind` is the marker it
+   * gets (js/map-marks.js): "team" is drawn as the player's marker in white.
+   */
+  function drawCar(car, info, pos, kind) {
+    var isTeam = kind === "team";
+    var isEgo = kind === "ego" || isTeam;
     var r = isEgo ? EGO_R : DOT_R;
     gctx.globalAlpha = car.inPit ? 0.42 : 1;
 
@@ -1198,7 +1212,9 @@
 
     gctx.beginPath();
     gctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-    if (isEgo) {
+    if (isTeam) {
+      gctx.fillStyle = TEAM_FILL;
+    } else if (isEgo) {
       // The player's dot wears the Apex & Chill colours rather than a flat
       // white: a diagonal cyan -> purple -> magenta wash across the marker, so
       // it stands apart from every class dot on the map at a glance. A radius
@@ -1367,8 +1383,11 @@
    * glow is a Gaussian per frame, and it was in the class colour, so in a
    * one-class field it glowed the same green as everything round it.
    */
-  function drawCarFlat(car, info, pos) {
-    var isEgo = car.isPlayer;
+  function drawCarFlat(car, info, pos, kind) {
+    // Our entry with a teammate driving gets the player's marker unchanged:
+    // on this design that marker is already the white one (see FLAT_EGO_TIP),
+    // and the two are never on the map together.
+    var isEgo = kind === "ego" || kind === "team";
     var r = flatDotR() * (isEgo ? FLAT_EGO_MUL : 1);
     var fill = classColor(info && info.carClass);
     var alpha = car.inPit ? 0.42 : 1;
@@ -1642,20 +1661,26 @@
     for (i = 0; i < cars.length; i++) {
       var pos = carPoint(geom, cars[i]);
       if (!pos) continue;
-      var item = { car: cars[i], info: byId[cars[i].slotId], pos: pos };
-      // The player is held back and drawn last whatever its depth: it is the one
-      // dot that must never end up under another, and the one the eye looks for
-      // first.
-      if (cars[i].isPlayer) ego = item;
-      else drawable.push(item);
+      var info = byId[cars[i].slotId];
+      var item = { car: cars[i], info: info, pos: pos, kind: Marks.markerKind(cars[i], info) };
+      // The player — or our own entry with a teammate driving it — is held
+      // back and drawn last whatever its depth: it is the one dot that must
+      // never end up under another, and the one the eye looks for first. If a
+      // frame ever names both, our entry wins the top spot.
+      if (item.kind === "team" || (item.kind === "ego" && !ego)) {
+        if (ego) drawable.push(ego);
+        ego = item;
+      } else {
+        drawable.push(item);
+      }
     }
     drawable.sort(function (a, b) { return a.pos.depth - b.pos.depth; });
     var draw = flat ? drawCarFlat : drawCar;
     flatEgoOnMap = !!ego;
     for (i = 0; i < drawable.length; i++) {
-      draw(drawable[i].car, drawable[i].info, drawable[i].pos);
+      draw(drawable[i].car, drawable[i].info, drawable[i].pos, drawable[i].kind);
     }
-    if (ego) draw(ego.car, ego.info, ego.pos);
+    if (ego) draw(ego.car, ego.info, ego.pos, ego.kind);
   }
 
   function setStatus(text) {

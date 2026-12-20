@@ -236,6 +236,28 @@
    * @param cars    snapshot.trackMap.cars — {slotId,x,z,lapFraction,inPit,isPlayer}
    * @param classOf (slotId) => class string, for dot colours
    */
+  /**
+   * The one car on the map drawn as OURS (white, ringed, on top), or null.
+   *
+   * Normally that is the car driven on the publishing PC (`isPlayer`). In a
+   * team event with a teammate at the wheel there is no such car on a PC that
+   * is only watching, so the caller names our entry by slot instead
+   * (`teamSlotId`, from the standings row flagged `teammateDriving`) — and
+   * that wins when both exist, since it is the entry rather than the camera.
+   */
+  function ourMapCar(cars, teamSlotId) {
+    const list = Array.isArray(cars) ? cars : [];
+    if (teamSlotId !== null && teamSlotId !== undefined) {
+      const team = list.find((c) => c && c.slotId === teamSlotId);
+      if (team) return team;
+    }
+    return list.find((c) => c && c.isPlayer) || null;
+  }
+
+  /**
+   * @param opts {progressText?: string, teamSlotId?: number|null} — see
+   *             {@link ourMapCar} for teamSlotId.
+   */
   function drawTrackMap(canvas, shape, cars, classOf, opts = {}) {
     const { ctx, w, h } = surface(canvas);
     const pts = shape && Array.isArray(shape.points) ? shape.points : [];
@@ -298,8 +320,9 @@
       return null;
     };
     const list = Array.isArray(cars) ? cars : [];
+    const me = ourMapCar(list, opts.teamSlotId);
     for (const c of list) {
-      if (c.isPlayer) continue; // drawn last, on top
+      if (c === me) continue; // drawn last, on top
       const at = place(c);
       if (!at) continue;
       ctx.globalAlpha = c.inPit ? 0.35 : 1;
@@ -309,7 +332,6 @@
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    const me = list.find((c) => c.isPlayer);
     if (me) {
       const at = place(me);
       if (at) {
@@ -326,5 +348,5 @@
     }
   }
 
-  return { drawPositions, drawLapTimes, drawTrackMap, driverColor, classColor };
+  return { drawPositions, drawLapTimes, drawTrackMap, ourMapCar, driverColor, classColor };
 });

@@ -211,6 +211,11 @@ function buildTeamSnapshot(frame, at) {
           tyreCompound: row.tyreCompound,
           virtualEnergy: row.virtualEnergy,
           isPlayer: row.isPlayer,
+          // Our own entry with a teammate at the wheel (the provider's
+          // trackTeamStint). The Team map marks that car in white: with nobody
+          // here driving, no map car carries isPlayer. Absent on every other
+          // row, so it costs the relay payload nothing.
+          teammateDriving: row.teammateDriving === true ? true : undefined,
         }))
       : [],
     trackMap: frame.trackMap
