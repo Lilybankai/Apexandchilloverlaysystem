@@ -3,6 +3,18 @@
 <!-- Unreleased — move under the next version heading when it is cut. The
      parser only reads "## x.y.z" headings, so nothing below is shown in the
      app until it is renamed.
+-->
+
+## 1.3.30-beta.1 — 2026-12-20
+
+The beta moves above stable 1.3.29. The Damage widget gets a car view, and
+iRacing's standings get clearer licences, iRatings and the lobby's strength
+of field.
+
+### Changed
+
+- **Beta reopened above stable 1.3.29.** Everything in 1.3.29 is in this
+  beta too, including the engineer hearing you on Windows in any language.
 
 ### Added
 
@@ -27,6 +39,10 @@
   top of the standings shows the lobby's SOF, worked out the way iRacing
   does it.
 
+## 1.3.29 — 2026-12-20
+
+The race engineer now hears you on Windows set to any language.
+
 ### Fixed
 
 - **The engineer hears you on Windows in any language.** On a PC set to a
@@ -36,21 +52,6 @@
   your display language and keyboard can stay as they are. If Windows has
   no speech recognition installed at all, the Engineer tab says how to add
   it.
--->
-
-## 1.3.29-beta.1 — 2026-12-18
-
-The beta moves above stable 1.3.28. Peripherals is back here on the beta,
-alongside iRacing.
-
-### Changed
-
-- **Beta reopened above stable 1.3.28.** Everything in 1.3.28 is in this
-  beta too, including the standings fitting their OBS source at larger text
-  sizes.
-- **The Peripherals tab is beta-only again.** Rev lights, SimHub bars, bass
-  shakers and pedal haptics carry on working for beta testers exactly as
-  before.
 
 ## 1.3.28 — 2026-12-18
 
