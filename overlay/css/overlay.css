@@ -2913,6 +2913,133 @@
 .damage__svc-chip[data-state="done"] { border-color: var(--pos-gain); background: var(--pos-gain); color: #0c0e18; }
 .damage__svc-chip[data-state="off"] { opacity: 0.45; }
 
+/* --- the car design (?damage=car / the card's Design dropdown) ------------
+   The same grades as the bars, painted on a top-down car. Grey means nothing
+   to report, exactly like an undamaged bar: the eye should only be pulled to a
+   part that has something wrong with it. */
+.damage__car[hidden],
+.damage__car-foot[hidden],
+.damage__car-note[hidden],
+.damage__corner-line[hidden] { display: none; }
+.damage__car-grid {
+  display: grid;
+  grid-template-columns: 1fr 112px 1fr;
+  grid-template-rows: 1fr 1fr;
+  column-gap: 6px;
+  align-items: center;
+}
+.damage__car-svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 112px;
+  height: 210px;
+  overflow: visible;
+}
+.damage__corner { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.damage__corner[data-side="left"]  { grid-column: 1; text-align: right; align-items: flex-end; }
+.damage__corner[data-side="right"] { grid-column: 3; text-align: left; align-items: flex-start; }
+.damage__corner-key {
+  font-family: var(--font-display);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+.damage__corner-line {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.damage__corner-line[data-state="minor"] { color: var(--warn); }
+.damage__corner-line[data-state="major"],
+.damage__corner-line[data-state="critical"] { color: var(--pos-loss); font-weight: 700; }
+.damage__corner-line[data-wear="low"]  { color: var(--warn); }
+.damage__corner-line[data-wear="crit"] { color: var(--pos-loss); font-weight: 700; }
+
+/* Bodywork: aero grade on LMU, the repair state on iRacing. */
+.damage__car-body path,
+.damage__car-body rect {
+  fill: var(--text-muted);
+  fill-opacity: 0.08;
+  stroke: var(--text-muted);
+  stroke-opacity: 0.7;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  transition: fill 0.3s ease, stroke 0.3s ease, fill-opacity 0.3s ease;
+}
+.damage__car-body[data-state="unknown"] path,
+.damage__car-body[data-state="unknown"] rect { stroke-opacity: 0.35; }
+.damage__car-body[data-state="minor"] path,
+.damage__car-body[data-state="minor"] rect { fill: var(--warn); fill-opacity: 0.22; stroke: var(--warn); stroke-opacity: 1; }
+.damage__car-body[data-state="major"] path,
+.damage__car-body[data-state="major"] rect,
+.damage__car-body[data-state="critical"] path,
+.damage__car-body[data-state="critical"] rect { fill: var(--pos-loss); fill-opacity: 0.26; stroke: var(--pos-loss); stroke-opacity: 1; }
+.damage__car-canopy {
+  fill: var(--text-muted);
+  fill-opacity: 0.16;
+  stroke: var(--text-muted);
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+}
+
+/* Suspension arms: the corner's SUSP grade. */
+.damage__car-susp line {
+  stroke: var(--text-muted);
+  stroke-opacity: 0.45;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.damage__car-susp[data-state="minor"] line { stroke: var(--warn); stroke-opacity: 1; stroke-width: 3; }
+.damage__car-susp[data-state="major"] line,
+.damage__car-susp[data-state="critical"] line { stroke: var(--pos-loss); stroke-opacity: 1; stroke-width: 3.4; }
+
+/* Wheels: remaining tread, on the tyre widget's buckets. */
+.damage__car-wheel {
+  fill: #0c0e18;
+  stroke: var(--text-muted);
+  stroke-opacity: 0.6;
+  stroke-width: 1.4;
+}
+.damage__car-wheel[data-wear="good"] { fill: var(--pos-gain); fill-opacity: 0.55; stroke: var(--pos-gain); stroke-opacity: 1; }
+.damage__car-wheel[data-wear="low"]  { fill: var(--warn); fill-opacity: 0.6; stroke: var(--warn); stroke-opacity: 1; }
+.damage__car-wheel[data-wear="crit"] { fill: var(--pos-loss); fill-opacity: 0.7; stroke: var(--pos-loss); stroke-opacity: 1; }
+
+/* The last hit (iRacing): an arrow on the side the car was struck. Alarm
+   colour while it is news, then a quiet record of where it was. */
+.damage__car-hit line { stroke: var(--warn); stroke-opacity: 0.6; stroke-width: 3.6; stroke-linecap: round; }
+.damage__car-hit polygon { fill: var(--warn); fill-opacity: 0.6; }
+.damage__car-hit[data-fresh="true"] line { stroke: var(--pos-loss); stroke-opacity: 1; }
+.damage__car-hit[data-fresh="true"] polygon { fill: var(--pos-loss); fill-opacity: 1; }
+.damage__car-hit[data-fresh="true"] { animation: damage-hit-pulse 1.2s ease-in-out infinite; }
+@keyframes damage-hit-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .damage__car-hit[data-fresh="true"] { animation: none; }
+}
+
+.damage__car-foot { margin-top: 4px; flex-wrap: wrap; row-gap: 1px; }
+.damage__car-foot .damage__tyre-key,
+.damage__car-foot .damage__tyre-val { white-space: nowrap; }
+/* Where and when, on a line of its own under LAST HIT, so "rear-right · 4 min
+   ago" never squeezes the g figure off its line. */
+.damage__car-foot .damage__tyre-note { order: 3; flex-basis: 100%; }
+.damage__car-foot .damage__tyre-note:empty { display: none; }
+.damage__car-foot .damage__tyre-val[data-state="minor"] { color: var(--warn); }
+.damage__car-foot .damage__tyre-val[data-state="major"],
+.damage__car-foot .damage__tyre-val[data-state="critical"] { color: var(--pos-loss); }
+.damage__car-foot .damage__tyre-val[data-state="none"] { color: var(--text-muted); }
+.damage__car-note {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+
 /* --- header state -------------------------------------------------------- */
 #widget-damage .panel__meta[data-state="alarm"] {
   color: var(--pos-loss);

@@ -233,7 +233,21 @@ const OVERLAY_CATALOG = [
   { id: 'motion', label: 'Motion (G / Rotation / Attitude)', description: 'G-forces, how the car is turning and sliding, pitch and roll', ingameDefault: false },
   // iRacing publishes no per-component damage: there the panel carries its repair
   // flags, meatball, fast repairs, tow clock and the live pit service instead.
-  { id: 'damage', label: 'Damage & Repair', description: "What's broken and the sim's own repair time in LMU; repairs needed, fast repairs, tow and pit service in iRacing" },
+  {
+    id: 'damage',
+    label: 'Damage & Repair',
+    description: "What's broken and the sim's own repair time in LMU; repairs needed, fast repairs, tow and pit service in iRacing",
+    // How the components are drawn (2026-12-20). 'list' is the original
+    // severity bars; 'car' is a top-down car outline: LMU's aero and per-corner
+    // suspension grades on the bodywork and wishbones, iRacing's repair state
+    // on the whole car with an arrow where the last hard hit landed, and tyre
+    // wear on the wheels in both. In step with WIDGET_MODES.damage; the first
+    // entry is the default. `?damage=car` pins one OBS source.
+    designs: [
+      { id: 'list', label: 'List — bars and lines' },
+      { id: 'car', label: 'Car — top-down outline' },
+    ],
+  },
   { id: 'radar', label: 'Proximity Radar', description: 'Spotter view — cars alongside, ahead and behind' },
   {
     id: 'trackmap',
@@ -893,6 +907,9 @@ const WIDGET_MODES = {
   // The Delta bar's reference lap (iRacing only — LMU publishes no other).
   // In step with the delta catalog `designs`; 'best' is the original bar.
   delta: ['best', 'sessbest', 'optimal', 'sessopt', 'last'],
+  // The Damage widget's drawing: 'list' (the bars, original) or 'car' (the
+  // top-down outline). In step with the damage catalog `designs`.
+  damage: ['list', 'car'],
 };
 
 /** Action ids whose binding is mirrored by a legacy single-purpose setting. */

@@ -76,6 +76,47 @@ const DRIVER_BITS = IR_FLAG.black | IR_FLAG.disqualify | IR_FLAG.furled | IR_FLA
 export const IMPACT_G = 4;
 const G = 9.80665;
 
+/**
+ * Below this much SIDEWAYS + FORE-AFT g, an impact gets no direction.
+ *
+ * The direction is read from the horizontal part of the acceleration at the
+ * hit's peak tick. Cornering is still in that reading (up to ~2 g on a GT
+ * car), so a hit has to be well clear of it before its direction means
+ * anything: at 4 g of horizontal load, cornering can tilt the arrow by at most
+ * ~30°, which still lands it on the right side of the car. A hit that was
+ * mostly vertical (a kerb launch, a landing) has no side at all.
+ */
+export const IMPACT_DIR_MIN_G = 4;
+
+/**
+ * Where on the car a hit came from, in degrees clockwise from the nose as seen
+ * from above: 0 = head-on, 90 = right side, 180 = from behind, 270 = left side.
+ *
+ * ## Why this is the opposite of the acceleration
+ * `LongAccel` / `LatAccel` are the car's true acceleration in iRacing's body
+ * frame (X forward, Y left: negative `LongAccel` under braking, positive
+ * `LatAccel` in a left turn — see the frame note in iracingProvider.ts). A
+ * blow on one side of the car shoves it AWAY from that side, so the side that
+ * was hit is the reverse of the acceleration vector.
+ *
+ * Checked against the one real crash on record (ir-cap4, 10.8 g at
+ * SessionTime 248.78): `LatAccel` -77.9, `LongAccel` -71.6, so the car was
+ * thrown right and slowed hard, which puts the hit on the front-left (313°).
+ * The yaw that followed (`YawRate` -1.52, clockwise) is the spin a blow on the
+ * front-left produces, which is an independent check of the same answer.
+ *
+ * @returns Degrees in `[0, 360)`, or `undefined` when the horizontal part of
+ *          the hit is too small to name a side (see {@link IMPACT_DIR_MIN_G}).
+ */
+export function impactDirection(latAccel: number, longAccel: number): number | undefined {
+  if (!fin(latAccel) || !fin(longAccel)) return undefined;
+  if (Math.hypot(latAccel, longAccel) / G < IMPACT_DIR_MIN_G) return undefined;
+  // Hit vector = -(acceleration). In "right" / "forward" terms that is
+  // right = +LatAccel (LatAccel is left-positive) and forward = -LongAccel.
+  const deg = (Math.atan2(latAccel, -longAccel) * 180) / Math.PI;
+  return Math.round((deg + 360) % 360);
+}
+
 const SERVICE: Array<{ id: PitServiceItem['id']; bit: number; label: string }> = [
   { id: 'lf', bit: PIT_SV.lf, label: 'LF' },
   { id: 'rf', bit: PIT_SV.rf, label: 'RF' },
@@ -143,6 +184,8 @@ export class IrPitTracker {
   private holdDone = false;
   private impactG = 0;
   private impactAtMs = 0;
+  /** Where the last hit landed (see {@link impactDirection}), when it had a side. */
+  private impactDeg: number | undefined = undefined;
   private eventPeak = 0;
 
   public reset(): void {
@@ -154,6 +197,7 @@ export class IrPitTracker {
     this.holdDone = false;
     this.impactG = 0;
     this.impactAtMs = 0;
+    this.impactDeg = undefined;
     this.eventPeak = 0;
   }
 
@@ -171,6 +215,9 @@ export class IrPitTracker {
       if (g > this.eventPeak) {
         this.eventPeak = g;
         this.impactG = round1(g);
+        // The side is read on the same peak tick as the g, so the arrow and
+        // the figure always describe the same instant of the same hit.
+        this.impactDeg = impactDirection(lat, lon);
       }
     } else if (g < IMPACT_G / 2) {
       this.eventPeak = 0;
@@ -204,7 +251,13 @@ export class IrPitTracker {
       fastRepairsUsed: fin(used) && used >= 0 ? used : UNKNOWN_VALUE,
       fastRepairQueued: fin(flags) ? ((flags >>> 0) & PIT_SV.fastRepair) !== 0 : fin(dpFr) && dpFr !== 0,
       towSec: fin(tow) && tow > 0 ? round1(tow) : 0,
-      ...(this.impactG > 0 ? { lastImpactG: this.impactG, msSinceImpact: Math.max(0, nowMs - this.impactAtMs) } : {}),
+      ...(this.impactG > 0
+        ? {
+            lastImpactG: this.impactG,
+            msSinceImpact: Math.max(0, nowMs - this.impactAtMs),
+            ...(this.impactDeg !== undefined ? { lastImpactDeg: this.impactDeg } : {}),
+          }
+        : {}),
     };
   }
 
