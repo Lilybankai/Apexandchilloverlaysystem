@@ -147,6 +147,7 @@
     "test:pitcursor": "node scripts/test-pitcursor.js",
     "test:damage": "node scripts/test-damage.js",
     "test:damage-car": "node scripts/test-damage-car.js",
+    "test:damage-ir-figures": "node scripts/test-damage-ir-figures.js",
     "test:weather-sky": "node scripts/test-weather-sky.js",
     "test:radar": "node scripts/test-radar.js",
     "test:iracing-mapradar": "node scripts/test-iracing-mapradar.js",

@@ -3105,6 +3105,7 @@
 .damage__car[hidden],
 .damage__car-foot[hidden],
 .damage__car-note[hidden],
+.damage__corner[hidden],
 .damage__corner-line[hidden] { display: none; }
 .damage__car-grid {
   display: grid;
@@ -3180,7 +3181,8 @@
 .damage__car-susp[data-state="major"] line,
 .damage__car-susp[data-state="critical"] line { stroke: var(--pos-loss); stroke-opacity: 1; stroke-width: 3.4; }
 
-/* Wheels: remaining tread, on the tyre widget's buckets. */
+/* Wheels: remaining tread, on the tyre widget's buckets. Left grey
+   ("unknown") on iRacing, whose wear is a pit-stall reading, not live. */
 .damage__car-wheel {
   fill: #0c0e18;
   stroke: var(--text-muted);

@@ -44,208 +44,7 @@ console.log('\n1) the catalog and WIDGET_MODES');
   check("WIDGET_MODES.damage = ['list', 'car'] (list first = the default)", /damage: \['list', 'car'\]/.test(main));
 }
 
-/* -------------------------------------------------------------------------- */
-/*  DOM stub                                                                    */
-/* -------------------------------------------------------------------------- */
-
-function el(tag) {
-  const node = {
-    tagName: tag,
-    className: '',
-    textContent: '',
-    _html: '',
-    hidden: false,
-    children: [],
-    attrs: {},
-    style: { setProperty() {} },
-    parentElement: null,
-    appendChild(c) {
-      c.parentElement = this;
-      this.children.push(c);
-      return c;
-    },
-    setAttribute(k, v) {
-      this.attrs[k] = String(v);
-      if (k === 'class') this.className = String(v);
-    },
-    getAttribute(k) {
-      return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null;
-    },
-    removeAttribute(k) {
-      delete this.attrs[k];
-    },
-    addEventListener() {},
-    querySelector(sel) {
-      return find(this, sel)[0] || null;
-    },
-    querySelectorAll(sel) {
-      return find(this, sel);
-    },
-  };
-  Object.defineProperty(node, 'innerHTML', {
-    get() {
-      return this._html;
-    },
-    set(v) {
-      this._html = v;
-      this.children = [];
-    },
-  });
-  return node;
-}
-
-function matches(n, sel) {
-  const role = /^\[data-role="([^"]+)"\]$/.exec(sel);
-  if (role) return n.attrs['data-role'] === role[1];
-  if (sel[0] === '.') return (' ' + n.className + ' ').indexOf(' ' + sel.slice(1) + ' ') >= 0;
-  return false;
-}
-
-function find(n, sel, out = []) {
-  for (const c of n.children) {
-    if (matches(c, sel)) out.push(c);
-    find(c, sel, out);
-  }
-  return out;
-}
-
-/** Visible = neither it nor any ancestor is hidden or display:none. */
-function visible(n) {
-  for (let p = n; p; p = p.parentElement) {
-    if (p.hidden || p.style.display === 'none') return false;
-  }
-  return true;
-}
-
-/**
- * A fresh widget instance: its root, a frame pusher, and the mode setter the
- * appearance channel would call.
- */
-function load(search) {
-  let def = null;
-  let modeCb = null;
-  const sandbox = {
-    window: {
-      location: { search },
-      ApexOverlay: {
-        registerWidget(name, d) {
-          if (name === 'damage') def = d;
-        },
-      },
-      ApexAppearance: {
-        onModes(cb) {
-          modeCb = cb;
-          cb({});
-        },
-      },
-    },
-    document: {
-      createElement: el,
-      createElementNS: (_ns, tag) => el(tag),
-    },
-    localStorage: { getItem: () => null, setItem() {} },
-    URLSearchParams,
-    Date,
-    Math,
-    isFinite,
-    String,
-    Number,
-    Array,
-    Object,
-    console,
-  };
-  sandbox.window.document = sandbox.document;
-  vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(root, 'overlay', 'js', 'widgets', 'damage.js'), 'utf8'), sandbox);
-
-  const rootEl = el('section');
-  const meta = el('span');
-  meta.setAttribute('data-role', 'meta');
-  const mount = el('div');
-  mount.setAttribute('data-role', 'mount');
-  rootEl.appendChild(meta);
-  rootEl.appendChild(mount);
-  const ctx = {};
-  def.init(rootEl, ctx);
-  return {
-    root: rootEl,
-    push: (frame) => def.update(frame, ctx),
-    mode: (m) => modeCb && modeCb(m),
-    q: (sel) => rootEl.querySelector(sel),
-    qa: (sel) => rootEl.querySelectorAll(sel),
-  };
-}
-
-const tyres = (w, extra) =>
-  Object.assign(
-    {
-      frontLeft: { tempC: 80, wear: w[0] },
-      frontRight: { tempC: 80, wear: w[1] },
-      rearLeft: { tempC: 80, wear: w[2] },
-      rearRight: { tempC: 80, wear: w[3] },
-    },
-    extra || {},
-  );
-
-const lmuFrame = (dmg, wear) => ({
-  source: 'lmu',
-  connected: true,
-  player: {
-    tyres: tyres(wear),
-    damage: Object.assign(
-      {
-        aero: 0,
-        suspension: [0, 0, 0, 0],
-        hasDamage: false,
-        grades: { aero: 'none', suspension: ['none', 'none', 'none', 'none'] },
-        repairSeconds: -1,
-        stopLengthSeconds: -1,
-        tyreChangeSeconds: -1,
-        tyreCornersSelected: 0,
-        randomDelayMaxSeconds: -1,
-        repairSelection: 'all',
-        brakeThicknessMm: [-1, -1, -1, -1],
-      },
-      dmg,
-    ),
-  },
-});
-
-const irFrame = (repair, extraTyres) => ({
-  source: 'iracing',
-  connected: true,
-  player: {
-    tyres: tyres([0.88, 0.91, 0.79, 0.83], extraTyres),
-    repair: Object.assign(
-      {
-        required: 'none',
-        meatball: false,
-        repairSec: -1,
-        optionalRepairSec: -1,
-        fastRepairsLeft: 1,
-        fastRepairsUsed: 0,
-        fastRepairQueued: false,
-        towSec: 0,
-      },
-      repair,
-    ),
-    pitService: { items: [] },
-  },
-});
-
-/** The car's pieces, in wheel order where it has one. */
-function carParts(w) {
-  return {
-    car: w.q('.damage__car'),
-    body: w.q('.damage__car-body'),
-    susp: w.qa('.damage__car-susp'),
-    wheels: w.qa('.damage__car-wheel'),
-    corners: w.qa('.damage__corner'),
-    hit: w.q('.damage__car-hit'),
-    foot: w.q('.damage__car-foot'),
-    note: w.q('.damage__car-note'),
-  };
-}
+const { load, visible, lmuFrame, irFrame, carParts } = require('./damage-widget-harness');
 
 /* -------------------------------------------------------------------------- */
 console.log('\n2) LMU on the car');
@@ -309,7 +108,7 @@ console.log('\n3) iRacing on the car');
   const tipY = Number(line.getAttribute('y2'));
   check('313° lands on the front-left of the car', tipX < 50 && tipY < 30, tipX + ',' + tipY);
   check('caption: LAST HIT 10.8 g, front-left · 8s ago', c.foot.children[0].textContent === 'LAST HIT' && c.foot.children[2].textContent === '10.8 g' && c.foot.children[1].textContent === 'front-left · 8s ago', c.foot.children[1].textContent);
-  check('caveat: repairs, not which part; tyres are the last pit reading', visible(c.note) && /not which part/.test(c.note.textContent) && /last pit reading/.test(c.note.textContent), c.note.textContent);
+  check('caveat: whether a repair is needed, not which part or how badly', visible(c.note) && /not which part or how badly/.test(c.note.textContent), c.note.textContent);
   const hitRow = w.qa('.damage__tyre').find((r) => r.children[0] && r.children[0].textContent === 'LAST HIT' && r !== c.foot);
   check('the list LAST HIT row is not repeated under the car', hitRow && !visible(hitRow));
 
@@ -318,7 +117,7 @@ console.log('\n3) iRacing on the car');
   check('an old hit fades to a record', c.hit.getAttribute('data-fresh') === 'false');
   const l2 = c.hit.children[0];
   check('180° is drawn behind the car', Math.abs(Number(l2.getAttribute('x2')) - 50) < 1 && Number(l2.getAttribute('y2')) > 190, l2.getAttribute('x2') + ',' + l2.getAttribute('y2'));
-  check('no readingAgeSec: the tyre clause goes', !/last pit reading/.test(c.note.textContent));
+  check('the caveat never mentions tyres: they are not drawn on iRacing', !/tyre/i.test(c.note.textContent));
 
   w.push(irFrame({ lastImpactG: 5.2, msSinceImpact: 3000 }));
   check('a hit with no side (vertical): no arrow, caption without a side', c.hit.style.display === 'none' && c.foot.children[1].textContent === '3s ago', c.foot.children[1].textContent);

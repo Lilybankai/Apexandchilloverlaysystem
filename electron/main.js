@@ -318,8 +318,9 @@ const OVERLAY_CATALOG = [
     // How the components are drawn (2026-12-20). 'list' is the original
     // severity bars; 'car' is a top-down car outline: LMU's aero and per-corner
     // suspension grades on the bodywork and wishbones, iRacing's repair state
-    // on the whole car with an arrow where the last hard hit landed, and tyre
-    // wear on the wheels in both. In step with WIDGET_MODES.damage; the first
+    // on the whole car with an arrow where the last hard hit landed. Tyre wear
+    // on the wheels in LMU and RaceRoom only: iRacing's is a pit-stall reading
+    // that sat at 100% through a crash. In step with WIDGET_MODES.damage; the first
     // entry is the default. `?damage=car` pins one OBS source.
     designs: [
       { id: 'list', label: 'List — bars and lines' },
