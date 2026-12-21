@@ -75,6 +75,14 @@ sector lines.
   back the car is when you hear the call ("Hypercar behind, about a second
   and a half back, closing"). The same goes for slower cars you are
   catching.
+- **Gaps to lapped and lapping cars read true.** Le Mans Ultimate stops
+  timing a car once it is a lap down, and the app then worked the gap out
+  from distance at your average speed. That read too short on a straight
+  and too long in a slow corner, by up to half. The gap is now the time you
+  take to drive that stretch of road, from your own last clean lap, so the
+  Relative widget and the engineer's answers about the car behind or ahead
+  match what you see. It starts once you have done one clean lap.
+
 ## 1.3.30-beta.1 — 2026-12-20
 
 The beta moves above stable 1.3.29. The Damage widget gets a car view, and
