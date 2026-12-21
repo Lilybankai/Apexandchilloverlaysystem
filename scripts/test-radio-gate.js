@@ -711,6 +711,16 @@ const LINE_FACTS = {
     { reason: 'periodic', lapSec: 103.4, band: 'Midpack', deltaAlienSec: 2.2, deltaCompetitiveSec: 1.4 },
     { reason: 'periodic', lapSec: 103.4, band: 'Alien', deltaAlienSec: 0 },
   ],
+  // Pace needed to catch the car ahead (catchPace.ts): each form, both styles.
+  catchPace: [
+    { form: 'need', targetPosition: 14, gapSec: 8.2, needSec: 0.5, lapSec: 222.3, style: 'coach', multiclass: true },
+    { form: 'need', isLeader: true, targetPosition: 1, gapSec: 21.4, needSec: 0.5, lapSec: 222.3, style: 'coach', multiclass: true },
+    { form: 'need', targetPosition: 14, gapSec: 8.2, needSec: 1.3, lapSec: 102.3, style: 'info', multiclass: true },
+    { form: 'closing', isLeader: true, targetPosition: 1, gapSec: 19.9, catchLaps: 12, edgeSec: 0.5, style: 'coach', multiclass: true },
+    { form: 'closing', targetPosition: 14, gapSec: 3.1, catchLaps: 1, edgeSec: 0.5, style: 'info', multiclass: true },
+    { form: 'pace', isLeader: true, targetPosition: 1, gapSec: 21.4, edgeSec: -0.5, style: 'coach', multiclass: true },
+    { form: 'pace', targetPosition: 14, gapSec: 8.2, edgeSec: 0.02, style: 'coach', multiclass: true },
+  ],
   // iRacing (irEngineerCalls.ts, 2026-11-10): its own kinds, and the iRacing
   // wording of shared kinds (keyed `kind@label` — cueOf takes the part before @).
   irIncident: [

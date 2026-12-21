@@ -64,6 +64,12 @@
   const liveCoachCorners = $('#eng-live-coach-corners'); // as above
   const toneSelect = $('#eng-tone'); // not `tone`: render() has its own
   const toneHint = $('#eng-tone-hint');
+  // Catch-pace calls (catchPace.ts): the mode, the gap window, how often, wording.
+  const catchMode = $('#eng-catch-pace');
+  const catchMin = $('#eng-catch-min');
+  const catchMax = $('#eng-catch-max');
+  const catchEvery = $('#eng-catch-every');
+  const catchStyle = $('#eng-catch-style');
   const volume = $('#eng-volume');
   const volumeEcho = $('#eng-volume-echo');
   const sttStatus = $('#eng-stt-status');
@@ -122,6 +128,24 @@
 
   function renderToneHint() {
     if (toneSelect && toneHint) toneHint.textContent = TONE_HINTS[toneSelect.value] || TONE_HINTS.clean;
+  }
+
+  /**
+   * Catch-pace calls: show the saved settings, and grey the options out while
+   * the call is off. A field being typed in is left alone — status pushes
+   * arrive while the save is still in flight.
+   */
+  function renderCatchPace(s) {
+    const c = s && s.catchPace;
+    if (!catchMode || !c) return;
+    const active = document.activeElement;
+    if (catchMode.value !== c.mode) catchMode.value = c.mode;
+    if (catchMin && active !== catchMin) catchMin.value = String(c.minGapSec);
+    if (catchMax && active !== catchMax) catchMax.value = String(c.maxGapSec);
+    if (catchEvery && catchEvery.value !== String(c.everyLaps)) catchEvery.value = String(c.everyLaps);
+    if (catchStyle && catchStyle.value !== c.style) catchStyle.value = c.style;
+    const off = c.mode === 'off';
+    for (const el of [catchMin, catchMax, catchEvery, catchStyle]) if (el) el.disabled = off;
   }
 
   /** What a driver would call each intent — keys mirror engineerCommands.ts. */
@@ -546,6 +570,7 @@
     }
     if (toneSelect && s.radioTone && toneSelect.value !== s.radioTone) toneSelect.value = s.radioTone;
     renderToneHint();
+    renderCatchPace(s);
     if (
       typeof s.practicePaceReminderLaps === 'number' &&
       paceReminder.value !== String(s.practicePaceReminderLaps)
@@ -820,6 +845,36 @@
     toneSelect.addEventListener('change', () => {
       renderToneHint();
       void api.updateSettings({ engineer: { radioTone: toneSelect.value } });
+    });
+  }
+  if (catchMode) {
+    catchMode.addEventListener('change', () => {
+      window.APEX_FEATURE_CATALOG?.note('action:engineer.catch-pace');
+      void api.updateSettings({ engineer: { catchPace: catchMode.value } });
+    });
+  }
+  // The window saves when a field is left (or Enter): main clamps it and keeps
+  // it the right way round, and the status push shows what was actually saved.
+  if (catchMin) {
+    catchMin.addEventListener('change', () => {
+      const v = parseFloat(catchMin.value);
+      if (Number.isFinite(v)) void api.updateSettings({ engineer: { catchPaceMinGap: v } });
+    });
+  }
+  if (catchMax) {
+    catchMax.addEventListener('change', () => {
+      const v = parseFloat(catchMax.value);
+      if (Number.isFinite(v)) void api.updateSettings({ engineer: { catchPaceMaxGap: v } });
+    });
+  }
+  if (catchEvery) {
+    catchEvery.addEventListener('change', () => {
+      void api.updateSettings({ engineer: { catchPaceEveryLaps: parseInt(catchEvery.value, 10) } });
+    });
+  }
+  if (catchStyle) {
+    catchStyle.addEventListener('change', () => {
+      void api.updateSettings({ engineer: { catchPaceStyle: catchStyle.value } });
     });
   }
   paceReminder.addEventListener('change', () => {

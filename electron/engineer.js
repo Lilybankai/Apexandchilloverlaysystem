@@ -42,7 +42,7 @@ const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const stt = require('./engineerStt');
-const { normalizePracticePaceReminderLaps, LIVE_COACH_CORNERS } = require('./engineer-settings');
+const { normalizePracticePaceReminderLaps, LIVE_COACH_CORNERS, catchPaceSettingsOf } = require('./engineer-settings');
 
 /** The live coach's "Corners to work on" (1–3, default 3), as sanitizeEngineer reads it. */
 function liveCoachCornersOf(eng) {
@@ -536,6 +536,12 @@ const TRIGGER_TIERS = {
   trafficBehind: 'standard',
   trafficAhead: 'standard',
   practicePace: 'standard',
+  // Pace needed to catch the car ahead (catchPace.ts). Essential, like the
+  // live coach and for the same reason: it has its own switch on the Engineer
+  // tab, so under 'standard' a driver who left it on would hear nothing at
+  // the default preset and not know why. One line a crossing at most, races
+  // only; the radio gate holds it for a straight and "keep quiet" mutes it.
+  catchPace: 'essential',
   // Not a trigger-layer kind: the per-lap report of a saving target the
   // driver ASKED for (fuelTarget.ts, via pumpFuelTarget). Asked-for, so it
   // speaks in every preset but Off — still through the busy/hold gate.
@@ -1344,6 +1350,7 @@ class EngineerService {
     this.triggers = this.triggersMod
       ? new this.triggersMod.EngineerTriggers({
           practicePaceLapInterval: this.practicePaceReminderLaps(),
+          catchPace: this.catchPaceSettings(),
         })
       : null;
     this.asking = false;
@@ -1587,6 +1594,12 @@ class EngineerService {
     );
   }
 
+  /** The catch-pace call's settings, as the trigger layer takes them. */
+  catchPaceSettings() {
+    const settings = this.loadSettings();
+    return catchPaceSettingsOf(settings && settings.engineer);
+  }
+
   /**
    * Apply settings that can change without rebuilding the voice pipeline.
    * The trigger's state stays intact, so changing frequency mid-practice does
@@ -1596,6 +1609,7 @@ class EngineerService {
     if (this.triggers?.setPracticePaceLapInterval) {
       this.triggers.setPracticePaceLapInterval(this.practicePaceReminderLaps());
     }
+    if (this.triggers?.setCatchPace) this.triggers.setCatchPace(this.catchPaceSettings());
     // A new microphone needs only the listener restarted, not the voice.
     if (this.running && this.micChoice().id !== this.listenerMicId) this.restartListener();
   }
@@ -1645,6 +1659,8 @@ class EngineerService {
       liveCoachApproach: !(settings.engineer && settings.engineer.liveCoachApproach === false),
       liveCoachCorners: liveCoachCornersOf(settings.engineer),
       radioTone: this.radioTone(),
+      // Catch-pace calls: { mode, minGapSec, maxGapSec, style, everyLaps }.
+      catchPace: this.catchPaceSettings(),
       radioQuiet: this.radioQuiet,
       volume: this.volumePct(),
       running: this.running,
