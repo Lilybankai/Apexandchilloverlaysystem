@@ -173,6 +173,7 @@ export class R3eMapRadar implements R3eMapRadarModule {
         ready: status.ready,
         progress: Math.round(status.progress * 1000) / 1000,
         ...(status.relearning ? { relearning: true } : {}),
+        ...(session.sectorLines && session.sectorLines.length ? { sectors: session.sectorLines } : {}),
         cars,
       };
     }

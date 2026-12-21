@@ -118,6 +118,22 @@
  *                         before v0.55.0.
  *   ?design=ribbon|flat   Which map. `ribbon` is everything above (default);
  *                         `flat` is the 2D design — see the note below.
+ *   ?sectors=off|practice|always
+ *                         Pin the sector lines for this source, whatever the
+ *                         card's Sector lines setting says — see below.
+ *
+ * ## Sector lines (2026-12-20)
+ * A hairline across the road at each timing-sector line, so a driver in
+ * practice can see where on the circuit a sector time begins and ends. They
+ * are part of the cached road bitmap — under the cars, and free per frame.
+ *
+ * WHERE they are comes from the frame (`trackMap.sectors`, lap fractions) and
+ * is only ever a measured or published place: on LMU the list is absent until
+ * a car has crossed a line (src/telemetry/sectorLines.ts), and the map then
+ * shows the start/finish line alone. WHETHER they are drawn is the card's
+ * Sector lines setting — Off, Practice only (every session that is not a race;
+ * the default) or Always. The start/finish line is always drawn, and heavier,
+ * so it still reads as THE line.
  *
  * ## The flat design (2026-12-02)
  * Carl's ask, from a reference screenshot: a plain top-down outline of the
@@ -139,6 +155,8 @@
   "use strict";
 
   var classColor = window.ApexOverlay.classColor;
+  /** Which marker a car gets — see js/map-marks.js. */
+  var Marks = window.ApexMapMarks;
 
   /* -------------------------------- config -------------------------------- */
 
@@ -211,6 +229,14 @@
    * wears the skin's colour the way it wears the league's. See watchSkin.
    */
   var egoGrad = EGO_GRAD;
+  /**
+   * Our own entry while a TEAMMATE is driving it (a team event, between our
+   * stints): the player's marker in every respect but its paint, which is
+   * plain white. No class is white and the player's own dot never is on this
+   * design, so white says one thing — "that is our car, and it is not you in
+   * it". Asked for by a tester who could not find their teammate on the map.
+   */
+  var TEAM_FILL = "#ffffff";
   var skinWatched = false;
   function watchSkin() {
     var A = window.ApexAppearance;
@@ -271,6 +297,22 @@
   var FLAT_FIELD_ALPHA = 0.8;
   /** How far ahead round the lap to look for the direction of travel. */
   var FLAT_HEADING_STEP = 0.004;
+
+  /* ------------------------------ sector lines ----------------------------- */
+
+  /**
+   * A sector line's width as a share of the flat road's stroke, floored at one
+   * pixel: a hairline at the default size that thickens with the road rather
+   * than vanishing on a large panel.
+   */
+  var SECTOR_W_SHARE = 0.16;
+  /** How far past the flat road's light edge a sector line runs, in px. */
+  var SECTOR_OVERHANG_PX = 3;
+  /** Flat design: light on the dark road. The start/finish bar is solid white. */
+  var SECTOR_FLAT = "rgba(255,255,255,0.78)";
+  /** Ribbon design: the palette's line colour at this opacity, on the lit road. */
+  var SECTOR_RIBBON_ALPHA = 0.8;
+  var SECTOR_RIBBON_PX = 1.4;
 
   /* -------------------------------- lighting ------------------------------- */
 
@@ -435,6 +477,15 @@
   var flatEgoOnMap = false;
   /** True when `?design=` pinned the design, so the card's choice is ignored. */
   var designPinned = false;
+  /** `?sectors=` pinned the Sector lines setting for this source, or null. */
+  var sectorsPinned = null;
+  /**
+   * The sector lines in the cached bitmap: lap fractions, and their signature
+   * (part of the bitmap's key, so a line that is learned, moved or switched
+   * off rebuilds it — and nothing else does).
+   */
+  var sectorList = [];
+  var sectorSig = "";
 
   /* ------------------------------- the fetch ------------------------------- */
 
@@ -604,6 +655,8 @@
       ca: ca, sa: sa, scale: f.scale, offX: f.offX, offY: f.offY,
       elevGain: elevGain, minY: minY, tilt: viewTilt,
       aspect: (f.boxH * f.scale + wallPx) / (f.boxW * f.scale),
+      // Half the DRAWN road in world metres — what a line across it must span.
+      halfM: half,
       // The fine path, for placing a car that only knows its lap fraction.
       path: shape.points,
     };
@@ -893,6 +946,16 @@
     // circuit that starts near a corner) the chord cuts across the road instead
     // of lying on it. One segment's two edge points always give the true
     // perpendicular, and a stroke width keeps it visible at any circuit length.
+    // The sector lines first, so the start/finish bar is never under one.
+    // Rail to rail at the road's own height, through the same projection as
+    // everything else — on a climb the line climbs with the road.
+    x.lineCap = "butt";
+    x.strokeStyle = palette.line;
+    x.lineWidth = SECTOR_RIBBON_PX;
+    x.globalAlpha = SECTOR_RIBBON_ALPHA;
+    strokeSectorLines(x, g, g.halfM);
+    x.globalAlpha = 1;
+
     var f0 = s[0];
     x.strokeStyle = palette.line;
     x.lineWidth = LINE_PX;
@@ -1183,9 +1246,13 @@
     return null;
   }
 
-  /** One car: a shadow on the road, then the dot. */
-  function drawCar(car, info, pos) {
-    var isEgo = car.isPlayer;
+  /**
+   * One car: a shadow on the road, then the dot. `kind` is the marker it
+   * gets (js/map-marks.js): "team" is drawn as the player's marker in white.
+   */
+  function drawCar(car, info, pos, kind) {
+    var isTeam = kind === "team";
+    var isEgo = kind === "ego" || isTeam;
     var r = isEgo ? EGO_R : DOT_R;
     gctx.globalAlpha = car.inPit ? 0.42 : 1;
 
@@ -1198,7 +1265,9 @@
 
     gctx.beginPath();
     gctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-    if (isEgo) {
+    if (isTeam) {
+      gctx.fillStyle = TEAM_FILL;
+    } else if (isEgo) {
       // The player's dot wears the Apex & Chill colours rather than a flat
       // white: a diagonal cyan -> purple -> magenta wash across the marker, so
       // it stands apart from every class dot on the map at a glance. A radius
@@ -1292,6 +1361,15 @@
 
     // Start/finish: a bar across the road at index 0, along that segment's own
     // perpendicular (see the same bar in renderRibbon for why not a chord).
+    // The sector lines: a hairline across the road and just past its edges.
+    // Deliberately much lighter than the start/finish bar below — one px to
+    // its 2.6, translucent to its solid white, no dark keyline — so the bar
+    // still reads as THE line and these as marks on the way round.
+    x.lineCap = "butt";
+    x.strokeStyle = SECTOR_FLAT;
+    x.lineWidth = Math.max(1, road * SECTOR_W_SHARE);
+    strokeSectorLines(x, g, (road / 2 + FLAT_EDGE_PX + SECTOR_OVERHANG_PX) / g.scale);
+
     var f0 = s[0];
     var cx0 = (f0.lx + f0.rx) / 2, cy0 = (f0.ly + f0.ry) / 2;
     var dx = f0.rx - f0.lx, dy = f0.ry - f0.ly;
@@ -1309,6 +1387,42 @@
     x.lineWidth = 2.6;
     x.stroke();
     return c;
+  }
+
+  /**
+   * Stroke every sector line into the road bitmap with the context's current
+   * paint. `halfM` is how far either side of the path a line reaches, in world
+   * metres; where each one is on the lap is {@link sectorList}.
+   */
+  function strokeSectorLines(x, g, halfM) {
+    for (var i = 0; i < sectorList.length; i++) {
+      var t = Marks.tickAt(g.path, sectorList[i], halfM);
+      if (!t) continue;
+      var a = project(g, t.ax, t.az, t.y);
+      var b = project(g, t.bx, t.bz, t.y);
+      x.beginPath();
+      x.moveTo(a.x, a.y);
+      x.lineTo(b.x, b.y);
+      x.stroke();
+    }
+  }
+
+  /**
+   * Which sector lines this frame asks for: none when the setting hides them
+   * in this session, else the frame's own list. Updates {@link sectorList} and
+   * its signature; the caller keys the road bitmap on the signature.
+   */
+  function readSectors(frame, map) {
+    var A = window.ApexAppearance;
+    var mode = sectorsPinned ||
+      (A && typeof A.trackmapView === "function" ? (A.trackmapView() || {}).sectors : null);
+    var type = frame.session ? frame.session.type : undefined;
+    var next = Marks.sectorLinesShown(mode, type) ? Marks.sectorFractions(map.sectors) : [];
+    var sig = next.join(",");
+    if (sig !== sectorSig) {
+      sectorSig = sig;
+      sectorList = next;
+    }
   }
 
   /** Dark or light ink for a number on `hex`, whichever reads against it. */
@@ -1367,8 +1481,11 @@
    * glow is a Gaussian per frame, and it was in the class colour, so in a
    * one-class field it glowed the same green as everything round it.
    */
-  function drawCarFlat(car, info, pos) {
-    var isEgo = car.isPlayer;
+  function drawCarFlat(car, info, pos, kind) {
+    // Our entry with a teammate driving gets the player's marker unchanged:
+    // on this design that marker is already the white one (see FLAT_EGO_TIP),
+    // and the two are never on the map together.
+    var isEgo = kind === "ego" || kind === "team";
     var r = flatDotR() * (isEgo ? FLAT_EGO_MUL : 1);
     var fill = classColor(info && info.carClass);
     var alpha = car.inPit ? 0.42 : 1;
@@ -1538,6 +1655,8 @@
     var t = parseFloat(params.get("tilt"));
     if (isFinite(t)) tilt = clamp(t, 0.2, 0.9);
     if (params.get("ground") === "0") ground = false;
+    var sec = (params.get("sectors") || "").toLowerCase();
+    if (sec === "off" || sec === "practice" || sec === "always") sectorsPinned = sec;
 
     var wrap = document.createElement("div");
     wrap.className = "trackmap__wrap";
@@ -1612,10 +1731,15 @@
       ribbonKey = "";
     }
     if (!geom) return;
-    var key = haveKey + "|" + haveRevision + "|" + cssW + "x" + cssH + "|" + dpr + (flat ? "|flat" : "");
+    readSectors(frame, map);
+    var key = haveKey + "|" + haveRevision + "|" + cssW + "x" + cssH + "|" + dpr + (flat ? "|flat" : "") +
+      "|" + sectorSig;
     if (ribbonKey !== key) {
       // Never defer the FIRST ribbon: there is no cached bitmap to stretch, so
       // waiting would show an empty panel rather than a soft one.
+      // (A sector line arriving re-renders it too. That is a handful of times
+      // in the first lap at a new circuit, then never: the provider only moves
+      // a line when its measured place has moved by metres.)
       if (!ribbon || Date.now() >= ribbonDeferUntil) {
         ribbon = flat ? renderFlat(geom) : renderRibbon(geom);
         ribbonKey = key;
@@ -1642,20 +1766,26 @@
     for (i = 0; i < cars.length; i++) {
       var pos = carPoint(geom, cars[i]);
       if (!pos) continue;
-      var item = { car: cars[i], info: byId[cars[i].slotId], pos: pos };
-      // The player is held back and drawn last whatever its depth: it is the one
-      // dot that must never end up under another, and the one the eye looks for
-      // first.
-      if (cars[i].isPlayer) ego = item;
-      else drawable.push(item);
+      var info = byId[cars[i].slotId];
+      var item = { car: cars[i], info: info, pos: pos, kind: Marks.markerKind(cars[i], info) };
+      // The player — or our own entry with a teammate driving it — is held
+      // back and drawn last whatever its depth: it is the one dot that must
+      // never end up under another, and the one the eye looks for first. If a
+      // frame ever names both, our entry wins the top spot.
+      if (item.kind === "team" || (item.kind === "ego" && !ego)) {
+        if (ego) drawable.push(ego);
+        ego = item;
+      } else {
+        drawable.push(item);
+      }
     }
     drawable.sort(function (a, b) { return a.pos.depth - b.pos.depth; });
     var draw = flat ? drawCarFlat : drawCar;
     flatEgoOnMap = !!ego;
     for (i = 0; i < drawable.length; i++) {
-      draw(drawable[i].car, drawable[i].info, drawable[i].pos);
+      draw(drawable[i].car, drawable[i].info, drawable[i].pos, drawable[i].kind);
     }
-    if (ego) draw(ego.car, ego.info, ego.pos);
+    if (ego) draw(ego.car, ego.info, ego.pos, ego.kind);
   }
 
   function setStatus(text) {

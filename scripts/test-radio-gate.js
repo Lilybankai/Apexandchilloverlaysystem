@@ -711,6 +711,16 @@ const LINE_FACTS = {
     { reason: 'periodic', lapSec: 103.4, band: 'Midpack', deltaAlienSec: 2.2, deltaCompetitiveSec: 1.4 },
     { reason: 'periodic', lapSec: 103.4, band: 'Alien', deltaAlienSec: 0 },
   ],
+  // Pace needed to catch the car ahead (catchPace.ts): each form, both styles.
+  catchPace: [
+    { form: 'need', targetPosition: 14, gapSec: 8.2, needSec: 0.5, lapSec: 222.3, style: 'coach', multiclass: true },
+    { form: 'need', isLeader: true, targetPosition: 1, gapSec: 21.4, needSec: 0.5, lapSec: 222.3, style: 'coach', multiclass: true },
+    { form: 'need', targetPosition: 14, gapSec: 8.2, needSec: 1.3, lapSec: 102.3, style: 'info', multiclass: true },
+    { form: 'closing', isLeader: true, targetPosition: 1, gapSec: 19.9, catchLaps: 12, edgeSec: 0.5, style: 'coach', multiclass: true },
+    { form: 'closing', targetPosition: 14, gapSec: 3.1, catchLaps: 1, edgeSec: 0.5, style: 'info', multiclass: true },
+    { form: 'pace', isLeader: true, targetPosition: 1, gapSec: 21.4, edgeSec: -0.5, style: 'coach', multiclass: true },
+    { form: 'pace', targetPosition: 14, gapSec: 8.2, edgeSec: 0.02, style: 'coach', multiclass: true },
+  ],
   // iRacing (irEngineerCalls.ts, 2026-11-10): its own kinds, and the iRacing
   // wording of shared kinds (keyed `kind@label` — cueOf takes the part before @).
   irIncident: [
@@ -951,14 +961,14 @@ async function matureRadio() {
   check('the cloud prompt takes the addendum only for banter / savage', /body\.tone === 'banter' \|\| body\.tone === 'savage'/.test(fn) && /SYSTEM \+ toneAddendum/.test(fn));
 }
 
-/* A traffic countdown is frozen into its words: urgent, and a 750 ms cap. */
+/* A traffic call's gap is frozen into its words: urgent, and a 750 ms cap. */
 function trafficHold() {
-  console.log('\nT) Traffic countdowns never land late');
+  console.log('\nT) Traffic calls never land late');
   const gate = require('../dist/telemetry/radioGate.js');
   check('trafficBehind / trafficAhead are urgent', gate.urgencyOf('trafficBehind') === 'urgent' && gate.urgencyOf('trafficAhead') === 'urgent');
   const r = service();
   r.svc.audioInFlight = 1; // the channel is busy: the line must be held
-  r.svc.sayReadout('Hypercar behind, with you in about 6 seconds.', { kind: 'trafficBehind', priority: 46 });
+  r.svc.sayReadout('Hypercar behind, about a second and a half back, closing.', { kind: 'trafficBehind', priority: 46 });
   const h = r.svc.heldReadout;
   check('held while the channel is busy', !!h && h.kind === 'trafficBehind');
   check('…for 750 ms, not the urgent budget', !!h && h.expiresAt - h.heldAtMs === 750, h && String(h.expiresAt - h.heldAtMs));

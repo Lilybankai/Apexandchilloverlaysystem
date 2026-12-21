@@ -119,15 +119,21 @@ export const KIND_URGENCY: Readonly<Record<string, RadioUrgency>> = {
   rivalRejoin: 'normal',
 
   // Timed traffic (trafficCalls.ts): the blue flag's own family — a car
-  // arriving is a hazard, and the countdown is worthless on the next straight.
+  // arriving is a hazard, and its gap is worthless on the next straight.
   trafficBehind: 'urgent',
   trafficAhead: 'urgent',
+  // The lap's traffic forecast (trafficForecast.ts): an outlook, not a hazard
+  // — it waits for a straight like the rest of the race story.
+  trafficForecast: 'normal',
 
   fastestLapSelf: 'normal',
   fastestLapField: 'normal',
   positionChange: 'normal',
   rivalPitted: 'normal',
   practicePace: 'normal',
+  // Pace needed to catch the car ahead (catchPace.ts): strategy for the next
+  // twenty laps, not this corner — waits for a straight, held by "keep quiet".
+  catchPace: 'normal',
 
   // The live practice coach (electron/live-coach.js, liveCoachContract.ts):
   // one corner to work on, "better, two tenths back", the odd consistency
@@ -595,8 +601,8 @@ export class RadioGate {
 }
 
 /**
- * Per-kind hold caps that override the urgency budget. A traffic countdown
- * ("with you in about 6 seconds") is frozen into its words when phrased, so
+ * Per-kind hold caps that override the urgency budget. A traffic call's gap
+ * ("about a second and a half back") is frozen into its words when phrased, so
  * every millisecond it waits for the channel is a millisecond wrong: it gets
  * 750 ms or it is dropped (trafficCalls.ts re-times the next one).
  *

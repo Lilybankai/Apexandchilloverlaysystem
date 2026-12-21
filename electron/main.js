@@ -824,6 +824,11 @@ function defaultSettings() {
     // temps) or 'pct' (% left + tyre life), flipped by the bindable
     // `dash.infoToggle` (actions.js) and kept across restarts.
     speedoClassic: { centre: 'rpm', info: 'laps' },
+    // The track map's view settings. `sectors` is the sector-line ticks across
+    // the road: 'off', 'practice' (every session that is not a race — the
+    // default, so a race map stays clean) or 'always'. The start/finish line
+    // is always drawn. Asked for by a tester, 2026-12-20.
+    trackmap: { sectors: 'practice' },
     // iRacing pit commands (beta): lets the iRacing Pit panel and the pit
     // bindings send iRacing's own pit commands (server/irPitControl.ts). OFF by
     // default — a command sent at the wrong moment costs a real pit stop.
@@ -1323,6 +1328,7 @@ function loadSettings() {
     tempUnit: stored.tempUnit === 'f' ? 'f' : defaults.tempUnit,
     standings: normalizeStandings(stored),
     relative: normalizeRelative(stored),
+    trackmap: normalizeTrackmap(stored.trackmap),
     wheelBindings: normalizeWheelBindings(stored),
     launchOnStartup:
       typeof stored.launchOnStartup === 'boolean'
@@ -1415,6 +1421,12 @@ function normalizeStandings(stored) {
     ve: from.ve === 'off' ? 'off' : d.ve,
     pit: from.pit === 'off' ? 'off' : d.pit,
   };
+}
+
+/** Validate the track map's view settings — see `trackmap` in the defaults. */
+function normalizeTrackmap(v) {
+  const s = v && typeof v === 'object' ? v.sectors : undefined;
+  return { sectors: s === 'off' || s === 'always' || s === 'practice' ? s : 'practice' };
 }
 
 /** Validate the relative panel's view settings — see `relative` in the defaults. */
@@ -2646,6 +2658,7 @@ function appearancePayload(s) {
     widgetTextScale: s.widgetTextScale || {},
     standings: s.standings || defaultSettings().standings,
     relative: s.relative || defaultSettings().relative,
+    trackmap: normalizeTrackmap(s.trackmap),
     speedUnit: s.speedUnit === 'mph' ? 'mph' : 'kph',
     tempUnit: s.tempUnit === 'f' ? 'f' : 'c',
     skin: overlaySkinPayload(s),
@@ -2702,6 +2715,7 @@ function applySettings(partial) {
     partial.widgetTextScale !== undefined ||
     partial.standings !== undefined ||
     partial.relative !== undefined ||
+    partial.trackmap !== undefined ||
     partial.speedoClassic !== undefined ||
     partial.speedUnit !== undefined ||
     partial.tempUnit !== undefined
@@ -3224,6 +3238,8 @@ function overlaysForUi() {
     mfdScreens: o.id === 'mfd' ? settings.mfdScreens : undefined,
     // The Classic speedo's options, for its Centre dropdown.
     speedoClassic: o.id === 'speedo' ? settings.speedoClassic : undefined,
+    // The track map's view settings, for its card's Sector lines dropdown.
+    trackmapView: o.id === 'trackmap' ? normalizeTrackmap(settings.trackmap) : undefined,
     // The selected design for widgets that declare `designs` in the catalog —
     // absent from settings means the first (default) entry.
     design: o.designs ? settings.widgetModes[o.id] || o.designs[0].id : undefined,
@@ -5001,6 +5017,9 @@ function registerIpc() {
           relative: { ...current.relative, ...partial.relative },
         });
       }
+      if (partial.trackmap && typeof partial.trackmap === 'object') {
+        next.trackmap = normalizeTrackmap({ ...current.trackmap, ...partial.trackmap });
+      }
       if (partial.speedoClassic && typeof partial.speedoClassic === 'object') {
         next.speedoClassic = normalizeSpeedoClassic({ ...current.speedoClassic, ...partial.speedoClassic });
       }
@@ -5090,6 +5109,7 @@ function registerIpc() {
       JSON.stringify(next.standings) !== JSON.stringify(current.standings) ||
       JSON.stringify(next.relative) !== JSON.stringify(current.relative) ||
       JSON.stringify(next.speedoClassic) !== JSON.stringify(current.speedoClassic) ||
+      JSON.stringify(next.trackmap) !== JSON.stringify(current.trackmap) ||
       next.speedUnit !== current.speedUnit ||
       next.tempUnit !== current.tempUnit
     ) {

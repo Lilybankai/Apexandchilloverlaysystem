@@ -2820,6 +2820,30 @@
                   </span>
                 </label>
 
+                <label class="field field--toggle">
+                  <span class="field__label">Traffic forecast</span>
+                  <span class="switch">
+                    <input type="checkbox" id="eng-traffic-forecast" />
+                    <span class="switch__track"><span class="switch__thumb"></span></span>
+                  </span>
+                  <span class="field__hint">
+                    In multiclass sessions, as you start a lap: how many faster-class cars
+                    will catch you this lap — "Two Hypercars will come through this lap."
+                  </span>
+                </label>
+
+                <label class="field field--toggle" id="eng-traffic-forecast-clear-field">
+                  <span class="field__label">Announce clear laps</span>
+                  <span class="switch">
+                    <input type="checkbox" id="eng-traffic-forecast-clear" />
+                    <span class="switch__track"><span class="switch__thumb"></span></span>
+                  </span>
+                  <span class="field__hint">
+                    Also say when no faster traffic will reach you — "Clear lap" or
+                    "Clear for the next three laps." Said when it changes, not every lap.
+                  </span>
+                </label>
+
                 <label class="field">
                   <span class="field__label">Mature radio</span>
                   <select class="field__input" id="eng-tone">
@@ -2829,6 +2853,52 @@
                   </select>
                   <span class="field__hint" id="eng-tone-hint"></span>
                 </label>
+
+                <!-- Catch-pace calls (src/telemetry/catchPace.ts): at the line
+                     in a race, the pace needed to catch the car ahead in class
+                     and, optionally, the class leader. Every sim. -->
+                <label class="field">
+                  <span class="field__label">Catch-pace calls</span>
+                  <select class="field__input" id="eng-catch-pace">
+                    <option value="off">Off</option>
+                    <option value="ahead">Car ahead in class</option>
+                    <option value="both">Car ahead + class leader</option>
+                  </select>
+                  <span class="field__hint">
+                    In a race, as you cross the line: the gap to the car ahead in your
+                    class and the lap time that catches it by the flag — "P4, 8.2 ahead.
+                    You need 1:42.3, three tenths a lap quicker" — or how many laps until
+                    you are with it. Quiet on lap one, on in and out laps, under yellows,
+                    and when the car is out of reach. Speaks on every radio-call setting
+                    except Off.
+                  </span>
+                </label>
+
+                <div class="field">
+                  <span class="field__label">Catch-pace gap window</span>
+                  <div class="rate-row">
+                    <input class="field__input" id="eng-catch-min" type="number" min="1" max="30" step="0.1" aria-label="Smallest gap, seconds" />
+                    <span>to</span>
+                    <input class="field__input" id="eng-catch-max" type="number" min="2" max="100" step="1" aria-label="Largest gap, seconds" />
+                    <span>seconds</span>
+                  </div>
+                  <div class="rate-row">
+                    <select class="field__input" id="eng-catch-every" aria-label="How often">
+                      <option value="1">Every lap</option>
+                      <option value="2">Every 2 laps</option>
+                      <option value="3">Every 3 laps</option>
+                    </select>
+                    <select class="field__input" id="eng-catch-style" aria-label="Wording">
+                      <option value="coach">Engineer's wording</option>
+                      <option value="info">Info only · just the numbers</option>
+                    </select>
+                  </div>
+                  <span class="field__hint">
+                    Only called while the car is this far up the road (1 to 100 seconds).
+                    Closer than the smaller number you are already in the fight; further
+                    than the larger one it is not your race yet.
+                  </span>
+                </div>
 
                 <label class="field" data-sims="lmu">
                   <span class="field__label">Practice pace reminders</span>

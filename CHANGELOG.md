@@ -5,6 +5,76 @@
      app until it is renamed.
 -->
 
+## 1.3.31-beta.1 — 2026-12-21
+
+Everything in 1.3.30, plus iRacing pit work: buttons for the pit menu, a
+view of the stop while you are in the stall, and a Damage widget that only
+shows what iRacing really reports.
+
+### Added
+
+- **Buttons for the iRacing pit menu.** The four pit menu buttons you bind
+  for Le Mans Ultimate (**Pit menu ▲ / ▼ / + / −** in Settings, Controls,
+  Your buttons) now work the iRacing Pit panel too. Up and down move a
+  highlighted row; plus and minus change it: fuel a litre at a time, each
+  tyre's change and pressure, the next compound, the tear-off, the fast
+  repair, and clear all. Turn on **iRacing pit commands** on the iRacing
+  Pit widget's page first. If the panel is hidden, the first press only
+  brings it up. A value that iRacing refuses is marked in red.
+- **The stop, while you are in the pit stall.** The iRacing Pit panel shows
+  how long you have been stopped, the required and optional repair time
+  left, each service job ticked off as the crew finishes it, the tyres
+  changed, and the fuel in the tank with what is still to go in.
+
+### Fixed
+
+- **The Damage widget in iRacing no longer sits at 100%.** The car design
+  showed tyre tread percentages that iRacing only updates in the pit stall,
+  so they stayed at 100% whatever happened to the car. They are gone in
+  iRacing (Le Mans Ultimate and RaceRoom keep them). A heavy hit now shows
+  on the widget straight away even when iRacing has not asked for a repair,
+  and the required and optional repair times each get their own line.
+
+## 1.3.30 — 2026-12-21
+
+The engineer tells you the pace you need to catch the car ahead and what
+traffic is coming this lap, and the track map shows your teammate and the
+sector lines.
+
+### Added
+
+- **Pace to catch the car ahead.** In a race, as you cross the line, the
+  engineer tells you the gap to the next car in your class and the lap time
+  you need to catch it before the flag: "P4, 8.2 ahead. You need 1:42.3,
+  three tenths a lap quicker." If you are already quicker, it tells you how
+  many laps until you are with them. On the Engineer tab, **Catch-pace
+  calls** chooses the car ahead, the car ahead and the class leader, or off.
+  You can also set the gap it speaks for (1.5 to 30 seconds to start with),
+  how often (every lap, or every second or third), and plain numbers
+  instead of the engineer's wording.
+- **Traffic forecast for the lap.** In a multiclass session the engineer
+  tells you at the line how many faster cars will reach you this lap ("Two
+  Hypercars will come through this lap"), or that you have a clear lap, or
+  the next two or three. Useful for finding a clean lap in practice and
+  qualifying as well as in the race. **Traffic forecast** and **Announce
+  clear laps** on the Engineer tab switch it off.
+- **Your teammate on the track map.** In a team race, while a teammate is
+  driving, your car is the white marker on the track map, on the Team tab
+  and on the web pit wall, so you can find it at a glance.
+- **Sector lines on the track map.** Thin lines mark where each sector
+  starts. **Sector lines** on the Track Map's page sets them to Practice
+  only (every session that is not a race), Always, or Off. In Le Mans
+  Ultimate the lines appear once cars have crossed them, usually within the
+  first lap, and are remembered for that track.
+
+### Fixed
+
+- **"With you in about 6 seconds" was wrong.** When a faster car was
+  closing, the engineer counted down to it, and the car was usually only a
+  second or two behind when you heard it. The engineer now says how far
+  back the car is when you hear the call ("Hypercar behind, about a second
+  and a half back, closing"). The same goes for slower cars you are
+  catching.
 ## 1.3.30-beta.1 — 2026-12-20
 
 The beta moves above stable 1.3.29. The Damage widget gets a car view, and

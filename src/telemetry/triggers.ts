@@ -75,8 +75,10 @@ import {
   referencePaceTargets,
 } from './paceTargets';
 import { TrafficCallTracker } from './trafficCalls';
+import { TrafficForecaster } from './trafficForecast';
 import { IrEngineerCalls, type IrCallHost } from './irEngineerCalls';
 import { R3eEngineerCalls, type R3eCallHost } from './r3eEngineerCalls';
+import { CatchPaceTracker, type CatchPaceSettings } from './catchPace';
 
 /* -------------------------------------------------------------------------- */
 /*  What the engineer can be told about                                        */
@@ -149,12 +151,16 @@ export type EngineerTriggerKind =
   | 'pitWindowOpen'
   /** A faster-class car with the right of way is closing — blue flags coming. */
   | 'yieldTo'
-  /** A faster class arriving from behind, TIMED — "with you in about 6 s" (trafficCalls.ts). */
+  /** A faster class arriving from behind, with its measured gap — "about a second and a half back" (trafficCalls.ts). */
   | 'trafficBehind'
   /** Slower-class traffic ahead the player is about to catch, TIMED (trafficCalls.ts). */
   | 'trafficAhead'
+  /** The lap's traffic forecast — how many faster cars arrive this lap, or a clear lap (trafficForecast.ts). */
+  | 'trafficForecast'
   /** Practice benchmark established, improved into a new band, or due for a check. */
   | 'practicePace'
+  /** At the line in a race: the pace needed to catch the car ahead in class / the class leader (catchPace.ts). */
+  | 'catchPace'
   /**
    * iRacing incident points charged (irEngineerCalls.ts): the settled step,
    * the type when it was one iRacing amount, and the count against the limit.
@@ -203,11 +209,15 @@ export const TRIGGER_PRIORITY: Readonly<Record<EngineerTriggerKind, number>> = {
   restart: 50,
   sectorClear: 48, // worth saying promptly — the driver can push again
   yieldTo: 47, // timely: the faster car is arriving NOW
-  trafficBehind: 46, // timed: a countdown is worthless late
+  trafficBehind: 46, // an arriving car: worthless late
   trafficAhead: 44,
+  trafficForecast: 23, // a lap's outlook: below the lap's own news, which it waits for
   raceStart: 45,
   fuelWindow: 40,
   pitWindowOpen: 38,
+  // The driver's own switch (catchPace.ts): above the race story it can land
+  // beside at the line, so it leads that cue rather than vanishing behind it.
+  catchPace: 32,
   fastestLapSelf: 30,
   fastestLapField: 28,
   rivalStop: 26, // above positionChange: it is the reason the order moved
@@ -263,6 +273,7 @@ const RACE_ONLY: ReadonlySet<EngineerTriggerKind> = new Set<EngineerTriggerKind>
   'pitWindowOpen',
   'trackLimits',
   'irCaution',
+  'catchPace',
 ]);
 
 /* -------------------------------------------------------------------------- */
@@ -366,7 +377,12 @@ const COOLDOWN_MS: Readonly<Partial<Record<EngineerTriggerKind, number>>> = {
   // Hypercar train becoming a commentary stream.
   trafficBehind: 20_000,
   trafficAhead: 20_000,
+  // Once a lap is trafficForecast.ts's job; this only spaces a retry.
+  trafficForecast: 10_000,
   practicePace: 90_000,
+  // Once a crossing at most (catchPace.ts spaces them by laps); this only
+  // stops a re-anchored lap count saying it twice.
+  catchPace: 20_000,
   // Qualifying/practice (sessionCalls.ts): one lap summary per lap anyway; the
   // board calls get a longer gap so an end-of-session burst is one or two calls.
   qualiLap: 20_000,
@@ -413,6 +429,18 @@ const GLOBAL_GATE_EXEMPT: ReadonlySet<EngineerTriggerKind> = new Set<EngineerTri
  * the 2026-12-08 race the second slow-down landed 8 s after a contact call
  * and was dropped stale behind it. LMU and iRacing penalties are unchanged.
  */
+/**
+ * The lap's traffic forecast ("Two Hypercars will come through this lap") must
+ * never cost the driver the call it was a forecast OF: for these kinds a
+ * forecast does not count as the last cue, so the blue flag and the timed
+ * traffic calls go out inside its 15 s as if it had not been said.
+ */
+const NOT_GATED_BY_FORECAST: ReadonlySet<EngineerTriggerKind> = new Set<EngineerTriggerKind>([
+  'yieldTo',
+  'trafficBehind',
+  'trafficAhead',
+]);
+
 function gateExempt(t: EngineerTrigger): boolean {
   return GLOBAL_GATE_EXEMPT.has(t.kind) || (t.kind === 'penalty' && t.facts.sim === 'r3e');
 }
@@ -437,6 +465,12 @@ export interface EngineerTriggerConfig {
   fuelWindowLaps?: number;
   /** Completed practice laps between unchanged reference-pace reminders. */
   practicePaceLapInterval?: number;
+  /**
+   * The catch-pace call's settings (catchPace.ts). Omitted = the call is OFF:
+   * the app passes the driver's saved settings, and a bare `new
+   * EngineerTriggers()` (replay tools, tests) keeps the radio it always had.
+   */
+  catchPace?: Partial<CatchPaceSettings>;
   /**
    * Whether frames with `connected: false` are ignored. On by default: those are
    * the simulator's placeholder frames, and an engineer talking over demo data
@@ -999,6 +1033,22 @@ export class EngineerTriggers {
   private pending: EngineerTrigger[] = [];
   /** Timed traffic (trafficCalls.ts) — its own per-car memory. */
   private readonly traffic = new TrafficCallTracker();
+  /** Pace needed to catch the car ahead, at the line (catchPace.ts). */
+  private readonly catchPace: CatchPaceTracker;
+  /** The lap's traffic forecast (trafficForecast.ts) — its own per-lap memory. */
+  private readonly forecast = new TrafficForecaster();
+  private readonly forecastHost = {
+    offer: (detail: string, facts: Record<string, string | number | boolean>): boolean =>
+      this.offer('trafficForecast', this.forecastNow, detail, facts),
+    canOffer: (atMs: number): boolean =>
+      this.pending.length === 0 &&
+      !this.cooling('trafficForecast', atMs) &&
+      (this.lastCueAt === 0 || atMs - this.lastCueAt >= this.globalMinIntervalMs - this.coalesceMs),
+    claims: (slotId: number): boolean => this.traffic.claims(slotId),
+  };
+  private forecastNow = 0;
+  /** The lead kind of the last cue emitted — see NOT_GATED_BY_FORECAST. */
+  private lastCueKind: EngineerTriggerKind | null = null;
   private pendingSince = 0;
 
   private stats: TriggerStats = freshStats();
@@ -1036,6 +1086,12 @@ export class EngineerTriggers {
       config.practicePaceLapInterval ?? DEFAULT_PRACTICE_PACE_LAP_INTERVAL,
     );
     this.ignoreDisconnected = config.ignoreDisconnected ?? true;
+    this.catchPace = new CatchPaceTracker(config.catchPace ?? { mode: 'off' });
+  }
+
+  /** Change the catch-pace call's settings live, keeping the session's history. */
+  public setCatchPace(settings: Partial<CatchPaceSettings>): void {
+    this.catchPace.setSettings(settings);
   }
 
   /** Everything counted since the last {@link resetStats}. */
@@ -1051,6 +1107,14 @@ export class EngineerTriggers {
   /** Zero the counters without disturbing the detector's memory. */
   public resetStats(): void {
     this.stats = freshStats();
+  }
+
+  /**
+   * The driver's two traffic-forecast switches (trafficForecast.ts): the
+   * forecast as a whole, and whether a clear lap is announced. Live — no reset.
+   */
+  public setTrafficForecast(opts: { enabled?: boolean; clearLaps?: boolean }): void {
+    this.forecast.setOptions(opts);
   }
 
   /**
@@ -1100,9 +1164,12 @@ export class EngineerTriggers {
     this.irCalls.reset();
     this.r3eCalls.reset();
     this.traffic.reset();
+    this.catchPace.reset();
+    this.forecast.reset();
     this.lastFiredAt.clear();
     this.firedOnce.clear();
     this.lastCueAt = 0;
+    this.lastCueKind = null;
     this.pending = [];
     this.pendingSince = 0;
   }
@@ -1173,7 +1240,10 @@ export class EngineerTriggers {
 
     this.detect(frame, now);
     this.record(frame);
-    return this.flush(frame, now);
+    const cue = this.flush(frame, now);
+    // The forecast counts as said only when it LED a cue (trafficForecast.ts).
+    if (cue?.kind === 'trafficForecast') this.forecast.delivered();
+    return cue;
   }
 
   /* ---- detection: one small method per edge ------------------------------ */
@@ -1188,9 +1258,13 @@ export class EngineerTriggers {
     this.detectTraffic(frame, now); // before the blue flag, which asks it who is called
     this.detectRaceStory(frame, now);
     this.detectPracticePace(frame, now);
+    this.detectCatchPace(frame, now); // after the race story: it waits for a free channel
     this.sessionCalls.detect(frame, now, this.sessionHost);
     this.irCalls.detect(frame, now, this.irHost);
     this.r3eCalls.detect(frame, now, this.r3eHost);
+    // Last: it only speaks when nothing else is waiting (trafficForecast.ts).
+    this.forecastNow = now;
+    this.forecast.update(frame, now, this.forecastHost);
   }
 
   /**
@@ -1609,7 +1683,7 @@ export class EngineerTriggers {
    * Timed traffic — the faster class arriving, the backmarkers ahead. Every
    * accuracy rule lives in `trafficCalls.ts`; this only gates and records.
    * A kind still cooling is not offered (the tracker re-offers while the car
-   * stays in its window, and the countdown is recomputed at speech time), and
+   * stays in its window, and the gap is carried forward to speech time), and
    * a car is marked as called only once its offer is accepted.
    */
   private detectTraffic(frame: TelemetryFrame, now: number): void {
@@ -1620,6 +1694,19 @@ export class EngineerTriggers {
         for (const slot of call.slots) this.traffic.markCalled(slot, now);
       }
     }
+  }
+
+  /**
+   * The pace needed to catch the car ahead, once per line crossing in a race.
+   * Every rule lives in `catchPace.ts`; this lends it the gates. It is held
+   * until the global gate is about to open rather than offered into a shut
+   * one (where it would be dropped as stale four seconds later), and its
+   * priority puts it ahead of the race story that lands on the same crossing.
+   */
+  private detectCatchPace(frame: TelemetryFrame, now: number): void {
+    const free = this.sessionHost.gateOpenSoon(now) && !this.cooling('catchPace', now);
+    const call = this.catchPace.update(frame, now, free);
+    if (call && this.offer('catchPace', now, call.detail, call.facts)) this.catchPace.markCalled(call);
   }
 
   /**
@@ -1744,10 +1831,13 @@ export class EngineerTriggers {
     if (now - this.pendingSince < this.coalesceMs) return null;
 
     const gated = this.lastCueAt !== 0 && now - this.lastCueAt < this.globalMinIntervalMs;
-    if (gated && this.pending.some(gateExempt)) {
+    const afterForecast = this.lastCueKind === 'trafficForecast';
+    const exempt = (t: EngineerTrigger): boolean =>
+      gateExempt(t) || (afterForecast && NOT_GATED_BY_FORECAST.has(t.kind));
+    if (gated && this.pending.some(exempt)) {
       // Send the exempt call now, alone; the rest keep waiting on the gate.
-      const go = this.pending.filter(gateExempt);
-      this.pending = this.pending.filter((t) => !gateExempt(t));
+      const go = this.pending.filter(exempt);
+      this.pending = this.pending.filter((t) => !exempt(t));
       if (this.pending.length) this.pendingSince = Math.min(...this.pending.map((t) => t.atMs));
       return this.emit(frame, now, go);
     }
@@ -1778,6 +1868,7 @@ export class EngineerTriggers {
       this.stats.fired[t.kind] = (this.stats.fired[t.kind] ?? 0) + 1;
     }
     this.lastCueAt = now;
+    this.lastCueKind = lead.kind;
     this.stats.cues++;
 
     const context = contextOf(frame);

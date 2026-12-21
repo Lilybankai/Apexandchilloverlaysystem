@@ -41,6 +41,8 @@ import { speakableLapTime, speakableGap } from './engineerCommands';
 import { speakableWhere } from './yellowCause';
 import { sessionCallSentence } from './sessionPhrases';
 import { trafficSentence, yieldWhereSuffix } from './trafficCalls';
+import { catchPaceSentence } from './catchPace';
+import { forecastSentence } from './trafficForecast';
 
 /** Surname-ish token for radio brevity, mirroring engineerCommands' habit. */
 function surname(name: unknown): string {
@@ -725,10 +727,18 @@ function leadSentence(
     }
 
     // Timed traffic: the words live beside the rules (trafficCalls.ts), and the
-    // countdown is recomputed against THIS cue's emit time — null if stale.
+    // gap is carried forward to THIS cue's emit time — null if stale.
     case 'trafficBehind':
     case 'trafficAhead':
       return trafficSentence(lead.kind, f, cue.atMs, v, frame?.radar);
+
+    // Pace needed to catch the car ahead: the words live beside the rules
+    // (catchPace.ts); the lap time goes through the one formatter.
+    case 'catchPace':
+      return catchPaceSentence(f, v, speakableLapTime);
+    // The lap's traffic forecast: a count or a clear lap, never a time.
+    case 'trafficForecast':
+      return forecastSentence(f, v);
 
     case 'practicePace': {
       const lap = num(f.lapSec);

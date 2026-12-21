@@ -241,6 +241,11 @@ export interface Appearance {
   /** The relative panel's view settings — see {@link RelativeView}. */
   relative: RelativeView;
   /**
+   * The track map's view settings — see {@link TrackmapView}. Optional so an
+   * older app's payload leaves it alone.
+   */
+  trackmap?: TrackmapView;
+  /**
    * Unit for every speed readout: `'kph'` (the sim's own) or `'mph'`.
    *
    * App-wide rather than per widget. Three widgets show speed — both inputs
@@ -348,6 +353,18 @@ export interface StandingsView {
   /** The pit-lane flag column at the right edge. */
   pit: 'on' | 'off';
 }
+
+/** @see Appearance.trackmap */
+export interface TrackmapView {
+  /**
+   * The sector-line ticks across the road: `'off'`, `'practice'` (every
+   * session that is not a race: practice, qualifying, warm-up, test day; the
+   * default) or `'always'`. The start/finish line is not part of this; it is
+   * always drawn.
+   */
+  sectors: 'off' | 'practice' | 'always';
+}
+const TRACKMAP_SECTORS = ['off', 'practice', 'always'] as const;
 
 /** @see Appearance.relative */
 export interface RelativeView {
@@ -465,6 +482,7 @@ const appearance: Appearance = {
     pit: 'on',
   },
   relative: { pen: 'on', ir: 'on', lic: 'on', ve: 'on', gap: 'on', pit: 'on', num: 'on', alert: 'down' },
+  trackmap: { sectors: 'practice' },
   speedUnit: 'kph',
   tempUnit: 'c',
   skin: null,
@@ -479,6 +497,7 @@ export function getAppearance(): Appearance {
     widgetTextScale: { ...appearance.widgetTextScale },
     standings: { ...appearance.standings },
     relative: { ...appearance.relative },
+    ...(appearance.trackmap ? { trackmap: { ...appearance.trackmap } } : {}),
     ...(appearance.speedoClassic ? { speedoClassic: { ...appearance.speedoClassic } } : {}),
     ...(appearance.mfdScreens
       ? { mfdScreens: { ...appearance.mfdScreens, screens: [...appearance.mfdScreens.screens] } }
@@ -632,6 +651,15 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
     const alert =
       r.alert === 'down' || r.alert === 'up' || r.alert === 'row' ? r.alert : appearance.relative.alert || 'down';
     appearance.relative = { ...onOffFrom(r, appearance.relative, RELATIVE_SWITCHES), alert };
+  }
+  // Named for the reason every key above is: OBS reads it only from here.
+  if (next?.trackmap && typeof next.trackmap === 'object') {
+    const s = (next.trackmap as { sectors?: unknown }).sectors;
+    appearance.trackmap = {
+      sectors: (TRACKMAP_SECTORS as readonly unknown[]).includes(s)
+        ? (s as TrackmapView['sectors'])
+        : appearance.trackmap?.sectors ?? 'practice',
+    };
   }
   // The same trap as every key above: a key not copied here is a key every OBS
   // source ignores. Absent = unchanged; null (or anything unusable) = Apex.

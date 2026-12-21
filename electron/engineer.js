@@ -42,7 +42,7 @@ const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const stt = require('./engineerStt');
-const { normalizePracticePaceReminderLaps, LIVE_COACH_CORNERS } = require('./engineer-settings');
+const { normalizePracticePaceReminderLaps, LIVE_COACH_CORNERS, catchPaceSettingsOf } = require('./engineer-settings');
 
 /** The live coach's "Corners to work on" (1–3, default 3), as sanitizeEngineer reads it. */
 function liveCoachCornersOf(eng) {
@@ -530,12 +530,22 @@ const TRIGGER_TIERS = {
   pitWindowOpen: 'standard',
   yieldTo: 'standard',
   // Timed traffic (trafficCalls.ts). Standard, not essential, for now: the
-  // faster class arriving IS a race-ending hazard, but its countdown has only
+  // faster class arriving IS a race-ending hazard, but its gates have only
   // been validated against noise replayed from a single-class recording —
   // promote trafficBehind once a live multiclass recording confirms it.
   trafficBehind: 'standard',
   trafficAhead: 'standard',
+  // The lap's traffic forecast (trafficForecast.ts). Essential, because it
+  // has its own switch on the Engineer tab (on by default) — a driver who
+  // asked for it gets it whatever the dial says, short of Quiet.
+  trafficForecast: 'essential',
   practicePace: 'standard',
+  // Pace needed to catch the car ahead (catchPace.ts). Essential, like the
+  // live coach and for the same reason: it has its own switch on the Engineer
+  // tab, so under 'standard' a driver who left it on would hear nothing at
+  // the default preset and not know why. One line a crossing at most, races
+  // only; the radio gate holds it for a straight and "keep quiet" mutes it.
+  catchPace: 'essential',
   // Not a trigger-layer kind: the per-lap report of a saving target the
   // driver ASKED for (fuelTarget.ts, via pumpFuelTarget). Asked-for, so it
   // speaks in every preset but Off — still through the busy/hold gate.
@@ -1344,8 +1354,10 @@ class EngineerService {
     this.triggers = this.triggersMod
       ? new this.triggersMod.EngineerTriggers({
           practicePaceLapInterval: this.practicePaceReminderLaps(),
+          catchPace: this.catchPaceSettings(),
         })
       : null;
+    if (this.triggers?.setTrafficForecast) this.triggers.setTrafficForecast(this.trafficForecastOptions());
     this.asking = false;
     this.wavDir = null;
     this.grammarPath = null;
@@ -1579,12 +1591,27 @@ class EngineerService {
     return tone === 'banter' || tone === 'savage' ? tone : 'clean';
   }
 
+  /**
+   * The lap's traffic forecast (trafficForecast.ts): on unless switched off,
+   * and "clear lap" announced unless that is switched off.
+   */
+  trafficForecastOptions() {
+    const e = this.loadSettings().engineer || {};
+    return { enabled: e.trafficForecast !== false, clearLaps: e.trafficForecastClear !== false };
+  }
+
   /** Completed laps between unchanged practice-pace reminders. */
   practicePaceReminderLaps() {
     const settings = this.loadSettings();
     return normalizePracticePaceReminderLaps(
       settings.engineer && settings.engineer.practicePaceReminderLaps,
     );
+  }
+
+  /** The catch-pace call's settings, as the trigger layer takes them. */
+  catchPaceSettings() {
+    const settings = this.loadSettings();
+    return catchPaceSettingsOf(settings && settings.engineer);
   }
 
   /**
@@ -1596,6 +1623,8 @@ class EngineerService {
     if (this.triggers?.setPracticePaceLapInterval) {
       this.triggers.setPracticePaceLapInterval(this.practicePaceReminderLaps());
     }
+    if (this.triggers?.setCatchPace) this.triggers.setCatchPace(this.catchPaceSettings());
+    if (this.triggers?.setTrafficForecast) this.triggers.setTrafficForecast(this.trafficForecastOptions());
     // A new microphone needs only the listener restarted, not the voice.
     if (this.running && this.micChoice().id !== this.listenerMicId) this.restartListener();
   }
@@ -1639,12 +1668,17 @@ class EngineerService {
       readouts: this.readoutsPreset(),
       practicePaceReminderLaps: this.practicePaceReminderLaps(),
       onlyStraights: this.onlyStraights(),
+      // The lap's traffic forecast and its "clear lap" half (both default on).
+      trafficForecast: this.trafficForecastOptions().enabled,
+      trafficForecastClear: this.trafficForecastOptions().clearLaps,
       // The live practice coach's switch (beta; the panel hides it off beta).
       liveCoach: !(settings.engineer && settings.engineer.liveCoach === false),
       // Coach v2: approach cues on/off and how many corners (1–3), for the same panel.
       liveCoachApproach: !(settings.engineer && settings.engineer.liveCoachApproach === false),
       liveCoachCorners: liveCoachCornersOf(settings.engineer),
       radioTone: this.radioTone(),
+      // Catch-pace calls: { mode, minGapSec, maxGapSec, style, everyLaps }.
+      catchPace: this.catchPaceSettings(),
       radioQuiet: this.radioQuiet,
       volume: this.volumePct(),
       running: this.running,
@@ -2371,7 +2405,7 @@ class EngineerService {
       return;
     }
     const now = this.clock();
-    // A traffic countdown is frozen into its words when phrased, so it may
+    // A traffic call's gap is frozen into its words when phrased, so it may
     // wait only a moment for the channel (HOLD_BUDGET_BY_KIND); every other
     // line takes its urgency's budget.
     const byKind = this.gateMod && this.gateMod.HOLD_BUDGET_BY_KIND && kind ? this.gateMod.HOLD_BUDGET_BY_KIND[kind] : undefined;

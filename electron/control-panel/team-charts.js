@@ -236,6 +236,65 @@
    * @param cars    snapshot.trackMap.cars — {slotId,x,z,lapFraction,inPit,isPlayer}
    * @param classOf (slotId) => class string, for dot colours
    */
+  /**
+   * The one car on the map drawn as OURS (white, ringed, on top), or null.
+   *
+   * Normally that is the car driven on the publishing PC (`isPlayer`). In a
+   * team event with a teammate at the wheel there is no such car on a PC that
+   * is only watching, so the caller names our entry by slot instead
+   * (`teamSlotId`, from the standings row flagged `teammateDriving`) — and
+   * that wins when both exist, since it is the entry rather than the camera.
+   */
+  function ourMapCar(cars, teamSlotId) {
+    const list = Array.isArray(cars) ? cars : [];
+    if (teamSlotId !== null && teamSlotId !== undefined) {
+      const team = list.find((c) => c && c.slotId === teamSlotId);
+      if (team) return team;
+    }
+    return list.find((c) => c && c.isPlayer) || null;
+  }
+
+  /**
+   * The two ends of a line ACROSS the road at lap fraction `f`, `halfPx` either
+   * side of the path, in canvas pixels — or null where the path has no
+   * direction. `at(i)` gives point i's canvas [x, y]; the direction is taken
+   * from the points a step either side, so a line on a corner lies across the
+   * road. (The overlay's map does the same sum in world metres:
+   * overlay/js/map-marks.js tickAt.)
+   */
+  function mapTick(n, at, f, halfPx) {
+    if (!(n >= 8) || typeof f !== 'number' || !Number.isFinite(f)) return null;
+    const t = (((f % 1) + 1) % 1) * n;
+    const i = Math.floor(t) % n;
+    const k = t - Math.floor(t);
+    const a = at(i), b = at((i + 1) % n);
+    const before = at((i - 1 + n) % n), after = at((i + 2) % n);
+    const tx = (b[0] - before[0]) * (1 - k) + (after[0] - a[0]) * k;
+    const ty = (b[1] - before[1]) * (1 - k) + (after[1] - a[1]) * k;
+    const len = Math.hypot(tx, ty);
+    if (!(len > 1e-6)) return null;
+    const nx = (ty / len) * halfPx, ny = (-tx / len) * halfPx;
+    const cx = a[0] + (b[0] - a[0]) * k, cy = a[1] + (b[1] - a[1]) * k;
+    return [cx + nx, cy + ny, cx - nx, cy - ny];
+  }
+
+  /**
+   * Sector-line lap fractions fit to draw: finite, strictly inside the lap
+   * (the start/finish line is drawn separately), sorted, at most twelve.
+   */
+  function mapSectors(list) {
+    if (!Array.isArray(list)) return [];
+    return [...new Set(list.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0.02 && v < 0.98))]
+      .sort((a, b) => a - b)
+      .slice(0, 12);
+  }
+
+  /**
+   * @param opts {progressText?: string, teamSlotId?: number|null, sectors?: number[]}
+   *             — teamSlotId: see {@link ourMapCar}. sectors: lap fractions of
+   *             the sector lines, drawn as hairlines across the road; absent
+   *             or empty draws the start/finish line alone.
+   */
   function drawTrackMap(canvas, shape, cars, classOf, opts = {}) {
     const { ctx, w, h } = surface(canvas);
     const pts = shape && Array.isArray(shape.points) ? shape.points : [];
@@ -279,14 +338,27 @@
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Start/finish tick at the first point.
+    // Sector lines, then start/finish: each a tick ACROSS the road at its
+    // place on the lap. The sector lines are hairlines; the start/finish line
+    // is the heavy one, so it still reads as the line. Only ever where the
+    // snapshot says a line is — none are drawn at a guessed place.
+    const atPt = (i) => [px(pts[i][0]), pz(pts[i][1])];
+    const tick = (f, halfPx) => {
+      const t = mapTick(pts.length, atPt, f, halfPx);
+      if (!t) return;
+      ctx.beginPath();
+      ctx.moveTo(t[0], t[1]);
+      ctx.lineTo(t[2], t[3]);
+      ctx.stroke();
+    };
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = 'rgba(226,232,240,0.55)';
+    ctx.lineWidth = 1;
+    for (const f of mapSectors(opts.sectors)) tick(f, 8);
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 3;
-    const sfx = px(pts[0][0]), sfz = pz(pts[0][1]);
-    ctx.beginPath();
-    ctx.moveTo(sfx - 6, sfz - 6);
-    ctx.lineTo(sfx + 6, sfz + 6);
-    ctx.stroke();
+    tick(0, 8.5);
+    ctx.lineCap = 'round';
 
     // Cars: true x/z when published, else the lapFraction point on the path.
     const place = (c) => {
@@ -298,8 +370,9 @@
       return null;
     };
     const list = Array.isArray(cars) ? cars : [];
+    const me = ourMapCar(list, opts.teamSlotId);
     for (const c of list) {
-      if (c.isPlayer) continue; // drawn last, on top
+      if (c === me) continue; // drawn last, on top
       const at = place(c);
       if (!at) continue;
       ctx.globalAlpha = c.inPit ? 0.35 : 1;
@@ -309,7 +382,6 @@
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    const me = list.find((c) => c.isPlayer);
     if (me) {
       const at = place(me);
       if (at) {
@@ -326,5 +398,5 @@
     }
   }
 
-  return { drawPositions, drawLapTimes, drawTrackMap, driverColor, classColor };
+  return { drawPositions, drawLapTimes, drawTrackMap, ourMapCar, mapTick, mapSectors, driverColor, classColor };
 });

@@ -974,9 +974,11 @@
     if (!els.mapCanvas) return;
     const s = viewSnap();
     const tm = s && s.trackMap;
-    const classBySlot = new Map(
-      (s && s.standings ? s.standings : []).map((r) => [r.slotId, r.carClass]),
-    );
+    const rows = s && s.standings ? s.standings : [];
+    const classBySlot = new Map(rows.map((r) => [r.slotId, r.carClass]));
+    // Our entry while a teammate drives it: no map car is the player then, so
+    // the row is what says which dot is ours (see CHARTS.ourMapCar).
+    const teamRow = rows.find((r) => r.teammateDriving === true);
     const progressText = tm && !tm.ready && known(tm.progress) && tm.progress > 0
       ? `Learning the track — ${Math.round(tm.progress * 100)}%`
       : undefined;
@@ -985,7 +987,7 @@
       viewShape(),
       tm ? tm.cars : [],
       (slotId) => classBySlot.get(slotId) || '',
-      { progressText },
+      { progressText, teamSlotId: teamRow ? teamRow.slotId : null, sectors: tm ? tm.sectors : null },
     );
   }
 
