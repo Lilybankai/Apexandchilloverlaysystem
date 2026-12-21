@@ -17,6 +17,13 @@ const PRACTICE_PACE_REMINDER_LAPS = Object.freeze([2, 4, 6]);
 const RADIO_TONES = Object.freeze(['clean', 'banter', 'savage']);
 // Live coach v2 (2026-11-04): how many corners it works on at once.
 const LIVE_COACH_CORNERS = Object.freeze([1, 2, 3]);
+// Catch-pace calls (src/telemetry/catchPace.ts — keep the lists and limits in
+// step): at the line in a race, the pace needed to catch the car ahead in
+// class ('ahead'), or that car and the class leader ('both').
+const CATCH_PACE_MODES = Object.freeze(['off', 'ahead', 'both']);
+const CATCH_PACE_STYLES = Object.freeze(['coach', 'info']);
+const CATCH_PACE_EVERY_LAPS = Object.freeze([1, 2, 3]);
+const CATCH_PACE_GAP_LIMITS = Object.freeze({ minLo: 1, minHi: 30, maxLo: 2, maxHi: 100 });
 const DEFAULT_ENGINEER_SETTINGS = Object.freeze({
   readouts: 'essential',
   volume: 100,
@@ -34,6 +41,14 @@ const DEFAULT_ENGINEER_SETTINGS = Object.freeze({
   liveCoachApproach: true,
   liveCoachCorners: 3,
   radioTone: 'clean',
+  // Catch-pace calls: on for the car ahead in class; only when it is between
+  // 1.5 s and 30 s up the road (closer is a fight, not a chase); the
+  // engineer's sentence rather than bare numbers; every second lap.
+  catchPace: 'ahead',
+  catchPaceMinGap: 1.5,
+  catchPaceMaxGap: 30,
+  catchPaceStyle: 'coach',
+  catchPaceEveryLaps: 2,
   // The microphone the engineer listens on (2026-10-23): a SAPI audio-input
   // token id, '' = System default. The name is kept beside it so a choice
   // whose headset is unplugged can still be NAMED ("HyperX isn't connected").
@@ -61,6 +76,53 @@ function sanitizeMic(s, base) {
   const named = typeof s.micName === 'string' ? cleanName(s.micName) : '';
   const kept = micId === base.micId && typeof base.micName === 'string' ? cleanName(base.micName) : '';
   return { micId, micName: named || kept };
+}
+
+/** A gap-window bound: the stored number clamped to its limits, to 0.1 s. */
+function gapBound(value, fallback, dflt, lo, hi) {
+  for (const v of [value, fallback, dflt]) {
+    if (v === null || v === '' || typeof v === 'boolean') continue;
+    const n = Number(v);
+    if (Number.isFinite(n)) return Math.round(Math.max(lo, Math.min(hi, n)) * 10) / 10;
+  }
+  return dflt;
+}
+
+/**
+ * The five catch-pace fields. The window is kept the right way round: a
+ * maximum at or under the minimum is moved a second above it.
+ */
+function sanitizeCatchPace(s, base) {
+  const D = DEFAULT_ENGINEER_SETTINGS;
+  const L = CATCH_PACE_GAP_LIMITS;
+  const oneOf = (list, v, b, d) => (list.includes(v) ? v : list.includes(b) ? b : d);
+  const catchPaceMinGap = gapBound(s.catchPaceMinGap, base.catchPaceMinGap, D.catchPaceMinGap, L.minLo, L.minHi);
+  let catchPaceMaxGap = gapBound(s.catchPaceMaxGap, base.catchPaceMaxGap, D.catchPaceMaxGap, L.maxLo, L.maxHi);
+  if (catchPaceMaxGap <= catchPaceMinGap) catchPaceMaxGap = Math.min(L.maxHi, catchPaceMinGap + 1);
+  return {
+    catchPace: oneOf(CATCH_PACE_MODES, s.catchPace, base.catchPace, D.catchPace),
+    catchPaceMinGap,
+    catchPaceMaxGap,
+    catchPaceStyle: oneOf(CATCH_PACE_STYLES, s.catchPaceStyle, base.catchPaceStyle, D.catchPaceStyle),
+    catchPaceEveryLaps: oneOf(
+      CATCH_PACE_EVERY_LAPS,
+      Number(s.catchPaceEveryLaps),
+      Number(base.catchPaceEveryLaps),
+      D.catchPaceEveryLaps,
+    ),
+  };
+}
+
+/** The saved block as the trigger layer's CatchPaceSettings (catchPace.ts). */
+function catchPaceSettingsOf(engineer) {
+  const c = sanitizeCatchPace(engineer && typeof engineer === 'object' ? engineer : {}, DEFAULT_ENGINEER_SETTINGS);
+  return {
+    mode: c.catchPace,
+    minGapSec: c.catchPaceMinGap,
+    maxGapSec: c.catchPaceMaxGap,
+    style: c.catchPaceStyle,
+    everyLaps: c.catchPaceEveryLaps,
+  };
 }
 
 function sanitizeEngineer(stored, defaults = DEFAULT_ENGINEER_SETTINGS) {
@@ -109,16 +171,22 @@ function sanitizeEngineer(stored, defaults = DEFAULT_ENGINEER_SETTINGS) {
       : RADIO_TONES.includes(base.radioTone)
         ? base.radioTone
         : DEFAULT_ENGINEER_SETTINGS.radioTone,
+    ...sanitizeCatchPace(s, base),
     ...sanitizeMic(s, base),
   };
 }
 
 module.exports = {
+  CATCH_PACE_EVERY_LAPS,
+  CATCH_PACE_GAP_LIMITS,
+  CATCH_PACE_MODES,
+  CATCH_PACE_STYLES,
   DEFAULT_ENGINEER_SETTINGS,
   LIVE_COACH_CORNERS,
   PRACTICE_PACE_REMINDER_LAPS,
   RADIO_TONES,
   READOUT_PRESETS,
+  catchPaceSettingsOf,
   normalizePracticePaceReminderLaps,
   sanitizeEngineer,
 };

@@ -128,6 +128,9 @@ export const KIND_URGENCY: Readonly<Record<string, RadioUrgency>> = {
   positionChange: 'normal',
   rivalPitted: 'normal',
   practicePace: 'normal',
+  // Pace needed to catch the car ahead (catchPace.ts): strategy for the next
+  // twenty laps, not this corner — waits for a straight, held by "keep quiet".
+  catchPace: 'normal',
 
   // The live practice coach (electron/live-coach.js, liveCoachContract.ts):
   // one corner to work on, "better, two tenths back", the odd consistency

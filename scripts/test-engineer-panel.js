@@ -155,6 +155,22 @@ async function run(engineerSettings) {
     check(`${label}: both ${off ? 'greyed out' : 'live'} with the coach ${off ? 'off' : 'on'}`, box.disabled === off && pick.disabled === off);
   }
 
+  console.log('\nCatch-pace calls: the picker, the gap window, how often and the wording render the saved values');
+  for (const [label, eng, want] of [
+    ['older settings (no fields)', {}, { mode: 'ahead', min: '1.5', max: '30', every: '2', style: 'coach', off: false }],
+    ['the tester\'s window, leader on, info only', { catchPace: 'both', catchPaceMinGap: 1.2, catchPaceMaxGap: 100, catchPaceEveryLaps: 1, catchPaceStyle: 'info' }, { mode: 'both', min: '1.2', max: '100', every: '1', style: 'info', off: false }],
+    ['switched off', { catchPace: 'off' }, { mode: 'off', min: '1.5', max: '30', every: '2', style: 'coach', off: true }],
+  ]) {
+    const { errors, elements, status } = await run(eng);
+    check(`${label}: render() runs without throwing`, errors.length === 0, errors.map((e) => String(e && e.message || e)).join(' | ') || 'clean');
+    const el = (id) => elements.get(id);
+    check(`${label}: status carries the settings`, !!status.catchPace && status.catchPace.mode === want.mode, JSON.stringify(status.catchPace));
+    check(`${label}: the picker shows ${want.mode}`, !!el('#eng-catch-pace') && el('#eng-catch-pace').value === want.mode, el('#eng-catch-pace') && String(el('#eng-catch-pace').value));
+    check(`${label}: the window shows ${want.min} to ${want.max}`, el('#eng-catch-min').value === want.min && el('#eng-catch-max').value === want.max, `${el('#eng-catch-min').value} to ${el('#eng-catch-max').value}`);
+    check(`${label}: every ${want.every}, ${want.style}`, el('#eng-catch-every').value === want.every && el('#eng-catch-style').value === want.style);
+    check(`${label}: the options are ${want.off ? 'greyed out' : 'live'}`, ['#eng-catch-min', '#eng-catch-max', '#eng-catch-every', '#eng-catch-style'].every((id) => el(id).disabled === want.off));
+  }
+
   for (const tone of ['clean', 'banter', 'savage']) {
     console.log(`\n${tone}: the Engineer tab renders end to end`);
     const { errors, elements, status } = await run({ radioTone: tone });

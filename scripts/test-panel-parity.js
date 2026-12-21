@@ -153,6 +153,13 @@ const PANEL_CONTRACT = {
   // Mature radio (2026-10-08): off by default, so an unwired picker would
   // look fine — and quietly leave a driver who chose Savage on clean.
   'eng-tone': 'select',
+  // Catch-pace calls (2026-12): on by default, so an unwired picker would look
+  // right and never let a driver turn the call off or move its gap window.
+  'eng-catch-pace': 'select',
+  'eng-catch-min': 'input:number',
+  'eng-catch-max': 'input:number',
+  'eng-catch-every': 'select',
+  'eng-catch-style': 'select',
   // The microphone picker (2026-10-23). An unwired dropdown would leave the
   // engineer on a device the driver thinks they changed — "no microphone"
   // with the headset plugged in is the report that built it.
