@@ -90,6 +90,7 @@ import { irSessionId, irTeamStint } from './teamIdentity';
 import { IrRaceResultsRecorder, irRaceResultsDir, raceTeleOf } from './raceResults';
 import { IrRaceControlReader } from './irRaceControl';
 import { TrackMapBuilder } from '../trackMap';
+import { cleanSectorFractions } from '../sectorLines';
 import { writeTrace, type TraceFile } from '../lapTrace';
 import { refKeyOf } from '../paceDelta';
 import { IracingLapCapture, sectorBoundaries, sectorOf } from './irLapTrace';
@@ -603,6 +604,7 @@ export class IRacingProvider implements TelemetryProvider {
     towTimeS: number,
     speedMs: number,
     standings: StandingEntry[],
+    sectorStartPcts: readonly number[] = [],
   ): { trackMap?: TrackMapState; radar?: RadarBlip[] } {
     const L = s.trackLengthM;
     if (!(L > 0)) return {};
@@ -663,6 +665,8 @@ export class IRacingProvider implements TelemetryProvider {
         isPlayer: idx === s.playerCarIdx,
       });
     }
+    // iRacing names its sector lines itself (SplitTimeInfo), however many.
+    const sectors = cleanSectorFractions(sectorStartPcts);
     let trackMap: TrackMapState | undefined;
     if (mapCars.length || status.ready) {
       const progress = status.ready ? 1 : Math.max(status.progress, this.integrator.recordingProgress);
@@ -672,6 +676,7 @@ export class IRacingProvider implements TelemetryProvider {
         ready: status.ready,
         progress: Math.round(progress * 1000) / 1000,
         ...(status.relearning ? { relearning: true } : {}),
+        ...(sectors.length ? { sectors } : {}),
         cars: mapCars,
       };
     }
@@ -1343,6 +1348,7 @@ export class IRacingProvider implements TelemetryProvider {
       or(f.num('PlayerCarTowTime'), 0),
       or(speed, 0),
       standings,
+      info.sectorStartPcts,
     );
 
     return {

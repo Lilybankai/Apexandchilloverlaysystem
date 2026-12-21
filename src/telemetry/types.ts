@@ -2122,6 +2122,19 @@ export interface TrackMapState {
    * fixing itself, which is the opposite of broken.
    */
   relearning?: boolean;
+  /**
+   * Where the timing-sector lines are, as lap fractions `0`..`1` from the
+   * start/finish line, sorted. The start/finish line itself (fraction 0, point
+   * 0 of the served path) is NOT in the list. Two entries on a three-sector
+   * lap; iRacing publishes its own count per circuit.
+   *
+   * Only ever measured or published by the sim, never assumed: on LMU the
+   * lines are bracketed from the field's own sector crossings
+   * (`telemetry/sectorLines.ts`), so the list is absent until a car has
+   * crossed one, and may hold one line before it holds both. A map with no
+   * list draws the start/finish line alone.
+   */
+  sectors?: number[];
   /** Every car on track, the player included. */
   cars: TrackMapCar[];
 }

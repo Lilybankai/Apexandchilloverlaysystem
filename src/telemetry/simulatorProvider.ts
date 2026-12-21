@@ -2235,6 +2235,8 @@ export class SimulatorProvider implements TelemetryProvider {
       revision: DEMO_MAP.revision,
       ready: true,
       progress: 1,
+      // The demo's own sector lines: `lap.sector` above is thirds of the lap.
+      sectors: [0.3333, 0.6667],
       cars: this.cars.map((c) => ({
         slotId: c.slotId,
         lapFraction: Math.round(clamp(c.progress, 0, 1) * 10000) / 10000,

@@ -211,6 +211,11 @@ function buildTeamSnapshot(frame, at) {
           tyreCompound: row.tyreCompound,
           virtualEnergy: row.virtualEnergy,
           isPlayer: row.isPlayer,
+          // Our own entry with a teammate at the wheel (the provider's
+          // trackTeamStint). The Team map marks that car in white: with nobody
+          // here driving, no map car carries isPlayer. Absent on every other
+          // row, so it costs the relay payload nothing.
+          teammateDriving: row.teammateDriving === true ? true : undefined,
         }))
       : [],
     trackMap: frame.trackMap
@@ -219,6 +224,11 @@ function buildTeamSnapshot(frame, at) {
           revision: frame.trackMap.revision,
           ready: frame.trackMap.ready,
           progress: frame.trackMap.progress,
+          // Where the sector lines are (lap fractions) — a couple of numbers,
+          // absent until the sim or the field's crossings have placed them.
+          sectors: Array.isArray(frame.trackMap.sectors) && frame.trackMap.sectors.length
+            ? frame.trackMap.sectors.slice(0, 12)
+            : undefined,
           cars: Array.isArray(frame.trackMap.cars)
             ? frame.trackMap.cars.map((c) => ({
                 slotId: c.slotId,

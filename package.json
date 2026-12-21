@@ -191,6 +191,8 @@
     "test:chat": "node scripts/test-chat.js",
     "test:streambot": "node scripts/test-streambot.js",
     "test:trackmap": "node scripts/test-trackmap.js",
+    "test:map-marks": "node scripts/test-map-marks.js",
+    "test:sector-lines": "node scripts/test-sector-lines.js",
     "test:bundledmaps": "node scripts/test-bundled-trackmaps.js",
     "trackmaps:import": "npm run build && node scripts/import-trackmaps.js",
     "test:tracklimits": "node scripts/test-tracklimits.js",

@@ -103,6 +103,13 @@ export interface R3eSessionView {
   layoutLength: number;
   /** Sector start fractions [s1, s2, s3] (s1 is 0). */
   sectorStarts: [number, number, number];
+  /**
+   * The two sector lines as RaceRoom itself published them (lap fractions),
+   * for the track map. Absent when the sim gave none: {@link sectorStarts}
+   * falls back to thirds for the lap timer, and a map never draws a line at a
+   * fallback.
+   */
+  sectorLines?: number[];
   inMenus: boolean;
   inReplay: boolean;
   paused: boolean;

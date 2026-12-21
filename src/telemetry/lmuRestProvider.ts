@@ -53,6 +53,7 @@ import { predictLapsToFlag } from './lapsToFlag';
 import { resolveTimeRemaining } from './sessionClock';
 import { buildRadar, type RadarCar } from './radar';
 import { TrackMapBuilder, trackKey as mapKeyOf } from './trackMap';
+import { SectorLineLearner } from './sectorLines';
 import {
   TELEMETRY_SCHEMA_VERSION,
   UNKNOWN_VALUE,
@@ -829,6 +830,8 @@ export class LmuRestProvider implements TelemetryProvider {
   private lapAnnounced = '';
   /** Learns the circuit's shape from the driven car; see `trackMap.ts`. */
   private readonly trackMap = new TrackMapBuilder();
+  /** Where the sector lines are, bracketed from the field's crossings. */
+  private readonly sectorLines = new SectorLineLearner();
   /**
    * Per-car relative-gap history, for the closing-rate derivation that drives
    * the backmarker / blue-flag alert. Keyed by slot id. See
@@ -2642,12 +2645,29 @@ export class LmuRestProvider implements TelemetryProvider {
     }
     if (!mapCars.length && !status.ready) return undefined;
 
+    // The sector lines, from the poll each car's `sector` changed on. A replay
+    // only READS them: its rows are a recording's, replaced on every seek, and
+    // a seek across a line is not a car crossing it.
+    const sectors = this.sectorLines.update(
+      status.key,
+      trackLen,
+      replayPositions
+        ? []
+        : cars.map((c) => ({
+            slotId: c.slotID,
+            sector: speedAndSectorOf(c).sector,
+            lapDistM: c.lapDistance,
+            inPit: isInPit(c),
+          })),
+    );
+
     return {
       key: status.key,
       revision: status.revision,
       ready: status.ready,
       progress: Math.round(status.progress * 1000) / 1000,
       ...(status.relearning ? { relearning: true } : {}),
+      ...(sectors.length ? { sectors } : {}),
       cars: mapCars,
     };
   }

@@ -200,7 +200,7 @@
       search: $('#ov-search'),
       chips: $('#ov-cats'),
       none: $('#ov-none'),
-      rows: { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow, speedoClassicRow },
+      rows: { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow, speedoClassicRow, trackmapRow },
       icon: (name) => (window.apexIcon ? window.apexIcon(name) : ''),
       setObs: (id, on) => toggleOverlay(id, on),
       setIngame: async (id, on) => {
@@ -1403,6 +1403,48 @@
   }
 
   /**
+   * The track map's Sector lines choice: a hairline across the road at each
+   * timing-sector line — off, in every session that is not a race (the
+   * default), or always. Persisted on `settings.trackmap`; an OBS source can
+   * pin it with `?sectors=off|practice|always`. The start/finish line is not
+   * part of it: that is always drawn.
+   */
+  function trackmapRow(o) {
+    const CHOICES = [
+      ['off', 'Off'],
+      ['practice', 'Practice only'],
+      ['always', 'Always'],
+    ];
+    const row = document.createElement('div');
+    row.className = 'ovcard__bg';
+    const label = document.createElement('span');
+    label.className = 'ovcard__bg-label';
+    label.textContent = 'SECTOR LINES';
+    const select = document.createElement('select');
+    select.className = 'field__input field__input--inline';
+    select.id = `trackmap-sectors-${o.id}`;
+    for (const [value, text] of CHOICES) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = text;
+      select.appendChild(opt);
+    }
+    const cur = o.trackmapView && o.trackmapView.sectors;
+    select.value = CHOICES.some((c) => c[0] === cur) ? cur : 'practice';
+    select.title =
+      'A thin line across the track at each sector line. Practice only shows them in ' +
+      'practice, qualifying and warm-up and hides them in a race. The start/finish line ' +
+      'is always shown. A line appears once a car has crossed it at a new circuit';
+    select.setAttribute('aria-label', `${o.label} sector lines`);
+    select.addEventListener('change', () => {
+      void window.apex.updateSettings({ trackmap: { sectors: select.value } });
+    });
+    row.appendChild(label);
+    row.appendChild(select);
+    return row;
+  }
+
+  /**
    * The Classic speedo's Centre choice: what sits above the needle's hub —
    * the printed ×1000 r/min, a live delta, or nothing. Shown only while the
    * speedo's Style is Classic, following the STYLE dropdown live the way the
@@ -1973,6 +2015,7 @@
     if (o.relativeView) li.appendChild(relativeRow(o));
     if (o.mfdScreens) li.appendChild(mfdScreensRow(o));
     if (o.speedoClassic) li.appendChild(speedoClassicRow(o));
+    if (o.trackmapView) li.appendChild(trackmapRow(o));
     li.appendChild(foot);
     li.appendChild(resetBtn);
     return li;

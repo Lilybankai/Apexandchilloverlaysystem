@@ -555,6 +555,20 @@
     };
   }
 
+  /**
+   * The track map's view settings: `sectors` is 'off' | 'practice' | 'always'
+   * (the sector-line ticks). A getter like speedoClassic — the map re-reads it
+   * on every update and rebuilds its cached bitmap only when the answer moved.
+   */
+  var trackmapView = { sectors: "practice" };
+  function applyTrackmap(next) {
+    if (!next || typeof next !== "object") return;
+    var s = next.sectors;
+    trackmapView = {
+      sectors: s === "off" || s === "practice" || s === "always" ? s : trackmapView.sectors,
+    };
+  }
+
   function applyRelative(next) {
     if (!next || typeof next !== "object") return;
     if (relativeView && JSON.stringify(relativeView) === JSON.stringify(next)) return;
@@ -800,6 +814,10 @@
     speedoClassic: function () {
       return speedoClassic;
     },
+    /** The track map's view settings ({ sectors: 'off' | 'practice' | 'always' }). */
+    trackmapView: function () {
+      return trackmapView;
+    },
     /** Subscribe to the relative panel's view settings — as onStandings. */
     onRelative: function (cb) {
       relativeListeners.push(cb);
@@ -951,6 +969,7 @@
       applyStandings(appearance.standings);
       applyRelative(appearance.relative);
       applySpeedoClassic(appearance.speedoClassic);
+      applyTrackmap(appearance.trackmap);
       if (!unitPinned) applySpeedUnit(appearance.speedUnit);
       if (!tempPinned) applyTempUnit(appearance.tempUnit);
       applyMfdFade(appearance.mfdAutoFade);
@@ -981,6 +1000,7 @@
         applyStandings(cfg.standings);
         applyRelative(cfg.relative);
         applySpeedoClassic(cfg.speedoClassic);
+        applyTrackmap(cfg.trackmap);
         if (!unitPinned) applySpeedUnit(cfg.speedUnit);
         if (!tempPinned) applyTempUnit(cfg.tempUnit);
         applyMfdFade(cfg.mfdAutoFade);
