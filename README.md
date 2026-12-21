@@ -562,9 +562,15 @@ over 4 g is drawn as an arrow on the side it landed. The side is read from the
 direction the car was thrown at the hit's peak (`impactDirection`,
 `src/telemetry/iracing/irPit.ts`), checked against the one recorded crash:
 thrown right and slowed hard, so front-left, with the clockwise spin that a blow
-there produces. A hit that was mostly vertical gets no side. On both sims each
-wheel is coloured by remaining tread on the Tyre widget's buckets. On iRacing
-that is the last pit-stall reading, and the caption says so.
+there produces. A hit that was mostly vertical gets no side. On LMU and
+RaceRoom each wheel is coloured by remaining tread on the Tyre widget's buckets,
+with the figure beside its corner. On iRacing the wheels stay grey and the
+corners carry no figure: iRacing refreshes wear only in the pit stall, so on
+track the reading cannot move (it read 100% on all four through the recorded
+10.8 g crash), and four "100%" beside a damaged car read as "nothing is wrong".
+What iRacing does publish is shown instead: whether a repair is required or
+optional, both repair clocks when it publishes them, the tow, the last hit and
+its side, and the lap time lost since.
 
 If tyres are selected in the pit menu, a **separate tyre line** appears under it
 — priced from the sim's `TwoTireChange` / `FourTireChange` against the corners

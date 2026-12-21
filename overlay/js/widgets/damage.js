@@ -36,9 +36,15 @@
  *     landed (`repair.lastImpactDeg`, src/telemetry/iracing/irPit.ts): where the
  *     car was struck, measured from the accelerometer, not a claim about what
  *     broke.
- *   - Both sims: each wheel is coloured by remaining tread, on the tyre
- *     widget's own wear buckets. iRacing only refreshes wear in the pit stall,
- *     so there it is the last pit reading, and the caption says that too.
+ *   - LMU and RaceRoom: each wheel is coloured by remaining tread, on the
+ *     tyre widget's own wear buckets, with the figure beside it.
+ *   - iRacing: no tread figure and no wheel colour. iRacing refreshes wear
+ *     only in the pit stall, so on track it is the last pit reading: in the
+ *     recorded crash race (ir-cap4) it read 100% at every corner before,
+ *     through and after a 10.8 g hit. Four "100%" beside a car flagged for a
+ *     mandatory repair read as "nothing is damaged", so the corner captions go
+ *     and the wheels stay grey. (The Tyres widget still shows the reading,
+ *     labelled as a pit reading.)
  *
  * ## The stop itself
  * Once the car is stationary in its box, the repair figure has done its job —
@@ -700,7 +706,7 @@
     if (iracing) {
       var irStop = modeRepair ? renderStop(p.pit, irSvc) : null;
       renderIracing(p.repair, irSvc, irStop);
-      renderCar("iracing", null, p.repair, p.tyres);
+      renderCar("iracing", null, p.repair, p.tyres, false);
       return;
     }
 
@@ -728,7 +734,7 @@
       for (var n = 0; n < rowsDmg.length; n++) {
         paintDamageRow(rowsDmg[n], "d" + n, 0);
       }
-      renderCar("none", null, null, p && p.tyres);
+      renderCar("none", null, null, p && p.tyres, treadIsLive(frame, p && p.tyres));
       if (elSel) setText(elSel, "sel", "—");
       return;
     }
@@ -818,7 +824,7 @@
       for (var i = 0; i < 4; i++) {
         paintDamageRow(rowsDmg[i + 1], "d" + (i + 1), d.suspension[i], g && g.suspension && g.suspension[i]);
       }
-      renderCar("lmu", d, null, p.tyres);
+      renderCar("lmu", d, null, p.tyres, treadIsLive(frame, p.tyres));
     }
 
     if (modeBrakes) {
@@ -1118,6 +1124,19 @@
     }
   }
 
+  /**
+   * Whether the frame's tread figures describe the tyres as they are NOW.
+   *
+   * False on iRacing, which refreshes wear only in the pit stall
+   * (`readingAgeSec` marks such a reading; the source check covers the frames
+   * that carry tyres before any reading age exists). A figure that cannot move
+   * on track has no place beside a damaged car: see "The car design".
+   */
+  function treadIsLive(frame, tyres) {
+    if (frame && frame.source === "iracing") return false;
+    return !(tyres && typeof tyres.readingAgeSec === "number");
+  }
+
   /** "87%" for a tread fraction, "—" when the sim has none. */
   function wearText(w) {
     return typeof w === "number" && w >= 0 ? Math.round(w * 100) + "%" : "—";
@@ -1129,8 +1148,10 @@
    * @param sim     'lmu' (per-part grades in `d`), 'iracing' (repair state in
    *                `r`) or 'none' (no damage source yet: everything grey).
    * @param tyres   `frame.player.tyres`, for the wheel colours, when present.
+   * @param treadLive  False when the tread figures are a stale pit reading
+   *                (iRacing): the wheels stay grey and the corner captions go.
    */
-  function renderCar(sim, d, r, tyres) {
+  function renderCar(sim, d, r, tyres, treadLive) {
     if (!car || car.root.hidden) return;
 
     // --- bodywork ---
@@ -1159,7 +1180,14 @@
       c.susp.hidden = sim !== "lmu";
       setAttr(car.susp[i], "car.a" + i, "data-state", suspState);
 
-      var t = tyres && tyres[keys[i]];
+      // With neither a suspension figure nor a live tread figure there is
+      // nothing true to write beside this corner, so the caption goes whole
+      // rather than leaving a bare "FL".
+      setAttr(c.box, "car.cb" + i, "data-empty", sim !== "lmu" && !treadLive ? "true" : "false");
+      c.box.hidden = sim !== "lmu" && !treadLive;
+      c.tyre.hidden = !treadLive;
+
+      var t = treadLive && tyres && tyres[keys[i]];
       var w = t ? t.wear : -1;
       var bucket = wearBucket(w);
       setAttr(car.wheels[i], "car.w" + i, "data-wear", bucket);
@@ -1221,8 +1249,7 @@
     // --- what the drawing can and cannot say ---
     var noteText = "";
     if (sim === "iracing") {
-      noteText = "iRacing reports repairs, not which part";
-      if (tyres && typeof tyres.readingAgeSec === "number") noteText += " · tyres: last pit reading";
+      noteText = "iRacing says whether a repair is needed, not which part or how badly";
     }
     car.note.hidden = !noteText;
     setText(car.note, "car.note", noteText);
@@ -1268,6 +1295,8 @@
     ir = {
       lines: lines,
       meatball: irLine(lines, "MEATBALL"),
+      req: irLine(lines, "REQUIRED REPAIR"),
+      opt: irLine(lines, "OPTIONAL REPAIR"),
       fast: irLine(lines, "FAST REPAIRS"),
       hit: irLine(lines, "LAST HIT"),
       pace: irLine(lines, "PACE LOST"),
@@ -1372,9 +1401,31 @@
     setAttr(ir.pace.row, "irpacest", "data-state", st);
   }
 
+  /** One repair clock as a line: hidden when unpublished or already the hero. */
+  function paintRepairClock(line, key, sec, isHero) {
+    var on = typeof sec === "number" && sec > 0 && !isHero;
+    line.row.hidden = !on;
+    if (on) setText(line.val, key, sec.toFixed(1) + " s");
+  }
+
+  /**
+   * A hard hit in the last minute that iRacing has not (yet) flagged a repair
+   * for. Measured live (2026-12-21): an 8.2 g hit raised no new repair bit and
+   * the meatball took 11 s after the recorded 10.8 g crash, so "no flag" just
+   * after a hit is not "no damage" and the widget must not say CLEAN over it.
+   */
+  function freshUnflaggedHit(r) {
+    return (
+      r.required === "none" &&
+      typeof r.lastImpactG === "number" &&
+      (r.msSinceImpact || 0) < HIT_FRESH_MS
+    );
+  }
+
   function renderIracing(r, svc, stopMeta) {
+    var hitOnly = freshUnflaggedHit(r);
     if (!modeRepair || !ir) {
-      setText(headerMeta, "meta", r.required === "none" ? "CLEAN" : "REPAIR");
+      setText(headerMeta, "meta", hitOnly ? "HIT " + r.lastImpactG.toFixed(1) + " g" : r.required === "none" ? "NO REPAIR" : "REPAIR");
       return;
     }
     var towing = r.towSec > 0;
@@ -1402,11 +1453,22 @@
             ? "MANDATORY REPAIR"
             : r.required === "optional"
               ? "OPTIONAL REPAIR"
-              : "NO REPAIRS NEEDED",
+              : hitOnly
+                ? "HIT · NO REPAIR FLAGGED YET"
+                : "NO REPAIR FLAGGED",
         );
-        setAttr(elClean, "ircleanst", "data-state", r.required);
+        setAttr(elClean, "ircleanst", "data-state", hitOnly ? "optional" : r.required);
       }
     }
+
+    // Both repair clocks (PitRepairLeft / PitOptRepairLeft) whenever the sim
+    // publishes them. The hero carries one figure; a line is shown for each
+    // clock the hero is not already showing, so a car with 40 s of mandatory
+    // and 90 s of optional work reads both instead of only the first.
+    var heroIsReq = hasSecs && !towing && r.required === "mandatory";
+    var heroIsOpt = hasSecs && !towing && r.required !== "mandatory";
+    paintRepairClock(ir.req, "irreq", r.repairSec, heroIsReq && !stopMeta);
+    paintRepairClock(ir.opt, "iropt", r.optionalRepairSec, heroIsOpt && !stopMeta);
 
     ir.meatball.row.hidden = !r.meatball;
     if (r.meatball) {
@@ -1457,8 +1519,13 @@
       var s = Math.floor(r.towSec % 60);
       setText(headerMeta, "meta", "TOW " + m + ":" + (s < 10 ? "0" : "") + s);
       setAttr(headerMeta, "metastate", "data-state", "alarm");
+    } else if (hitOnly) {
+      setText(headerMeta, "meta", "HIT " + r.lastImpactG.toFixed(1) + " g");
+      setAttr(headerMeta, "metastate", "data-state", "alarm");
     } else if (r.required === "none") {
-      setText(headerMeta, "meta", "CLEAN");
+      // The sim's word, worded as such: iRacing has not asked for a repair.
+      // Not "CLEAN", which nothing in its telemetry can vouch for.
+      setText(headerMeta, "meta", "NO REPAIR");
       setAttr(headerMeta, "metastate", "data-state", "ok");
     } else {
       setText(headerMeta, "meta", r.meatball ? "MEATBALL" : r.required === "mandatory" ? "REPAIR REQ" : "OPT REPAIR");
