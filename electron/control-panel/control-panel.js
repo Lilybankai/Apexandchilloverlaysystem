@@ -4323,6 +4323,9 @@
 
   function renderVrBindings(list) {
     vrBindingList.innerHTML = '';
+    // The headset MFD is LMU's. In another sim the four pit-menu buttons still
+    // exist (they drive the iRacing Pit panel), but not as VR MFD controls.
+    if (!list.some((a) => a.id === 'vr.mfd')) return;
     for (const id of VR_BINDING_IDS) {
       const action = list.find((a) => a.id === id);
       if (action) vrBindingList.appendChild(bindingRow(action));

@@ -309,7 +309,12 @@ check('the sector-times call: LMU and RaceRoom, not iRacing', (() => {
   return !!a && a.sims.includes('lmu') && a.sims.includes('r3e') && !a.sims.includes('iracing');
 })());
 check('engineer bindings still on LMU', eng.every((a) => a.sims.includes('lmu')));
-check('Pit strategy stays LMU-only', acts.filter((a) => a.group === 'Pit strategy').every((a) => a.sims.join() === 'lmu'));
+// The four pit-menu buttons (▲ ▼ + −) follow the sim: LMU's MFD or the iRacing
+// Pit panel (server/irPitCursor). Everything else in the group is LMU's alone,
+// and none of it is offered on RaceRoom.
+const SHARED_CURSOR = ['pit.rowUp', 'pit.rowDown', 'pit.valueInc', 'pit.valueDec'];
+check('Pit strategy stays LMU-only, bar the four pit-menu buttons (LMU + iRacing)', acts.filter((a) => a.group === 'Pit strategy').every((a) => a.sims.join() === (SHARED_CURSOR.includes(a.id) ? 'lmu,iracing' : 'lmu')));
+check('no Pit strategy action is offered on RaceRoom', acts.filter((a) => a.group === 'Pit strategy').every((a) => !a.sims.includes('r3e')));
 
 const limits = read('overlay', 'js', 'widgets', 'limits.js');
 check('track limits: RaceRoom reads frame.r3e for its counts', /frame\.source === "r3e" && frame\.r3e/.test(limits));

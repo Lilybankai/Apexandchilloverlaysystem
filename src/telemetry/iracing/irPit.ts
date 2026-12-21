@@ -318,12 +318,17 @@ export class IrPitTracker {
     const statusRaw = f.num('PlayerCarPitSvStatus');
     const compoundIdx = f.num('PitSvTireCompound');
     const compound = fin(compoundIdx) && compoundIdx >= 0 ? tires[compoundIdx] : undefined;
+    // Something to choose only when the car has two compounds or more.
+    const choice = tires.filter((n) => !!n).length >= 2 && fin(compoundIdx) && compoundIdx >= 0;
     return {
       items,
       fuelAddL: flags & PIT_SV.fuel && fin(fuel) && fuel >= 0 ? round1(fuel) : UNKNOWN_VALUE,
       autoFuel: f.bool('dpFuelAutoFillEnabled') && f.bool('dpFuelAutoFillActive'),
       pressuresKpa: [press('PitSvLFP'), press('PitSvRFP'), press('PitSvLRP'), press('PitSvRRP')],
       ...(compound ? { compound } : {}),
+      ...(choice ? { compounds: tires.slice(), compoundIdx } : {}),
+      // `DisplayUnits`: 0 = English, 1 = metric. Absent = say nothing.
+      ...(f.has('DisplayUnits') && f.num('DisplayUnits') === 0 ? { imperial: true } : {}),
       status: fin(statusRaw) ? (STATUS[statusRaw] ?? 'unknown') : 'unknown',
       active,
       elapsedSec: active && fin(t) && fin(this.stopStartS) ? round1(Math.max(0, t - this.stopStartS)) : UNKNOWN_VALUE,

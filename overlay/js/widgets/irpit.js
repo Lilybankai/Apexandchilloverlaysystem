@@ -20,6 +20,16 @@
  * from iRacing: success is the value changing on the next frames, which is why
  * every value here glows on change (the MFD widget's convention).
  *
+ * ## The bindable pit-menu buttons
+ * The four pit-menu actions (▲ ▼ + −, electron/actions.js) walk this panel in
+ * iRacing mode (server/irPitCursor.ts). The server stamps where they are aimed
+ * on `pitService.bindCursor`; the row is drawn in the MFD's selected style, and
+ * a tyre row says which half the ± will change — its label reads LF TYRE for
+ * the change itself and LF PRESSURE for the cold pressure. Nothing is drawn
+ * while commands are off. `bindCursor.reveal` brings a hidden panel up for a
+ * few seconds after a press; `bindCursor.rejected` means the sim's read-back
+ * did not move after one.
+ *
  * URL params: ?opacity=0.4 (the damage/mfd contract), ?irpit=always|pits.
  *
  * ## When it shows
@@ -32,14 +42,17 @@
   "use strict";
 
   var PSI_PER_KPA = 0.1450377;
+  var GAL_PER_L = 0.264172;
   /** One click of pressure: 1 psi, sent in whole kPa (the sim snaps to its own step). */
   var PRESSURE_STEP_KPA = 7;
   var CORNERS = [
-    { id: "lf", label: "LF TYRE" },
-    { id: "rf", label: "RF TYRE" },
-    { id: "lr", label: "LR TYRE" },
-    { id: "rr", label: "RR TYRE" },
+    { id: "lf", label: "LF TYRE", pressure: "LF PRESSURE" },
+    { id: "rf", label: "RF TYRE", pressure: "RF PRESSURE" },
+    { id: "lr", label: "LR TYRE", pressure: "LR PRESSURE" },
+    { id: "rr", label: "RR TYRE", pressure: "RR PRESSURE" },
   ];
+  /** The panel row a cursor row lives on, where the two ids differ. */
+  var CURSOR_ROW = { compound: "nextCompound" };
 
   /** The last-pit-reading rows, keyed to TyreSet's corners. */
   var READ_CORNERS = [
@@ -194,7 +207,10 @@
   function applyShown(frame, s) {
     if (!panelRoot) return;
     var editing = document.body && document.body.classList.contains("ig-editing");
-    var hide = !editing && showMode !== "always" && !inPitLane(frame, s);
+    // A press of a bound pit-menu button holds the panel up for a few seconds
+    // (server/irPitCursor.ts), so the driver sees the row before changing it.
+    var held = !!(s && s.bindCursor && s.bindCursor.reveal);
+    var hide = !editing && showMode !== "always" && !held && !inPitLane(frame, s);
     if (hiddenCache === hide) return;
     hiddenCache = hide;
     panelRoot.setAttribute("data-autohide", hide ? "true" : "false");
@@ -261,6 +277,18 @@
         }),
       ];
     });
+    // The compound for the stop, on cars that carry more than one (dry / wet).
+    // Hidden until the sim publishes a choice.
+    makeRow(svc, "nextCompound", "NEXT COMPOUND", "tyre", function (refs) {
+      return [
+        button("−", "", function () {
+          post({ kind: "compound", delta: -1 }, refs);
+        }),
+        button("+", "", function () {
+          post({ kind: "compound", delta: 1 }, refs);
+        }),
+      ];
+    }).root.setAttribute("hidden", "");
     CORNERS.forEach(function (c) {
       makeRow(svc, c.id, c.label, "pressure", function (refs) {
         return [
@@ -346,6 +374,43 @@
     if (wrapEl) wrapEl.setAttribute("data-live", on ? "true" : "false");
   }
 
+  /**
+   * Draws where the bound pit-menu buttons are aimed. `cur` is
+   * `pitService.bindCursor`, or null when there is none to draw (commands off,
+   * not in the car).
+   */
+  function applyCursor(cur) {
+    var id = cur && live ? String(cur.row || "") : "";
+    var rejected = !!(id && cur.rejected);
+    var sig = id + (rejected ? "|x" : "");
+    if (cache.cursor === sig) return;
+    var wasRejected = typeof cache.cursor === "string" && cache.cursor.indexOf("|x") !== -1;
+    cache.cursor = sig;
+    var pressure = /\.p$/.test(id);
+    var base = id.replace(/\.p$/, "");
+    var target = CURSOR_ROW[base] || base;
+    Object.keys(rows).forEach(function (k) {
+      var root = rows[k].root;
+      if (k === target) root.setAttribute("data-selected", "true");
+      else root.removeAttribute("data-selected");
+      if (k === target && rejected) root.setAttribute("data-rejected", "true");
+      else root.removeAttribute("data-rejected");
+    });
+    CORNERS.forEach(function (c) {
+      var r = rows[c.id];
+      var sel = c.id === target;
+      // The label names the half of the row the ± will change.
+      r.label.textContent = sel && pressure ? c.pressure : c.label;
+      if (sel) r.root.setAttribute("data-part", pressure ? "pressure" : "tyre");
+      else r.root.removeAttribute("data-part");
+    });
+    if (rejected && !wasRejected && noteEl) {
+      noteEl.textContent = "iRacing did not change that: at its limit, or not available on this car or in this session.";
+      noteEl.setAttribute("data-error", "true");
+      cache.note = null;
+    }
+  }
+
   function finiteTemp(v) {
     // -1 is UNKNOWN_VALUE (types.ts), never a real carcass temperature.
     return typeof v === "number" && isFinite(v) && v !== -1 && v > -50 && v < 400;
@@ -423,11 +488,13 @@
     updateReading(frame, ctx);
     if (!s) {
       setLive(false);
+      applyCursor(null);
       setText(headerMeta, "meta", "NOT IN CAR");
       setText(statusEl, "status", "Waiting for iRacing — get in the car.");
       return;
     }
     setLive(s.commandsEnabled === true);
+    applyCursor(s.bindCursor || null);
 
     // A stop in progress shows the crew's progress (requested = still to do);
     // otherwise these rows are the booked menu.
@@ -437,7 +504,15 @@
     critText(
       rows.fuel.value,
       "fuel",
-      s.autoFuel ? "AUTO" : fuelOn ? (s.fuelAddL >= 0 ? "+" + Math.round(s.fuelAddL) + " L" : "FILL") : "NO FUEL",
+      s.autoFuel
+        ? "AUTO"
+        : fuelOn
+          ? s.fuelAddL >= 0
+            ? // Commands are whole litres whatever iRacing is set to show; a
+              // driver on English units gets the gallons beside them.
+              "+" + Math.round(s.fuelAddL) + " L" + (s.imperial ? " · " + (s.fuelAddL * GAL_PER_L).toFixed(1) + " gal" : "")
+            : "FILL"
+          : "NO FUEL",
     );
     rows.fuel.root.setAttribute("data-on", fuelOn || s.autoFuel ? "true" : "false");
     var fu = frame.fuel || {};
@@ -466,6 +541,13 @@
       rows[c.id].root.setAttribute("data-svc", state);
     });
     critText(rows.tyres.value, "tyres", on === 4 ? "ALL FOUR" : on === 0 ? "NONE" : on + " CORNERS");
+    var choice = s.compounds && typeof s.compoundIdx === "number" ? s.compounds[s.compoundIdx] : "";
+    if (cache.hasChoice !== !!s.compounds) {
+      cache.hasChoice = !!s.compounds;
+      if (s.compounds) rows.nextCompound.root.removeAttribute("hidden");
+      else rows.nextCompound.root.setAttribute("hidden", "");
+    }
+    critText(rows.nextCompound.value, "nextCompound", choice ? String(choice).toUpperCase() : "—");
 
     var to = item(s, "tearoff");
     critText(rows.tearoff.value, "tearoff", !to || to.state === "off" ? "NO" : to.state === "done" ? "✓ DONE" : "YES");

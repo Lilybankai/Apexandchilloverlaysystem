@@ -3037,6 +3037,16 @@
 #widget-irpit .mfd__row[data-on="true"] .irpit__toggle { background: color-mix(in srgb, var(--mfd-cat) 45%, var(--bg-control)); }
 #widget-irpit .mfd__step:disabled { opacity: 0.3; cursor: default; }
 #widget-irpit .mfd__row[data-error="true"] { box-shadow: inset 0 0 0 1px var(--pos-loss); }
+#widget-irpit .mfd__row[hidden] { display: none; }
+/* The bound pit-menu buttons (server/irPitCursor.ts): the row they are aimed
+   at takes the MFD's selected style; on a tyre row the control the ± will move
+   is ringed — the tick for the change, the − + pair for the pressure. */
+#widget-irpit .mfd__row[data-selected="true"][data-part="tyre"] .irpit__toggle,
+#widget-irpit .mfd__row[data-selected="true"][data-part="pressure"] .mfd__step:not(.irpit__toggle) {
+  box-shadow: 0 0 0 1.5px #fff;
+}
+/* The sim's read-back did not move after a press. */
+#widget-irpit .mfd__row[data-rejected="true"] { box-shadow: inset 0 0 0 1.5px var(--pos-loss); }
 .irpit__status {
   font-family: var(--font-mono);
   font-size: var(--fs-label);

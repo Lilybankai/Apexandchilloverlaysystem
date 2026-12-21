@@ -245,6 +245,7 @@
     "test:iracing-practice-times": "node scripts/test-iracing-practice-times.js",
     "test:irpit-bindings": "node scripts/test-irpit-bindings.js",
     "test:irpit-tyres": "node scripts/test-irpit-tyres.js",
+    "test:irpit-cursor": "node scripts/test-irpit-cursor.js",
     "test:r3e-pitwall": "node scripts/test-r3e-pitwall.js",
     "test:stable-gates": "node scripts/test-stable-gates.js"
   },

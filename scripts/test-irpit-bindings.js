@@ -50,6 +50,7 @@ const check = (name, ok, detail) => {
     'irpit.fastRepair',
     'irpit.tearoff',
     'irpit.clear',
+    'irpit.compound',
     'irpit.tyre.lf',
     'irpit.tyre.rf',
     'irpit.tyre.lr',
@@ -61,14 +62,16 @@ const check = (name, ok, detail) => {
     'irpit.pressure.rr',
   ];
   const missing = want.filter((id) => !ir.some((x) => x.id === id));
-  check('all 17 iRacing pit rows exist', missing.length === 0, `missing ${missing.join(',')}`);
+  check('all 18 iRacing pit rows exist', missing.length === 0, `missing ${missing.join(',')}`);
   check(
     'every one is iRacing-only',
     ir.every((x) => Array.isArray(x.sims) && x.sims.length === 1 && x.sims[0] === 'iracing'),
   );
   check(
-    'pressures and fuel are ± (delta) bindings; the rest single presses',
-    ir.every((x) => (x.id.startsWith('irpit.pressure.') || x.id === 'irpit.fuel' ? x.kind === 'delta' : x.kind === 'pulse')),
+    'pressures, fuel and compound are ± (delta) bindings; the rest single presses',
+    ir.every((x) =>
+      x.id.startsWith('irpit.pressure.') || x.id === 'irpit.fuel' || x.id === 'irpit.compound' ? x.kind === 'delta' : x.kind === 'pulse',
+    ),
   );
   const none = acts.list().filter((x) => x.group === 'iRacing pit' && !x.sims);
   check('no iRacing pit row leaks into LMU mode (all carry sims)', none.length === 0);

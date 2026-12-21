@@ -2717,6 +2717,9 @@ function getActions() {
     actions = createActions({
       loadSettings,
       applySettings,
+      // The four pit-menu buttons follow the sim: LMU's MFD, or the iRacing
+      // Pit panel (actions.js, server/irPitCursor).
+      getActiveSim,
       // Counted here rather than inside engineer.js so the engineer module
       // stays a self-contained unit with no analytics dependency — and because
       // this is the one place BOTH routes in (a wheel button and the panel's
