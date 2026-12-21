@@ -52,6 +52,7 @@ function tryRequire(rel) {
  * @param {() => void} [deps.resetLayout]
  * @param {(widgetId: string) => void} [deps.cycleWidgetMode]
  * @param {() => Promise<object>} [deps.toggleVrMfd]
+ * @param {() => string} [deps.getActiveSim]  'lmu' | 'iracing' | 'r3e'; absent = LMU
  * @returns {{ list: () => object[], get: (id: string) => object|undefined,
  *            run: (id: string, dir?: number) => Promise<object> }}
  */
@@ -67,6 +68,16 @@ function createActions(deps = {}) {
   // The Screens-style MFD's page (server/mfdScreens). Same module instance the
   // widgets poll, so a press here flicks every surface at once.
   const screensMod = tryRequire('server/mfdScreens.js');
+  // iRacing's side of the four pit-menu buttons: which row of the iRacing Pit
+  // panel the ± is aimed at (server/irPitCursor). Same module instance the
+  // server stamps frames from.
+  const irCursorMod = tryRequire('server/irPitCursor.js');
+
+  /** The sim the app is in right now. Anything but a plain string means LMU. */
+  const activeSim = () => {
+    const s = deps.getActiveSim ? deps.getActiveSim() : 'lmu';
+    return typeof s === 'string' ? s : 'lmu';
+  };
 
   /** One KeySender for the process; it holds no per-press state. */
   const keys = keySenderMod ? new keySenderMod.KeySender({ verbose: false }) : null;
@@ -549,9 +560,27 @@ function createActions(deps = {}) {
   // gets both directions from a wheel encoder but only ONE global hotkey (see
   // applyBindings in main.js), and these must be bindable from a keyboard or a
   // Stream Deck too — which is most of the point of having them.
-  if (mfdMod && cursorMod) {
-    const cursorAction = (id, label, run) =>
-      define({ id, label, group: 'Pit strategy', kind: 'pulse', run });
+  //
+  // ONE set for both sims (2026-12-21): in iRacing mode the same four walk the
+  // iRacing Pit panel instead (server/irPitCursor), so a driver binds ▲ ▼ + −
+  // once and they follow the sim. They carry `sims` for both; everything else
+  // in 'Pit strategy' stays LMU-only.
+  const lmuCursor = !!(mfdMod && cursorMod);
+  if (lmuCursor || irCursorMod) {
+    const cursorSims = [...(lmuCursor ? ['lmu'] : []), ...(irCursorMod ? ['iracing'] : [])];
+    const cursorAction = (id, label, irKind, irDir, run) =>
+      define({
+        id,
+        label,
+        group: 'Pit strategy',
+        kind: 'pulse',
+        sims: cursorSims,
+        run: async () => {
+          if (irCursorMod && activeSim() === 'iracing') return irCursorMod.irPitCursorPress(irKind, irDir);
+          if (!lmuCursor) return { ok: false, error: 'pit control unavailable' };
+          return run();
+        },
+      });
 
     // In the Screens style, a press while another page is up only brings the
     // pit page forward (LMU's own MFD does the same): the driver sees the row
@@ -576,21 +605,29 @@ function createActions(deps = {}) {
     cursorAction(
       'pit.rowUp',
       'Pit menu ▲ (previous row)',
+      'move',
+      -1,
       withController('move', (c) => cursorMod.moveCursorLive(-1, c)),
     );
     cursorAction(
       'pit.rowDown',
       'Pit menu ▼ (next row)',
+      'move',
+      1,
       withController('move', (c) => cursorMod.moveCursorLive(1, c)),
     );
     cursorAction(
       'pit.valueInc',
       'Pit menu + (raise selected value)',
+      'value',
+      1,
       withController('value', (c) => cursorMod.stepSelected(1, c)),
     );
     cursorAction(
       'pit.valueDec',
       'Pit menu − (lower selected value)',
+      'value',
+      -1,
       withController('value', (c) => cursorMod.stepSelected(-1, c)),
     );
   }
@@ -654,6 +691,12 @@ function createActions(deps = {}) {
     irPit('irpit.fastRepair', 'Fast repair on / off', 'pulse', () => ({ kind: 'fastRepair' }));
     irPit('irpit.tearoff', 'Tear-off on / off', 'pulse', () => ({ kind: 'tearoff' }));
     irPit('irpit.clear', 'Clear all pit service', 'pulse', () => ({ kind: 'clear' }));
+    // Dry ⇄ wet (or whatever the car carries). Answers "this car has one tyre
+    // compound" where there is nothing to choose.
+    irPit('irpit.compound', 'Tyre compound for the stop (next / previous)', 'delta', (dir) => ({
+      kind: 'compound',
+      delta: dir < 0 ? -1 : 1,
+    }));
     // Each tyre on its own, and the cold pressures — one press = one step
     // (about 1 psi), the same step as the panel's ± buttons.
     for (const [corner, name] of [['lf', 'left front'], ['rf', 'right front'], ['lr', 'left rear'], ['rr', 'right rear']]) {

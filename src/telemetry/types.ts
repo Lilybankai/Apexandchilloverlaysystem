@@ -1146,6 +1146,51 @@ export interface PitServiceState {
   pressuresKpa: [number, number, number, number];
   /** Compound to fit, when the sim names one. */
   compound?: string;
+  /**
+   * iRacing: the compounds this car can be given, indexed by `TireIndex` (''
+   * where the list has a hole), and the index booked for the stop
+   * (`PitSvTireCompound`). Present only when the car has at least two, which
+   * is when there is something to choose.
+   */
+  compounds?: string[];
+  compoundIdx?: number;
+  /**
+   * iRacing: the driver's own unit setting (`DisplayUnits` 0). Pit commands
+   * are SI whatever this says (whole litres, whole kPa); it only decides what
+   * the panel prints beside them.
+   */
+  imperial?: boolean;
+  /**
+   * iRacing: the car is in its pit stall (`PlayerCarInPitStall`) — the panel's
+   * "in pit stall" view. Absent anywhere else.
+   *
+   * The repair clocks are the sim's own (`PitRepairLeft`, `PitOptRepairLeft`):
+   * they exist only at the stall (measured 2026-12-21: 0 on track with the
+   * repair bits set, 312.5 / 162.9 from 0.3 s before the stall flag), the
+   * required one HOLDS while the crew does the service and then runs at well
+   * under a second per second (85 s off the clock in 114 s), and the optional
+   * one waits for the required one. So neither is a time-to-go and no stop
+   * estimate is derived from them. `…TotalSec` is the largest value seen this
+   * visit, for a bar that drains; {@link UNKNOWN_VALUE} = that repair was never
+   * on the clock this visit (a reset to the pits repairs the car outright).
+   */
+  stall?: {
+    /** Seconds since the car entered the stall, sim clock. */
+    elapsedSec: number;
+    repairSec: number;
+    repairTotalSec: number;
+    optRepairSec: number;
+    optRepairTotalSec: number;
+  };
+  /**
+   * iRacing: where the bindable pit-menu buttons (▲ ▼ + −) are aimed
+   * (server/irPitCursor.ts). `row` is the row's id (`fuel`, `lf` = that tyre's
+   * change, `lf.p` = its pressure, …); `reveal` holds the panel up after a
+   * press while it would otherwise be hidden; `rejected` is set for a few
+   * seconds when the sim's read-back did not move after a press. Stamped by
+   * the server, not the provider.
+   */
+  bindCursor?: { row: string; reveal: boolean; rejected?: boolean };
   /** `PlayerCarPitSvStatus`, named. */
   status:
     | 'none'

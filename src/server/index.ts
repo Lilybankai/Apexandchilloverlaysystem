@@ -39,6 +39,7 @@ import { makeGhostReference, type GhostReference } from '../telemetry/ghostRefer
 import { handleMfdCommand } from './mfdRoutes';
 import { configureMfdScreens, normalizeMfdScreens, type MfdScreensConfig } from './mfdScreens';
 import { handleIrPitCommand, stampIrPit } from './irPitControl';
+import { setIrPitPanelMode, stampIrPitCursor } from './irPitCursor';
 // The iRacing pit-commands switch (default OFF), set by the desktop app.
 export { setIracingPitCommands } from './irPitControl';
 import { handleSetupCommand } from './setupRoutes';
@@ -550,6 +551,9 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
       }
     }
     appearance.widgetModes = clean;
+    // The iRacing pit cursor reveals a hidden panel on the first press, so it
+    // has to know whether the panel is in its "always shown" mode.
+    setIrPitPanelMode(clean.irpit);
   }
   // Replaced wholesale rather than merged: this map's meaning is "the complete
   // set of widgets that opt out of the global slider", so a widget handed back
@@ -1554,6 +1558,8 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
       // game's own wheel bind, which never passes through this app at all.
       noteLivePitPhase(frame.player.pit ? frame.player.pit.phase : null);
       stampIrPit(frame);
+      // Where the bindable pit-menu buttons are aimed on the iRacing Pit panel.
+      stampIrPitCursor(frame);
       // …and the cursor's aid rows come off the same frame, so it walks exactly
       // the rows the widget drew from it. Without this the two lists are built
       // from different questions — "what is bound?" against "what does this car

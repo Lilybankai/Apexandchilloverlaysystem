@@ -33,6 +33,9 @@ const MAX_BODY_BYTES = 2048;
 /** At most this many messages per second — a held button cannot flood the sim. */
 const MAX_PER_SEC = 12;
 
+/** What a press answers while the "iRacing pit commands (beta)" setting is off. */
+export const IRPIT_OFF_ERROR = 'iRacing pit commands are off (Settings → iRacing pit commands, beta)';
+
 export type Corner = 'lf' | 'rf' | 'lr' | 'rr';
 const CORNERS: Corner[] = ['lf', 'rf', 'lr', 'rr'];
 const CORNER_CMD: Record<Corner, number> = { lf: IR_PIT.LF, rf: IR_PIT.RF, lr: IR_PIT.LR, rr: IR_PIT.RR };
@@ -55,6 +58,10 @@ export type PitIntent =
   | { kind: 'tyres'; set: 'all' | 'none' | 'front' | 'rear' | 'left' | 'right' }
   | { kind: 'tyre'; corner: Corner; on?: boolean }
   | { kind: 'pressure'; corner: Corner | 'all'; deltaKpa: number }
+  /** An absolute cold pressure for one corner (the pit-menu cursor's ±). */
+  | { kind: 'pressureSet'; corner: Corner; kpa: number }
+  /** The next (+1) or previous (−1) tyre compound the car has, wrapping. */
+  | { kind: 'compound'; delta: number }
   | { kind: 'fastRepair'; on?: boolean }
   | { kind: 'tearoff'; on?: boolean };
 
@@ -131,6 +138,24 @@ export function planPitIntent(intent: PitIntent, ctx: PlanContext): PitStep[] {
       }
       return out;
     }
+    case 'pressureSet': {
+      if (!CORNERS.includes(intent.corner)) throw new Error(`unknown corner ${intent.corner}`);
+      if (!known(intent.kpa) || intent.kpa <= 0) throw new Error('no pressure to set');
+      return [{ cmd: CORNER_CMD[intent.corner], param: Math.max(1, Math.round(intent.kpa)) }];
+    }
+    case 'compound': {
+      // Indexed by TireIndex; a hole in the list is '' and is not a choice.
+      const list = s.compounds ?? [];
+      const valid: number[] = [];
+      list.forEach((name, i) => {
+        if (name) valid.push(i);
+      });
+      if (valid.length < 2) throw new Error('this car has one tyre compound');
+      const at = valid.indexOf(typeof s.compoundIdx === 'number' ? s.compoundIdx : -1);
+      const dir = intent.delta < 0 ? -1 : 1;
+      const next = at < 0 ? (dir > 0 ? 0 : valid.length - 1) : (at + dir + valid.length) % valid.length;
+      return [{ cmd: IR_PIT.TC, param: valid[next] as number }];
+    }
     case 'fastRepair': {
       const now = isOn(s, 'fastRepair');
       const on = intent.on ?? !now;
@@ -184,16 +209,29 @@ export function stampIrPit(frame: TelemetryFrame): void {
   if (svc) svc.commandsEnabled = enabled;
 }
 
+/**
+ * The pit menu as last read, when commands could be sent against it right
+ * now: a live iRacing frame with the driver in the car. For the pit-menu
+ * cursor (server/irPitCursor.ts), which plans its ± against the same read-back.
+ */
+export function liveIrPitService(): { service: PitServiceState; frame: TelemetryFrame } | undefined {
+  const f = lastFrame;
+  const svc = f && f.source === 'iracing' && f.connected ? f.player.pitService : undefined;
+  return f && svc ? { service: svc, frame: f } : undefined;
+}
+
 /** Result of {@link runPitIntent}. */
 export interface PitRunResult {
   ok: boolean;
   error?: string;
   sent?: SentBroadcast[];
+  /** Refused by the per-second cap alone: the same intent will go a moment later. */
+  rateLimited?: boolean;
 }
 
 /** Gate, plan, send. Never throws. */
 export function runPitIntent(intent: PitIntent, nowMs = Date.now()): PitRunResult {
-  if (!enabled) return { ok: false, error: 'iRacing pit commands are off (Settings → iRacing pit commands, beta)' };
+  if (!enabled) return { ok: false, error: IRPIT_OFF_ERROR };
   const f = lastFrame;
   const svc = f && f.source === 'iracing' && f.connected ? f.player.pitService : undefined;
   if (!f || !svc) return { ok: false, error: 'not in an iRacing car' };
@@ -210,7 +248,7 @@ export function runPitIntent(intent: PitIntent, nowMs = Date.now()): PitRunResul
   }
   if (!steps.length) return { ok: true, sent: [] };
   while (sentAt.length && nowMs - (sentAt[0] as number) > 1000) sentAt.shift();
-  if (sentAt.length + steps.length > MAX_PER_SEC) return { ok: false, error: 'too many pit commands — slow down' };
+  if (sentAt.length + steps.length > MAX_PER_SEC) return { ok: false, error: 'too many pit commands — slow down', rateLimited: true };
   const b = sender();
   if (!b.available) return { ok: false, error: 'pit commands need Windows (koffi unavailable)' };
   const sent: SentBroadcast[] = [];

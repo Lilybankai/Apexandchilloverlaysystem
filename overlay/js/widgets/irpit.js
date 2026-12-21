@@ -20,7 +20,29 @@
  * from iRacing: success is the value changing on the next frames, which is why
  * every value here glows on change (the MFD widget's convention).
  *
+ * ## The bindable pit-menu buttons
+ * The four pit-menu actions (▲ ▼ + −, electron/actions.js) walk this panel in
+ * iRacing mode (server/irPitCursor.ts). The server stamps where they are aimed
+ * on `pitService.bindCursor`; the row is drawn in the MFD's selected style, and
+ * a tyre row says which half the ± will change — its label reads LF TYRE for
+ * the change itself and LF PRESSURE for the cold pressure. Nothing is drawn
+ * while commands are off. `bindCursor.reveal` brings a hidden panel up for a
+ * few seconds after a press; `bindCursor.rejected` means the sim's read-back
+ * did not move after one.
+ *
  * URL params: ?opacity=0.4 (the damage/mfd contract), ?irpit=always|pits.
+ *
+ * ## In the pit stall
+ * While the car sits in its stall (`pitService.stall`, iRacing's
+ * PlayerCarInPitStall) an IN PIT STALL block leads the panel and replaces
+ * "This stop": the stop clock from stall entry, the sim's required and
+ * optional repair clocks with bars that drain from the first value seen, the
+ * crew's jobs ticking off as PitSvFlags clears, and the fuel in the tank with
+ * what is still to go in. There is deliberately NO stop estimate: the repair
+ * clocks hold while the crew works and then run slower than real time
+ * (measured 2026-12-21), and the app has no fuel-fill rate, so any total
+ * would be made up. A repair that was never on the clock this visit (a reset
+ * to the pits mends the car outright) has no row at all.
  *
  * ## When it shows
  * Mode `pits` (the default) keeps the panel out of the way on track and brings
@@ -32,14 +54,17 @@
   "use strict";
 
   var PSI_PER_KPA = 0.1450377;
+  var GAL_PER_L = 0.264172;
   /** One click of pressure: 1 psi, sent in whole kPa (the sim snaps to its own step). */
   var PRESSURE_STEP_KPA = 7;
   var CORNERS = [
-    { id: "lf", label: "LF TYRE" },
-    { id: "rf", label: "RF TYRE" },
-    { id: "lr", label: "LR TYRE" },
-    { id: "rr", label: "RR TYRE" },
+    { id: "lf", label: "LF TYRE", pressure: "LF PRESSURE" },
+    { id: "rf", label: "RF TYRE", pressure: "RF PRESSURE" },
+    { id: "lr", label: "LR TYRE", pressure: "LR PRESSURE" },
+    { id: "rr", label: "RR TYRE", pressure: "RR PRESSURE" },
   ];
+  /** The panel row a cursor row lives on, where the two ids differ. */
+  var CURSOR_ROW = { compound: "nextCompound" };
 
   /** The last-pit-reading rows, keyed to TyreSet's corners. */
   var READ_CORNERS = [
@@ -57,6 +82,10 @@
   var readingEl = null;
   var noteEl = null;
   var wrapEl = null;
+  var stallRows = null;
+  var stopRows = null;
+  var stallChipsEl = null;
+  var bars = {};
   var live = false;
   var cache = {};
 
@@ -167,7 +196,48 @@
     g.appendChild(t);
     g.appendChild(r);
     parent.appendChild(g);
+    // So a whole group can be hidden (the stall view swaps two of them).
+    r.groupEl = g;
     return r;
+  }
+
+  /** A thin bar under a row; `fill.style.width` is the reading. */
+  function bar(parent, kind) {
+    var b = document.createElement("div");
+    b.className = "irpit__bar";
+    b.setAttribute("data-kind", kind);
+    var fill = document.createElement("div");
+    fill.className = "irpit__bar-fill";
+    b.appendChild(fill);
+    parent.appendChild(b);
+    return { root: b, fill: fill };
+  }
+
+  function setHidden(el, key, hide) {
+    if (!el || cache[key] === hide) return;
+    cache[key] = hide;
+    if (hide) el.setAttribute("hidden", "");
+    else el.removeAttribute("hidden");
+  }
+
+  function setBar(b, key, fraction) {
+    var pct = Math.round(Math.min(1, Math.max(0, fraction)) * 1000) / 10 + "%";
+    if (cache[key] === pct) return;
+    cache[key] = pct;
+    b.fill.style.width = pct;
+  }
+
+  /** 312.5 → "5:13": rounded up, as iRacing's own box shows it. */
+  function clockText(sec) {
+    var s = Math.ceil(sec);
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+
+  /** Fuel in the driver's own unit (iRacing DisplayUnits). */
+  function fuelText(litres, imperial) {
+    return imperial ? (litres * GAL_PER_L).toFixed(1) + " gal" : litres.toFixed(1) + " L";
   }
 
   function buildOpacity(root, params) {
@@ -194,7 +264,10 @@
   function applyShown(frame, s) {
     if (!panelRoot) return;
     var editing = document.body && document.body.classList.contains("ig-editing");
-    var hide = !editing && showMode !== "always" && !inPitLane(frame, s);
+    // A press of a bound pit-menu button holds the panel up for a few seconds
+    // (server/irPitCursor.ts), so the driver sees the row before changing it.
+    var held = !!(s && s.bindCursor && s.bindCursor.reveal);
+    var hide = !editing && showMode !== "always" && !held && !inPitLane(frame, s);
     if (hiddenCache === hide) return;
     hiddenCache = hide;
     panelRoot.setAttribute("data-autohide", hide ? "true" : "false");
@@ -224,6 +297,23 @@
 
     wrapEl = document.createElement("div");
     wrapEl.className = "mfd__wrap irpit";
+
+    // Leads the panel while the car is in its stall; hidden everywhere else.
+    stallRows = group(wrapEl, "In pit stall");
+    stallRows.groupEl.className += " irpit__stall";
+    stallRows.groupEl.setAttribute("hidden", "");
+    makeRow(stallRows, "stallElapsed", "ELAPSED", "service", null);
+    makeRow(stallRows, "stallReq", "REQ REPAIRS", "brake", null);
+    bars.req = bar(stallRows, "req");
+    makeRow(stallRows, "stallOpt", "OPT REPAIRS", "other", null);
+    bars.opt = bar(stallRows, "opt");
+    makeRow(stallRows, "stallService", "SERVICE", "service", null);
+    stallChipsEl = document.createElement("div");
+    stallChipsEl.className = "damage__svc";
+    stallRows.appendChild(stallChipsEl);
+    makeRow(stallRows, "stallTyres", "TYRES", "tyre", null);
+    makeRow(stallRows, "stallFuel", "FUEL", "fuel", null);
+    bars.fuel = bar(stallRows, "fuel");
 
     var svc = group(wrapEl, "Pit service");
     makeRow(svc, "fuel", "FUEL", "fuel", function (refs) {
@@ -261,6 +351,18 @@
         }),
       ];
     });
+    // The compound for the stop, on cars that carry more than one (dry / wet).
+    // Hidden until the sim publishes a choice.
+    makeRow(svc, "nextCompound", "NEXT COMPOUND", "tyre", function (refs) {
+      return [
+        button("−", "", function () {
+          post({ kind: "compound", delta: -1 }, refs);
+        }),
+        button("+", "", function () {
+          post({ kind: "compound", delta: 1 }, refs);
+        }),
+      ];
+    }).root.setAttribute("hidden", "");
     CORNERS.forEach(function (c) {
       makeRow(svc, c.id, c.label, "pressure", function (refs) {
         return [
@@ -299,6 +401,7 @@
     });
 
     var stop = group(wrapEl, "This stop");
+    stopRows = stop;
     statusEl = document.createElement("div");
     statusEl.className = "irpit__status";
     stop.appendChild(statusEl);
@@ -344,6 +447,43 @@
       });
     });
     if (wrapEl) wrapEl.setAttribute("data-live", on ? "true" : "false");
+  }
+
+  /**
+   * Draws where the bound pit-menu buttons are aimed. `cur` is
+   * `pitService.bindCursor`, or null when there is none to draw (commands off,
+   * not in the car).
+   */
+  function applyCursor(cur) {
+    var id = cur && live ? String(cur.row || "") : "";
+    var rejected = !!(id && cur.rejected);
+    var sig = id + (rejected ? "|x" : "");
+    if (cache.cursor === sig) return;
+    var wasRejected = typeof cache.cursor === "string" && cache.cursor.indexOf("|x") !== -1;
+    cache.cursor = sig;
+    var pressure = /\.p$/.test(id);
+    var base = id.replace(/\.p$/, "");
+    var target = CURSOR_ROW[base] || base;
+    Object.keys(rows).forEach(function (k) {
+      var root = rows[k].root;
+      if (k === target) root.setAttribute("data-selected", "true");
+      else root.removeAttribute("data-selected");
+      if (k === target && rejected) root.setAttribute("data-rejected", "true");
+      else root.removeAttribute("data-rejected");
+    });
+    CORNERS.forEach(function (c) {
+      var r = rows[c.id];
+      var sel = c.id === target;
+      // The label names the half of the row the ± will change.
+      r.label.textContent = sel && pressure ? c.pressure : c.label;
+      if (sel) r.root.setAttribute("data-part", pressure ? "pressure" : "tyre");
+      else r.root.removeAttribute("data-part");
+    });
+    if (rejected && !wasRejected && noteEl) {
+      noteEl.textContent = "iRacing did not change that: at its limit, or not available on this car or in this session.";
+      noteEl.setAttribute("data-error", "true");
+      cache.note = null;
+    }
   }
 
   function finiteTemp(v) {
@@ -415,19 +555,125 @@
     setText(readingEl, "reading", line);
   }
 
+  /**
+   * The IN PIT STALL block. `st` is `pitService.stall`, present only while
+   * the car is in its stall; absent, the block is hidden and "This stop" is
+   * back.
+   */
+  function updateStall(frame, s) {
+    var st = s && s.stall ? s.stall : null;
+    setHidden(stallRows.groupEl, "stallHidden", !st);
+    setHidden(stopRows.groupEl, "stopHidden", !!st);
+    if (!st) return;
+    setText(rows.stallElapsed.value, "stallElapsed", st.elapsedSec >= 0 ? st.elapsedSec.toFixed(1) + " s" : "—");
+
+    // Required repairs: on the clock, finished, or never there this visit.
+    var reqOn = st.repairSec > 0;
+    var reqEver = st.repairTotalSec > 0;
+    setHidden(rows.stallReq.root, "reqHidden", !reqEver);
+    setHidden(bars.req.root, "reqBarHidden", !reqEver);
+    if (reqEver) {
+      setText(rows.stallReq.value, "stallReq", reqOn ? clockText(st.repairSec) : "✓ DONE");
+      rows.stallReq.root.setAttribute("data-svc", reqOn ? "requested" : "done");
+      setBar(bars.req, "reqBar", reqOn ? st.repairSec / st.repairTotalSec : 0);
+    }
+    // Optional repairs wait for the required ones.
+    var optOn = st.optRepairSec > 0;
+    var optEver = st.optRepairTotalSec > 0;
+    setHidden(rows.stallOpt.root, "optHidden", !optEver);
+    setHidden(bars.opt.root, "optBarHidden", !optEver);
+    if (optEver) {
+      setText(
+        rows.stallOpt.value,
+        "stallOpt",
+        optOn ? clockText(st.optRepairSec) + (reqOn ? " · WAITING" : "") : "✓ DONE",
+      );
+      rows.stallOpt.root.setAttribute("data-svc", optOn ? "requested" : "done");
+      rows.stallOpt.root.setAttribute("data-waiting", optOn && reqOn ? "true" : "false");
+      setBar(bars.opt, "optBar", optOn ? st.optRepairSec / st.optRepairTotalSec : 0);
+    }
+
+    // The crew's jobs: each PitSvFlags bit clears as that job is done.
+    var booked = 0;
+    var done = 0;
+    var sig = "";
+    s.items.forEach(function (it) {
+      if (it.state !== "off") booked++;
+      if (it.state === "done") done++;
+      sig += it.id + ":" + it.state + "|";
+    });
+    setText(
+      rows.stallService.value,
+      "stallService",
+      booked === 0 ? "NOTHING BOOKED" : done === booked ? "✓ DONE" : done + " OF " + booked + " DONE",
+    );
+    rows.stallService.root.setAttribute("data-svc", booked > 0 && done === booked ? "done" : "requested");
+    if (cache.stallChips !== sig) {
+      cache.stallChips = sig;
+      stallChipsEl.textContent = "";
+      // Rebuilt, not patched: seven chips, and only when a state changes.
+      s.items.forEach(function (it) {
+        var chip = document.createElement("span");
+        chip.className = "damage__svc-chip";
+        chip.setAttribute("data-state", it.state);
+        chip.textContent = it.id === "fastRepair" ? "FR" : it.label;
+        stallChipsEl.appendChild(chip);
+      });
+    }
+
+    // Tyres: how many are being changed, and the compound going on.
+    var tyreBooked = 0;
+    var tyreDone = 0;
+    CORNERS.forEach(function (c) {
+      var it = item(s, c.id);
+      if (it && it.state !== "off") tyreBooked++;
+      if (it && it.state === "done") tyreDone++;
+    });
+    var tyres = (frame.player || {}).tyres;
+    var fitted = tyres && tyres.frontLeft && tyres.frontLeft.compound ? String(tyres.frontLeft.compound).toUpperCase() : "";
+    var next = s.compound ? String(s.compound).toUpperCase() : "";
+    var change = tyreBooked && fitted && next ? "  " + fitted + " » " + next : "";
+    setText(
+      rows.stallTyres.value,
+      "stallTyres",
+      tyreBooked === 0 ? "KEEP" : (tyreDone === tyreBooked ? "✓ " : tyreDone + " OF ") + tyreBooked + (tyreDone === tyreBooked ? " CHANGED" : "") + change,
+    );
+    rows.stallTyres.root.setAttribute("data-on", tyreBooked ? "true" : "false");
+
+    // Fuel: what is in the tank now, and what is still booked to go in.
+    var fu = frame.fuel || {};
+    var fuelIt = item(s, "fuel");
+    var level = typeof fu.levelLiters === "number" && fu.levelLiters >= 0 ? fu.levelLiters : -1;
+    var tail =
+      fuelIt && fuelIt.state === "done"
+        ? " · ✓ FILLED"
+        : fuelIt && fuelIt.state === "requested"
+          ? s.fuelAddL > 0
+            ? " · +" + fuelText(s.fuelAddL, s.imperial).replace(/ (gal|L)$/, "")
+            : " · FILLING"
+          : "";
+    setText(rows.stallFuel.value, "stallFuel", (level >= 0 ? fuelText(level, s.imperial) : "—") + tail);
+    var cap = typeof fu.capacityLiters === "number" && fu.capacityLiters > 0 ? fu.capacityLiters : -1;
+    setHidden(bars.fuel.root, "fuelBarHidden", !(level >= 0 && cap > 0));
+    if (level >= 0 && cap > 0) setBar(bars.fuel, "fuelBar", level / cap);
+  }
+
   function update(frame, ctx) {
     var p = frame.player || {};
     var s = p.pitService;
     var r = p.repair;
     applyShown(frame, s);
     updateReading(frame, ctx);
+    updateStall(frame, s);
     if (!s) {
       setLive(false);
+      applyCursor(null);
       setText(headerMeta, "meta", "NOT IN CAR");
       setText(statusEl, "status", "Waiting for iRacing — get in the car.");
       return;
     }
     setLive(s.commandsEnabled === true);
+    applyCursor(s.bindCursor || null);
 
     // A stop in progress shows the crew's progress (requested = still to do);
     // otherwise these rows are the booked menu.
@@ -437,7 +683,15 @@
     critText(
       rows.fuel.value,
       "fuel",
-      s.autoFuel ? "AUTO" : fuelOn ? (s.fuelAddL >= 0 ? "+" + Math.round(s.fuelAddL) + " L" : "FILL") : "NO FUEL",
+      s.autoFuel
+        ? "AUTO"
+        : fuelOn
+          ? s.fuelAddL >= 0
+            ? // Commands are whole litres whatever iRacing is set to show; a
+              // driver on English units gets the gallons beside them.
+              "+" + Math.round(s.fuelAddL) + " L" + (s.imperial ? " · " + (s.fuelAddL * GAL_PER_L).toFixed(1) + " gal" : "")
+            : "FILL"
+          : "NO FUEL",
     );
     rows.fuel.root.setAttribute("data-on", fuelOn || s.autoFuel ? "true" : "false");
     var fu = frame.fuel || {};
@@ -466,6 +720,13 @@
       rows[c.id].root.setAttribute("data-svc", state);
     });
     critText(rows.tyres.value, "tyres", on === 4 ? "ALL FOUR" : on === 0 ? "NONE" : on + " CORNERS");
+    var choice = s.compounds && typeof s.compoundIdx === "number" ? s.compounds[s.compoundIdx] : "";
+    if (cache.hasChoice !== !!s.compounds) {
+      cache.hasChoice = !!s.compounds;
+      if (s.compounds) rows.nextCompound.root.removeAttribute("hidden");
+      else rows.nextCompound.root.setAttribute("hidden", "");
+    }
+    critText(rows.nextCompound.value, "nextCompound", choice ? String(choice).toUpperCase() : "—");
 
     var to = item(s, "tearoff");
     critText(rows.tearoff.value, "tearoff", !to || to.state === "off" ? "NO" : to.state === "done" ? "✓ DONE" : "YES");
@@ -532,6 +793,9 @@
         ? "BOOKED"
         : "NOTHING BOOKED";
     }
+    // In the stall the header says so, unless there is something more urgent
+    // to read there (a tow, the crew unable to start).
+    if (s.stall && !(r && r.towSec > 0) && !STATUS[s.status]) meta = "IN PIT STALL";
     setText(statusEl, "status", status);
     setText(headerMeta, "meta", meta);
     wrapEl.setAttribute("data-stop", s.active ? "active" : s.status === "complete" ? "done" : "idle");
