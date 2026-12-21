@@ -5,6 +5,47 @@
      app until it is renamed.
 -->
 
+## 1.3.30 — 2026-12-21
+
+The engineer tells you the pace you need to catch the car ahead and what
+traffic is coming this lap, and the track map shows your teammate and the
+sector lines.
+
+### Added
+
+- **Pace to catch the car ahead.** In a race, as you cross the line, the
+  engineer tells you the gap to the next car in your class and the lap time
+  you need to catch it before the flag: "P4, 8.2 ahead. You need 1:42.3,
+  three tenths a lap quicker." If you are already quicker, it tells you how
+  many laps until you are with them. On the Engineer tab, **Catch-pace
+  calls** chooses the car ahead, the car ahead and the class leader, or off.
+  You can also set the gap it speaks for (1.5 to 30 seconds to start with),
+  how often (every lap, or every second or third), and plain numbers
+  instead of the engineer's wording.
+- **Traffic forecast for the lap.** In a multiclass session the engineer
+  tells you at the line how many faster cars will reach you this lap ("Two
+  Hypercars will come through this lap"), or that you have a clear lap, or
+  the next two or three. Useful for finding a clean lap in practice and
+  qualifying as well as in the race. **Traffic forecast** and **Announce
+  clear laps** on the Engineer tab switch it off.
+- **Your teammate on the track map.** In a team race, while a teammate is
+  driving, your car is the white marker on the track map, on the Team tab
+  and on the web pit wall, so you can find it at a glance.
+- **Sector lines on the track map.** Thin lines mark where each sector
+  starts. **Sector lines** on the Track Map's page sets them to Practice
+  only (every session that is not a race), Always, or Off. In Le Mans
+  Ultimate the lines appear once cars have crossed them, usually within the
+  first lap, and are remembered for that track.
+
+### Fixed
+
+- **"With you in about 6 seconds" was wrong.** When a faster car was
+  closing, the engineer counted down to it, and the car was usually only a
+  second or two behind when you heard it. The engineer now says how far
+  back the car is when you hear the call ("Hypercar behind, about a second
+  and a half back, closing"). The same goes for slower cars you are
+  catching.
+
 ## 1.3.29 — 2026-12-20
 
 The race engineer now hears you on Windows set to any language.
