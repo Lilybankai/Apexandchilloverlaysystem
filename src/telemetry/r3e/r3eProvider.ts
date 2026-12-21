@@ -41,6 +41,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { TelemetryProvider } from '../provider';
 import { SimulatorProvider } from '../simulatorProvider';
+import { cleanSectorFractions } from '../sectorLines';
 import { FuelCalculator } from '../fuelCalculator';
 import { PaceAverageTracker } from '../paceAverage';
 import { predictLapsToFlag } from '../lapsToFlag';
@@ -708,6 +709,14 @@ export class R3eProvider implements TelemetryProvider {
       layoutName,
       layoutLength,
       sectorStarts,
+      ...(() => {
+        // Only what the sim said, never the thirds `sectorStarts` falls back to.
+        const lines = cleanSectorFractions([
+          r3eNum(buf, 'sector_start_factors.sector2'),
+          r3eNum(buf, 'sector_start_factors.sector3'),
+        ]);
+        return lines.length === 2 ? { sectorLines: lines } : {};
+      })(),
       inMenus,
       inReplay,
       paused,

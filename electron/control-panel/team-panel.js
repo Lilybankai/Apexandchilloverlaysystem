@@ -987,7 +987,7 @@
       viewShape(),
       tm ? tm.cars : [],
       (slotId) => classBySlot.get(slotId) || '',
-      { progressText, teamSlotId: teamRow ? teamRow.slotId : null },
+      { progressText, teamSlotId: teamRow ? teamRow.slotId : null, sectors: tm ? tm.sectors : null },
     );
   }
 

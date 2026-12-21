@@ -118,6 +118,22 @@
  *                         before v0.55.0.
  *   ?design=ribbon|flat   Which map. `ribbon` is everything above (default);
  *                         `flat` is the 2D design — see the note below.
+ *   ?sectors=off|practice|always
+ *                         Pin the sector lines for this source, whatever the
+ *                         card's Sector lines setting says — see below.
+ *
+ * ## Sector lines (2026-12-20)
+ * A hairline across the road at each timing-sector line, so a driver in
+ * practice can see where on the circuit a sector time begins and ends. They
+ * are part of the cached road bitmap — under the cars, and free per frame.
+ *
+ * WHERE they are comes from the frame (`trackMap.sectors`, lap fractions) and
+ * is only ever a measured or published place: on LMU the list is absent until
+ * a car has crossed a line (src/telemetry/sectorLines.ts), and the map then
+ * shows the start/finish line alone. WHETHER they are drawn is the card's
+ * Sector lines setting — Off, Practice only (every session that is not a race;
+ * the default) or Always. The start/finish line is always drawn, and heavier,
+ * so it still reads as THE line.
  *
  * ## The flat design (2026-12-02)
  * Carl's ask, from a reference screenshot: a plain top-down outline of the
@@ -282,6 +298,22 @@
   /** How far ahead round the lap to look for the direction of travel. */
   var FLAT_HEADING_STEP = 0.004;
 
+  /* ------------------------------ sector lines ----------------------------- */
+
+  /**
+   * A sector line's width as a share of the flat road's stroke, floored at one
+   * pixel: a hairline at the default size that thickens with the road rather
+   * than vanishing on a large panel.
+   */
+  var SECTOR_W_SHARE = 0.16;
+  /** How far past the flat road's light edge a sector line runs, in px. */
+  var SECTOR_OVERHANG_PX = 3;
+  /** Flat design: light on the dark road. The start/finish bar is solid white. */
+  var SECTOR_FLAT = "rgba(255,255,255,0.78)";
+  /** Ribbon design: the palette's line colour at this opacity, on the lit road. */
+  var SECTOR_RIBBON_ALPHA = 0.8;
+  var SECTOR_RIBBON_PX = 1.4;
+
   /* -------------------------------- lighting ------------------------------- */
 
   /**
@@ -445,6 +477,15 @@
   var flatEgoOnMap = false;
   /** True when `?design=` pinned the design, so the card's choice is ignored. */
   var designPinned = false;
+  /** `?sectors=` pinned the Sector lines setting for this source, or null. */
+  var sectorsPinned = null;
+  /**
+   * The sector lines in the cached bitmap: lap fractions, and their signature
+   * (part of the bitmap's key, so a line that is learned, moved or switched
+   * off rebuilds it — and nothing else does).
+   */
+  var sectorList = [];
+  var sectorSig = "";
 
   /* ------------------------------- the fetch ------------------------------- */
 
@@ -614,6 +655,8 @@
       ca: ca, sa: sa, scale: f.scale, offX: f.offX, offY: f.offY,
       elevGain: elevGain, minY: minY, tilt: viewTilt,
       aspect: (f.boxH * f.scale + wallPx) / (f.boxW * f.scale),
+      // Half the DRAWN road in world metres — what a line across it must span.
+      halfM: half,
       // The fine path, for placing a car that only knows its lap fraction.
       path: shape.points,
     };
@@ -903,6 +946,16 @@
     // circuit that starts near a corner) the chord cuts across the road instead
     // of lying on it. One segment's two edge points always give the true
     // perpendicular, and a stroke width keeps it visible at any circuit length.
+    // The sector lines first, so the start/finish bar is never under one.
+    // Rail to rail at the road's own height, through the same projection as
+    // everything else — on a climb the line climbs with the road.
+    x.lineCap = "butt";
+    x.strokeStyle = palette.line;
+    x.lineWidth = SECTOR_RIBBON_PX;
+    x.globalAlpha = SECTOR_RIBBON_ALPHA;
+    strokeSectorLines(x, g, g.halfM);
+    x.globalAlpha = 1;
+
     var f0 = s[0];
     x.strokeStyle = palette.line;
     x.lineWidth = LINE_PX;
@@ -1308,6 +1361,15 @@
 
     // Start/finish: a bar across the road at index 0, along that segment's own
     // perpendicular (see the same bar in renderRibbon for why not a chord).
+    // The sector lines: a hairline across the road and just past its edges.
+    // Deliberately much lighter than the start/finish bar below — one px to
+    // its 2.6, translucent to its solid white, no dark keyline — so the bar
+    // still reads as THE line and these as marks on the way round.
+    x.lineCap = "butt";
+    x.strokeStyle = SECTOR_FLAT;
+    x.lineWidth = Math.max(1, road * SECTOR_W_SHARE);
+    strokeSectorLines(x, g, (road / 2 + FLAT_EDGE_PX + SECTOR_OVERHANG_PX) / g.scale);
+
     var f0 = s[0];
     var cx0 = (f0.lx + f0.rx) / 2, cy0 = (f0.ly + f0.ry) / 2;
     var dx = f0.rx - f0.lx, dy = f0.ry - f0.ly;
@@ -1325,6 +1387,42 @@
     x.lineWidth = 2.6;
     x.stroke();
     return c;
+  }
+
+  /**
+   * Stroke every sector line into the road bitmap with the context's current
+   * paint. `halfM` is how far either side of the path a line reaches, in world
+   * metres; where each one is on the lap is {@link sectorList}.
+   */
+  function strokeSectorLines(x, g, halfM) {
+    for (var i = 0; i < sectorList.length; i++) {
+      var t = Marks.tickAt(g.path, sectorList[i], halfM);
+      if (!t) continue;
+      var a = project(g, t.ax, t.az, t.y);
+      var b = project(g, t.bx, t.bz, t.y);
+      x.beginPath();
+      x.moveTo(a.x, a.y);
+      x.lineTo(b.x, b.y);
+      x.stroke();
+    }
+  }
+
+  /**
+   * Which sector lines this frame asks for: none when the setting hides them
+   * in this session, else the frame's own list. Updates {@link sectorList} and
+   * its signature; the caller keys the road bitmap on the signature.
+   */
+  function readSectors(frame, map) {
+    var A = window.ApexAppearance;
+    var mode = sectorsPinned ||
+      (A && typeof A.trackmapView === "function" ? (A.trackmapView() || {}).sectors : null);
+    var type = frame.session ? frame.session.type : undefined;
+    var next = Marks.sectorLinesShown(mode, type) ? Marks.sectorFractions(map.sectors) : [];
+    var sig = next.join(",");
+    if (sig !== sectorSig) {
+      sectorSig = sig;
+      sectorList = next;
+    }
   }
 
   /** Dark or light ink for a number on `hex`, whichever reads against it. */
@@ -1557,6 +1655,8 @@
     var t = parseFloat(params.get("tilt"));
     if (isFinite(t)) tilt = clamp(t, 0.2, 0.9);
     if (params.get("ground") === "0") ground = false;
+    var sec = (params.get("sectors") || "").toLowerCase();
+    if (sec === "off" || sec === "practice" || sec === "always") sectorsPinned = sec;
 
     var wrap = document.createElement("div");
     wrap.className = "trackmap__wrap";
@@ -1631,10 +1731,15 @@
       ribbonKey = "";
     }
     if (!geom) return;
-    var key = haveKey + "|" + haveRevision + "|" + cssW + "x" + cssH + "|" + dpr + (flat ? "|flat" : "");
+    readSectors(frame, map);
+    var key = haveKey + "|" + haveRevision + "|" + cssW + "x" + cssH + "|" + dpr + (flat ? "|flat" : "") +
+      "|" + sectorSig;
     if (ribbonKey !== key) {
       // Never defer the FIRST ribbon: there is no cached bitmap to stretch, so
       // waiting would show an empty panel rather than a soft one.
+      // (A sector line arriving re-renders it too. That is a handful of times
+      // in the first lap at a new circuit, then never: the provider only moves
+      // a line when its measured place has moved by metres.)
       if (!ribbon || Date.now() >= ribbonDeferUntil) {
         ribbon = flat ? renderFlat(geom) : renderRibbon(geom);
         ribbonKey = key;
