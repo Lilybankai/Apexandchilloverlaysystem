@@ -145,6 +145,7 @@
     { slug: 'action:engineer.mic', tab: 'engineer', label: 'Picked the engineer microphone' },
     { slug: 'action:engineer.mic-test', tab: 'engineer', label: 'Tested the engineer microphone' },
     { slug: 'action:engineer.catch-pace', tab: 'engineer', label: 'Changed the catch-pace calls' },
+    { slug: 'action:engineer.traffic-forecast', tab: 'engineer', label: 'Changed the traffic forecast switches' },
 
     // How each push-to-talk press ENDED (electron/engineer.js
     // ENGINEER_OUTCOMES — test:engineer-queue holds the two lists together).

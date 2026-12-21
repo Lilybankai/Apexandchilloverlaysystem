@@ -5,26 +5,58 @@
  * **Timed traffic calls** — the race engineer telling a multiclass driver *when*
  * traffic arrives, not just that it exists:
  *
- * - `trafficBehind` — a FASTER class is coming through: "Hypercar behind, with
- *   you in about 7 seconds."
+ * - `trafficBehind` — a FASTER class is coming through: "Hypercar behind,
+ *   about a second and a half back, closing."
  * - `trafficAhead` — SLOWER-class backmarkers you are catching: "Two GT3s
- *   ahead, you'll be on them in about 6 seconds."
+ *   ahead, first about two seconds up the road."
  *
  * The owner's brief was blunt: *a wrong traffic call is worse than none*. So
- * this module is mostly a list of reasons to stay quiet, and every number it
- * speaks is a time-to-contact that has been **measured, cross-checked and held
- * steady** before it is allowed out.
+ * this module is mostly a list of reasons to stay quiet. A call goes out only
+ * for an approach that has been **measured, cross-checked and held steady**,
+ * and the number in it is the **measured gap**, never a countdown.
  *
- * ## Why time-to-contact, and never the gap
+ * ## Why the line speaks the gap and not a countdown (2026-12-20)
+ * Until 1.3.29 the line was a time-to-contact: "Hypercar behind, with you in
+ * about 6 seconds." The owner's report: "almost always wrong, they're often
+ * within a second or two". Three things, all reproduced by the two-class
+ * speed-profile approach in scripts/test-traffic.js (section 13):
+ *
+ * 1. **The number was nearly a constant.** A call goes out the moment the
+ *    prediction enters the window at its far end ({@link CALL_MAX_TTC_SEC}),
+ *    and the coalesce and speech lead come off it — so it said "about 6" on
+ *    ~80% of calls, whatever the approach.
+ * 2. **Contact is not what the driver sees.** Time-to-contact is
+ *    (gap − {@link CONTACT_GAP_SEC}) ÷ rate, and a class difference closes at
+ *    only 0.08–0.2 s per second — so "6 seconds" was said about a car 0.8–2 s
+ *    back (mean 1.4 s), filling the mirrors and reading "−1.4" on the
+ *    relative. Any offset in the gap, or in what "with you" means, is
+ *    multiplied by 1/rate ≈ 8 on its way into the countdown.
+ * 3. **The closing is not steady.** Measured on the player's lap clock, a
+ *    faster class closes at roughly v_car/v_me − 1 at the spot the chasing car
+ *    is on: a few percent through a corner, ~20% on a straight, and most of a
+ *    second in one go where the slower car is already braking and the faster
+ *    one is not. A straight line through the last 10 s cannot see the next
+ *    braking zone: against its OWN definition of contact the countdown was
+ *    within 1 s on about a quarter of calls and said "6" with the car there in
+ *    under 3 s on one call in five. Same for `trafficAhead`.
+ *
+ * The gap has none of these problems: it is measured, not predicted, and the
+ * 3–4 s projection to the moment the words land moves it by a few tenths, not
+ * by seconds. So the gates below still decide WHETHER and WHEN to call (they
+ * are what proves the car is genuinely arriving), and the line says where the
+ * car is: "about a second and a half back".
+ *
+ * ## Why the relative feed's gap is still never read out
  * The relative gap LMU gives us comes from two different sources (see
  * `lmuRestProvider.buildRelative`): the sim's own timing when both cars are on
  * the overall leader's lap, and a road-distance model when either is lapped —
  * which in a multiclass race is every GT3 after a few minutes. The second is
  * right about *where* a car is but its seconds are scaled by the player's lap
  * time, up to ±50% off as a gap. A gap read out loud would be wrong exactly
- * when traffic matters most. Time-to-contact (gap ÷ closing rate) carries the
- * same scale top and bottom, so it cancels — as long as the source does not
- * change mid-approach, which restarts the history.
+ * when traffic matters most. The spoken gap is therefore only ever the
+ * lap-clock gap (next section); on the fallback source the call is still made
+ * (time-to-contact, gap ÷ closing rate, carries the same scale top and bottom,
+ * so the gates still work) but the line carries no number.
  *
  * ## Where the gap comes from: the player's own lap clock first
  * Distance gaps "breathe" with the corners (100 m is 1 s on a straight and 3 s
@@ -81,13 +113,15 @@
  * arrives inside the blue flag's 60 s cooldown.
  *
  * ## What the driver hears
- * A whole-second "about N" that is right when it is HEARD: the countdown is
- * recomputed at the cue's emit time and {@link SPEECH_LEAD_SEC} comes off it.
- * Validation (scripts/test-traffic.js --replay / --inject): with real LMU gap
- * noise over a steady 0.1–0.15 s/s approach, ~75–87% of calls land within 2 s;
- * if the true closing rate swings ±15% around the lap, ~70–77%; ±30%, ~25–50%
- * — variation no estimator can see coming. Only a live multiclass recording can
- * say which world LMU is.
+ * The gap to the nearest half second, as it will be when it is HEARD: the
+ * fitted gap is carried forward at the closing rate over the cue's wait and
+ * {@link SPEECH_LEAD_SEC}. "Hypercar behind, about a second and a half back,
+ * closing." A car projected inside {@link MIN_SPOKEN_GAP_SEC} by then is
+ * already in the mirror and nothing is said. Section 13 of
+ * scripts/test-traffic.js holds the spoken gap to within half a second of the
+ * true interval on every call of a two-class speed-profile approach.
+ * (`--replay` / `--inject` still measure the time-to-contact PREDICTION,
+ * which now only gates the call.)
  *
  * Pure and headless like its siblings: no audio, no I/O, no clock of its own.
  */
@@ -140,22 +174,27 @@ export const JUMP_SEC = 0.5;
 /** A feed silence longer than this restarts a car's history, seconds. */
 export const MAX_SAMPLE_GAP_SEC = 1;
 /**
- * Earliest and latest time-to-contact OFFERED, seconds. The trigger layer's
- * coalesce (1.5 s) and the speech lead ({@link SPEECH_LEAD_SEC}) come off
- * before the number is heard, so this window is heard as roughly "about 3"
- * to "about 7".
+ * Earliest and latest predicted time-to-contact at which a call is OFFERED,
+ * seconds. This decides WHEN the call goes out; it is never spoken (see the
+ * module note). At class-difference closing rates it puts the car roughly
+ * 1–2.5 s away when the call is made.
  */
 export const CALL_MIN_TTC_SEC = 6;
 export const CALL_MAX_TTC_SEC = 10;
 /**
  * Seconds from a cue's emit to the driver HEARING the number: Piper's
- * synthesis plus the ~6 words spoken before it ("Hypercar behind, with you in
- * about…"). Taken off the countdown so the number is right when it lands.
+ * synthesis plus the few words spoken before it ("Hypercar behind, about…").
+ * The gap is carried forward by this much so it is right when it lands.
  * An estimate — Piper latency has not been measured on a race PC.
  */
 export const SPEECH_LEAD_SEC = 2;
-/** Below this (after the lead) the countdown is stale and nothing is said, seconds. */
-export const MIN_SPOKEN_TTC_SEC = 2.5;
+/**
+ * A car projected nearer than this when the words land is already in the
+ * mirror: nothing is said, seconds of gap.
+ */
+export const MIN_SPOKEN_GAP_SEC = 0.75;
+/** The spoken gap is never carried forward further than this, seconds. */
+export const MAX_GAP_PROJECT_SEC = 6;
 /** Cars this close in gap to the called one are named in the same line, seconds. */
 export const GROUP_GAP_SEC = 1;
 /** A radar blip of the car this close (or alongside) means it is already there, metres. */
@@ -732,6 +771,14 @@ export class TrafficCallTracker {
         carClass: classes.size === 1 ? lead.carClass : 'mixed',
         ttcSec: Math.round(lead.ttcSec * 10) / 10,
         contactAtMs: lead.contactAtMs,
+        // What the line speaks: the fitted gap now, carried forward at
+        // `rate` to the moment it is heard (trafficSentence).
+        gapSec: Math.round(lead.gapSec * 100) / 100,
+        gapAtMs: nowMs,
+        // A true interval only on the lap clock ('P') or the sim's own
+        // timing for both cars ('TT'); the relative feed's road-distance
+        // fallback can be 50% out and is never read aloud.
+        gapTrue: TRUE_GAP_SIGS.has(this.cars.get(lead.slotId)?.sig ?? ''),
         rate: Math.round(lead.rate * 100) / 100,
         fast: lead.rate >= FAST_CLOSING_RATE,
         slots: group.map((g) => g.slotId).join(','),
@@ -742,7 +789,7 @@ export class TrafficCallTracker {
       (out ??= []).push({
         kind,
         slots: group.map((g) => g.slotId),
-        detail: `${side === 'behind' ? 'faster class behind' : 'traffic ahead'} — ${what}, contact ~${lead.ttcSec.toFixed(1)} s`,
+        detail: `${side === 'behind' ? 'faster class behind' : 'traffic ahead'} — ${what}, gap ${lead.gapSec.toFixed(1)} s, contact ~${lead.ttcSec.toFixed(1)} s`,
         facts,
       });
     }
@@ -751,6 +798,9 @@ export class TrafficCallTracker {
 }
 
 const NO_CALLS: TrafficCall[] = [];
+
+/** Gap sources whose seconds are a real interval (see {@link TrafficCallTracker.candidates}). */
+const TRUE_GAP_SIGS: ReadonlySet<string> = new Set(['P', 'TT']);
 
 function clearHistory(car: CarTrack): void {
   car.t.length = 0;
@@ -817,15 +867,52 @@ function pick(variant: number, bank: readonly string[]): string {
 }
 
 /**
+ * A gap as the radio says it, to the nearest half second: "a second",
+ * "a second and a half", "two seconds". Half seconds because that is what the
+ * projection to the moment of hearing is good for — never a false tenth.
+ */
+export function spokenHalfSeconds(sec: number): string {
+  const halves = Math.max(2, Math.round(sec * 2));
+  const whole = Math.floor(halves / 2);
+  const half = halves % 2 === 1;
+  if (whole === 1) return half ? 'a second and a half' : 'a second';
+  const w = NUMBER_WORDS[whole] ?? String(whole);
+  return half ? `${w} and a half seconds` : `${w} seconds`;
+}
+
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+
+/**
+ * The gap a traffic cue will have when its words are HEARD, seconds — the
+ * fitted gap carried forward at the closing rate over the cue's wait (coalesce,
+ * the global gate) and {@link SPEECH_LEAD_SEC}. `null` when the cue carries no
+ * gap or has waited too long for the projection to mean anything.
+ */
+export function heardGapSec(
+  facts: Readonly<Record<string, string | number | boolean>>,
+  cueAtMs: number,
+): number | null {
+  const gap = facts.gapSec;
+  const at = facts.gapAtMs;
+  const rate = facts.rate;
+  if (typeof gap !== 'number' || typeof at !== 'number' || typeof rate !== 'number') return null;
+  const wait = (cueAtMs - at) / 1000 + SPEECH_LEAD_SEC;
+  if (!Number.isFinite(wait) || wait < 0 || wait > MAX_GAP_PROJECT_SEC) return null;
+  const heard = gap - Math.max(0, rate) * wait;
+  return Number.isFinite(heard) ? heard : null;
+}
+
+/**
  * The spoken line for a traffic cue, or null when it has gone stale.
  *
- * The countdown is recomputed from the predicted contact MOMENT against the
- * cue's own emit time, so the coalesce and global-gate delays upstream are
- * already taken off the number, as is the {@link SPEECH_LEAD_SEC} it takes to
- * reach the driver's ear — and a cue held so long that fewer than
- * {@link MIN_SPOKEN_TTC_SEC} remain says nothing at all.
+ * It speaks the measured GAP, never a countdown (see the module note): the
+ * fitted gap at the offer, carried forward to when the words land
+ * ({@link heardGapSec}), to the nearest half second. A car that will be inside
+ * {@link MIN_SPOKEN_GAP_SEC} by then — or is already on the radar — is in the
+ * mirror, and nothing is said. A cue whose gap is not a true interval (the
+ * relative feed's road-distance fallback) keeps the call but carries no number.
  *
- * Every line is short (≤ ~10 words) and speaks a time-to-contact, never a gap.
+ * Every line is short (≤ 12 words).
  */
 export function trafficSentence(
   kind: TrafficCallKind,
@@ -834,20 +921,19 @@ export function trafficSentence(
   variant: number,
   radar?: RadarBlip[],
 ): string | null {
-  const contactAt = facts.contactAtMs;
-  if (typeof contactAt !== 'number') return null;
-  const remain = (contactAt - cueAtMs) / 1000 - SPEECH_LEAD_SEC;
-  if (!Number.isFinite(remain) || remain < MIN_SPOKEN_TTC_SEC) return null;
+  const heard = heardGapSec(facts, cueAtMs);
+  if (heard === null || heard < MIN_SPOKEN_GAP_SEC) return null;
   // Last look before speaking: a named car already alongside is on screen.
   if (radar && typeof facts.slots === 'string') {
     for (const id of facts.slots.split(',')) {
       if (nearOnRadar(radar, Number(id))) return null;
     }
   }
-  const secs = Math.round(remain);
+  const gap = facts.gapTrue === true ? `about ${spokenHalfSeconds(heard)}` : null;
   const count = typeof facts.count === 'number' ? facts.count : 1;
   const cls = typeof facts.carClass === 'string' ? facts.carClass : '';
   const mixed = cls === 'mixed' || cls === '';
+  const fast = facts.fast === true;
 
   if (kind === 'trafficBehind') {
     const who =
@@ -856,29 +942,29 @@ export function trafficSentence(
         : mixed
           ? 'Faster car'
           : spokenClass(cls);
-    const sector = typeof facts.sector === 'number' ? SECTOR_WORDS[facts.sector] : undefined;
+    if (!gap) {
+      return count > 1
+        ? pick(variant, [`${who} behind, closing.`, `${who} coming up behind you.`])
+        : pick(variant, [`${who} behind, closing${fast ? ' fast' : ''}.`, `${who} coming up behind you.`]);
+    }
     if (count > 1) {
       return pick(variant, [
-        `${who} behind, first with you in about ${secs} seconds.`,
-        `${who} coming, first one with you in about ${secs}.`,
+        `${who} behind, first ${gap} back.`,
+        `${who} coming, first ${gap} back.`,
       ]);
     }
-    if (sector) {
+    // No "into sector N" here (the blue flag keeps its own): where the car
+    // arrives is the countdown again, and this line is about where it IS.
+    if (fast) {
       return pick(variant, [
-        `${who} with you in about ${secs} seconds — into sector ${sector}.`,
-        `${who} behind, with you into sector ${sector}, about ${secs} seconds.`,
-      ]);
-    }
-    if (facts.fast === true) {
-      return pick(variant, [
-        `${who} closing fast, with you in about ${secs} seconds.`,
-        `${who} behind and closing fast — with you in about ${secs}.`,
+        `${who} closing fast, ${gap} back.`,
+        `${who} behind, ${gap} back, closing fast.`,
       ]);
     }
     return pick(variant, [
-      `${who} behind, with you in about ${secs} seconds.`,
-      `${who} closing, with you in about ${secs} seconds.`,
-      `Heads up, ${who} with you in about ${secs} seconds.`,
+      `${who} behind, ${gap} back, closing.`,
+      `${who} closing, ${gap} back.`,
+      `Heads up, ${who} ${gap} back.`,
     ]);
   }
 
@@ -888,15 +974,18 @@ export function trafficSentence(
       : mixed
         ? 'Backmarker'
         : spokenClass(cls);
+  if (!gap) {
+    return pick(variant, [`${what} ahead, you're catching ${count > 1 ? 'them' : 'it'}.`]);
+  }
   if (count > 1) {
     return pick(variant, [
-      `${what} ahead, you'll be on them in about ${secs} seconds.`,
-      `${what} ahead — you'll catch them in about ${secs} seconds.`,
+      `${what} ahead, first ${gap} away.`,
+      `${what} ahead, catching them — first ${gap}.`,
     ]);
   }
   return pick(variant, [
-    `${what} ahead, you'll be on it in about ${secs} seconds.`,
-    `${what} ahead — you'll catch it in about ${secs} seconds.`,
+    `${what} ahead, ${gap} up the road.`,
+    `${what} ahead, ${gap}, you're catching it.`,
   ]);
 }
 
@@ -1043,6 +1132,18 @@ export class LapClock {
     const f0 = F[lo]!;
     const f1 = F[hi]!;
     return Tm[lo]! + ((Tm[hi]! - Tm[lo]!) * (x - f0)) / (f1 - f0);
+  }
+
+  /**
+   * Seconds the player takes from the car's position ROUND TO their own: how
+   * far behind on the road the car is, `0`..lap, never the short way. For
+   * the lap forecast (trafficForecast.ts), which has to see a car most of a
+   * lap back. `null` until a clean lap exists.
+   */
+  public behind(fCar: number, fMe: number): number | null {
+    if (!this.ready()) return null;
+    const g = this.timeAt(fMe) - this.timeAt(fCar);
+    return g < 0 ? g + this.refLap : g;
   }
 
   /**
