@@ -141,6 +141,11 @@ const PANEL_CONTRACT = {
   'eng-voice-reclaim-btn': 'button',
   // Radio etiquette (2026-10-02): the "Only talk on straights" switch.
   'eng-straights': 'input:checkbox',
+  // The lap's traffic forecast and its "clear laps" half: both on by default,
+  // so an unwired switch would look right and never let a driver turn it off.
+  'eng-traffic-forecast': 'input:checkbox',
+  'eng-traffic-forecast-clear': 'input:checkbox',
+  'eng-traffic-forecast-clear-field': 'label',
   // The live practice coach's switch (2026-11-03, beta): on by default, so an
   // unwired one would look right and never let a driver turn it off.
   'eng-live-coach': 'input:checkbox',

@@ -34,6 +34,11 @@ const DEFAULT_ENGINEER_SETTINGS = Object.freeze({
   liveCoachApproach: true,
   liveCoachCorners: 3,
   radioTone: 'clean',
+  // The lap's traffic forecast (trafficForecast.ts): how many faster-class
+  // cars arrive this lap, said at the start/finish line in multiclass
+  // sessions; and whether a clear lap is announced too. Both on by default.
+  trafficForecast: true,
+  trafficForecastClear: true,
   // The microphone the engineer listens on (2026-10-23): a SAPI audio-input
   // token id, '' = System default. The name is kept beside it so a choice
   // whose headset is unplugged can still be NAMED ("HyperX isn't connected").
@@ -104,6 +109,16 @@ function sanitizeEngineer(stored, defaults = DEFAULT_ENGINEER_SETTINGS) {
       : LIVE_COACH_CORNERS.includes(Number(base.liveCoachCorners))
         ? Number(base.liveCoachCorners)
         : DEFAULT_ENGINEER_SETTINGS.liveCoachCorners,
+    trafficForecast: typeof s.trafficForecast === 'boolean'
+      ? s.trafficForecast
+      : typeof base.trafficForecast === 'boolean'
+        ? base.trafficForecast
+        : DEFAULT_ENGINEER_SETTINGS.trafficForecast,
+    trafficForecastClear: typeof s.trafficForecastClear === 'boolean'
+      ? s.trafficForecastClear
+      : typeof base.trafficForecastClear === 'boolean'
+        ? base.trafficForecastClear
+        : DEFAULT_ENGINEER_SETTINGS.trafficForecastClear,
     radioTone: RADIO_TONES.includes(s.radioTone)
       ? s.radioTone
       : RADIO_TONES.includes(base.radioTone)

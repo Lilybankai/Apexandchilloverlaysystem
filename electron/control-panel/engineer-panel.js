@@ -59,6 +59,8 @@
   const readoutsHint = $('#eng-readouts-hint');
   const paceReminder = $('#eng-pace-reminder');
   const straights = $('#eng-straights');
+  const trafficForecast = $('#eng-traffic-forecast');
+  const trafficForecastClear = $('#eng-traffic-forecast-clear');
   const liveCoachToggle = $('#eng-live-coach'); // coaching sims only (data-sims)
   const liveCoachApproach = $('#eng-live-coach-approach'); // as above
   const liveCoachCorners = $('#eng-live-coach-corners'); // as above
@@ -534,6 +536,10 @@
     if (s.readouts && readouts.value !== s.readouts) readouts.value = s.readouts;
     renderReadoutsHint();
     if (straights && typeof s.onlyStraights === 'boolean') straights.checked = s.onlyStraights;
+    // The lap's traffic forecast; "clear laps" is greyed out while it is off.
+    if (trafficForecast && typeof s.trafficForecast === 'boolean') trafficForecast.checked = s.trafficForecast;
+    if (trafficForecastClear && typeof s.trafficForecastClear === 'boolean') trafficForecastClear.checked = s.trafficForecastClear;
+    if (trafficForecastClear && typeof s.trafficForecast === 'boolean') trafficForecastClear.disabled = !s.trafficForecast;
     if (liveCoachToggle && typeof s.liveCoach === 'boolean') liveCoachToggle.checked = s.liveCoach;
     // Coach v2: its two settings, greyed out while the coach itself is off.
     if (liveCoachApproach && typeof s.liveCoachApproach === 'boolean') liveCoachApproach.checked = s.liveCoachApproach;
@@ -799,6 +805,19 @@
   if (straights) {
     straights.addEventListener('change', () => {
       void api.updateSettings({ engineer: { onlyStraights: straights.checked } });
+    });
+  }
+  if (trafficForecast) {
+    trafficForecast.addEventListener('change', () => {
+      if (trafficForecastClear) trafficForecastClear.disabled = !trafficForecast.checked;
+      window.APEX_FEATURE_CATALOG?.note('action:engineer.traffic-forecast');
+      void api.updateSettings({ engineer: { trafficForecast: trafficForecast.checked } });
+    });
+  }
+  if (trafficForecastClear) {
+    trafficForecastClear.addEventListener('change', () => {
+      window.APEX_FEATURE_CATALOG?.note('action:engineer.traffic-forecast');
+      void api.updateSettings({ engineer: { trafficForecastClear: trafficForecastClear.checked } });
     });
   }
   if (liveCoachToggle) {

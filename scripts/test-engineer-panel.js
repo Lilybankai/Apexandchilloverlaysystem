@@ -155,6 +155,21 @@ async function run(engineerSettings) {
     check(`${label}: both ${off ? 'greyed out' : 'live'} with the coach ${off ? 'off' : 'on'}`, box.disabled === off && pick.disabled === off);
   }
 
+  console.log('\nTraffic forecast: both switches render the saved values');
+  for (const [label, eng, on, clear] of [
+    ['older settings (no fields)', {}, true, true],
+    ['forecast off', { trafficForecast: false }, false, true],
+    ['clear laps off', { trafficForecastClear: false }, true, false],
+  ]) {
+    const { errors, elements, status } = await run(eng);
+    check(`${label}: render() runs without throwing`, errors.length === 0, errors.map((e) => String(e && e.message || e)).join(' | ') || 'clean');
+    const box = elements.get('#eng-traffic-forecast');
+    const clr = elements.get('#eng-traffic-forecast-clear');
+    check(`${label}: the forecast switch shows ${on}`, status.trafficForecast === on && !!box && box.checked === on, box && String(box.checked));
+    check(`${label}: the clear-laps switch shows ${clear}`, status.trafficForecastClear === clear && !!clr && clr.checked === clear, clr && String(clr.checked));
+    check(`${label}: clear laps ${on ? 'live' : 'greyed out'} with the forecast ${on ? 'on' : 'off'}`, !!clr && clr.disabled === !on);
+  }
+
   for (const tone of ['clean', 'banter', 'savage']) {
     console.log(`\n${tone}: the Engineer tab renders end to end`);
     const { errors, elements, status } = await run({ radioTone: tone });

@@ -201,6 +201,7 @@
     "test:sessioncalls": "node scripts/test-sessioncalls.js",
     "test:rivalstop": "node scripts/test-rivalstop.js",
     "test:traffic": "node scripts/test-traffic.js",
+    "test:traffic-forecast": "node scripts/test-traffic-forecast.js",
     "test:commands": "node scripts/test-commands.js",
     "test:engineer-queue": "node scripts/test-engineer-queue.js",
     "test:radio-gate": "node scripts/test-radio-gate.js",

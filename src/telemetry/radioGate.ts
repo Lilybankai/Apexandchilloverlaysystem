@@ -122,6 +122,9 @@ export const KIND_URGENCY: Readonly<Record<string, RadioUrgency>> = {
   // arriving is a hazard, and its gap is worthless on the next straight.
   trafficBehind: 'urgent',
   trafficAhead: 'urgent',
+  // The lap's traffic forecast (trafficForecast.ts): an outlook, not a hazard
+  // — it waits for a straight like the rest of the race story.
+  trafficForecast: 'normal',
 
   fastestLapSelf: 'normal',
   fastestLapField: 'normal',

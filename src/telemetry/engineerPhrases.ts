@@ -41,6 +41,7 @@ import { speakableLapTime, speakableGap } from './engineerCommands';
 import { speakableWhere } from './yellowCause';
 import { sessionCallSentence } from './sessionPhrases';
 import { trafficSentence, yieldWhereSuffix } from './trafficCalls';
+import { forecastSentence } from './trafficForecast';
 
 /** Surname-ish token for radio brevity, mirroring engineerCommands' habit. */
 function surname(name: unknown): string {
@@ -729,6 +730,10 @@ function leadSentence(
     case 'trafficBehind':
     case 'trafficAhead':
       return trafficSentence(lead.kind, f, cue.atMs, v, frame?.radar);
+
+    // The lap's traffic forecast: a count or a clear lap, never a time.
+    case 'trafficForecast':
+      return forecastSentence(f, v);
 
     case 'practicePace': {
       const lap = num(f.lapSec);

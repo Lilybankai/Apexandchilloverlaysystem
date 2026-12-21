@@ -1135,6 +1135,18 @@ export class LapClock {
   }
 
   /**
+   * Seconds the player takes from the car's position ROUND TO their own: how
+   * far behind on the road the car is, `0`..lap, never the short way. For
+   * the lap forecast (trafficForecast.ts), which has to see a car most of a
+   * lap back. `null` until a clean lap exists.
+   */
+  public behind(fCar: number, fMe: number): number | null {
+    if (!this.ready()) return null;
+    const g = this.timeAt(fMe) - this.timeAt(fCar);
+    return g < 0 ? g + this.refLap : g;
+  }
+
+  /**
    * Signed seconds between the player and a car, the short way round:
    * positive = the car is AHEAD and this is how long until the player is where
    * it is now; negative = BEHIND, and this is how long the player took to get

@@ -769,7 +769,7 @@ function twoClassApproaches(playerIs, runs) {
       f.standings.push({ slotId: 7, position: 1, classPosition: 1, driverName: 'Other Car', carClass: ahead ? 'GT3' : 'Hypercar',
         bestLapSec: O.lap, lastLapSec: O.lap, lapsCompleted: 6, gapToLeaderSec: 0, inPit: false, isPlayer: false, lapFraction: frac(xo) });
       const cue = trig.update(f);
-      if (cue && cue.kind.startsWith('traffic')) cues.push({ cue, frame: f });
+      if (cue && (cue.kind === 'trafficBehind' || cue.kind === 'trafficAhead')) cues.push({ cue, frame: f });
     }
     // The true interval at time tt: how long between the two cars passing the
     // spot the chasing car is on (the player's own clock, either direction).

@@ -535,6 +535,10 @@ const TRIGGER_TIERS = {
   // promote trafficBehind once a live multiclass recording confirms it.
   trafficBehind: 'standard',
   trafficAhead: 'standard',
+  // The lap's traffic forecast (trafficForecast.ts). Essential, because it
+  // has its own switch on the Engineer tab (on by default) — a driver who
+  // asked for it gets it whatever the dial says, short of Quiet.
+  trafficForecast: 'essential',
   practicePace: 'standard',
   // Not a trigger-layer kind: the per-lap report of a saving target the
   // driver ASKED for (fuelTarget.ts, via pumpFuelTarget). Asked-for, so it
@@ -1346,6 +1350,7 @@ class EngineerService {
           practicePaceLapInterval: this.practicePaceReminderLaps(),
         })
       : null;
+    if (this.triggers?.setTrafficForecast) this.triggers.setTrafficForecast(this.trafficForecastOptions());
     this.asking = false;
     this.wavDir = null;
     this.grammarPath = null;
@@ -1579,6 +1584,15 @@ class EngineerService {
     return tone === 'banter' || tone === 'savage' ? tone : 'clean';
   }
 
+  /**
+   * The lap's traffic forecast (trafficForecast.ts): on unless switched off,
+   * and "clear lap" announced unless that is switched off.
+   */
+  trafficForecastOptions() {
+    const e = this.loadSettings().engineer || {};
+    return { enabled: e.trafficForecast !== false, clearLaps: e.trafficForecastClear !== false };
+  }
+
   /** Completed laps between unchanged practice-pace reminders. */
   practicePaceReminderLaps() {
     const settings = this.loadSettings();
@@ -1596,6 +1610,7 @@ class EngineerService {
     if (this.triggers?.setPracticePaceLapInterval) {
       this.triggers.setPracticePaceLapInterval(this.practicePaceReminderLaps());
     }
+    if (this.triggers?.setTrafficForecast) this.triggers.setTrafficForecast(this.trafficForecastOptions());
     // A new microphone needs only the listener restarted, not the voice.
     if (this.running && this.micChoice().id !== this.listenerMicId) this.restartListener();
   }
@@ -1639,6 +1654,9 @@ class EngineerService {
       readouts: this.readoutsPreset(),
       practicePaceReminderLaps: this.practicePaceReminderLaps(),
       onlyStraights: this.onlyStraights(),
+      // The lap's traffic forecast and its "clear lap" half (both default on).
+      trafficForecast: this.trafficForecastOptions().enabled,
+      trafficForecastClear: this.trafficForecastOptions().clearLaps,
       // The live practice coach's switch (beta; the panel hides it off beta).
       liveCoach: !(settings.engineer && settings.engineer.liveCoach === false),
       // Coach v2: approach cues on/off and how many corners (1–3), for the same panel.
