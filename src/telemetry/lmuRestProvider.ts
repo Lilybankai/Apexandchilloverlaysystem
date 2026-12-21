@@ -54,6 +54,7 @@ import { resolveTimeRemaining } from './sessionClock';
 import { buildRadar, type RadarCar } from './radar';
 import { TrackMapBuilder, trackKey as mapKeyOf } from './trackMap';
 import { SectorLineLearner } from './sectorLines';
+import { FocusLapClock, roadClockGap } from './roadClockGap';
 import {
   TELEMETRY_SCHEMA_VERSION,
   UNKNOWN_VALUE,
@@ -832,6 +833,13 @@ export class LmuRestProvider implements TelemetryProvider {
   private readonly trackMap = new TrackMapBuilder();
   /** Where the sector lines are, bracketed from the field's crossings. */
   private readonly sectorLines = new SectorLineLearner();
+  /**
+   * The focus car's own lap as time against position, for the relative's gap
+   * to cars the sim is not timing (see roadClockGap.ts). Fed once a frame from
+   * the dead-reckoned position `buildRelative` just used.
+   */
+  private readonly focusLapClock = new FocusLapClock();
+  private focusRoadDist: number | undefined;
   /**
    * Per-car relative-gap history, for the closing-rate derivation that drives
    * the backmarker / blue-flag alert. Keyed by slot id. See
@@ -2420,6 +2428,16 @@ export class LmuRestProvider implements TelemetryProvider {
       finish,
       replay,
     );
+    // The relative's lap clock learns from the lap just built: where the focus
+    // car is against how long it has been on this lap. Pit laps, anything not
+    // green and replays are never learned from.
+    this.focusLapClock.observe(
+      `${frameSessionKey}|${focusId}|${Math.round(trackLen)}`,
+      focus ? this.focusRoadDist : undefined,
+      trackLen,
+      player.lap.current,
+      !focus || replay === true || isInPit(focus) || session.phase !== 'green',
+    );
     if (replayMetrics) {
       // The camera car's own timing, from the sim: time into this lap (−1 for
       // a moment at the line, left to the fallback), the lap it just finished,
@@ -2871,6 +2889,7 @@ export class LmuRestProvider implements TelemetryProvider {
      */
     timedGap?: (c: RestStanding) => number | null,
   ): RelativeEntry[] {
+    this.focusRoadDist = undefined;
     if (!focus || typeof focus.lapDistance !== 'number') return [];
     const trackLength = typeof si.lapDistance === 'number' && si.lapDistance > 1 ? si.lapDistance : 0;
     // The focus car's own lap time, for converting road distance → seconds.
@@ -2899,6 +2918,7 @@ export class LmuRestProvider implements TelemetryProvider {
     const roadDist = (c: RestStanding): number => (c.lapDistance as number) + speedOf(c) * ageSec;
     const focusDist = roadDist(focus);
     const focusVel = speedOf(focus);
+    this.focusRoadDist = focusDist;
 
     /**
      * This car's gap to the overall leader, or `null` when the sim has not timed
@@ -2932,7 +2952,10 @@ export class LmuRestProvider implements TelemetryProvider {
       const roadGap = (d / denom) * lapTime;
 
       const carTime = leaderTime(c);
-      let gap = roadGap;
+      // A car the sim is not timing: the focus car's own time between the two
+      // road positions once a clean lap is known, the lap-average conversion
+      // until then (see roadClockGap.ts for why the average reads wrong).
+      let gap = roadClockGap(this.focusLapClock.clock, roadDist(c), focusDist, trackLength) ?? roadGap;
       let timed: number | null = null;
       if (timedGap) {
         timed = timedGap(c);
