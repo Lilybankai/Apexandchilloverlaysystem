@@ -640,7 +640,8 @@ console.log('\n7) units and compounds off the telemetry');
     check('commands off: no row is selected', selected().length === 0);
     C.setIracingPitCommands(true);
 
-    const fuelRow = rowsEl().find((r) => label(r) === 'FUEL');
+    // The booking row (it has controls), not the stall view's FUEL readout.
+    const fuelRow = rowsEl().find((r) => label(r) === 'FUEL' && r.children.length > 2);
     draw({ imperial: true });
     check('English units: gallons beside the litres', fuelRow.children[1].textContent === '+38 L · 10.0 gal', fuelRow.children[1].textContent);
     draw();

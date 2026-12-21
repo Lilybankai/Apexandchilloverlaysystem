@@ -3045,6 +3045,30 @@
 #widget-irpit .mfd__row[data-selected="true"][data-part="pressure"] .mfd__step:not(.irpit__toggle) {
   box-shadow: 0 0 0 1.5px #fff;
 }
+/* In the pit stall (pitService.stall): the stop clock, the sim's two repair
+   clocks with bars that drain, the crew's jobs, the fuel going in. */
+#widget-irpit .mfd__group[hidden],
+#widget-irpit .irpit__bar[hidden] { display: none; }
+#widget-irpit .irpit__stall .mfd__group-title { color: var(--warn); }
+#widget-irpit .irpit__stall .mfd__row[data-cat="brake"][data-svc="requested"] .mfd__label,
+#widget-irpit .irpit__stall .mfd__row[data-cat="brake"][data-svc="requested"] .mfd__value { color: var(--warn); }
+#widget-irpit .irpit__stall .mfd__row[data-waiting="true"] .mfd__value { color: var(--text-secondary); }
+.irpit__bar {
+  height: 4px;
+  margin: 1px 0 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-muted) 28%, transparent);
+  overflow: hidden;
+}
+.irpit__bar-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 2px;
+  background: var(--text-secondary);
+  transition: width 0.3s linear;
+}
+.irpit__bar[data-kind="req"] .irpit__bar-fill { background: var(--warn); }
+.irpit__bar[data-kind="fuel"] .irpit__bar-fill { background: var(--ac-blue); }
 /* The sim's read-back did not move after a press. */
 #widget-irpit .mfd__row[data-rejected="true"] { box-shadow: inset 0 0 0 1.5px var(--pos-loss); }
 .irpit__status {

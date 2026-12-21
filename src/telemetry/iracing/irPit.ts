@@ -24,6 +24,15 @@
  * - `PitRepairLeft` / `PitOptRepairLeft` read 0 in EVERY frame, mid-repair
  *   included, so 0 is "not published", never "0 s".
  * - `FastRepairAvailable` 1 → 0 as the stop began; 255 means unlimited.
+ *
+ * A second recording (2026-12-21, a damaged stop without a tow) gave the first
+ * non-zero repair clocks: 0 on track and on pit road, then `PitRepairLeft`
+ * 312.5 and `PitOptRepairLeft` 162.913 from 0.3 s before `PlayerCarInPitStall`.
+ * The required clock held for ~40 s while the crew did the service and then
+ * ran at well under a second per second; the optional one did not move while
+ * the required one ran. `PitSvFlags` cleared 63 → 31 → 15 → 13 → 12 → 4 → 0.
+ * A reset to the pits put the car in the stall already mended, clocks 0.
+ * That is what `PitServiceState.stall` is built on.
  */
 
 import type { IrsdkFrame } from './irsdk';
@@ -187,8 +196,16 @@ export class IrPitTracker {
   /** Where the last hit landed (see {@link impactDirection}), when it had a side. */
   private impactDeg: number | undefined = undefined;
   private eventPeak = 0;
+  /** `SessionTime` the car entered its stall, NaN outside it. */
+  private stallStartS = NaN;
+  /** The largest repair clocks seen this pit-road visit (0 = never on the clock). */
+  private repTotal = 0;
+  private optTotal = 0;
 
   public reset(): void {
+    this.stallStartS = NaN;
+    this.repTotal = 0;
+    this.optTotal = 0;
     this.prevFlags = -1;
     this.stopMask = -1;
     this.active = false;
@@ -299,6 +316,32 @@ export class IrPitTracker {
     }
     this.prevFlags = flags;
 
+    // The stall view. The clocks appear a few frames BEFORE the stall flag
+    // (on pit road, rolling in), so their starting values are taken from the
+    // whole pit-road visit, not from the stall flag's edge.
+    const inStall = f.bool('PlayerCarInPitStall');
+    const rep = f.num('PitRepairLeft');
+    const opt = f.num('PitOptRepairLeft');
+    if (!onPitRoad && !inStall) {
+      this.repTotal = 0;
+      this.optTotal = 0;
+    } else {
+      if (fin(rep) && rep > this.repTotal) this.repTotal = rep;
+      if (fin(opt) && opt > this.optTotal) this.optTotal = opt;
+    }
+    if (!inStall) this.stallStartS = NaN;
+    else if (!fin(this.stallStartS) && fin(t)) this.stallStartS = t;
+    const clockOf = (v: number): number => (fin(v) && v > 0 ? round1(v) : UNKNOWN_VALUE);
+    const stall = inStall
+      ? {
+          elapsedSec: fin(t) && fin(this.stallStartS) ? round1(Math.max(0, t - this.stallStartS)) : UNKNOWN_VALUE,
+          repairSec: clockOf(rep),
+          repairTotalSec: clockOf(this.repTotal),
+          optRepairSec: clockOf(opt),
+          optRepairTotalSec: clockOf(this.optTotal),
+        }
+      : undefined;
+
     const inStop = (active || this.holdDone) && this.stopMask >= 0;
     const items: PitServiceItem[] = SERVICE.map((s) => {
       let state: PitServiceItem['state'];
@@ -326,6 +369,7 @@ export class IrPitTracker {
       autoFuel: f.bool('dpFuelAutoFillEnabled') && f.bool('dpFuelAutoFillActive'),
       pressuresKpa: [press('PitSvLFP'), press('PitSvRFP'), press('PitSvLRP'), press('PitSvRRP')],
       ...(compound ? { compound } : {}),
+      ...(stall ? { stall } : {}),
       ...(choice ? { compounds: tires.slice(), compoundIdx } : {}),
       // `DisplayUnits`: 0 = English, 1 = metric. Absent = say nothing.
       ...(f.has('DisplayUnits') && f.num('DisplayUnits') === 0 ? { imperial: true } : {}),
