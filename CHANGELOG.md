@@ -5,9 +5,9 @@
      app until it is renamed.
 -->
 
-## 1.3.32-beta.1 — 2026-12-22
+## 1.3.33-beta.1 — 2026-12-22
 
-Everything in 1.3.31, plus clearer iRatings in the iRacing standings and the
+Everything in 1.3.32, plus clearer iRatings in the iRacing standings and the
 iRacing pit work from 1.3.31-beta.1: buttons for the pit menu, a view of the
 stop while you are in the stall, and a Damage widget that only shows what
 iRacing really reports.
@@ -41,6 +41,20 @@ iRacing really reports.
   iRacing (Le Mans Ultimate and RaceRoom keep them). A heavy hit now shows
   on the widget straight away even when iRacing has not asked for a repair,
   and the required and optional repair times each get their own line.
+
+## 1.3.32 — 2026-12-22
+
+The in-game standings fit inside their box again.
+
+### Fixed
+
+- **The in-game standings are no longer cut off on the right.** The
+  standings never squeeze the driver names, so with lots of columns open or
+  a big text size the tower needs more width than the box you set. The tower
+  then ran past its box, cutting off the right-hand side: the position at
+  the top, the car count and the pit column. The box now grows to fit every
+  column, so its frame and resize handles always match what you see. A box
+  you have made wider stays as wide as you set it.
 
 ## 1.3.31 — 2026-12-22
 

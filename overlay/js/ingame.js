@@ -408,6 +408,30 @@
 
   var items = Array.prototype.slice.call(document.querySelectorAll(".ig-item"));
   var layout = {}; // { id: {x, y, scale} }
+
+  /**
+   * A widget's own width floor, followed live. The standings tower sets one
+   * (data-min-w, fitNameColumn in widgets/standings.js) from the columns that
+   * are open at the current text size, so the names are never squeezed out.
+   * The box here is the operator's width, and the panel used to spill past it
+   * when the floor was wider: on iRacing, IR and IR± add 82px the stored width
+   * never made room for, so the tower ran out of its frame and was cut off at
+   * the right (Carl, 2026-12-22). The box now grows to the floor, so the frame
+   * and its handles always hold every column; a wider stored width still wins.
+   * Unscaled px, like the width: the corner scale is a transform on top.
+   */
+  function followMinWidth(item) {
+    function apply() {
+      var src = item.querySelector("[data-min-w]");
+      var n = src ? parseFloat(src.getAttribute("data-min-w")) : NaN;
+      var v = isFinite(n) && n > 0 ? Math.ceil(n) + "px" : "";
+      if (item.style.minWidth !== v) item.style.minWidth = v;
+    }
+    apply();
+    if (typeof window.MutationObserver !== "function") return;
+    new window.MutationObserver(apply).observe(item, { subtree: true, attributes: true, attributeFilter: ["data-min-w"] });
+  }
+  for (var fi = 0; fi < items.length; fi++) followMinWidth(items[fi]);
   var editing = false;
 
   /**

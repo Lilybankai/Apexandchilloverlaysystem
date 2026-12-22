@@ -388,7 +388,7 @@ function makeElement(tag) {
  * layer). `plainBrowser` drops the app bridge, as when the page is opened in a
  * browser: layout then lives in `storage`, a fake localStorage.
  */
-function loadLayer({ screens, saved, ids, magneticDock, search, plainBrowser, storage, modes }) {
+function loadLayer({ screens, saved, ids, magneticDock, search, plainBrowser, storage, modes, minW }) {
   const src = fs.readFileSync(
     path.join(__dirname, '..', 'overlay', 'js', 'ingame.js'),
     'utf8',
@@ -397,6 +397,13 @@ function loadLayer({ screens, saved, ids, magneticDock, search, plainBrowser, st
   const items = (ids || ['standings']).map((id) => {
     const el = makeElement('div');
     el.setAttribute('data-id', id);
+    // The standings panel's own width floor (data-min-w), when asked for.
+    if (minW && id === 'standings') {
+      const panel = makeElement('section');
+      panel.setAttribute('data-min-w', String(minW));
+      el.panel = panel;
+      el.querySelector = (sel) => (sel === '[data-min-w]' ? panel : null);
+    }
     return el;
   });
 
@@ -464,6 +471,16 @@ function loadLayer({ screens, saved, ids, magneticDock, search, plainBrowser, st
       dispatchEvent: (ev) => {
         if (ev && ev.type === 'resize') state.resizes++;
       },
+      // Only for the width-floor tests: the callback is kept so a test can
+      // fire it after changing data-min-w.
+      MutationObserver: minW
+        ? class {
+            constructor(cb) {
+              state.moCbs = (state.moCbs || []).concat(cb);
+            }
+            observe() {}
+          }
+        : undefined,
       // The modes channel (appearance.js), only when a fixture asks for it:
       // the speedo's design decides two defaults. Called immediately with the
       // current map, as the real one is; state.modesCb pushes a change.
@@ -1121,6 +1138,25 @@ async function run() {
       t.state.savedLayout && t.state.savedLayout.ghosthud && t.state.savedLayout.ghosthud.x === Math.round(1920 / 2 - 320) + 40,
       JSON.stringify(t.state.savedLayout),
     );
+  }
+
+  // The box grows to the panel's own width floor (iRacing's IR + IR± ran the
+  // tower out of its frame, Carl 2026-12-22).
+  console.log('\nThe box holds the whole standings panel');
+  {
+    const layer = loadLayer({ screens: SINGLE, saved: {}, minW: 635 });
+    await settle();
+    const st = layer.item('standings');
+    eq('box min-width follows the panel floor', st.style.minWidth, '635px');
+    eq('…the stored/default width is left as it is', st.style.width, '560px');
+    st.panel.setAttribute('data-min-w', '702');
+    (layer.state.moCbs || []).forEach((cb) => cb([]));
+    eq('…and follows it live (text size, columns opening)', st.style.minWidth, '702px');
+    st.panel.removeAttribute('data-min-w');
+    (layer.state.moCbs || []).forEach((cb) => cb([]));
+    eq('…and lets go when the panel has none', st.style.minWidth, '');
+    const plain = loadLayer({ screens: SINGLE, saved: {} });
+    eq('a widget with no floor gets none', plain.item('standings').style.minWidth || '', '');
   }
 
   console.log('');
