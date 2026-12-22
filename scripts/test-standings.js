@@ -49,7 +49,12 @@ function makeElement(tag) {
     children: [],
     attrs: {},
     parentNode: null,
-    style: { setProperty() {}, removeProperty() {} },
+    style: {
+      _p: {},
+      setProperty(k, v) { this._p[k] = v; },
+      removeProperty(k) { delete this._p[k]; },
+      getPropertyValue(k) { return this._p[k] || ''; },
+    },
     appendChild(c) {
       // A real appendChild MOVES an existing node. The tower relies on that to
       // reorder rows without rebuilding, so the stub has to do it too — without
@@ -1240,8 +1245,18 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   check('a loss reads "▼41", red',
     chipOf(1).textContent === '▼41' && chipOf(1).getAttribute('data-state') === 'loss',
     chipOf(1).textContent);
-  check('no change reads "0", muted',
-    chipOf(2).textContent === '0' && chipOf(2).getAttribute('data-state') === 'flat');
+  check('no change reads "–" (unchanged), muted',
+    chipOf(2).textContent === '\u2013' && chipOf(2).getAttribute('data-state') === 'flat', chipOf(2).textContent);
+  // The value half is coloured by the rating, darker (and white-inked) up the field.
+  const vals = ir.withClass('standings__irval');
+  const toneOf = (c) => c.style.getPropertyValue('--ir-tone');
+  const lumOf = (c) => toneOf(c).match(/\d+/g).reduce((a, x) => a + Number(x), 0);
+  const ranked = irField(true).map((e, i) => ({ e, c: vals[i] })).filter((x) => x.e.iRating > 0)
+    .sort((a, b) => a.e.iRating - b.e.iRating);
+  check('every rated pill carries a colour', ranked.every((x) => x.c.getAttribute('data-tone') === 'on' && toneOf(x.c)));
+  check('…a stronger rating is a deeper colour',
+    lumOf(ranked[ranked.length - 1].c) < lumOf(ranked[0].c),
+    toneOf(ranked[0].c) + ' → ' + toneOf(ranked[ranked.length - 1].c));
   check('every row shows its licence', licShown(ir).length === 12 && licShown(ir)[0] === '1.41 B', licShown(ir)[0]);
 
   // Strength of field in the header, iRacing's formula: equal ratings give
@@ -1254,10 +1269,19 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   check('…a field all on 2000 is SOF 2000', even.sof() === 'SOF 2000', even.sof());
   check('…and no SOF on an LMU tower', lmu.sof() === '');
 
-  // Practice/qualifying: ratings but no projection — IR± stays shut.
+  // Practice/qualifying: ratings but no projection — the pill stays whole,
+  // its change half "–" (Carl, 2026-12-22: not a lone white box).
   const prac = mount();
   prac.update(irField(false), { source: 'iracing' });
-  check('iRacing practice: IR open, IR± collapsed', attrs(prac) === 'off,on,off', attrs(prac));
+  check('iRacing practice: IR and IR± open', attrs(prac) === 'off,on,on', attrs(prac));
+  const pChips = prac.withClass('standings__irchip');
+  check('…every change half reads "–", unchanged',
+    pChips.length > 0 && pChips.every((c) => c.textContent === '\u2013' && c.getAttribute('data-state') === 'flat'),
+    pChips.map((c) => c.textContent).join(' '));
+  check('…and no row closes its own pill',
+    prac.withClass('standings__cell standings__ir').every((c) => c.getAttribute('data-solo') === '0'));
+  check('…with a tooltip that says why',
+    prac.withClass('standings__cell standings__irdelta')[0].title === 'No iRating change in this session');
 
   // A row the sim gives no rating for (AI, a hidden-rating session).
   const holes = irField(true);
@@ -1266,8 +1290,9 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   delete holes[0].license;
   const h = mount();
   h.update(holes, { source: 'iracing' });
-  check('an unrated row draws a dash, no chip, no licence',
-    irVal(h)[0] === '—' && h.withClass('standings__irchip')[0].textContent === '' &&
+  check('an unrated row draws a dash, an uncoloured pill, no licence',
+    irVal(h)[0] === '—' && h.withClass('standings__irchip')[0].textContent === '\u2013' &&
+      h.withClass('standings__irval')[0].getAttribute('data-tone') === null &&
       h.withClass('standings__lic')[0].hidden);
 
   // OBS sources can drop any of the three.

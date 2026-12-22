@@ -558,24 +558,33 @@
   font-variant-numeric: tabular-nums;
   text-shadow: none;
 }
+/* Both halves centre their figure, so "929" and "6.1k", "–" and "▲120" all
+   sit on the same axis down the tower whatever their width. */
 [data-irpill="on"] .standings__irval {
   min-width: 3.3em;
-  padding: 0 0.2em 0 0.45em;
+  padding: 0 0.35em;
   border-radius: 3px 0 0 3px;
-  text-align: left;
+  text-align: center;
   color: #141821;
+}
+/* The rating's own colour (standings.js irTone): a sequential ramp from
+   grey-white through blue to violet, with a soft left-to-right sheen. */
+[data-irpill="on"] .standings__irval[data-tone="on"] {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.22)), var(--ir-tone);
+  color: var(--ir-ink);
 }
 [data-irpill="on"] .standings__irchip {
   min-width: 3em;
-  padding: 0 0.45em 0 0.15em;
+  padding: 0 0.35em;
   border-radius: 0 3px 3px 0;
-  text-align: left;
+  text-align: center;
   color: #6b7280;
 }
 [data-irpill="on"] .standings__irchip[data-state="gain"] { color: #12923a; }
 [data-irpill="on"] .standings__irchip[data-state="loss"] { color: #d02a3a; }
-/* No projection (practice, qualifying, or IR± switched off): the value half
-   closes its own pill, and the empty change half draws nothing. */
+/* IR± switched off (or RaceRoom with no projection): the value half closes
+   its own pill, and the empty change half draws nothing. iRacing with no
+   projection shows "–" instead (standings.js), so its pill stays whole. */
 [data-irpill="on"] .standings__irchip[data-state="none"] { background: none; min-width: 0; padding: 0; }
 [data-irpill="on"] .standings__ir[data-solo="1"] .standings__irval,
 [data-irpill="on"][data-irdelta="off"] .standings__irval { border-radius: 3px; padding-right: 0.45em; }

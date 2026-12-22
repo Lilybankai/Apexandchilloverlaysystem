@@ -1436,7 +1436,8 @@
    *            data so an LMU field with no energy budget (a GT3-only race,
    *            the demo) keeps the column it has always drawn.
    *   ir       some row carries an iRating, and the operator has not said no.
-   *   irdelta  some row carries a projected change — a race session — likewise.
+   *   irdelta  some row carries a projected change — a race session — likewise;
+   *            on iRacing also whenever `ir` is on, showing "–" with no change.
    *   lic      some row carries a licence, likewise. Not a column: a chip in
    *            the driver cell, so it needs no width of its own.
    */
@@ -1470,7 +1471,10 @@
       // And the operator can switch it off on LMU too.
       ve: (!frame || (frame.source !== "iracing" && frame.source !== "r3e")) && shown("ve"),
       ir: anyIr && !(view && view.ir === "off"),
-      irdelta: anyIrd && !(view && view.irdelta === "off"),
+      // iRacing keeps IR± whenever there are ratings, so practice and
+      // qualifying draw the whole pill with "–" (unchanged) in it: the column
+      // no longer appears at the green flag and squeezes the names.
+      irdelta: (r3e ? anyIrd : anyIrd || anyIr) && !(view && view.irdelta === "off"),
       lic: anyLic && !(view && view.lic === "off"),
       rep: repOn,
       repd: repOn && anyRepd,
@@ -1622,7 +1626,39 @@
     var n = Math.round(d);
     if (n > 0) return { text: "\u25B2" + n, state: "gain" };
     if (n < 0) return { text: "\u25BC" + -n, state: "loss" };
-    return { text: "0", state: "flat" };
+    return { text: "\u2013", state: "flat" };
+  }
+
+  /**
+   * The value half's colour for an iRating: a sequential ramp, pale grey-white
+   * for a new driver through blue to violet at the top of the field. One hue
+   * family on purpose, so it never reads as a licence colour two cells left.
+   * Ink flips to white once the fill is dark enough to need it.
+   */
+  var IR_TONES = [
+    [0, [233, 237, 243]],
+    [1500, [207, 230, 255]],
+    [2500, [127, 188, 255]],
+    [3500, [74, 125, 255]],
+    [5000, [122, 77, 255]],
+    [7000, [192, 60, 240]],
+  ];
+  function irTone(ir) {
+    var v = Math.round(ir / 50) * 50;
+    var lo = IR_TONES[0];
+    var hi = IR_TONES[IR_TONES.length - 1];
+    for (var i = 1; i < IR_TONES.length; i++) {
+      if (v <= IR_TONES[i][0]) { lo = IR_TONES[i - 1]; hi = IR_TONES[i]; break; }
+    }
+    var t = hi[0] === lo[0] ? 1 : Math.max(0, Math.min(1, (v - lo[0]) / (hi[0] - lo[0])));
+    var c = [0, 1, 2].map(function (k) { return Math.round(lo[1][k] + (hi[1][k] - lo[1][k]) * t); });
+    // Relative luminance (sRGB), for the ink.
+    var lum = c.map(function (x) {
+      x /= 255;
+      return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    });
+    var L = 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2];
+    return { bg: "rgb(" + c.join(",") + ")", ink: L > 0.36 ? "#141821" : "#ffffff" };
   }
 
   /** Show or hide the header's SOF; `sof` null hides it. */
@@ -1697,14 +1733,35 @@
       var ir = hasR ? (r3e ? String(Math.round(rv)) : irShort(rv)) : "—";
       set(row, "ir", row.irVal, "textContent", ir);
       set(row, "irTitle", row.irTd, "title", hasR && !r3e ? "iRating " + Math.round(rv) : "");
+      // iRacing: the value half takes its colour from the rating, so the
+      // field reads strong-to-weak at a glance. Bucketed to 50 so a rating
+      // that drifts by a point does not repaint.
+      var tone = hasR && !r3e ? irTone(rv) : null;
+      var toneKey = tone ? tone.bg + tone.ink : "";
+      if (row.cache.irTone !== toneKey) {
+        row.cache.irTone = toneKey;
+        if (tone) {
+          row.irVal.style.setProperty("--ir-tone", tone.bg);
+          row.irVal.style.setProperty("--ir-ink", tone.ink);
+          row.irVal.setAttribute("data-tone", "on");
+        } else {
+          row.irVal.style.removeProperty("--ir-tone");
+          row.irVal.style.removeProperty("--ir-ink");
+          row.irVal.removeAttribute("data-tone");
+        }
+      }
     }
     if (cols.irdelta) {
       var dv = r3e ? e.r3eRatingDelta : e.iRatingDelta;
       var has = typeof dv === "number" && isFinite(dv);
-      var d = has ? (r3e ? r3eDeltaText(dv) : irDeltaText(dv)) : { text: "", state: "none" };
+      // iRacing always draws the whole pill: with no projection (practice,
+      // qualifying, a race not yet scored) the change half says "–",
+      // unchanged, rather than leaving a lone white box. RaceRoom keeps its
+      // quiet text and closes the value half on its own.
+      var d = has ? (r3e ? r3eDeltaText(dv) : irDeltaText(dv))
+        : r3e ? { text: "", state: "none" } : { text: "\u2013", state: "flat" };
       set(row, "ird", row.irdChip, "textContent", d.text);
-      // No projection on this row: the value half closes its own pill.
-      var solo = has ? "0" : "1";
+      var solo = has || !r3e ? "0" : "1";
       if (row.cache.irSolo !== solo) {
         row.cache.irSolo = solo;
         row.irTd.setAttribute("data-solo", solo);
@@ -1714,7 +1771,9 @@
         row.irdChip.setAttribute("data-state", d.state);
       }
       set(row, "irdTitle", row.irdTd, "title",
-        has ? (r3e ? "Rating " : "iRating ") + d.text + " if the race finished now" : "");
+        has
+          ? (r3e ? "Rating " : "iRating ") + (d.state === "flat" && !r3e ? "unchanged" : d.text) + " if the race finished now"
+          : r3e ? "" : "No iRating change in this session");
     }
     if (cols.rep) renderRep(row, e, cols);
     var lic = cols.lic && e.license && e.license.text ? e.license : null;
