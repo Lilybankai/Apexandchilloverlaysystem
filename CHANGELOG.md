@@ -5,6 +5,20 @@
      app until it is renamed.
 -->
 
+## 1.3.32 — 2026-12-22
+
+The in-game standings fit inside their box again.
+
+### Fixed
+
+- **The in-game standings are no longer cut off on the right.** The
+  standings never squeeze the driver names, so with lots of columns open or
+  a big text size the tower needs more width than the box you set. The tower
+  then ran past its box, cutting off the right-hand side: the position at
+  the top, the car count and the pit column. The box now grows to fit every
+  column, so its frame and resize handles always match what you see. A box
+  you have made wider stays as wide as you set it.
+
 ## 1.3.31 — 2026-12-22
 
 Apex leaves LMU's own force feedback alone unless you switch the Wheel tab
