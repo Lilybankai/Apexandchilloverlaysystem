@@ -5,14 +5,21 @@
      app until it is renamed.
 -->
 
-## 1.3.31-beta.1 — 2026-12-21
+## 1.3.32-beta.1 — 2026-12-22
 
-Everything in 1.3.30, plus iRacing pit work: buttons for the pit menu, a
-view of the stop while you are in the stall, and a Damage widget that only
-shows what iRacing really reports.
+Everything in 1.3.31, plus clearer iRatings in the iRacing standings and the
+iRacing pit work from 1.3.31-beta.1: buttons for the pit menu, a view of the
+stop while you are in the stall, and a Damage widget that only shows what
+iRacing really reports.
 
 ### Added
 
+- **iRatings in the iRacing standings, coloured and always whole.** The
+  rating half of each iRating pill is coloured by the rating, from pale for
+  a new driver through blue to violet at the top of the field. In practice
+  and qualifying the pill keeps its change half and shows "–" (unchanged)
+  instead of a lone white box, and the figures are centred so they line up
+  down the tower.
 - **Buttons for the iRacing pit menu.** The four pit menu buttons you bind
   for Le Mans Ultimate (**Pit menu ▲ / ▼ / + / −** in Settings, Controls,
   Your buttons) now work the iRacing Pit panel too. Up and down move a
@@ -34,6 +41,30 @@ shows what iRacing really reports.
   iRacing (Le Mans Ultimate and RaceRoom keep them). A heavy hit now shows
   on the widget straight away even when iRacing has not asked for a repair,
   and the required and optional repair times each get their own line.
+
+## 1.3.31 — 2026-12-22
+
+Apex leaves LMU's own force feedback alone unless you switch the Wheel tab
+on, and never takes the wheel from LMU in the middle of a session.
+
+### Fixed
+
+- **No more lost force feedback in LMU with Apex open.** LMU only sets up
+  force feedback when it starts, and doesn't get it back once another app
+  has taken the wheel. Switching force feedback on in the Wheel tab while
+  LMU was running could leave you with none at all, even after switching
+  it off again, until you restarted everything. Now:
+  - Switching it on while LMU is running doesn't touch the wheel. The Wheel
+    tab shows **Waiting**, and Apex takes over the next time LMU starts.
+    **Take over now** is there if you want it straight away, and says what
+    it costs: LMU's own force feedback stays off until you restart LMU.
+  - Switching it off while LMU is running lets go of the wheel at once, and
+    the tab tells you to restart LMU to get its own force feedback back.
+- **Apex lets go of your wheel when it doesn't need it.** Apex reads wheel
+  buttons for the controls you bind in Apex. It used to keep your wheel open
+  for the rest of the session after you'd looked at the bindings, even with
+  nothing bound, and didn't always release it properly when it stopped. Now
+  it holds no controller at all unless a wheel button is actually bound.
 
 ## 1.3.30 — 2026-12-21
 

@@ -257,6 +257,7 @@ contextBridge.exposeInMainWorld('apex', {
     getState: () => ipcRenderer.invoke('wheel:getState'),
     /** Persist the Wheel switch and start/stop MyFFB. Resolves to the state. */
     setEnabled: (on) => ipcRenderer.invoke('wheel:setEnabled', on),
+    takeOverNow: () => ipcRenderer.invoke('wheel:takeOverNow'),
     /** Change one MyFFB setting (contract section 4). Rejects a bad key/value. */
     set: (key, value) => ipcRenderer.invoke('wheel:set', key, value),
     /** calibrate | testPulse | forgetCar | record {seconds} | listWheels | reconnect | enable {on}. */
