@@ -5,6 +5,20 @@
      app until it is renamed.
 -->
 
+## 1.3.33-beta.2 — 2026-12-22
+
+The iRating badges in the iRacing standings line up with the licence badges.
+
+### Changed
+
+- **iRating badges match the safety-rating badges.** Each iRating badge is
+  now the same size as the safety-rating part of the licence badge beside
+  the driver's name, with the same space around the number, and sits on the
+  same line, so the two read as a pair.
+- **One colour per iRating step.** The badge colour moves in steps of 100,
+  the same as the number on it: every 1.2k is the same colour and 1.3k is
+  the next shade up.
+
 ## 1.3.33-beta.1 — 2026-12-22
 
 Everything in 1.3.32, plus clearer iRatings in the iRacing standings and the
