@@ -5,6 +5,30 @@
      app until it is renamed.
 -->
 
+## 1.3.31 — 2026-12-22
+
+Apex leaves LMU's own force feedback alone unless you switch the Wheel tab
+on, and never takes the wheel from LMU in the middle of a session.
+
+### Fixed
+
+- **No more lost force feedback in LMU with Apex open.** LMU only sets up
+  force feedback when it starts, and doesn't get it back once another app
+  has taken the wheel. Switching force feedback on in the Wheel tab while
+  LMU was running could leave you with none at all, even after switching
+  it off again, until you restarted everything. Now:
+  - Switching it on while LMU is running doesn't touch the wheel. The Wheel
+    tab shows **Waiting**, and Apex takes over the next time LMU starts.
+    **Take over now** is there if you want it straight away, and says what
+    it costs: LMU's own force feedback stays off until you restart LMU.
+  - Switching it off while LMU is running lets go of the wheel at once, and
+    the tab tells you to restart LMU to get its own force feedback back.
+- **Apex lets go of your wheel when it doesn't need it.** Apex reads wheel
+  buttons for the controls you bind in Apex. It used to keep your wheel open
+  for the rest of the session after you'd looked at the bindings, even with
+  nothing bound, and didn't always release it properly when it stopped. Now
+  it holds no controller at all unless a wheel button is actually bound.
+
 ## 1.3.30 — 2026-12-21
 
 The engineer tells you the pace you need to catch the car ahead and what
