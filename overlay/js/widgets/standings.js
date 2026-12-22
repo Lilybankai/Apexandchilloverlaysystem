@@ -177,9 +177,9 @@
   var PIT_PX = 23;
   /** Widths, in px at the 12px base, of the data-driven columns. */
   var VE_PX = 42;
-  // Wide enough for the iRating chip, which is the licence chip's size
-  // (11px × 3.8 at the base text) with a little air either side.
-  var IR_PX = 48;
+  // Holds the iRating chip (the licence chip's safety-rating half, 11px ×
+  // 2.35 at the base text) with air either side.
+  var IR_PX = 40;
   var IRD_PX = 42;
   /** REP alone, and REP with our row's projected change beside it. */
   var REP_PX = 30;
@@ -1636,6 +1636,10 @@
    * for a new driver through blue to violet at the top of the field. One hue
    * family on purpose, so it never reads as a licence colour two cells left.
    * Ink flips to white once the fill is dark enough to need it.
+   *
+   * Stepped in 100s, the same rounding the chip's figure uses (irShort):
+   * every "1.2k" is one colour and "1.3k" the next shade up (owner,
+   * 2026-12-22), never two shades of the same number.
    */
   var IR_TONES = [
     [0, [176, 184, 197]],
@@ -1646,7 +1650,7 @@
     [7000, [192, 60, 240]],
   ];
   function irTone(ir) {
-    var v = Math.round(ir / 50) * 50;
+    var v = Math.round(ir / 100) * 100;
     var lo = IR_TONES[0];
     var hi = IR_TONES[IR_TONES.length - 1];
     for (var i = 1; i < IR_TONES.length; i++) {
@@ -1736,8 +1740,8 @@
       set(row, "ir", row.irVal, "textContent", ir);
       set(row, "irTitle", row.irTd, "title", hasR && !r3e ? "iRating " + Math.round(rv) : "");
       // iRacing: the value half takes its colour from the rating, so the
-      // field reads strong-to-weak at a glance. Bucketed to 50 so a rating
-      // that drifts by a point does not repaint.
+      // field reads strong-to-weak at a glance. One colour per 100 (irTone),
+      // so a rating that drifts by a point does not repaint.
       var tone = hasR && !r3e ? irTone(rv) : null;
       var toneKey = tone ? tone.bg + tone.ink : "";
       if (row.cache.irTone !== toneKey) {

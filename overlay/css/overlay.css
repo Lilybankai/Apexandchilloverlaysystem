@@ -537,16 +537,28 @@
    like the ± position column, "–" when unchanged — no white box. RaceRoom
    (data-irpill off) keeps the quiet text above. */
 .standings__irval { display: inline; }
-[data-irpill="on"] .standings__ir:not(.standings__head) { text-align: center; padding-left: 2px; padding-right: 2px; }
+/* The cell takes the driver cell's font (the chip sets its own): a chip is
+   centred on its cell's line, so with the IR cell's smaller mono font the
+   rating chip sat ~2px higher than the licence chip on the same row. */
+[data-irpill="on"] .standings__ir:not(.standings__head) {
+  text-align: center;
+  padding-left: 2px;
+  padding-right: 2px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+}
 [data-irpill="on"] .standings__irdelta:not(.standings__head) { text-align: center; padding-left: 0; }
 [data-irpill="on"] .standings__head.standings__ir,
 [data-irpill="on"] .standings__head.standings__irdelta { text-align: center; padding-left: 0; padding-right: 0; }
 [data-irpill="on"] .standings__irval {
-  /* Every measure below is the licence chip's (.standings__lic). */
+  /* Every measure below is the licence chip's (.standings__lic), except how
+     wide it is: the chip's safety-rating half alone (3.8em less the class
+     letter's 1.45em), so "1.2k" sits in exactly the side margins "1.64" does
+     (owner, 2026-12-22: the full chip width left the rating floating). */
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: calc(var(--fs-label) * 3.8);
+  width: calc(var(--fs-label) * 2.35);
   height: calc(var(--fs-body) * 1.2);
   box-sizing: border-box;
   vertical-align: middle;

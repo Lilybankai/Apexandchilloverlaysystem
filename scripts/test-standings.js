@@ -1247,9 +1247,21 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
     const val = rule('[data-irpill="on"] .standings__irval');
     const chg = rule('[data-irpill="on"] .standings__irchip');
     const prop = (r, k) => ((r.match(new RegExp('\\n\\s*' + k + ':\\s*([^;]+);')) || [])[1] || '').trim();
-    for (const k of ['width', 'height', 'border-radius', 'font-size', 'font-weight', 'font-family']) {
+    for (const k of ['height', 'border-radius', 'font-size', 'font-weight', 'font-family']) {
       check('the rating chip\'s ' + k + ' is the licence chip\'s', prop(val, k) !== '' && prop(val, k) === prop(lic, k), prop(val, k) + ' vs ' + prop(lic, k));
     }
+    // Width: the licence chip's safety-rating half (chip less the class
+    // letter), so the rating has the same side margins as "1.64" (owner,
+    // 2026-12-22, measured in a real render: 3.4px each side, both).
+    const cls = rule('.standings__lic[data-lic] .lic__cls, .relative__lic[data-lic] .lic__cls');
+    const chipEm = parseFloat((prop(lic, 'width').match(/\*\s*([\d.]+)/) || [])[1]);
+    const clsEm = parseFloat(prop(cls, 'width'));
+    const valEm = parseFloat((prop(val, 'width').match(/\*\s*([\d.]+)/) || [])[1]);
+    check('the rating chip is as wide as the licence chip\'s rating half',
+      /var\(--fs-label\)/.test(prop(val, 'width')) && Math.abs(valEm - (chipEm - clsEm)) < 1e-9, valEm + ' vs ' + chipEm + ' - ' + clsEm);
+    const irCell = rule('[data-irpill="on"] .standings__ir:not(.standings__head)');
+    check('the IR cell has the driver cell\'s font, so both chips sit on the same line',
+      prop(irCell, 'font-family') === 'var(--font-ui)' && prop(irCell, 'font-size') === 'var(--fs-body)');
     check('the change has no box: no background of its own', !/background/.test(chg) && !/#eef1f6/.test(css));
   }
   const chips = ir.withClass('standings__irchip');
@@ -1268,6 +1280,20 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   const ranked = irField(true).map((e, i) => ({ e, c: vals[i] })).filter((x) => x.e.iRating > 0)
     .sort((a, b) => a.e.iRating - b.e.iRating);
   check('every rated pill carries a colour', ranked.every((x) => x.c.getAttribute('data-tone') === 'on' && toneOf(x.c)));
+  {
+    // One colour per 100, matching the figure: every "1.2k" alike, "1.3k" the
+    // next step (owner, 2026-12-22).
+    const tm = mount();
+    const f = irField(true).slice(0, 4).map((e, i) => ({ ...e, iRating: [1160, 1240, 1260, 1349][i] }));
+    tm.update(f, { source: 'iracing' });
+    const tv = tm.withClass('standings__irval');
+    const tt = tv.map((c) => c.textContent + '=' + c.style.getPropertyValue('--ir-tone'));
+    check('two ratings that both read "1.2k" are one colour',
+      tv[0].textContent === '1.2k' && tv[1].textContent === '1.2k' && toneOf(tv[0]) === toneOf(tv[1]), tt.join(' '));
+    check('…"1.3k" is a different colour from "1.2k"',
+      tv[2].textContent === '1.3k' && toneOf(tv[2]) !== toneOf(tv[1]), tt.join(' '));
+    check('…and every "1.3k" matches', tv[3].textContent === '1.3k' && toneOf(tv[3]) === toneOf(tv[2]), tt.join(' '));
+  }
   check('…a stronger rating is a deeper colour',
     lumOf(ranked[ranked.length - 1].c) < lumOf(ranked[0].c),
     toneOf(ranked[0].c) + ' → ' + toneOf(ranked[ranked.length - 1].c));
