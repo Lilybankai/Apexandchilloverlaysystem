@@ -87,10 +87,11 @@ const STABLE = '1.3.18';
  * A service wired to the fake. `mode` may be changed between spawns via
  * h.mode = '...'; every spawn is recorded with its exe, args and options.
  */
-function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', statusMs = 100, env, allowed, calibrate = 'ok', lmuPlayerDir, readFile, game = 'none' } = {}) {
+function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', statusMs = 100, env, allowed, calibrate = 'ok', lmuPlayerDir, readFile, game = 'none', lmuUp = false } = {}) {
   const logFile = path.join(TMP, `log-${Date.now()}-${Math.random().toString(36).slice(2)}.ndjson`);
   const h = {
     mode,
+    lmuUp, // what the service's "is LMU running?" answers
     spawns: [],
     pushes: [],
     logs: [],
@@ -123,6 +124,7 @@ function harness({ version = BETA, settings = {}, timing = {}, mode = 'normal', 
     allowed,
     lmuPlayerDir,
     readFile,
+    isLmuRunning: async () => h.lmuUp,
     spawn: (exe, args, opts) => {
       h.spawns.push({ exe, args, opts, at: Date.now() });
       return cp.spawn(process.execPath, [FAKE, ...args], {
@@ -374,6 +376,7 @@ async function main() {
         JSON.stringify([
           'wheel:command', 'wheel:getState', 'wheel:lmuControls', 'wheel:profileDelete', 'wheel:profileRelease',
           'wheel:profileSave', 'wheel:profileUpdate', 'wheel:profileUse', 'wheel:set', 'wheel:setEnabled',
+          'wheel:takeOverNow',
         ]),
     );
     check('wheel:getState answers', handlers['wheel:getState']({}).state === 'running');
@@ -617,7 +620,7 @@ async function main() {
     const w = exposed && exposed.api && exposed.api.wheel;
     check('window.apex.wheel exists', !!w && exposed.name === 'apex');
     if (w) {
-      check('it has exactly the contract methods', JSON.stringify(Object.keys(w).sort()) === JSON.stringify(['command', 'getState', 'lmuControls', 'onState', 'profileDelete', 'profileRelease', 'profileSave', 'profileUpdate', 'profileUse', 'set', 'setEnabled']));
+      check('it has exactly the contract methods', JSON.stringify(Object.keys(w).sort()) === JSON.stringify(['command', 'getState', 'lmuControls', 'onState', 'profileDelete', 'profileRelease', 'profileSave', 'profileUpdate', 'profileUse', 'set', 'setEnabled', 'takeOverNow']));
       w.getState();
       w.setEnabled(true);
       w.set('ffbGain', 0.4);
@@ -689,6 +692,74 @@ async function main() {
   }
 
   /* ------------------------------------------------------------------------ */
+  console.log('\n13b) never take the wheel from a running LMU (testers, 2026-12-22)');
+  {
+    // Switched on while LMU runs: no MyFFB until LMU closes.
+    const h = harness({ lmuUp: true, timing: { lmuWatchMs: 60 } });
+    h.svc.arm(h.store);
+    const st = await h.svc.setEnabled(true);
+    check('switched on with LMU running: MyFFB not started', h.spawns.length === 0 && st.waitingForLmu === true, JSON.stringify({ n: h.spawns.length, w: st.waitingForLmu }));
+    check('…the switch itself stays on (saved)', h.store.wheel.enabled === true && st.enabled === true);
+    await sleep(250);
+    check('…and still not started while LMU keeps running', h.spawns.length === 0);
+    check('…the log says why', h.logs.some((l) => /waits for LMU to close/.test(l)));
+    h.lmuUp = false;
+    check('LMU closes: MyFFB starts (to take the wheel at LMU\'s next start)',
+      await waitFor(() => h.spawns.length === 1 && h.svc.getState().state === 'running', 2000), h.svc.getState().state);
+    check('…and the wait is over', h.svc.getState().waitingForLmu === false);
+    await h.svc.setEnabled(false);
+    await sleep(100);
+  }
+  {
+    // "Take over now": the driver's explicit choice.
+    const h = harness({ lmuUp: true, timing: { lmuWatchMs: 60 } });
+    h.svc.arm(h.store);
+    await h.svc.setEnabled(true);
+    check('take over now: not before it is pressed', h.spawns.length === 0);
+    await h.svc.takeOverNow();
+    check('take over now: MyFFB starts with LMU still running', await waitFor(() => h.spawns.length === 1 && h.svc.getState().state === 'running', 2000));
+    check('…no longer waiting', h.svc.getState().waitingForLmu === false);
+    // Switched off with LMU running: stopped, and LMU needs a restart.
+    const off = await h.svc.setEnabled(false);
+    check('switched off with LMU running: LMU restart flagged', off.lmuRestartNeeded === true);
+    check('…MyFFB stopped all the same', await waitFor(() => h.svc.getState().state === 'off', 2000));
+    h.lmuUp = false;
+    check('…the flag clears once LMU has closed', await waitFor(() => h.svc.getState().lmuRestartNeeded === false, 1000));
+    check('…and nothing restarted MyFFB', h.spawns.length === 1);
+  }
+  {
+    // Switched on and straight off while waiting: never starts.
+    const h = harness({ lmuUp: true, timing: { lmuWatchMs: 60 } });
+    h.svc.arm(h.store);
+    await h.svc.setEnabled(true);
+    const st = await h.svc.setEnabled(false);
+    check('on then off while waiting: no wait, no restart flag', st.waitingForLmu === false && st.lmuRestartNeeded === false);
+    h.lmuUp = false;
+    await sleep(250);
+    check('…and LMU closing starts nothing', h.spawns.length === 0);
+  }
+  {
+    // LMU not running: switching on starts MyFFB as before.
+    const h = harness({ lmuUp: false });
+    h.svc.arm(h.store);
+    const st = await h.svc.setEnabled(true);
+    check('switched on with LMU closed: MyFFB starts', st.waitingForLmu === false &&
+      await waitFor(() => h.spawns.length === 1 && h.svc.getState().state === 'running', 2000));
+    // Off with LMU closed: no restart note.
+    const off = await h.svc.setEnabled(false);
+    check('switched off with LMU closed: no restart note', off.lmuRestartNeeded === false);
+    await sleep(100);
+  }
+  {
+    // Apex starting with the switch already on (the driver's standing choice)
+    // is unchanged: MyFFB starts even with LMU up (it may be mid-race recovery).
+    const h = harness({ lmuUp: true, settings: { wheel: { enabled: true } } });
+    h.svc.arm(h.store);
+    check('boot with the switch on: MyFFB starts as before', await waitFor(() => h.spawns.length === 1, 2000));
+    await h.svc.setEnabled(false);
+    await sleep(100);
+  }
+
   console.log('\n14) calibration always ends (the "calibration goes forever" report)');
   {
     // MyFFB that never answers: main ends it as "timeout".

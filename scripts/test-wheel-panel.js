@@ -113,6 +113,13 @@ console.log('\nThe status strip, for every state');
   const off = L.statusView({ state: 'off' });
   check('off: no banner', off.chip === 'Off' && !off.banner && !off.action);
   check('starting', L.statusView({ state: 'starting' }).chip === 'Starting');
+  const waiting = L.statusView({ state: 'off', enabled: true, waitingForLmu: true });
+  check('switched on with LMU running: Waiting, with Take over now',
+    waiting.chip === 'Waiting' && waiting.action === 'takeover' && /next time LMU starts/.test(waiting.line), JSON.stringify(waiting));
+  check('…the banner says what taking over costs', /until you restart LMU/.test(waiting.banner));
+  const relaunch = L.statusView({ state: 'off', enabled: false, lmuRestartNeeded: true });
+  check('switched off with LMU running: restart LMU', /Restart LMU/.test(relaunch.line) && /restart LMU/.test(relaunch.banner) && relaunch.action === null);
+  check('plain off is unchanged', L.statusView({ state: 'off', enabled: false }).chip === 'Off' && !L.statusView({ state: 'off' }).banner);
   const run = L.statusView({ state: 'running', status: { active: true, reason: 'sending forces' } });
   check('running + active: MyFFB\'s own line', run.tone === 'ok' && run.line === 'sending forces');
   check('running, idle', L.statusView({ state: 'running', status: { active: false, reason: 'not on track' } }).tone === 'cyan');

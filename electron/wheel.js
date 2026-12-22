@@ -340,6 +340,8 @@ const DEFAULTS = Object.freeze({
   crashWindowMs: 10 * 60 * 1000,
   /** After `quit`, how long MyFFB gets before it is killed. */
   killAfterMs: 2000,
+  /** While waiting on LMU to close (see lmuWatch), how often to look. */
+  lmuWatchMs: 3000,
   /** Renderer pushes: at most one per this many ms (10 Hz). */
   pushIntervalMs: 100,
   /** A stdout line longer than this is junk; drop it rather than grow forever. */
@@ -353,6 +355,28 @@ const DEFAULTS = Object.freeze({
    */
   calibrateTimeoutMs: 4500,
 });
+
+/**
+ * Whether "Le Mans Ultimate.exe" is running. Async, hidden, never on the main
+ * thread's clock: tasklist in a child (lmuBinder's isLmuRunning blocks —
+ * not allowed here, see "Nothing here may block the main thread"). Null when
+ * it cannot tell; callers treat that as "not running" (the old behaviour).
+ */
+function lmuRunningDefault() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve(null);
+    try {
+      childProcess.execFile(
+        'tasklist',
+        ['/FI', 'IMAGENAME eq Le Mans Ultimate.exe', '/NH', '/FO', 'CSV'],
+        { windowsHide: true, timeout: 5000 },
+        (err, stdout) => resolve(err ? null : /"Le Mans Ultimate\.exe"/i.test(String(stdout || ''))),
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+}
 
 /** Exit code MyFFB uses when another copy holds its mutex (contract §1). */
 const EXIT_ALREADY_RUNNING = 3;
@@ -373,6 +397,7 @@ const EXIT_ALREADY_RUNNING = 3;
  * @param {Function} [opts.readFile]     async (path) => text stand-in (tests)
  * @param {(ev: {name: string, game: string|null, auto: boolean}) => void} [opts.onProfileLoaded]
  *        a profile was put on the wheel (main shows it in game)
+ * @param {() => Promise<boolean|null>} [opts.isLmuRunning]  stand-in for tests
  */
 function createWheelService(opts) {
   const o = opts || {};
@@ -381,6 +406,7 @@ function createWheelService(opts) {
   const log = typeof o.log === 'function' ? o.log : (line) => console.log(line);
   const env = o.env || process.env;
   const exists = o.exists || fs.existsSync;
+  const isLmuRunning = typeof o.isLmuRunning === 'function' ? o.isLmuRunning : lmuRunningDefault;
   // Whether this account may use the app at all (signed in + entitled). MyFFB
   // must gate with the app like the overlay server does, or an unentitled
   // install would keep force feedback by simply never signing in.
@@ -440,6 +466,21 @@ function createWheelService(opts) {
   let refusedGame = null;
   let settingsFresh = false; // last.settings came from the MyFFB running now
 
+  /* ---- never change hands mid-session (testers, 2026-12-22) ---- */
+  // LMU sets up force feedback on the wheel once, when it starts. Taking the
+  // wheel from it mid-session cut LMU's own force feedback, and switching
+  // MyFFB off again did not bring it back: only an LMU restart did. So:
+  //   - switching ON while LMU runs waits for LMU to close (waitLmu), unless
+  //     the driver presses "Take over now" knowing the cost;
+  //   - switching OFF while LMU runs stops MyFFB at once (the driver's call),
+  //     and the tab says LMU needs a restart for its own force feedback
+  //     (lmuRestartNeeded) until LMU has closed.
+  let waitLmu = false;
+  let lmuRestartNeeded = false;
+  let lmuWatchTimer = null;
+  let lmuChecking = false; // the off -> on LMU check is in flight
+  let switchGen = 0; // bumps on every setEnabled, so a stale LMU check is dropped
+
   /** End the calibration in flight with this result (MyFFB's, or ours). */
   function settleCalibration(msg) {
     if (calibTimer) {
@@ -487,6 +528,11 @@ function createWheelService(opts) {
       // Additive (1.3.27): the game MyFFB is in that Apex holds its forces
       // off for ('iracing'), or null. The tab says so.
       heldFor: refusedGame,
+      // Additive (1.3.31): switched on while LMU ran, so MyFFB waits for LMU
+      // to close before it takes the wheel; and switched off while LMU ran,
+      // so LMU needs a restart for its own force feedback.
+      waitingForLmu: waitLmu && !lmuChecking,
+      lmuRestartNeeded,
     };
   }
   function pushNow() {
@@ -902,7 +948,35 @@ function createWheelService(opts) {
 
   /** Whether MyFFB should be running, by the last settings seen. */
   function wanted() {
-    return armed && available && enabled && allowed();
+    return armed && available && enabled && allowed() && !waitLmu;
+  }
+
+  /** Look for LMU every lmuWatchMs while something waits on it closing. */
+  function lmuWatch() {
+    if (lmuWatchTimer || (!waitLmu && !lmuRestartNeeded)) return;
+    lmuWatchTimer = setTimeout(async () => {
+      let up = null;
+      try {
+        up = await isLmuRunning();
+      } catch {
+        up = null;
+      }
+      lmuWatchTimer = null;
+      if (up !== true) {
+        if (waitLmu) log('[wheel] LMU has closed: MyFFB starts, and takes the wheel when LMU next starts');
+        waitLmu = false;
+        lmuRestartNeeded = false;
+        changed();
+        sync(o.loadSettings());
+        return;
+      }
+      lmuWatch();
+    }, timing.lmuWatchMs);
+    lmuWatchTimer.unref?.();
+  }
+  function stopLmuWatch() {
+    if (lmuWatchTimer) clearTimeout(lmuWatchTimer);
+    lmuWatchTimer = null;
   }
 
   /**
@@ -952,6 +1026,10 @@ function createWheelService(opts) {
       }
     }
     if (!armed) return;
+    if (waitLmu && !enabled) {
+      waitLmu = false; // switched off again while waiting
+      changed();
+    }
     if (!wanted()) {
       clearRestart();
       crashes = [];
@@ -991,11 +1069,63 @@ function createWheelService(opts) {
         sync(current);
         return snapshot();
       }
+      const wasOn = normalizeWheel(current.wheel).enabled;
+      const hadMyffb = !!run;
+      const gen = ++switchGen;
+      // Off -> on: never take the wheel from a running LMU (see waitLmu). Held
+      // while we look, so nothing spawns before the answer. "Try again" after
+      // a crash (already on) is not this: that wheel was MyFFB's already.
+      const checkOn = on && !wasOn && !hadMyffb;
+      if (checkOn) {
+        waitLmu = true;
+        lmuChecking = true;
+      }
+      if (!on) waitLmu = false;
       const next = { ...current, wheel: { ...normalizeWheel(current.wheel), enabled: on } };
       // main's saveSettings calls sync too; the retry below is what lets a
       // driver recover from crashed / already-running by flipping the switch.
       o.saveSettings(next);
       sync(next, { retry: on });
+      if (checkOn || (!on && wasOn && hadMyffb)) {
+        let up = null;
+        try {
+          up = await isLmuRunning();
+        } catch {
+          up = null;
+        }
+        if (gen !== switchGen) return snapshot(); // flipped again meanwhile
+        lmuChecking = false;
+        if (checkOn) {
+          if (up === true) {
+            log('[wheel] switched on while LMU is running: MyFFB waits for LMU to close before it takes the wheel');
+            changed();
+            lmuWatch();
+          } else {
+            waitLmu = false;
+            sync(o.loadSettings(), { retry: true });
+          }
+        } else if (up === true) {
+          log('[wheel] switched off while LMU is running: LMU needs a restart for its own force feedback');
+          lmuRestartNeeded = true;
+          changed();
+          lmuWatch();
+        }
+      }
+      return snapshot();
+    },
+
+    /**
+     * "Take over now": the driver accepts that LMU's own force feedback stays
+     * off until LMU restarts, and wants MyFFB on the wheel this session.
+     */
+    async takeOverNow() {
+      if (!waitLmu) return snapshot();
+      switchGen += 1; // a check still in flight must not hold it again
+      lmuChecking = false;
+      log('[wheel] take over now: MyFFB takes the wheel from the running LMU');
+      waitLmu = false;
+      changed();
+      sync(o.loadSettings(), { retry: true });
       return snapshot();
     },
 
@@ -1142,6 +1272,7 @@ function createWheelService(opts) {
     registerIpc(ipcMain) {
       ipcMain.handle('wheel:getState', () => snapshot());
       ipcMain.handle('wheel:setEnabled', (_evt, on) => service.setEnabled(on));
+      ipcMain.handle('wheel:takeOverNow', () => service.takeOverNow());
       ipcMain.handle('wheel:set', (_evt, key, value) => service.set(key, value));
       ipcMain.handle('wheel:command', (_evt, name, args) => service.command(name, args));
       ipcMain.handle('wheel:lmuControls', () => service.lmuControls());
@@ -1164,6 +1295,7 @@ function createWheelService(opts) {
       electronApp.on('before-quit', (evt) => {
         armed = false;
         clearRestart();
+        stopLmuWatch();
         if (profileSaveTimer) persistProfiles(); // a slider moved in the last moment
         if (released || !service.isRunning()) return;
         evt.preventDefault();
@@ -1192,6 +1324,7 @@ module.exports = {
   createWheelService,
   wheelOnThisChannel,
   ffbAllowedFor,
+  lmuRunningDefault,
   FFB_GAMES,
   normalizeWheel,
   validateSetting,

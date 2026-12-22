@@ -53,6 +53,7 @@
     unavailText: $('#wh-unavail-text'),
     body: $('#wh-body'),
     toggle: $('#wh-toggle'),
+    takeover: $('#wh-takeover'),
     chip: $('#wh-chip'),
     line: $('#wh-line'),
     banner: $('#wh-banner'),
@@ -355,6 +356,7 @@
     el.banner.hidden = !sv.banner;
     if (sv.banner) setText(el.bannerText, sv.banner);
     el.retry.hidden = sv.action !== 'retry';
+    if (el.takeover) el.takeover.hidden = sv.action !== 'takeover';
 
     const live = running && status;
     // Nothing to read while MyFFB is not running: the strip is the switch and
@@ -885,6 +887,20 @@
     el.retry.disabled = false;
     render();
   });
+
+  if (el.takeover) {
+    el.takeover.addEventListener('click', async () => {
+      el.takeover.disabled = true;
+      try {
+        const res = await api.takeOverNow();
+        if (res && typeof res === 'object') st = res;
+      } catch {
+        /* the next push says where it really is */
+      }
+      el.takeover.disabled = false;
+      render();
+    });
+  }
 
   el.wheelSelect.addEventListener('change', () => {
     const guid = el.wheelSelect.value;

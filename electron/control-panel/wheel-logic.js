@@ -231,6 +231,29 @@
           action: null,
         };
       default:
+        // Switched on while LMU was running: MyFFB waits for LMU to close
+        // rather than take the wheel from it mid-session (electron/wheel.js).
+        if (st && st.enabled && st.waitingForLmu) {
+          return {
+            chip: 'Waiting',
+            tone: 'warn',
+            line: 'Takes the wheel the next time LMU starts.',
+            banner: "LMU is running and has your wheel. Apex won't take it mid-session: LMU only sets up force " +
+              "feedback when it starts, and taking over now would leave LMU's own force feedback off until you " +
+              'restart LMU, even if you switch this off again. Close LMU and MyFFB takes over at its next start.',
+            action: 'takeover',
+          };
+        }
+        if (st && st.lmuRestartNeeded) {
+          return {
+            chip: 'Off',
+            tone: 'warn',
+            line: 'Off. Restart LMU for its own force feedback.',
+            banner: "Apex has let go of your wheel. LMU only sets up its own force feedback when it starts, so " +
+              'restart LMU to get it back.',
+            action: null,
+          };
+        }
         return { chip: 'Off', tone: 'muted', line: 'Off. Switch on to drive your wheel from Apex.', banner: null, action: null };
     }
   }

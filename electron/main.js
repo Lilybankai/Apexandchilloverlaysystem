@@ -2919,7 +2919,18 @@ function syncGamepad(settings) {
   // are set.
   const wanted = wheelCapture !== null || Object.keys(s.wheelBindings || {}).length > 0;
   if (!wanted && !gamepad) return; // never opened, nothing to do
-  getGamepad().setActive(wanted);
+  if (!wanted) {
+    // Nothing bound and nothing being bound: let go of every controller, not
+    // just stop polling. Apex must not hold a wheel it has no use for — a
+    // driver who opened the bindings screen once kept their wheelbase
+    // acquired for the rest of the session (testers losing LMU force
+    // feedback with Apex open, 2026-12-22). Opened again on the next need.
+    const g = gamepad;
+    gamepad = null;
+    g.close();
+    return;
+  }
+  getGamepad().setActive(true);
 }
 
 /**

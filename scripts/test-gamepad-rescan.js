@@ -156,5 +156,31 @@ console.log('\nhat labels');
   check('a plain button still reads as one', describeButton(7) === 'btn 7', describeButton(7));
 }
 
+console.log('\nApex lets go of the wheel (testers losing LMU force feedback, 2026-12-22)');
+{
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { GamepadReader: Proxy } = require('../electron/gamepad');
+  // close() must let the worker release its devices, not kill it first.
+  const posted = [];
+  let terminated = 0;
+  const handlers = {};
+  const fakeWorker = {
+    postMessage: (m) => posted.push(m.cmd),
+    terminate: () => { terminated += 1; },
+    once: (ev, fn) => { handlers[ev] = fn; },
+  };
+  const r = Object.create(Proxy.prototype);
+  Object.assign(r, { worker: fakeWorker, inline: null, pending: new Map(), closing: false });
+  r.close();
+  check('close asks the worker to release its devices', posted.includes('close'), posted.join(','));
+  check('…and does not kill it before that can run', terminated === 0);
+  if (handlers.exit) handlers.exit();
+  const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.js'), 'utf8');
+  const sync = (main.match(/function syncGamepad\([\s\S]*?\n\}/) || [''])[0];
+  check('nothing bound: main closes the reader, not just pauses it',
+    /if \(!wanted\) \{[\s\S]*gamepad = null;[\s\S]*\.close\(\)/.test(sync));
+}
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exit(failed === 0 ? 0 : 1);

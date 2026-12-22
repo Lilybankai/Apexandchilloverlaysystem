@@ -202,6 +202,8 @@ function service(f, store, extra = {}) {
     onProfileLoaded: (ev) => h.notices.push(ev),
     log: (l) => h.logs.push(l),
     timing: { pushIntervalMs: 5, profileSaveMs: 40, killAfterMs: 200 },
+    // Never the real tasklist: LMU running on the test box would hold MyFFB.
+    isLmuRunning: async () => false,
     ...extra,
   });
   return h;

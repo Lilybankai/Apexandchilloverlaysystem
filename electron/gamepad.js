@@ -147,6 +147,9 @@ const OBJ_SIZE = 24;
 const FORMAT_SIZE = 32;
 const DEVINST_SIZE = 1100;
 const DEVCAPS_SIZE = 44;
+/** How long a closing worker gets to release its devices before it is killed. */
+const CLOSE_GRACE_MS = 2000;
+
 /** Poll period. ~125 Hz: fast enough that an encoder detent is never missed. */
 const POLL_MS = 8;
 
@@ -948,13 +951,31 @@ class GamepadReader {
       this.inline = null;
     }
     if (this.worker) {
-      try {
-        this.worker.postMessage({ cmd: 'close' });
-        this.worker.terminate();
-      } catch {
-        /* already gone */
-      }
+      // Let the worker release every device itself (Unacquire + Release, then
+      // it closes its own port and exits). Terminating at once, as this used
+      // to, killed the thread before that ran: the wheels stayed acquired
+      // until Apex quit. The kill is only the fallback for a worker stuck
+      // inside DirectInput.
+      const w = this.worker;
       this.worker = null;
+      try {
+        w.postMessage({ cmd: 'close' });
+        const kill = setTimeout(() => {
+          try {
+            w.terminate();
+          } catch {
+            /* already gone */
+          }
+        }, CLOSE_GRACE_MS);
+        kill.unref?.();
+        w.once('exit', () => clearTimeout(kill));
+      } catch {
+        try {
+          w.terminate();
+        } catch {
+          /* already gone */
+        }
+      }
     }
     for (const resolve of this.pending.values()) resolve();
     this.pending.clear();
