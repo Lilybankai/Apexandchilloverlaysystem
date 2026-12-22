@@ -530,64 +530,52 @@
 .standings__irchip[data-state="gain"] { color: var(--pos-gain); }
 .standings__irchip[data-state="loss"] { color: var(--pos-loss); }
 .standings__irchip[data-state="none"] { padding: 0; }
-/* iRacing: rating and projection as one white pill across the two cells
-   ("3.4k ▲26", owner's mock 2026-12-20). The value half and the change half
-   meet at the cell boundary (facing paddings zeroed), each a fixed minimum
-   width so every pill down the tower is the same size. RaceRoom (data-irpill
-   off) keeps the quiet text above. */
+/* iRacing: the iRating as a chip the same size and shape as the licence chip
+   in the driver cell (owner, 2026-12-22: "same spacing and size as the safety
+   rating boxes"), coloured by the rating (standings.js irTone). The projected
+   change beside it is plain text on the tower's own background, green / red
+   like the ± position column, "–" when unchanged — no white box. RaceRoom
+   (data-irpill off) keeps the quiet text above. */
 .standings__irval { display: inline; }
-/* Each half is top-aligned in a zero-height line, so both line boxes are
-   exactly the pill's height and the cells centre them identically: aligned on
-   "middle", the halves sat 1-2px apart (it is measured off each cell's font). */
-[data-irpill="on"] .standings__ir:not(.standings__head) { padding-right: 0; text-align: right; line-height: 0; }
-[data-irpill="on"] .standings__irdelta:not(.standings__head) { padding-left: 0; text-align: left; line-height: 0; }
-/* The two headings sit over their own halves rather than reading "IRIR±". */
+[data-irpill="on"] .standings__ir:not(.standings__head) { text-align: center; padding-left: 2px; padding-right: 2px; }
+[data-irpill="on"] .standings__irdelta:not(.standings__head) { text-align: center; padding-left: 0; }
 [data-irpill="on"] .standings__head.standings__ir,
 [data-irpill="on"] .standings__head.standings__irdelta { text-align: center; padding-left: 0; padding-right: 0; }
-[data-irpill="on"] .standings__irval,
-[data-irpill="on"] .standings__irchip {
-  display: inline-block;
+[data-irpill="on"] .standings__irval {
+  /* Every measure below is the licence chip's (.standings__lic). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--fs-label) * 3.8);
+  height: calc(var(--fs-body) * 1.2);
   box-sizing: border-box;
-  vertical-align: top;
-  height: calc(var(--fs-body) * 1.25);
-  line-height: calc(var(--fs-body) * 1.25);
-  background: #eef1f6;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+  border-radius: 3px;
+  background: var(--bg-control);
+  color: var(--text-secondary);
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
+  line-height: 1;
   text-shadow: none;
 }
-/* Both halves centre their figure, so "929" and "6.1k", "–" and "▲120" all
-   sit on the same axis down the tower whatever their width. */
-[data-irpill="on"] .standings__irval {
-  min-width: 3.3em;
-  padding: 0 0.35em;
-  border-radius: 3px 0 0 3px;
-  text-align: center;
-  color: #141821;
-}
-/* The rating's own colour (standings.js irTone): a sequential ramp from
-   grey-white through blue to violet, with a soft left-to-right sheen. */
+/* The rating's own colour: a sequential ramp from soft grey through blue to
+   violet, ink flipping to white on the darker fills. */
 [data-irpill="on"] .standings__irval[data-tone="on"] {
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.22)), var(--ir-tone);
+  background: var(--ir-tone);
   color: var(--ir-ink);
 }
 [data-irpill="on"] .standings__irchip {
-  min-width: 3em;
-  padding: 0 0.35em;
-  border-radius: 0 3px 3px 0;
+  min-width: 0;
   text-align: center;
-  color: #6b7280;
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: calc(var(--fs-body) * 1.2);
 }
-[data-irpill="on"] .standings__irchip[data-state="gain"] { color: #12923a; }
-[data-irpill="on"] .standings__irchip[data-state="loss"] { color: #d02a3a; }
-/* IR± switched off (or RaceRoom with no projection): the value half closes
-   its own pill, and the empty change half draws nothing. iRacing with no
-   projection shows "–" instead (standings.js), so its pill stays whole. */
-[data-irpill="on"] .standings__irchip[data-state="none"] { background: none; min-width: 0; padding: 0; }
-[data-irpill="on"] .standings__ir[data-solo="1"] .standings__irval,
-[data-irpill="on"][data-irdelta="off"] .standings__irval { border-radius: 3px; padding-right: 0.45em; }
+[data-irpill="on"] .standings__irchip[data-state="none"] { padding: 0; }
 [data-irpill="on"][data-irdelta="off"] .standings__ir { padding-right: 5px; }
 
 /* Strength of field, in the header bar beside the title (iRacing). */

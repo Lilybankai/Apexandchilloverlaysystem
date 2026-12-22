@@ -14,12 +14,13 @@ iRacing really reports.
 
 ### Added
 
-- **iRatings in the iRacing standings, coloured and always whole.** The
-  rating half of each iRating pill is coloured by the rating, from pale for
-  a new driver through blue to violet at the top of the field. In practice
-  and qualifying the pill keeps its change half and shows "–" (unchanged)
-  instead of a lone white box, and the figures are centred so they line up
-  down the tower.
+- **iRatings in the iRacing standings, easier to read.** Each driver's
+  iRating is a badge the same size and shape as the licence badge next to
+  their name, coloured by the rating: soft grey for a new driver, through
+  blue, to violet at the top of the field. The change it would make if the
+  race finished now sits beside it in green or red, on the standings' own
+  background, and shows "–" when there is no change (practice, qualifying),
+  so every row has the same layout.
 - **Buttons for the iRacing pit menu.** The four pit menu buttons you bind
   for Le Mans Ultimate (**Pit menu ▲ / ▼ / + / −** in Settings, Controls,
   Your buttons) now work the iRacing Pit panel too. Up and down move a

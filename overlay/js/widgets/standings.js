@@ -177,7 +177,9 @@
   var PIT_PX = 23;
   /** Widths, in px at the 12px base, of the data-driven columns. */
   var VE_PX = 42;
-  var IR_PX = 40;
+  // Wide enough for the iRating chip, which is the licence chip's size
+  // (11px × 3.8 at the base text) with a little air either side.
+  var IR_PX = 48;
   var IRD_PX = 42;
   /** REP alone, and REP with our row's projected change beside it. */
   var REP_PX = 30;
@@ -1630,15 +1632,15 @@
   }
 
   /**
-   * The value half's colour for an iRating: a sequential ramp, pale grey-white
+   * The value half's colour for an iRating: a sequential ramp, soft grey
    * for a new driver through blue to violet at the top of the field. One hue
    * family on purpose, so it never reads as a licence colour two cells left.
    * Ink flips to white once the fill is dark enough to need it.
    */
   var IR_TONES = [
-    [0, [233, 237, 243]],
-    [1500, [207, 230, 255]],
-    [2500, [127, 188, 255]],
+    [0, [176, 184, 197]],
+    [1500, [146, 192, 242]],
+    [2500, [104, 162, 250]],
     [3500, [74, 125, 255]],
     [5000, [122, 77, 255]],
     [7000, [192, 60, 240]],

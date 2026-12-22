@@ -1237,7 +1237,21 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   check('iRacing race: VE collapsed, IR and IR± open', attrs(ir) === 'off,on,on', attrs(ir));
   check('the iRating is written short, "1.2k"', irVal(ir)[0] === '1.2k', irVal(ir).slice(0, 3).join(' '));
   check('…the full figure on the tooltip', ir.withClass('standings__cell standings__ir')[0].title === 'iRating 1200');
-  check('the rating and its change are one pill', ir.rootEl().getAttribute('data-irpill') === 'on');
+  check('iRacing draws the rating as a chip', ir.rootEl().getAttribute('data-irpill') === 'on');
+  {
+    // The rating chip wears the licence chip's measures (owner, 2026-12-22),
+    // and the change beside it has no box of its own.
+    const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'overlay', 'css', 'overlay.css'), 'utf8').replace(/\r\n/g, '\n');
+    const rule = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+    const lic = rule('.standings__lic,\n.relative__lic');
+    const val = rule('[data-irpill="on"] .standings__irval');
+    const chg = rule('[data-irpill="on"] .standings__irchip');
+    const prop = (r, k) => ((r.match(new RegExp('\\n\\s*' + k + ':\\s*([^;]+);')) || [])[1] || '').trim();
+    for (const k of ['width', 'height', 'border-radius', 'font-size', 'font-weight', 'font-family']) {
+      check('the rating chip\'s ' + k + ' is the licence chip\'s', prop(val, k) !== '' && prop(val, k) === prop(lic, k), prop(val, k) + ' vs ' + prop(lic, k));
+    }
+    check('the change has no box: no background of its own', !/background/.test(chg) && !/#eef1f6/.test(css));
+  }
   const chips = ir.withClass('standings__irchip');
   const chipOf = (n) => chips[n];
   check('a gain reads "▲23", green',
