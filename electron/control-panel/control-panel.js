@@ -7857,13 +7857,12 @@
   }
 
   /*
-   * The Wheel, Peripherals and Practice tabs (with the Engineer tab's live
-   * practice coach switches) sat behind this same `followingBeta` gate until
-   * stable 1.3.27 (Carl, 2026-12-17). They are simply visible now — their
-   * markup no longer carries `hidden`, and the sims each one has are its
-   * `data-sims` (Wheel: LMU; Practice: LMU and RaceRoom) — so there is no
-   * applyWheelTabVisibility / applyPeripheralsTabVisibility /
-   * applyPracticeTabVisibility any more. Fuel deliberately stays gated.
+   * The Practice tab (with the Engineer tab's live practice coach switches)
+   * sat behind this same `followingBeta` gate until stable 1.3.27 (Carl,
+   * 2026-12-17). It is simply visible now — its markup no longer carries
+   * `hidden`, and its sims are its `data-sims` (LMU and RaceRoom) — so there
+   * is no applyPracticeTabVisibility any more. Fuel deliberately stays gated.
+   * (The Wheel force-feedback tab was removed outright in 1.3.33.)
    */
 
   /* ---- Race / Training mode ---------------------------------------------
@@ -8268,11 +8267,6 @@
       if (target === 'vr') void vrGallery.shown();
       else vrGallery.left();
     }
-    // The Wheel tab listens to MyFFB's 10 Hz status only while it is open.
-    // Optional-chained: wheel-panel.js loads after this file, and on the launch
-    // that opens straight onto Wheel it calls shown() itself.
-    if (target === 'wheel') window.apexWheel?.shown();
-    else window.apexWheel?.hidden();
     // Same for the Peripherals tab (peripherals-panel.js loads after this file).
     if (target === 'peripherals') window.apexPeripherals?.shown();
     else window.apexPeripherals?.hidden();

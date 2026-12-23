@@ -416,7 +416,7 @@ function fakeBridge(state, profile, shakers, pedals) {
     check('default settings carry peripherals', /peripherals: peripherals\.normalizeSettings\(null\)/.test(main));
     check('loadSettings keeps peripherals', /peripherals: peripherals\.normalizeSettings\(stored\.peripherals\)/.test(main));
     check('saveSettings re-syncs the gate', /peripheralsService\.sync\(settings\)/.test(main));
-    check('auth/billing pushes re-sync the gate', /function syncWheelGate\(\)[\s\S]{0,300}peripheralsService\.sync\(\)/.test(main));
+    check('auth/billing pushes re-sync the gate', /function syncAccountGates\(\)[\s\S]{0,300}peripheralsService\.sync\(\)/.test(main));
     check('gate = beta channel + signed in + entitled', /const peripheralsService = [\s\S]{0,300}allowed: \(settings\) =>\s*peripheralsOnThisChannel\([\s\S]{0,120}signedIn &&\s*billingService\.entitledNow\(\)/.test(main));
     check('haptics: the same gate', /createShakerService\([\s\S]{0,1600}allowed: \(settings\) =>\s*peripheralsOnThisChannel\(/.test(main));
     check('server start hands over the WS port', /connectStatusFeed\(config\.httpPort, config\.wsPath\);[\s\S]{0,300}peripheralsService\.setTelemetryPort\(config\.httpPort, config\.wsPath\)/.test(main));
@@ -424,7 +424,7 @@ function fakeBridge(state, profile, shakers, pedals) {
     check('IPC + quit hold registered', /peripheralsService\.registerIpc\(ipcMain\)/.test(main) && /peripheralsService\.installQuitHooks\(app\)/.test(main));
     check('rail button hidden, no data-sims', /<button class="tab" type="button" data-tab="peripherals" hidden>/.test(html));
     check('Beta chip on the page title', /Peripherals <span class="chip"[^>]*>Beta/.test(html));
-    check('scripts load in order after wheel', /wheel-panel\.js"><\/script>[\s\S]{0,300}peripherals-logic\.js"><\/script>\s*<script src="\.\.\/peripherals\/shakerEngine\.js"><\/script>\s*<script src="\.\.\/peripherals\/pedalEngine\.js"><\/script>\s*<script src="peripherals-panel\.js">/.test(html));
+    check('scripts load in order', /peripherals-logic\.js"><\/script>\s*<script src="\.\.\/peripherals\/shakerEngine\.js"><\/script>\s*<script src="\.\.\/peripherals\/pedalEngine\.js"><\/script>\s*<script src="peripherals-panel\.js">/.test(html));
     check('both haptic services built', /const hapticServices = \[shakerService, pedalService\]/.test(main) && /createHapticService\('shakers'\)/.test(main) && /createHapticService\('pedals'\)/.test(main));
     check('haptic services wired: settings, telemetry, IPC, closed with the main window', /for \(const h of hapticServices\) h\.sync\(settings\)/.test(main) && /for \(const h of hapticServices\) h\.setTelemetryPort\(config\.httpPort, config\.wsPath\)/.test(main) && /for \(const h of hapticServices\) h\.setTelemetryPort\(null\)/.test(main) && /for \(const h of hapticServices\) h\.registerIpc\(ipcMain\)/.test(main) && /mainWindow\.on\('closed'[\s\S]{0,600}for \(const h of hapticServices\) \{ try \{ h\.close\(\)/.test(main));
     check('pedals window loads the synth as the pedal rig', /loadFile\(path\.join\(__dirname, 'shakers', 'shakers\.html'\), pedals \? \{ query: \{ rig: 'pedals' \} \}/.test(main));
