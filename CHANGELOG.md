@@ -5,6 +5,20 @@
      app until it is renamed.
 -->
 
+## 1.3.33 — 2026-12-23
+
+Apex no longer does force feedback.
+
+### Removed
+
+- **The Wheel tab is gone.** Apex no longer runs MyFFB and never touches your
+  wheel's force feedback, so force feedback comes only from the game (set it
+  in LMU's own Controls screen) or your wheelbase's own software. If you used
+  the Wheel tab, set your wheel up in LMU again: point steering back at your
+  real wheel rather than vJoy, and turn LMU's force feedback back on.
+  Binding wheel buttons to Apex actions (push-to-talk, MFD pages, the pit
+  menu) is unchanged.
+
 ## 1.3.32 — 2026-12-22
 
 The in-game standings fit inside their box again.
