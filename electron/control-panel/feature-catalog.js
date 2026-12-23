@@ -54,9 +54,9 @@
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'engineer', label: 'Race Engineer' },
     { id: 'setups', label: 'Setups' },
-    // Wheel, Training and Practice: beta-gated until stable 1.3.27.
+    // Training and Practice: beta-gated until stable 1.3.27.
     // Peripherals: on stable in 1.3.27 only, beta-gated again from 1.3.28.
-    { id: 'wheel', label: 'Wheel (force feedback, LMU)' },
+    // (The Wheel force-feedback tab was removed in 1.3.33.)
     { id: 'peripherals', label: 'Peripherals (lights, shakers, pedals)', gated: 'beta' },
     { id: 'fuel', label: 'Fuel & Strategy', gated: 'beta' },
     { id: 'training', label: 'Training (Ghost HUD)' },
@@ -125,10 +125,6 @@
     { slug: 'action:overlay.refresh', tab: 'overlays', label: 'Refreshed a frozen in-game layer' },
     { slug: 'action:overlay.vr', tab: 'vr', label: 'Turned the VR headset panel on' },
     { slug: 'action:vr.mfd', tab: 'vr', label: 'Summoned the MFD in the headset' },
-    { slug: 'action:wheel.on', tab: 'wheel', label: 'Switched wheel force feedback on' },
-    { slug: 'action:wheel.calibrate', tab: 'wheel', label: 'Calibrated the wheel direction' },
-    { slug: 'action:wheel.profile.save', tab: 'wheel', label: 'Saved a wheel profile' },
-    { slug: 'action:wheel.profile.use', tab: 'wheel', label: 'Picked a wheel profile' },
     { slug: 'action:peripherals.on', tab: 'peripherals', label: 'Switched wheel lights on' },
     { slug: 'action:peripherals.edit', tab: 'peripherals', label: 'Edited the wheel light profile' },
     { slug: 'action:peripherals.preview', tab: 'peripherals', label: 'Previewed lights on the wheel' },

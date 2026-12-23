@@ -205,7 +205,6 @@ check('Discord: the channel summary names offered sims only', /shownSimsOf\(ch\)
 
 // ── 5. The opened features ──────────────────────────────────────────────────
 console.log('\n5) Opened to stable');
-check('Wheel tab: visible, LMU only', /<button class="tab" type="button" data-tab="wheel" data-sims="lmu">/.test(HTML) && /data-view="wheel" data-sims="lmu"/.test(HTML));
 check('Practice tab: visible in the coaching sims', /<button class="tab" type="button" data-tab="practice" data-sims="lmu r3e">/.test(HTML));
 check('Race/Training switch: not hidden, Training not disabled', /<div class="seg" id="mode-seg" data-sims="lmu r3e"\s*\n/.test(HTML) && /data-mode="training">/.test(HTML) && !/data-mode="training" disabled/.test(HTML));
 check('footer mode text: not hidden', /foot__mode foot__hide-sm" data-sims="lmu r3e">/.test(HTML));
@@ -222,7 +221,7 @@ check('Review lap coach: a stable driver gets it', COACH.allowed({ followingBeta
 check('Review fair chips: no channel check', /const fair = window\.FairChips \?/.test(read('electron', 'control-panel', 'review-panel.js')));
 const CAT = require('../electron/control-panel/feature-catalog.js');
 const tab = (id) => CAT.TABS.find((t) => t.id === id) || {};
-for (const id of ['wheel', 'training', 'practice']) check(`catalog: tab ${id} not gated`, !tab(id).gated);
+for (const id of ['training', 'practice']) check(`catalog: tab ${id} not gated`, !tab(id).gated);
 check('catalog: Fuel still gated beta', tab('fuel').gated === 'beta');
 check('catalog: iRacing\'s board gated beta, with its actions', tab('iracingboard').gated === 'beta' &&
   CAT.ACTIONS.filter((x) => x.tab === 'iracingboard').every((x) => x.gated === 'beta'));
@@ -230,8 +229,6 @@ for (const slug of ['action:review.coach', 'action:review.showme']) {
   const a = CAT.ACTIONS.find((x) => x.slug === slug) || {};
   check(`catalog: ${slug} not gated, no "(beta)"`, !a.gated && !/beta/i.test(a.label || ''));
 }
-const WHEEL = require('../electron/wheel.js');
-check('Wheel (MyFFB) allowed on a stable 1.3.27', WHEEL.wheelOnThisChannel({ updateChannel: 'stable' }, '1.3.27') === true);
 
 // ── 5b. Peripherals: back to beta (Carl, 2026-12-18) ─────────────────────────
 console.log('\n5b) Peripherals beta-only again');
@@ -243,7 +240,6 @@ check('catalog: Peripherals gated beta', tab('peripherals').gated === 'beta');
 check('main: peripheralsOnThisChannel is the beta rule', /function peripheralsOnThisChannel\(settings\) \{[\s\S]{0,200}overlayOnThisChannel\(settings, \{ gated: 'beta' \}\)/.test(MAIN));
 check('main: lights, shakers and pedals all check the channel, sign-in and membership',
   (MAIN.match(/allowed: \(settings\) =>\s*peripheralsOnThisChannel\(settings \|\| loadSettings\(\)\) &&\s*authService\.stateForUi\(\)\.signedIn &&\s*billingService\.entitledNow\(\)/g) || []).length === 2);
-check('Wheel (MyFFB) keeps no channel gate', /const wheelService[\s\S]{0,600}allowed: \(\) => authService\.stateForUi\(\)\.signedIn && billingService\.entitledNow\(\)/.test(MAIN));
 check('Peripherals unavailable text names beta', /beta channel/.test(require('../electron/control-panel/peripherals-logic.js').statusView({ available: false }).unavailable));
 
 // ── 6. Beta unchanged ──────────────────────────────────────────────────────

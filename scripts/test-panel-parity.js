@@ -324,23 +324,7 @@ const PANEL_CONTRACT = {
   'ig-hotkey': 'button',
   'ig-hotkey-clear': 'button',
 
-  // Wheel tab (beta, docs/wheel-contract.md §7). Contracted because the tab is
-  // hidden off the beta channel, so a lost control looks exactly like the tab
-  // correctly staying away — and these are the ones that start MyFFB, pick
-  // the wheel and calibrate it, without which no force reaches the rim.
-  'wh-toggle': 'input:checkbox',
-  'wh-retry': 'button',
-  'wh-wheel-select': 'select',
-  'wh-calibrate': 'button',
-  'wh-rotation': 'input:range',
-  'wh-forget': 'button',
-  'wh-test-pulse': 'button',
-  'wh-record': 'button',
-  'wh-feel-grid': 'div',
-  'wh-real-grid': 'div',
-  'wh-adv-grid': 'div',
-
-  // Peripherals tab (beta). Contracted for the same reason as Wheel: hidden
+  // Peripherals tab (beta). Contracted because it is hidden
   // off beta, so a lost control looks like the tab correctly staying away.
   'pr-toggle': 'input:checkbox',
   'pr-rescan': 'button',
@@ -1162,12 +1146,7 @@ verifyPage({
     'schedule-panel.js',
     // Team tab header ▸ Relay source (THE-34). Desktop only — not in the web build.
     'relay-source.js',
-    // The Wheel tab. Its slider rows are built by class, so only the frame's
-    // ids are looked up; wheel-logic.js is pure and touches no DOM, but is
-    // scanned anyway — free, and it keeps hex literals out of both.
-    'wheel-panel.js',
-    'wheel-logic.js',
-    // The Peripherals tab (wheel RPM lights). Same shape as Wheel.
+    // The Peripherals tab (wheel RPM lights).
     'peripherals-panel.js',
     'peripherals-logic.js',
   ],

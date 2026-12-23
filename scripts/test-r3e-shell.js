@@ -290,14 +290,7 @@ rt.setClassSource('lmu');
 check('back on LMU, P1 is Hypercar again', rt.classAbbrev('P1') === 'HY');
 
 // ── 8. Wheel, engineer bindings, track-limits wording ───────────────────────
-console.log('\nWheel tab, engineer bindings, track limits');
-const W = require('../electron/control-panel/wheel-logic.js');
-check('MyFFB: LMU only (iRacing removed in 1.3.27)', W.ffbSim('lmu') && !W.ffbSim('iracing'));
-check('MyFFB: not RaceRoom', !W.ffbSim('r3e'));
-check('MyFFB: absent sim is LMU', W.ffbSim(undefined));
-check('the Wheel tab names RaceRoom when it is not available', /RaceRoom's own force feedback/.test(W.ffbUnavailableText('r3e')));
-const wheelPanel = read('electron', 'control-panel', 'wheel-panel.js');
-check('the Wheel tab shows the notice instead of its body', /!L\.ffbSim\(panelSim\(\)\)/.test(wheelPanel));
+console.log('\nEngineer bindings, track limits');
 
 const { createActions } = require('../electron/actions.js');
 const acts = createActions({ engineerAsk: async () => ({}), engineerSpeak: async () => ({}) }).list();

@@ -246,43 +246,6 @@ contextBridge.exposeInMainWorld('apex', {
     return () => ipcRenderer.removeListener('wheel:devices-changed', listener);
   },
 
-  /* ---- Wheel tab: MyFFB force feedback (beta) ----
-   *
-   * MyFFB.exe runs as a hidden child of the main process (electron/wheel.js);
-   * the contract is docs/wheel-contract.md section 6. Not to be confused with
-   * the wheel BUTTON bindings above, which are Apex's own DirectInput reader.
-   */
-  wheel: {
-    /** `{ available, enabled, state, hello, settings, status, wheels, lastError }`. */
-    getState: () => ipcRenderer.invoke('wheel:getState'),
-    /** Persist the Wheel switch and start/stop MyFFB. Resolves to the state. */
-    setEnabled: (on) => ipcRenderer.invoke('wheel:setEnabled', on),
-    takeOverNow: () => ipcRenderer.invoke('wheel:takeOverNow'),
-    /** Change one MyFFB setting (contract section 4). Rejects a bad key/value. */
-    set: (key, value) => ipcRenderer.invoke('wheel:set', key, value),
-    /** calibrate | testPulse | forgetCar | record {seconds} | listWheels | reconnect | enable {on}. */
-    command: (name, args) => ipcRenderer.invoke('wheel:command', name, args),
-    /**
-     * LMU's controller binds, read-only (direct input.json, summarised):
-     * `{ found, devices: [{ key, name, product, ffb, strength, vjoy }], steer: { left, right } }`.
-     */
-    lmuControls: () => ipcRenderer.invoke('wheel:lmuControls'),
-    /**
-     * Named profiles (electron/wheel-profiles.js). Each resolves to the full
-     * state; `state.profiles` lists them (no values) with the one in use.
-     */
-    profileSave: (spec) => ipcRenderer.invoke('wheel:profileSave', spec),
-    profileUse: (id) => ipcRenderer.invoke('wheel:profileUse', id),
-    profileRelease: () => ipcRenderer.invoke('wheel:profileRelease'),
-    profileUpdate: (id, patch) => ipcRenderer.invoke('wheel:profileUpdate', id, patch),
-    profileDelete: (id) => ipcRenderer.invoke('wheel:profileDelete', id),
-    /** Full state on every change (at most 10 Hz). Returns an unsubscribe function. */
-    onState: (callback) => {
-      const listener = (_evt, payload) => callback(payload);
-      ipcRenderer.on('wheel:state', listener);
-      return () => ipcRenderer.removeListener('wheel:state', listener);
-    },
-  },
   /* ---- Peripherals tab: wheel RPM lights (beta) ----
    *
    * electron/peripherals/service.js; the hardware + the 30 Hz light loop run

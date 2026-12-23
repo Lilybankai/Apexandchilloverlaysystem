@@ -78,8 +78,6 @@ const { normalizeVr, mergeVr, vrForSim } = require('./vr/placement');
 const { watchingAnotherCar, scoresReferencePace, engineerSim } = require('./sim-gates');
 // The sims list and display names, shared with the panel (window.APEX_SIMS).
 const SIM_FACTS = require('./control-panel/sims.js');
-// The Wheel tab's force feedback (LMU only): MyFFB.exe as a child process.
-const wheelFfb = require('./wheel');
 // The Peripherals tab (beta): wheel RPM lights driven live by Apex, with Pit
 // House closed. Hardware + the 30 Hz light loop live in a worker thread.
 const peripherals = require('./peripherals/service');
@@ -728,10 +726,6 @@ function defaultSettings() {
     // costs nothing until switched on. Each widget has its own switch and
     // placement (Phase 2: one panel per widget).
     vr: normalizeVr({}),
-    // The Wheel tab (LMU only): whether Apex runs MyFFB. Only the switch lives
-    // here; every FFB setting is MyFFB's own, in <userData>\wheel\myffb.ini.
-    // See electron/wheel.js and docs/wheel-contract.md.
-    wheel: { enabled: false },
     // The Peripherals tab: on/off + the light profile. See
     // electron/peripherals/ (service.js, ledEngine.js).
     peripherals: peripherals.normalizeSettings(null),
@@ -1270,7 +1264,6 @@ function loadSettings() {
     trainingOverlays,
     trainingLayout,
     vr: normalizeVr(stored.vr),
-    wheel: wheelFfb.normalizeWheel(stored.wheel),
     peripherals: peripherals.normalizeSettings(stored.peripherals),
     shakers: shakerEngine.normalizeSettings(stored.shakers),
     pedals: pedalEngine.normalizeSettings(stored.pedals),
@@ -1547,15 +1540,6 @@ function saveSettings(settings) {
   // Every path that changes an overlay's on/off state ends here, so this is
   // the one place the day's enabled set has to be restated.
   reportEnabledOverlays(settings);
-  // So does every change to the Wheel switch or the update channel: MyFFB
-  // starts or stops to match. Cheap and idempotent. Fenced, because a
-  // settings save must never fail on it (and one can run before the service
-  // below is initialised — arm() reads the settings itself).
-  try {
-    wheelService.sync(settings);
-  } catch {
-    /* not up yet */
-  }
   // Same for the Peripherals tab's channel gate. Fenced the same way.
   try {
     peripheralsService.sync(settings);
@@ -2411,7 +2395,7 @@ function pushAuth() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('auth:changed', authStateForUi());
   }
-  syncWheelGate();
+  syncAccountGates();
 }
 
 /** Push the entitlement snapshot so the Settings card tracks billing changes. */
@@ -2419,20 +2403,15 @@ function pushBilling(snap) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('billing:changed', snap);
   }
-  syncWheelGate();
+  syncAccountGates();
 }
 
 /**
- * Sign-in or entitlement changed: MyFFB starts or stops with the gate (the
- * service re-reads `allowed`). Fenced: these pushes can run before the
- * service exists, and must never fail on it.
+ * Sign-in or entitlement changed: the Peripherals services start or stop with
+ * the gate (each re-reads `allowed`). Fenced: these pushes can run before the
+ * services exist, and must never fail on them.
  */
-function syncWheelGate() {
-  try {
-    wheelService.sync(loadSettings());
-  } catch {
-    /* not up yet */
-  }
+function syncAccountGates() {
   try {
     peripheralsService.sync();
     for (const h of hapticServices) h.sync(loadSettings());
@@ -3489,48 +3468,6 @@ function createHapticService(rig) {
 const shakerService = createHapticService('shakers');
 const pedalService = createHapticService('pedals');
 const hapticServices = [shakerService, pedalService];
-
-/**
- * The Wheel tab's MyFFB child process: LMU only, every channel since stable
- * 1.3.27, signed in + entitled, and switched by `wheel.enabled`; kept in step
- * by saveSettings. Spawning, the NDJSON pipe, restarts, the LMU-only guard
- * and the IPC all live in electron/wheel.js.
- */
-const wheelService = wheelFfb.createWheelService({
-  app,
-  loadSettings,
-  saveSettings,
-  resourcesPath: process.resourcesPath,
-  // Same gate as the panel and the overlay server: signed in and entitled.
-  // Re-checked on every auth/billing push (pushAuth, pushBilling).
-  allowed: () => authService.stateForUi().signedIn && billingService.entitledNow(),
-  log: (line) => console.log(line),
-  // Already throttled to 10 Hz by the service.
-  onState: (state) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('wheel:state', state);
-  },
-  // A game started and its wheel profile went on: say so where the driver
-  // is looking. A profile picked by hand in the tab needs no notice.
-  onProfileLoaded: ({ name, game, auto }) => {
-    if (!auto) return;
-    const where = game === 'iracing' ? 'iRacing' : game === 'lmu' ? 'LMU' : '';
-    sendIngameNotice({ kind: 'ok', text: `Wheel profile: ${name}${where ? ` (${where})` : ''}`, dwellMs: 6000 });
-  },
-  // Where LMU's player folder is, for the read-only check of its controller
-  // binds (direct input.json). The same finder as the setups and keybinds, so
-  // the Game folder override applies. The Steam roots are primed first, once:
-  // a cold finder would otherwise spawn reg.exe synchronously on this thread
-  // (the 2026-09-19 stall).
-  lmuPlayerDir: async () => {
-    const mod = require(path.join(__dirname, '..', 'dist', 'server', 'lmuKeybinds.js'));
-    if (!wheelSteamPrimed && typeof mod.primeSteamRoots === 'function') {
-      await mod.primeSteamRoots();
-      wheelSteamPrimed = true;
-    }
-    return typeof mod.findLmuPlayerDir === 'function' ? mod.findLmuPlayerDir() : null;
-  },
-});
-let wheelSteamPrimed = false;
 
 /** Start, retarget or stop the headset panel to match settings + server. */
 function syncVr(settings) {
@@ -8995,9 +8932,6 @@ app.whenReady().then(async () => {
     onChange: pushBilling,
   });
   registerIpc();
-  wheelService.registerIpc(ipcMain);
-  // Holds the quit (bounded, 2 s) until MyFFB has exited — see wheel.js.
-  wheelService.installQuitHooks(app);
   peripheralsService.registerIpc(ipcMain);
   // Holds the quit (bounded, 0.8 s) until the wheel's own light mode is back.
   peripheralsService.installQuitHooks(app);
@@ -9122,9 +9056,6 @@ app.whenReady().then(async () => {
   pruneRemovedBindings();
   applyBindings(loadSettings());
   syncGamepad();
-  // Starts MyFFB if the Wheel switch is on (and the account may). Never blocks: the spawn returns at once, and all device work is
-  // MyFFB's.
-  wheelService.arm(loadSettings());
   // Starts the Peripherals worker if the account may use it.
   peripheralsService.sync();
   for (const h of hapticServices) h.sync(loadSettings());
