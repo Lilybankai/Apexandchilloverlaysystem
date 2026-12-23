@@ -5,36 +5,34 @@
      app until it is renamed.
 -->
 
-## 1.3.33-beta.2 — 2026-12-22
+## 1.3.34-beta.1 — 2026-12-23
 
-The iRating badges in the iRacing standings line up with the licence badges.
+Everything in 1.3.33 (the Wheel tab and force feedback removed), plus clearer
+iRatings in the iRacing standings and the iRacing pit work from
+1.3.31-beta.1: buttons for the pit menu, a view of the stop while you are in
+the stall, and a Damage widget that only shows what iRacing really reports.
 
-### Changed
+### Removed
 
-- **iRating badges match the safety-rating badges.** Each iRating badge is
-  now the same size as the safety-rating part of the licence badge beside
-  the driver's name, with the same space around the number, and sits on the
-  same line, so the two read as a pair.
-- **One colour per iRating step.** The badge colour moves in steps of 100,
-  the same as the number on it: every 1.2k is the same colour and 1.3k is
-  the next shade up.
-
-## 1.3.33-beta.1 — 2026-12-22
-
-Everything in 1.3.32, plus clearer iRatings in the iRacing standings and the
-iRacing pit work from 1.3.31-beta.1: buttons for the pit menu, a view of the
-stop while you are in the stall, and a Damage widget that only shows what
-iRacing really reports.
+- **The Wheel tab is gone.** Apex no longer runs MyFFB and never touches your
+  wheel's force feedback, so force feedback comes only from the game (set it
+  in LMU's own Controls screen) or your wheelbase's own software. If you used
+  the Wheel tab, set your wheel up in LMU again: point steering back at your
+  real wheel rather than vJoy, and turn LMU's force feedback back on.
+  Binding wheel buttons to Apex actions (push-to-talk, MFD pages, the pit
+  menu) is unchanged.
 
 ### Added
 
 - **iRatings in the iRacing standings, easier to read.** Each driver's
-  iRating is a badge the same size and shape as the licence badge next to
-  their name, coloured by the rating: soft grey for a new driver, through
-  blue, to violet at the top of the field. The change it would make if the
-  race finished now sits beside it in green or red, on the standings' own
-  background, and shows "–" when there is no change (practice, qualifying),
-  so every row has the same layout.
+  iRating is a badge the same size as the safety-rating part of the licence
+  badge beside their name, with the same space around the number, so the
+  two read as a pair. Its colour shows the rating, in steps of 100 to match
+  the number: soft grey for a new driver, through blue, to violet at the top
+  of the field. The change it would make if the race finished now sits
+  beside it in green or red, on the standings' own background, and shows
+  "–" when there is no change (practice, qualifying), so every row has the
+  same layout.
 - **Buttons for the iRacing pit menu.** The four pit menu buttons you bind
   for Le Mans Ultimate (**Pit menu ▲ / ▼ / + / −** in Settings, Controls,
   Your buttons) now work the iRacing Pit panel too. Up and down move a
@@ -56,6 +54,20 @@ iRacing really reports.
   iRacing (Le Mans Ultimate and RaceRoom keep them). A heavy hit now shows
   on the widget straight away even when iRacing has not asked for a repair,
   and the required and optional repair times each get their own line.
+
+## 1.3.33 — 2026-12-23
+
+Apex no longer does force feedback.
+
+### Removed
+
+- **The Wheel tab is gone.** Apex no longer runs MyFFB and never touches your
+  wheel's force feedback, so force feedback comes only from the game (set it
+  in LMU's own Controls screen) or your wheelbase's own software. If you used
+  the Wheel tab, set your wheel up in LMU again: point steering back at your
+  real wheel rather than vJoy, and turn LMU's force feedback back on.
+  Binding wheel buttons to Apex actions (push-to-talk, MFD pages, the pit
+  menu) is unchanged.
 
 ## 1.3.32 — 2026-12-22
 
