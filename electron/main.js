@@ -74,8 +74,6 @@ const { migrateTrainingSettings } = require('./trainingSettings');
 const { VrOverlay } = require('./vr');
 const { normalizeVr, mergeVr, vrForSim } = require('./vr/placement');
 const { watchingAnotherCar, scoresReferencePace } = require('./sim-gates');
-// The Wheel tab's force feedback: MyFFB.exe as a child process (beta).
-const wheelFfb = require('./wheel');
 /**
  * Never let Windows' occlusion tracking decide the in-game layer is hidden.
  *
@@ -589,10 +587,6 @@ function defaultSettings() {
     // costs nothing until switched on. Each widget has its own switch and
     // placement (Phase 2: one panel per widget).
     vr: normalizeVr({}),
-    // The Wheel tab (beta): whether Apex runs MyFFB. Only the switch lives
-    // here; every FFB setting is MyFFB's own, in <userData>\wheel\myffb.ini.
-    // See electron/wheel.js and docs/wheel-contract.md.
-    wheel: { enabled: false },
     // The voice race engineer (push-to-talk questions answered from telemetry).
     // Off until the operator downloads a voice and flips the switch — the
     // feature spawns three helper processes, so it must be a choice.
@@ -1060,7 +1054,6 @@ function loadSettings() {
     trainingOverlays,
     trainingLayout,
     vr: normalizeVr(stored.vr),
-    wheel: wheelFfb.normalizeWheel(stored.wheel),
     engineerEnabled:
       typeof stored.engineerEnabled === 'boolean' ? stored.engineerEnabled : defaults.engineerEnabled,
     engineerVoice:
@@ -1256,15 +1249,6 @@ function saveSettings(settings) {
   // Every path that changes an overlay's on/off state ends here, so this is
   // the one place the day's enabled set has to be restated.
   reportEnabledOverlays(settings);
-  // So does every change to the Wheel switch or the update channel: MyFFB
-  // starts or stops to match. Cheap and idempotent. Fenced, because a
-  // settings save must never fail on it (and one can run before the service
-  // below is initialised — arm() reads the settings itself).
-  try {
-    wheelService.sync(settings);
-  } catch {
-    /* not up yet */
-  }
 }
 
 /**
@@ -2089,27 +2073,12 @@ function pushAuth() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('auth:changed', authStateForUi());
   }
-  syncWheelGate();
 }
 
 /** Push the entitlement snapshot so the Settings card tracks billing changes. */
 function pushBilling(snap) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('billing:changed', snap);
-  }
-  syncWheelGate();
-}
-
-/**
- * Sign-in or entitlement changed: MyFFB starts or stops with the gate (the
- * service re-reads `allowed`). Fenced: these pushes can run before the
- * service exists, and must never fail on it.
- */
-function syncWheelGate() {
-  try {
-    wheelService.sync(loadSettings());
-  } catch {
-    /* not up yet */
   }
 }
 
@@ -3011,48 +2980,6 @@ const vrOverlay = new VrOverlay({
   onChange: () => pushStatus(),
   log: (line) => console.log(line),
 });
-
-/**
- * The Wheel tab's MyFFB child process. Gated on the beta channel (or a
- * beta build: wheelFfb.wheelOnThisChannel) and by `wheel.enabled`, and kept in
- * step by saveSettings. Spawning, the NDJSON pipe, restarts and the IPC all
- * live in electron/wheel.js.
- */
-const wheelService = wheelFfb.createWheelService({
-  app,
-  loadSettings,
-  saveSettings,
-  resourcesPath: process.resourcesPath,
-  // Same gate as the panel and the overlay server: signed in and entitled.
-  // Re-checked on every auth/billing push (pushAuth, pushBilling).
-  allowed: () => authService.stateForUi().signedIn && billingService.entitledNow(),
-  log: (line) => console.log(line),
-  // Already throttled to 10 Hz by the service.
-  onState: (state) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('wheel:state', state);
-  },
-  // A game started and its wheel profile went on: say so where the driver
-  // is looking. A profile picked by hand in the tab needs no notice.
-  onProfileLoaded: ({ name, game, auto }) => {
-    if (!auto) return;
-    const where = game === 'iracing' ? 'iRacing' : game === 'lmu' ? 'LMU' : '';
-    sendIngameNotice({ kind: 'ok', text: `Wheel profile: ${name}${where ? ` (${where})` : ''}`, dwellMs: 6000 });
-  },
-  // Where LMU's player folder is, for the read-only check of its controller
-  // binds (direct input.json). The same finder as the setups and keybinds, so
-  // the Game folder override applies. The Steam roots are primed first, once:
-  // a cold finder would otherwise spawn reg.exe synchronously on this thread
-  // (the 2026-09-19 stall).
-  lmuPlayerDir: async () => {
-    const mod = require(path.join(__dirname, '..', 'dist', 'server', 'lmuKeybinds.js'));
-    if (!wheelSteamPrimed && typeof mod.primeSteamRoots === 'function') {
-      await mod.primeSteamRoots();
-      wheelSteamPrimed = true;
-    }
-    return typeof mod.findLmuPlayerDir === 'function' ? mod.findLmuPlayerDir() : null;
-  },
-});
-let wheelSteamPrimed = false;
 
 /** Start, retarget or stop the headset panel to match settings + server. */
 function syncVr(settings) {
@@ -8251,9 +8178,6 @@ app.whenReady().then(async () => {
     onChange: pushBilling,
   });
   registerIpc();
-  wheelService.registerIpc(ipcMain);
-  // Holds the quit (bounded, 2 s) until MyFFB has exited — see wheel.js.
-  wheelService.installQuitHooks(app);
   // Needs the app ready — screen is unusable before it.
   watchDisplays();
 
@@ -8361,10 +8285,6 @@ app.whenReady().then(async () => {
   pruneRemovedBindings();
   applyBindings(loadSettings());
   syncGamepad();
-  // Starts MyFFB if the Wheel switch is on and this install is on the beta
-  // channel. Never blocks: the spawn returns at once, and all device work is
-  // MyFFB's.
-  wheelService.arm(loadSettings());
   // Auto-start the server so overlays are live as soon as the app opens — but
   // only for an account the cache says may use the app: the overlays are
   // served over HTTP to OBS, so an unentitled install must not get them by
