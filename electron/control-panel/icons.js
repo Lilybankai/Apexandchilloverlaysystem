@@ -156,7 +156,7 @@
     // nothing in this set reads as a headset at 15px.
     'vr-headset':
       '<path d="M4 7h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-4l-2-2.5h-4L8 17H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="8" cy="11.5" r="1.6"/><circle cx="16" cy="11.5" r="1.6"/>',
-    // Wheel tab (force feedback): a rim, a hub and three spokes. Drawn here —
+    // A steering wheel: a rim, a hub and three spokes. Drawn here —
     // Lucide has no steering wheel, and its `ship-wheel` reads as a helm.
     'steering-wheel':
       '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M12 14v8"/><path d="M10 12.5 2.3 10"/><path d="m14 12.5 7.7-2.5"/>',
