@@ -5,6 +5,15 @@
      app until it is renamed.
 -->
 
+## Unreleased
+
+### Fixed
+
+- **Speed, revs, tyres and fuel no longer freeze when someone leaves the
+  session (Le Mans Ultimate).** When a car left, Apex could keep reading an old
+  copy of yours that the game leaves behind, so everything about your own car
+  stopped while the gaps carried on. It now always follows the live car.
+
 ## 1.3.34-beta.1 — 2026-12-23
 
 Everything in 1.3.33 (the Wheel tab and force feedback removed), plus clearer
