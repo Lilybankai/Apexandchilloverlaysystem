@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="engineer-panel.css" />
   <link rel="stylesheet" href="schedule-panel.css" />
   <link rel="stylesheet" href="peripherals-panel.css" />
+  <link rel="stylesheet" href="dash-panel.css" />
   <!-- Training ▸ Chase picker (training-reference.js). -->
   <link rel="stylesheet" href="training-reference.css" />
   <!-- Get started checklist. Last, because its arrival flash ([data-pulse])
@@ -210,6 +211,11 @@
            so no data-sims. -->
       <button class="tab" type="button" data-tab="peripherals" hidden>
         <svg class="icon"><use href="#i-shift-lights" /></svg><span class="tab__label">Peripherals</span>
+      </button>
+      <!-- The full-screen dash (electron/dash/). Beta, or an account with a
+           registered hardware dash: dash-panel.js shows it when main says so. -->
+      <button class="tab" type="button" data-tab="dash" hidden>
+        <svg class="icon"><use href="#i-gauge" /></svg><span class="tab__label">Dash</span>
       </button>
       <!-- Beta-channel feature for now: hidden until the update state says the
            user follows beta (control-panel.js applyFuelTabVisibility). Hidden
@@ -1027,6 +1033,55 @@
     <!-- =========================== WHEEL ================================ -->
 
     <!-- ======================== PERIPHERALS ============================ -->
+    <section class="view" data-view="dash">
+      <div class="wrap dsh">
+        <div class="view__head">
+          <div>
+            <h1 class="view__title">Dash <span class="chip" data-tone="warn">Beta</span></h1>
+            <p class="view__sub">
+              A full-screen dash for a 1920 × 720 screen on your rig: revs, gear, delta,
+              tyres, fuel and the cars around you.
+            </p>
+          </div>
+          <div class="view__head-actions">
+            <button class="btn btn--ghost btn--sm" id="dsh-preview" type="button">Preview in a window</button>
+          </div>
+        </div>
+
+        <section class="card">
+          <label class="ovd__dest" for="dsh-toggle">
+            <span class="ovd__dest-text">
+              <span class="ovd__dest-title">Show the dash</span>
+              <span class="ovd__dest-hint" id="dsh-line" aria-live="polite"></span>
+            </span>
+            <span class="switch">
+              <input type="checkbox" id="dsh-toggle" />
+              <span class="switch__track"><span class="switch__thumb"></span></span>
+            </span>
+          </label>
+        </section>
+
+        <section class="card">
+          <div class="card__head">
+            <h2 class="card__title"><svg class="icon"><use href="#i-gauge" /></svg>Look</h2>
+            <p class="card__desc">Changes straight away. Speed follows the unit in Settings.</p>
+          </div>
+          <div class="dsh-looks" id="dsh-looks" role="radiogroup" aria-label="Dash look">
+            <label class="dsh-look">
+              <input type="radio" name="dsh-look" value="apex" />
+              <img src="assets/dash-apex.jpg" alt="The Apex dash: the rev counter follows the A of the logo" width="640" height="240" />
+              <span class="dsh-look__name">Apex</span>
+            </label>
+            <label class="dsh-look">
+              <input type="radio" name="dsh-look" value="alien" />
+              <img src="assets/dash-alien.jpg" alt="The Alien GT dash: a round, bladed rev counter" width="640" height="240" />
+              <span class="dsh-look__name">Alien GT</span>
+            </label>
+          </div>
+        </section>
+      </div>
+    </section>
+
     <section class="view" data-view="peripherals">
       <div class="wrap pr">
         <section class="card pr-unavail" id="pr-unavail" hidden>
@@ -4053,6 +4108,22 @@
           <p class="weekempty" id="adm-codes-empty" hidden>No codes issued yet.</p>
         </section>
 
+        <!-- One code per hardware dash box (migration 0053). dash-panel.js. -->
+        <section class="card">
+          <div class="card__head">
+            <h2 class="card__title"><svg class="icon"><use href="#i-gauge" /></svg>Hardware dash codes</h2>
+            <div class="admin-tools">
+              <input class="field__input admin-tools__search" id="adm-dash-note" type="text"
+                     placeholder="Batch, e.g. January boxes" maxlength="120" autocomplete="off" />
+              <input class="field__input" id="adm-dash-count" type="number"
+                     min="1" max="200" step="1" value="1" title="How many codes" />
+              <button class="btn btn--accent btn--sm" id="adm-dash-issue" type="button">Generate</button>
+            </div>
+          </div>
+          <p class="admin-foot" id="adm-dash-foot" aria-live="polite"></p>
+          <ul class="admin-table dsh-codes" id="adm-dash-list"></ul>
+        </section>
+
         </div><!-- /members -->
 
         <!-- ------------------------- BILLING -------------------------- -->
@@ -4865,6 +4936,29 @@
             </div>
           </section>
 
+          <!-- Hardware dash: on every channel, because the box is bought before
+               its owner has seen the Dash tab. dash-panel.js. -->
+          <section class="card" id="dash-code-card">
+            <div class="card__head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-gauge" /></svg>Hardware dash</h2>
+              <p class="card__desc" id="dash-code-desc">
+                Bought an Apex dash? Type the code from the card in the box to add the Dash tab
+                to this account.
+              </p>
+            </div>
+            <div class="settings-grid" id="dash-code-form">
+              <label class="field">
+                <span class="field__label">Code</span>
+                <input class="field__input field__input--wide" id="dash-code-input" type="text"
+                       placeholder="DASH-XXXX-XXXX-XXXX" maxlength="40" autocomplete="off" spellcheck="false" />
+                <span class="field__hint" id="dash-code-status" aria-live="polite"></span>
+                <span class="lmu-bind__actions">
+                  <button class="btn btn--accent btn--sm" id="dash-code-btn" type="button">Register</button>
+                </span>
+              </label>
+            </div>
+          </section>
+
           <!-- ------------------ ACCOUNT & PRIVACY ------------------ -->
           <!-- Always visible: the Terms/Privacy documents must be reachable
                without an account. Only the delete row follows the sign-in
@@ -5354,6 +5448,8 @@
 <script src="../peripherals/shakerEngine.js"></script>
 <script src="../peripherals/pedalEngine.js"></script>
 <script src="peripherals-panel.js"></script>
+<!-- The Dash tab, Settings ▸ Hardware dash and Admin ▸ Hardware dash codes. -->
+<script src="dash-panel.js"></script>
 <!-- The engineer's microphone rules (window.APEX_MIC) — shared with main. -->
 <script src="mic-picker.js"></script>
 <script src="engineer-panel.js"></script>

@@ -87,6 +87,8 @@ const shakerEngine = require('./peripherals/shakerEngine');
 // Pedal haptics: the same service and synth, with the pedals' own effects.
 const pedalEngine = require('./peripherals/pedalEngine');
 const { createShakerService } = require('./peripherals/shakerService');
+const { normalizeSettings: normalizeDash, createDashService } = require('./dash/service');
+const { createHardwareDash } = require('./dash/hardwareDash');
 /**
  * Never let Windows' occlusion tracking decide the in-game layer is hidden.
  *
@@ -740,6 +742,8 @@ function defaultSettings() {
     // The Peripherals tab: on/off + the light profile. See
     // electron/peripherals/ (service.js, ledEngine.js).
     peripherals: peripherals.normalizeSettings(null),
+    // The full-screen dash for a 1920x720 screen (electron/dash/): off, Apex look.
+    dash: normalizeDash(null),
     // Bass shakers (Peripherals tab): off and no output until picked.
     shakers: shakerEngine.normalizeSettings(null),
     // Pedal haptics (same tab and gate): off and no output until picked.
@@ -1279,6 +1283,7 @@ function loadSettings() {
     trainingLayout,
     vr: normalizeVr(stored.vr),
     peripherals: peripherals.normalizeSettings(stored.peripherals),
+    dash: normalizeDash(stored.dash),
     shakers: shakerEngine.normalizeSettings(stored.shakers),
     pedals: pedalEngine.normalizeSettings(stored.pedals),
     engineerEnabled:
@@ -1561,6 +1566,11 @@ function saveSettings(settings) {
   } catch {
     /* not up yet */
   }
+  try {
+    dashService.sync(settings);
+  } catch {
+    /* not up yet */
+  }
   // A changed style, BG or text size re-shoots that widget's gallery picture.
   // Debounced inside, and idle until the Overlays tab has been opened.
   if (overlayGallery) overlayGallery.settingsChanged();
@@ -1838,6 +1848,7 @@ async function startServer() {
     try {
       peripheralsService.setTelemetryPort(config.httpPort, config.wsPath);
       for (const h of hapticServices) h.setTelemetryPort(config.httpPort, config.wsPath);
+      dashService.setTelemetryPort(config.httpPort, config.wsPath);
     } catch {
       /* not up yet */
     }
@@ -1881,6 +1892,7 @@ async function stopServer() {
   try {
     peripheralsService.setTelemetryPort(null);
     for (const h of hapticServices) h.setTelemetryPort(null);
+    dashService.setTelemetryPort(null);
   } catch {
     /* not up yet */
   }
@@ -2429,6 +2441,11 @@ function syncAccountGates() {
   try {
     peripheralsService.sync();
     for (const h of hapticServices) h.sync(loadSettings());
+  } catch {
+    /* not up yet */
+  }
+  try {
+    dashService.sync();
   } catch {
     /* not up yet */
   }
@@ -3485,6 +3502,63 @@ function createHapticService(rig) {
 const shakerService = createHapticService('shakers');
 const pedalService = createHapticService('pedals');
 const hapticServices = [shakerService, pedalService];
+
+/** Whether this account registered the code from a hardware dash box. */
+const hardwareDash = createHardwareDash();
+
+/**
+ * Who gets the full-screen dash (electron/dash/): anyone following beta, and on
+ * any channel an account with a registered hardware dash. Signed in with
+ * membership either way: the code unlocks the dash, not the app.
+ */
+function dashOffered(settings) {
+  return betaOnThisChannel(settings) || hardwareDash.owned();
+}
+
+const dashService = createDashService({
+  createWindow: ({ where, background }) => {
+    const panel = where === 'panel';
+    const w = new BrowserWindow({
+      show: false,
+      title: 'Apex dash',
+      backgroundColor: background,
+      ...(panel
+        ? {
+            width: 1920, height: 720, frame: false, thickFrame: false, roundedCorners: false,
+            resizable: false, movable: false, skipTaskbar: true, enableLargerThanScreen: true,
+            // Never takes focus: a stray touch on the panel must not pull the
+            // driver out of the game.
+            focusable: false,
+          }
+        : { width: 1152, height: 432, useContentSize: true, maximizable: false, fullscreenable: false }),
+      webPreferences: {
+        preload: path.join(__dirname, 'dash', 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+      },
+    });
+    w.setMenu(null);
+    if (panel) w.setAlwaysOnTop(true, 'screen-saver');
+    else w.setAspectRatio(1920 / 720);
+    w.loadFile(path.join(__dirname, 'dash', 'ui', 'index.html'));
+    return w;
+  },
+  createWorker: () => new (require('node:worker_threads').Worker)(path.join(__dirname, 'dash', 'worker.js')),
+  getDisplays: () => screen.getAllDisplays(),
+  getSettings: () => loadSettings(),
+  saveSettings: (slice) => saveSettings({ ...loadSettings(), dash: slice }),
+  allowed: (settings) =>
+    dashOffered(settings) &&
+    authService.stateForUi().signedIn &&
+    billingService.entitledNow(),
+  owned: () => hardwareDash.owned(),
+  onChange: (state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('dash:state', state);
+  },
+  log: (line) => console.log(line),
+});
 
 /** Start, retarget or stop the headset panel to match settings + server. */
 function syncVr(settings) {
@@ -7127,6 +7201,41 @@ function registerIpc() {
     return { ok: true, codes: Array.isArray(res.body) ? res.body : [] };
   });
 
+  /* ---- Hardware dash codes (migration 0053): one per box. ---- */
+
+  const adminDashError = (res, what) => ({
+    ok: false,
+    signedOut: !!res.signedOut,
+    error: res.signedOut ? 'Sign in as an admin.' : res.error || what,
+  });
+
+  ipcMain.handle('admin:dashCodes', async () => {
+    const res = await authService.rpc('admin_dash_codes', {});
+    if (!res.ok) return adminDashError(res, 'Unavailable.');
+    return { ok: true, codes: Array.isArray(res.body) ? res.body : [] };
+  });
+
+  ipcMain.handle('admin:issueDashCodes', async (_evt, payload) => {
+    const p = payload || {};
+    const res = await authService.rpc('admin_issue_dash_codes', {
+      p_count: Math.max(1, Math.min(200, Math.round(Number(p.count) || 1))),
+      p_note: typeof p.note === 'string' ? p.note.trim().slice(0, 120) : '',
+    });
+    if (!res.ok) return adminDashError(res, 'Could not issue codes.');
+    return { ok: true, codes: Array.isArray(res.body) ? res.body : [] };
+  });
+
+  ipcMain.handle('admin:dashCodeSet', async (_evt, payload) => {
+    const p = payload || {};
+    if (typeof p.code !== 'string' || !['revoke', 'restore', 'release'].includes(p.action)) return { ok: false, error: 'bad arguments' };
+    const res = await authService.rpc('admin_dash_code_set', { p_code: p.code, p_action: p.action });
+    if (!res.ok) return adminDashError(res, 'Could not change that code.');
+    const b = res.body || {};
+    // The admin may have registered it themselves: see the change straight away.
+    if (b.ok) void hardwareDash.refresh();
+    return b.ok ? { ok: true } : { ok: false, error: b.error || 'Could not change that code.' };
+  });
+
   /**
    * The Billing section's numbers: the free/trial/paying mix, today's run rate,
    * and twelve months of MRR and churn. One RPC because they are one picture —
@@ -7552,6 +7661,7 @@ function registerIpc() {
       teamCloud.onAuthChanged();
       discordCloud.onAuthChanged();
       partnerSkins.onAuthChanged();
+      void hardwareDash.onAuthChanged();
       // LMU only; when they are not running yet, choosing LMU starts them
       // with a first look of their own.
       if (lmuServicesOn) {
@@ -7591,6 +7701,7 @@ function registerIpc() {
     discordCloud.onAuthChanged();
     resultsHarvest.onAuthChanged();
     partnerSkins.onAuthChanged();
+    void hardwareDash.onAuthChanged();
     loadPage('auth');
     return res;
   });
@@ -7632,6 +7743,7 @@ function registerIpc() {
     discordCloud.onAuthChanged();
     resultsHarvest.onAuthChanged();
     partnerSkins.onAuthChanged();
+    void hardwareDash.onAuthChanged();
     // The upload ledger belonged to the deleted account. A future sign-in on
     // this PC must not believe these laps were already submitted.
     try {
@@ -8701,6 +8813,7 @@ function createWindow() {
     destroyOverlayWindow();
     // Same for the hidden haptics synth windows (seat shakers, pedals).
     for (const h of hapticServices) { try { h.close(); } catch { /* not up */ } }
+    dashService.close();
   });
 
   if (mode === 'maximized') {
@@ -8953,6 +9066,17 @@ app.whenReady().then(async () => {
   // Holds the quit (bounded, 0.8 s) until the wheel's own light mode is back.
   peripheralsService.installQuitHooks(app);
   for (const h of hapticServices) h.registerIpc(ipcMain);
+  dashService.registerIpc(ipcMain);
+  ipcMain.handle('dash:redeem', async (_evt, code) => {
+    const res = await hardwareDash.redeem(code);
+    dashService.sync();
+    return { ...res, state: dashService.status() };
+  });
+  // The dash screen may be plugged in, rotated or rescaled at any time; Windows
+  // settles for a moment after each.
+  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) {
+    screen.on(ev, () => setTimeout(() => dashService.sync(), 500));
+  }
   // Needs the app ready — screen is unusable before it.
   watchDisplays();
 
@@ -9038,6 +9162,11 @@ app.whenReady().then(async () => {
           pushSkins();
         },
       });
+      void hardwareDash.init({
+        auth: authService,
+        userDataDir: app.getPath('userData'),
+        onChange: () => dashService.sync(),
+      });
       discordCloud.init({
         auth: authService,
         // iRacing's box only on beta (sims.js BETA_SIMS), like the sim itself.
@@ -9076,6 +9205,7 @@ app.whenReady().then(async () => {
   // Starts the Peripherals worker if the account may use it.
   peripheralsService.sync();
   for (const h of hapticServices) h.sync(loadSettings());
+  dashService.sync();
   // Auto-start the server so overlays are live as soon as the app opens — but
   // only for an account the cache says may use the app: the overlays are
   // served over HTTP to OBS, so an unentitled install must not get them by

@@ -7,6 +7,18 @@
 
 ## Unreleased
 
+### Added
+
+- **A full-screen dash for a 1920 × 720 screen on your rig (beta).** The new
+  **Dash** tab puts revs, gear, speed, delta, predicted lap, tyres, fuel laps,
+  brake bias, TC and ABS, and the gaps ahead and behind on a second screen, in
+  two looks: Apex and Alien GT. Plug the screen in, switch on **Show the dash**
+  and it opens on the right screen by itself. No screen yet? **Preview in a
+  window** shows it with demo data.
+- **Register a hardware dash.** If you bought an Apex dash, type the code from
+  the card in the box in Settings, Account, **Hardware dash**, and the Dash tab
+  is added to your account on any release channel.
+
 ### Fixed
 
 - **Speed, revs, tyres and fuel no longer freeze when someone leaves the

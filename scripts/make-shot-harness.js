@@ -484,6 +484,12 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
       requestReset: P({ ok: true }), resetPassword: P({ ok: true }), signOut: P({ ok: true }),
       deleteAccount: P({ ok: true }), enterApp: P({ ok: true, entitled: true }), showAuth: P({}), onChange: noopUnsub },
     legal: { open: P({ ok: true }) },
+    // The Dash tab: ?tab=dash[&dashowned=1].
+    dash: (() => {
+      const st = { available: true, owned: !!q.get('dashowned'), enabled: true, look: 'apex', panel: true, preview: false, showing: 'panel' };
+      return { getState: P(st), set: async (p) => Object.assign(st, p), preview: async (on) => Object.assign(st, { preview: on }),
+        redeem: P({ ok: false, error: 'That code isn’t recognised. Check the card in the box.', state: st }), onState: noopUnsub };
+    })(),
     // ?overdue=<days-left> renders the past-due banner; 0 or less = locked out.
     billing: { status: P(q.get('overdue') === null
       ? { entitled: true, source: 'free', freeReason: 'league', hasCustomer: false }
@@ -842,7 +848,10 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
           relayDrivers7d: 2,
         },
       } }),
-      issueCodes: P({ ok: false }), revokeFree: P({ ok: false }), grantFree: P({ ok: false }), billing: P({ ok: false }),
+      dashCodes: P({ ok: true, codes: [
+        { code: 'DASH-0A1B-2C3D-4E5F', note: 'January boxes', redeemed_at: '2026-12-20T10:00:00Z', redeemed_by_name: 'Driver', revoked_at: null },
+        { code: 'DASH-6A7B-8C9D-0E1F', note: 'January boxes', redeemed_at: null, redeemed_by_name: null, revoked_at: null },
+      ] }), issueDashCodes: P({ ok: true, codes: [] }), dashCodeSet: P({ ok: true }), issueCodes: P({ ok: false }), revokeFree: P({ ok: false }), grantFree: P({ ok: false }), billing: P({ ok: false }),
       // The Strategy corpus card. Shapes taken from the live corpus on
       // 2026-09-11 rather than invented, so the readiness chips here show the
       // four states that actually occur: everything ready; ready but on a

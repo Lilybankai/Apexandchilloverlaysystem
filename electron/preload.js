@@ -246,6 +246,22 @@ contextBridge.exposeInMainWorld('apex', {
     return () => ipcRenderer.removeListener('wheel:devices-changed', listener);
   },
 
+  /* ---- The full-screen dash (beta, or a registered hardware dash) ----
+   * electron/dash/service.js. State: { available, owned, enabled, look, panel,
+   * preview, showing }. */
+  dash: {
+    getState: () => ipcRenderer.invoke('dash:getState'),
+    set: (patch) => ipcRenderer.invoke('dash:set', patch),
+    preview: (on) => ipcRenderer.invoke('dash:preview', on),
+    /** The code from the box → { ok, error?, state }. */
+    redeem: (code) => ipcRenderer.invoke('dash:redeem', code),
+    onState: (callback) => {
+      const listener = (_evt, payload) => callback(payload);
+      ipcRenderer.on('dash:state', listener);
+      return () => ipcRenderer.removeListener('dash:state', listener);
+    },
+  },
+
   /* ---- Peripherals tab: wheel RPM lights (beta) ----
    *
    * electron/peripherals/service.js; the hardware + the 30 Hz light loop run
@@ -888,6 +904,10 @@ contextBridge.exposeInMainWorld('apex', {
     freeAccess: () => ipcRenderer.invoke('admin:freeAccess'),
     /** Cut league codes: `{ count, note }` → `{ ok, codes[], error? }`. */
     issueCodes: (payload) => ipcRenderer.invoke('admin:issueCodes', payload),
+    /** Hardware dash codes: list, cut `{ count, note }`, change `{ code, action }`. */
+    dashCodes: () => ipcRenderer.invoke('admin:dashCodes'),
+    issueDashCodes: (payload) => ipcRenderer.invoke('admin:issueDashCodes', payload),
+    dashCodeSet: (payload) => ipcRenderer.invoke('admin:dashCodeSet', payload),
     /** Revoke an account's free access: `{ userId }` → `{ ok, error? }`. */
     revokeFree: (payload) => ipcRenderer.invoke('admin:revokeFree', payload),
     /** Grant free access: `{ userId, reason, note? }` → `{ ok, error? }`. */

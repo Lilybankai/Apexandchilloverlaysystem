@@ -1149,6 +1149,8 @@ verifyPage({
     // The Peripherals tab (wheel RPM lights).
     'peripherals-panel.js',
     'peripherals-logic.js',
+    // The Dash tab, and its code cards in Settings and Admin.
+    'dash-panel.js',
   ],
   contract: PANEL_CONTRACT,
 });

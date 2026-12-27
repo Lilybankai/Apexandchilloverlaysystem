@@ -58,6 +58,7 @@
     // Peripherals: on stable in 1.3.27 only, beta-gated again from 1.3.28.
     // (The Wheel force-feedback tab was removed in 1.3.33.)
     { id: 'peripherals', label: 'Peripherals (lights, shakers, pedals)', gated: 'beta' },
+    { id: 'dash', label: 'Dash (1920x720 screen)', gated: 'beta' },
     { id: 'fuel', label: 'Fuel & Strategy', gated: 'beta' },
     { id: 'training', label: 'Training (Ghost HUD)' },
     { id: 'team', label: 'Team' },
@@ -134,6 +135,7 @@
     { slug: 'action:peripherals.feel', tab: 'peripherals', label: 'Tried a shaker or pedal effect (Feel it)' },
     { slug: 'action:peripherals.pedals', tab: 'peripherals', label: 'Opened the pedal haptics page' },
     { slug: 'action:peripherals.pedals-on', tab: 'peripherals', label: 'Switched pedal haptics on' },
+    { slug: 'action:dash.on', tab: 'dash', label: 'Switched the dash on' },
 
     // Race engineer.
     { slug: 'action:engineer.ask', tab: 'engineer', label: 'Asked the engineer a question' },

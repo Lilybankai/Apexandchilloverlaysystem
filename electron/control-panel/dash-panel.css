@@ -1,0 +1,14 @@
+/* The Dash tab (dash-panel.js). Everything else on it comes from hub.css. */
+.dsh { display: flex; flex-direction: column; gap: 16px; }
+.dsh .view__title .chip { margin-left: 8px; vertical-align: middle; }
+.dsh-looks { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.dsh-look { position: relative; display: block; cursor: pointer; }
+.dsh-look input { position: absolute; opacity: 0; }
+.dsh-look img { display: block; width: 100%; height: auto; border: 2px solid var(--line-2); border-radius: var(--radius-sm); }
+.dsh-look__name { display: block; margin-top: 8px; color: var(--text-2); font-weight: 600; }
+.dsh-look input:checked + img { border-color: var(--cyan); }
+.dsh-look input:checked ~ .dsh-look__name { color: var(--text); }
+.dsh-look input:focus-visible + img { outline: 2px solid var(--cyan); outline-offset: 2px; }
+#dash-code-form[hidden] { display: none; }
+.dsh-codes { max-height: 420px; overflow: auto; }
+.dsh-codes .admin-row { grid-template-columns: minmax(0, 1fr) minmax(0, 200px) auto; }

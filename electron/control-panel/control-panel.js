@@ -6128,6 +6128,7 @@
   /** Load (or reload) everything on the Admin view. */
   async function loadAdmin() {
     setAdminMsg('');
+    window.apexDash?.loadAdmin(); // Hardware dash codes (dash-panel.js)
     const filter = $('#adm-fb-filter');
     try {
       const [
