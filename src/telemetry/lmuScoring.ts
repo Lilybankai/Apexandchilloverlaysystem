@@ -245,8 +245,6 @@ export class LmuScoringReader {
   private handle: unknown = null;
   private view: unknown = null;
   private size = 0;
-  /** Record index of the wanted car last poll — probed first next poll. */
-  private cachedIdx = -1;
   /** Spots a view left over from a previous game run (see telemetry/mappingWatch). */
   private readonly frozen = new FrozenMappingWatch(5000);
 
@@ -276,7 +274,6 @@ export class LmuScoringReader {
     this.view = null;
     this.handle = null;
     this.size = 0;
-    this.cachedIdx = -1;
   }
 
   private open(): void {
@@ -355,11 +352,9 @@ export class LmuScoringReader {
         // Identity guard on the COPIED bytes — a torn read could have slid the
         // probe onto a neighbouring car between finding it and copying it.
         if (rec.readInt32LE(VS.mID) !== slotId) {
-          this.cachedIdx = -1;
           continue;
         }
 
-        this.cachedIdx = idx;
         return parseRecord(rec, slotId);
       }
       return null;
@@ -486,18 +481,15 @@ export class LmuScoringReader {
    *
    * A car's record INDEX is not its slot id (the player sat at index 36 with
    * `mID` 0 in the probe session), so the id has to be matched rather than used
-   * as a subscript. Last frame's index is tried first — it is almost always
-   * still right — before falling back to a scan bounded by what actually fits
-   * the mapped region, never by `mNumVehicles`, which describes the field, not
-   * the array's occupancy.
+   * as a subscript. The scan starts at record 0 every time: a car leaving moves
+   * the records after it up and leaves dead copies behind with the same id, so
+   * last frame's index can be one of those (see lmuLocalCar findDrivenCar).
+   * It is bounded by what actually fits the mapped region, never by
+   * `mNumVehicles`, which describes the field, not the array's occupancy.
    */
   private findCar(w: Win32, slotId: number): number {
     const base = SI.base + SI.sizeof;
     const idAt = (i: number): number => w.readI32(this.view, base + i * VS.stride + VS.mID);
-    if (this.cachedIdx >= 0) {
-      const off = base + this.cachedIdx * VS.stride;
-      if (off + VS.stride <= this.size && idAt(this.cachedIdx) === slotId) return this.cachedIdx;
-    }
     const maxFit = Math.floor((this.size - base) / VS.stride);
     const n = Math.max(0, Math.min(MAX_VEHICLES, maxFit));
     for (let i = 0; i < n; i++) {

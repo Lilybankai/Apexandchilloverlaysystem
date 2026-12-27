@@ -1096,9 +1096,16 @@ export class LmuLocalCarReader {
    * driver's own car. Returns `-1` when the id isn't present (player's car not
    * in the buffer → caller shows nothing rather than another car's inputs).
    *
+   * With an id the search ALWAYS starts at record 0, never at the last match.
+   * When a car leaves the session LMU moves the records after it up and leaves
+   * the old copies behind, same `mID` and all. Retrying the last index first
+   * locked the reader onto such a dead copy for good: gear, revs, speed, tyres
+   * and fuel frozen while REST ran on (live 2026-12-27: our car at record 6,
+   * dead copies at 7, 13 and 14). Live records come first, so the first match
+   * is the live one, and it costs one decode per car ahead of ours.
+   *
    * With no id (rf2 path / diagnostics) it falls back to the first record with a
-   * running engine. The last matched index is checked first so steady-state
-   * polls cost a couple of scalar decodes, not a full scan.
+   * running engine, trying the last one used first.
    */
   private findDrivenCar(w: Win32, expectedSlotId?: number): number {
     const wantId = typeof expectedSlotId === 'number' && expectedSlotId >= 0;
@@ -1108,15 +1115,9 @@ export class LmuLocalCarReader {
     const maxFit = Math.floor((this.size - VT.base) / VT.stride);
     const n = clampInt(maxFit, 0, 128);
 
-    // Fast path: re-check the record we used last poll.
-    if (this.cachedIdx >= 0 && this.cachedIdx < n) {
-      if (
-        wantId
-          ? this.slotIdAt(w, this.cachedIdx) === expectedSlotId
-          : this.probe(w, this.cachedIdx)
-      ) {
-        return this.cachedIdx;
-      }
+    // Fast path, only without an id (see above): re-check last poll's record.
+    if (!wantId && this.cachedIdx >= 0 && this.cachedIdx < n && this.probe(w, this.cachedIdx)) {
+      return this.cachedIdx;
     }
 
     let plausible = -1;
