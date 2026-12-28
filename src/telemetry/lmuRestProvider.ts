@@ -84,6 +84,7 @@ import {
   type GhostState,
 } from './types';
 import { decodeDamage, type RawRepairPayload } from './damage';
+import { bodyDamageFields, bodyDamageKey, bodyDamageMap, type CarBodyDamage } from './fieldDamage';
 import { buildMfdState, notePitMenuPoll, type RawGarageVal, type RawPitRow } from './mfdControl';
 import {
   EMPTY_PACE_DELTAS,
@@ -197,6 +198,8 @@ const GARAGE_REFRESH_INTERVAL_MS = 3000;
 const PIT_MENU_REFRESH_INTERVAL_MS = 500;
 /** Treat wear data older than this as gone (left session / in menus). */
 const GARAGE_STALE_AFTER_MS = 10_000;
+/** How often the whole field's dent block is re-read for the standings DMG column (ms). */
+const FIELD_DAMAGE_EVERY_MS = 1000;
 /**
  * How often to pull the weather forecast (ms). LMU publishes a per-session
  * forecast (START → 25/50/75% → FINISH) that evolves slowly, so a lazy poll is
@@ -2185,6 +2188,7 @@ export class LmuRestProvider implements TelemetryProvider {
       ourCar && this.ourPenaltyKind
         ? { slotId: ourCar.slotID, kind: this.ourPenaltyKind }
         : undefined;
+    this.refreshFieldDamage(nowMs, replay);
     const standings = this.buildStandings(
       cars,
       focusId,
@@ -2708,7 +2712,9 @@ export class LmuRestProvider implements TelemetryProvider {
     // next one, which is sooner than any eye can ask for it.
     const cacheKey =
       `${focusId}|${ownId}|${sessionKey}|${trackLen}|${teamCarId}` +
-      (ourPenalty ? `|${ourPenalty.slotId}:${ourPenalty.kind}` : '');
+      (ourPenalty ? `|${ourPenalty.slotId}:${ourPenalty.kind}` : '') +
+      `|dmg:${this.fieldDamageKey}`;
+    const damageBySlot = this.fieldDamage;
     if (cars === this.standingsCacheCars && this.standingsCacheKey === cacheKey) {
       return this.standingsCache;
     }
@@ -2798,6 +2804,9 @@ export class LmuRestProvider implements TelemetryProvider {
       // field being absent) as unknown.
       virtualEnergy:
         typeof c.veFraction === 'number' && c.veFraction > 0 ? clamp01(c.veFraction) : undefined,
+      // Body damage off the dent block, for every car — see fieldDamage.ts for
+      // how coarse it is. Omitted (not 0) when there is no reading.
+      ...bodyDamageFields(damageBySlot ? damageBySlot.get(c.slotID) : undefined),
       // Highlight the car currently in broadcast focus.
       isPlayer: c.slotID === focusId,
       // The car we are IN — LMU's own player flag, which the camera cannot
@@ -2823,6 +2832,33 @@ export class LmuRestProvider implements TelemetryProvider {
     this.standingsCacheKey = cacheKey;
     this.standingsCache = rows;
     return rows;
+  }
+
+  /**
+   * Every car's body damage off the shared-memory dent block (standings DMG
+   * column — telemetry/fieldDamage.ts), its memo fingerprint, and when it was
+   * last read. Read once a second: dents change on a hit, not per frame.
+   */
+  private fieldDamage: Map<number, CarBodyDamage> | null = null;
+  private fieldDamageKey = '';
+  private fieldDamageAt = 0;
+
+  /**
+   * Refreshes {@link fieldDamage} at most once a second. Never in a replay:
+   * shared memory is frozen there (it holds the last live session's cars), so
+   * a reading would be about a different race.
+   */
+  private refreshFieldDamage(nowMs: number, replay: boolean): void {
+    if (replay) {
+      this.fieldDamage = null;
+      this.fieldDamageKey = '';
+      return;
+    }
+    if (nowMs - this.fieldDamageAt < FIELD_DAMAGE_EVERY_MS && nowMs >= this.fieldDamageAt) return;
+    this.fieldDamageAt = nowMs;
+    const raw = this.localCar.readFieldDents();
+    this.fieldDamage = raw ? bodyDamageMap(raw) : null;
+    this.fieldDamageKey = bodyDamageKey(this.fieldDamage);
   }
 
   /** The standings memo — see the head of {@link buildStandings}. */

@@ -45,6 +45,7 @@ import { ChassisTracker } from './chassis';
 import type { RawCorner, RawCornerSet } from './chassis';
 import { AidInterventionTracker } from './aidIntervention';
 import type { AidRawInputs } from './aidIntervention';
+import type { RawCarDents } from './fieldDamage';
 
 /* Verified rF2VehicleTelemetry field offsets (bytes), x64, #pragma pack(4). */
 const VT = {
@@ -116,6 +117,15 @@ const VT = {
   mVisualSteeringWheelRange: 660,
   mFuel: 524,
   mEngineMaxRPM: 532,
+  // The inherited ISI damage block: `bool mDetached` at 542 and
+  // `unsigned char mDentSeverity[8]` at 544..551. Bracketed exactly by the
+  // verified mEngineMaxRPM (532) and mFuelCapacity (608) — the stock field
+  // order fills that gap with no slack (scripts/probe-lmu-damage.js). Seen
+  // populated on a REMOTE car live (probe-lmu-spectator.js, 2026-08-15). Read
+  // for the standings DMG column only; see telemetry/fieldDamage.ts for how
+  // coarse it is and why our own car's damage comes from REST instead.
+  mDetached: 542,
+  mDentSeverity: 544,
   // uint8 pit-speed-limiter state, 0 = off / 1 = on. NOT the documented rF2
   // offset — pinned live 2026-08-04 by diffing 5 Hz snapshots of this record
   // against the driver toggling the limiter on the formation lap (six flips in
@@ -1030,6 +1040,49 @@ export class LmuLocalCarReader {
 
       if (playerPos === null || ori === null) return null; // player not in buffer
       return { playerPos, ori, cars };
+    } catch {
+      this.stop();
+      return null;
+    }
+  }
+
+  /**
+   * Every car's raw damage bytes (`mDetached` + `mDentSeverity[8]`), for the
+   * standings DMG column. Interpretation and validation live in
+   * telemetry/fieldDamage.ts; this only copies bytes.
+   *
+   * Needs no player car — a spectator's field has dents too — and, like
+   * {@link readField}, no whole-sweep gate: each car's ten bytes are one small
+   * copy from its own record, and a car mid-write is at worst one physics tick
+   * stale. Records at the world origin (not spawned) are skipped. Returns
+   * `null` when the mapping is unavailable.
+   */
+  public readFieldDents(): RawCarDents[] | null {
+    const w = this.win32;
+    if (w === null) return null;
+    if (!this.view) {
+      this.open();
+      if (!this.view) return null;
+    }
+    try {
+      const maxFit = Math.floor((this.size - VT.base) / VT.stride);
+      const n = clampInt(maxFit, 0, 128);
+      const out: RawCarDents[] = [];
+      for (let i = 0; i < n; i++) {
+        const off = VT.base + i * VT.stride;
+        if (off + VT.stride > this.size) break;
+        const id = w.readI32(this.view, off + VT.mID);
+        if (id < 0) continue;
+        const posBytes = w.readBytes(this.view, off + VT.mPos, 24);
+        if (posBytes.readDoubleLE(0) === 0 && posBytes.readDoubleLE(8) === 0 && posBytes.readDoubleLE(16) === 0) {
+          continue;
+        }
+        // mDetached (542), mHeadlights (543), mDentSeverity[8] (544..551).
+        const b = w.readBytes(this.view, off + VT.mDetached, VT.mDentSeverity + 8 - VT.mDetached);
+        const d0 = VT.mDentSeverity - VT.mDetached;
+        out.push({ slotId: id, detached: b[0] ?? -1, dents: Array.from(b.subarray(d0, d0 + 8)) });
+      }
+      return out;
     } catch {
       this.stop();
       return null;

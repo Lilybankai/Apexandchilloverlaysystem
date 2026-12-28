@@ -617,12 +617,40 @@
    the tower is the one it always was. */
 [data-vecol="off"] .standings__ve,
 [data-ir="off"] .standings__ir,
-[data-irdelta="off"] .standings__irdelta {
+[data-irdelta="off"] .standings__irdelta,
+[data-dmg="off"] .standings__dmg {
   padding: 0;
   border: 0;
   overflow: hidden;
   white-space: nowrap;
 }
+/* DMG (LMU, off by default): body damage %, the VE cell's quiet mono, coloured
+   on the Damage widget's grades — amber minor, red major and up. A clean car
+   is blank (see renderDamage), no reading a muted dash. The detached-part mark
+   is a small red square after the figure: it says "something came off", which
+   the number alone cannot. */
+.standings__dmg {
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-label);
+  color: var(--text-secondary);
+}
+.standings__dmg[data-dmg="none"] .standings__dmg-text { color: var(--text-muted); }
+.standings__dmg[data-dmg="light"] .standings__dmg-text { color: var(--warn); }
+.standings__dmg[data-dmg="heavy"] .standings__dmg-text { color: var(--pos-loss); font-weight: 600; }
+.standings__dmg-part {
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  margin-left: 3px;
+  vertical-align: 0.12em;
+  border-radius: 1px;
+  background: var(--pos-loss);
+}
+.standings__dmg-part[hidden] { display: none; }
 /* …and the operator's per-element switches (ELEMENT_KEYS in standings.js):
    POS, ±, GAP, LAST and BEST, collapsed the same way and never display:none
    (see the AVG rule above for what that cost once). Scoped off the RaceRoom

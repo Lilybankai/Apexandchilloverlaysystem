@@ -1643,6 +1643,18 @@ export interface StandingEntry {
    * cars ahead). Omitted when unknown.
    */
   virtualEnergy?: number;
+  /**
+   * **LMU only.** Body damage as a fraction, `0..1`: the car's shared-memory
+   * dent levels summed over their maximum (`sum(mDentSeverity[8]) / 16`), so it
+   * moves in 1/16 steps and says nothing about suspension. Published for every
+   * car. Omitted when there is no reading (other sims, a replay, the mapping
+   * closed, a record that fails the layout guard). See telemetry/fieldDamage.
+   */
+  bodyDamage?: number;
+  /** **LMU only.** {@link bodyDamage} on the app's one damage scale. */
+  bodyDamageGrade?: 'none' | 'minor' | 'major' | 'critical';
+  /** **LMU only.** `true` when the sim says a part (not a wheel) has come off. */
+  partDetached?: boolean;
   /** Gap to the leader in seconds; {@link UNKNOWN_VALUE} if lapped/unknown. */
   gapToLeaderSec: number;
   /** Gap to the car directly ahead in seconds; {@link UNKNOWN_VALUE} if unknown. */

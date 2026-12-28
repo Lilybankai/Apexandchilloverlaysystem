@@ -976,6 +976,10 @@ function defaultSettings() {
       best: 'on', // BEST column
       ve: 'on', // VE column (LMU)
       pit: 'on', // pit-lane flag column
+      // 'on' adds a DMG column: each car's body damage as a percentage, off
+      // LMU's shared-memory dent levels (telemetry/fieldDamage.ts — coarse,
+      // 1/16 steps, bodywork only). LMU only; off by default.
+      damage: 'off', // 'off' | 'on'
     },
     /*
      * The relative panel's view settings: the outstanding-penalty badge (the
@@ -1394,6 +1398,8 @@ function normalizeStandings(stored) {
     best: from.best === 'off' ? 'off' : d.best,
     ve: from.ve === 'off' ? 'off' : d.ve,
     pit: from.pit === 'off' ? 'off' : d.pit,
+    // Off unless stored on, like AVG.
+    damage: from.damage === 'on' ? 'on' : d.damage,
   };
 }
 
