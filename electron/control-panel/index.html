@@ -41,7 +41,7 @@
   <link rel="stylesheet" href="tour.css" />
   <!-- Partner skins: the Look picker and the admin skin editor. -->
   <link rel="stylesheet" href="partner-skins.css" />
-  <!-- Pimax, the VR headset partner: VR tab card + Streamers ▸ Sponsors. -->
+  <!-- Pimax, the VR headset partner: the card under the VR gallery. -->
   <link rel="stylesheet" href="partner-pimax.css" />
   <link rel="stylesheet" href="skin-designer.css" />
 </head>
@@ -1417,9 +1417,6 @@
           <button type="button" data-streamerspane="goals">
             <svg class="icon"><use href="#i-target" /></svg><span>Goals</span>
           </button>
-          <button type="button" data-streamerspane="sponsors">
-            <svg class="icon"><use href="#i-image" /></svg><span>Sponsors</span>
-          </button>
         </nav>
 
         <!-- ------------------------- ACCOUNTS ------------------------- -->
@@ -1618,11 +1615,6 @@
             </div>
           </section>
         </div>
-
-        <!-- ------------------------- SPONSORS ------------------------- -->
-        <!-- Pimax: the partner block and its stream graphics, built by
-             partner-pimax.js (the cards are its, this is only the slot). -->
-        <div class="streamers-pane" data-streamerspane="sponsors" id="streamers-partner"></div>
 
         <!-- ================== HOW IT WORKS ========================== -->
         <!-- First-run walkthrough. Steps are built by streamer-guide.js —
@@ -5423,7 +5415,7 @@
 <script src="setup-tags.js"></script>
 <script src="setup-guide.js"></script>
 <script src="streamer-guide.js"></script>
-<!-- Pimax partner card (VR tab) and Streamers ▸ Sponsors. Self-mounting. -->
+<!-- Pimax partner card under the VR gallery. Self-mounting. -->
 <script src="partner-pimax.js"></script>
 <script src="bindings-guide.js"></script>
 <script src="setup-editor.js"></script>
