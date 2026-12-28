@@ -3216,6 +3216,10 @@
         </div>
 
         <div id="rv-career"></div>
+        <!-- iRacing ratings (review-irstats.js, telemetry/iracing/irStats.ts):
+             iR / SR / licence per category, trends, races. iRacing mode only;
+             empty (and hidden) in the other sims. -->
+        <div id="rv-irstats"></div>
 
         <div class="rv">
           <aside class="rv__rail">
@@ -5431,6 +5435,8 @@
 <!-- The race log, painted into Review's Race log tab. Before review-panel.js,
      which asks it for the races to list. -->
 <script src="review-racelog.js"></script>
+<!-- The iRacing ratings card, painted above the list in iRacing mode. -->
+<script src="review-irstats.js"></script>
 <script src="show-me.js"></script>
 <script src="review-coach.js"></script>
 <script src="review-panel.js"></script>

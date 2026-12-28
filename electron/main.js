@@ -6339,6 +6339,23 @@ function registerIpc() {
     }
   });
 
+  /**
+   * Review ▸ iRacing stats (telemetry/iracing/irStats.ts): iRating, SR and
+   * licence per category, their trends, and every race with its iR/SR change.
+   * Read from this PC's results copies + ratings log only; no Data API. Answers
+   * an empty page outside iRacing mode, so a stray call scans nothing.
+   */
+  ipcMain.handle('review:irStats', async () => {
+    if (getActiveSim() !== 'iracing') return { ok: true, stats: { v: 1, categories: [], races: [] } };
+    try {
+      const st = require(path.join(__dirname, '..', 'dist', 'telemetry', 'iracing', 'irStats.js'));
+      return { ok: true, stats: st.loadIrStats() };
+    } catch (err) {
+      console.error('[app] iRacing stats unavailable:', err.message);
+      return { ok: false, stats: null, error: err.message };
+    }
+  });
+
   /** One race's log: `{ ok, log }`. `log.slot` is null when our car was not found. */
   ipcMain.handle('review:racelog', async (_evt, id) => {
     if (typeof id !== 'string' || !id) return { ok: false, log: null, error: 'no race' };

@@ -66,6 +66,10 @@ export interface IrDriver {
   licString: string;
   /** `LicColor` as `#rrggbb`, when present. */
   licColor?: string;
+  /** `LicLevel` (1–4 R, 5–8 D, 9–12 C, 13–16 B, 17–20 A); absent when the YAML has none. */
+  licLevel?: number;
+  /** `LicSubLevel`: the safety rating ×100 (`236` = 2.36); absent when the YAML has none. */
+  licSubLevel?: number;
   isSpectator: boolean;
   isPaceCar: boolean;
   isAI: boolean;
@@ -131,6 +135,20 @@ export interface IrSessionInfo {
   numCarClasses: number;
   official: boolean;
   eventType: string;
+  /**
+   * `WeekendInfo.Category` (`SportsCar`, `FormulaCar`, `Oval`, `DirtRoad`,
+   * `DirtOval`; `Road` before the 2024 split). iRating and licence are per
+   * category, so the stats page keys every rating by it. Absent when unread.
+   */
+  category?: string;
+  /** `WeekendInfo.SeriesID` / `SeasonID` / `SessionID` (0 offline). */
+  seriesId?: number;
+  seasonId?: number;
+  sessionId?: number;
+  /** `WeekendInfo.TrackNumTurns` (corners: iRacing's safety rating is per corner). */
+  trackNumTurns?: number;
+  /** `WeekendInfo.SimMode`: `full` live, `replay` when a saved replay file is open. */
+  simMode?: string;
   teamRacing: boolean;
   subSessionId: number;
   driverCarIdx: number;
@@ -323,6 +341,8 @@ export function parseSessionInfo(text: string): IrSessionInfo | null {
       iRating: num(d.IRating),
       licString: str(d.LicString),
       ...(lic !== undefined ? { licColor: cssHex(lic) } : {}),
+      ...(d.LicLevel !== undefined ? { licLevel: num(d.LicLevel) } : {}),
+      ...(d.LicSubLevel !== undefined ? { licSubLevel: num(d.LicSubLevel) } : {}),
       isSpectator: num(d.IsSpectator) === 1,
       isPaceCar: num(d.CarIsPaceCar) === 1,
       isAI: num(d.CarIsAI) === 1,
@@ -382,6 +402,12 @@ export function parseSessionInfo(text: string): IrSessionInfo | null {
     numCarClasses: num(wi.NumCarClasses, 1),
     official: num(wi.Official) === 1,
     eventType: str(wi.EventType),
+    ...(str(wi.Category) ? { category: str(wi.Category) } : {}),
+    seriesId: num(wi.SeriesID),
+    seasonId: num(wi.SeasonID),
+    sessionId: num(wi.SessionID),
+    trackNumTurns: num(wi.TrackNumTurns),
+    ...(str(wi.SimMode) ? { simMode: str(wi.SimMode) } : {}),
     teamRacing: num(wi.TeamRacing) === 1,
     subSessionId: num(wi.SubSessionID),
     driverCarIdx: num(di.DriverCarIdx, -1),
@@ -408,6 +434,20 @@ export function parseSessionInfo(text: string): IrSessionInfo | null {
       };
     }),
   };
+}
+
+/**
+ * The member at this PC's own `Drivers[]` row, or undefined (spectating, a
+ * teammate in our car, unread). In a solo event the car at `DriverCarIdx` is
+ * always ours. In a team event it may be carrying a teammate (the list has one
+ * row per car, its current driver), so there only a row whose `UserID` is
+ * `DriverUserID` counts.
+ */
+export function ourDriverRow(info: IrSessionInfo): IrDriver | undefined {
+  const row = info.drivers.find((d) => d.carIdx === info.driverCarIdx && !d.isSpectator && !d.isAI);
+  if (row && (!info.teamRacing || (info.driverUserId > 0 && row.userId === info.driverUserId))) return row;
+  if (!info.teamRacing || !(info.driverUserId > 0)) return undefined;
+  return info.drivers.find((d) => d.userId === info.driverUserId && !d.isSpectator && !d.isAI);
 }
 
 /**

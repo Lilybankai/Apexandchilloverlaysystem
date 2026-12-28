@@ -40,6 +40,13 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
   try {
     const q = new URLSearchParams(location.search);
     const tab = q.get('tab') || 'settings';
+    // ?irlist=1 unfolds Review's iRacing race list once the card is up.
+    if (q.get('irlist')) {
+      const tick = setInterval(() => {
+        const sum = document.querySelector('.rv-ir__list > summary');
+        if (sum) { clearInterval(tick); sum.click(); }
+      }, 200);
+    }
     const pane = q.get('pane') || 'general';
     localStorage.setItem('apex.panel.tab', tab);
     // ?sim=iracing shoots the panel in iRacing mode (sim-boot.js reads the same
@@ -946,6 +953,9 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
     // results files in scripts/fixtures/results (see raceLogFixture below).
     // Silverstone has no car picked, so it opens on "Which car was yours?";
     // picking any car there answers with that car's real log.
+    // Review ▸ iRacing ratings (?sim=iracing): real output of the compiled
+    // irStats module over a synthetic season (irStatsFixture below).
+    reviewIrStats: P({ ok: true, stats: IRSTATS_FIXTURE }),
     reviewRacelogs: P({ ok: true, races: RL_FIX.races }),
     reviewRacelog: (id) => Promise.resolve({ ok: true, log: RL_FIX.logs[id] || null }),
     reviewRacelogPick: (req) => Promise.resolve({ ok: true, log: (req && req.slot !== null
@@ -1421,6 +1431,77 @@ function raceLogFixture() {
  * official, joined to a live recording the REAL recorder made from
  * iRacing-shaped frames. Same construction as scripts/test-iracing-racelog.js.
  */
+/**
+ * Review ▸ iRacing ratings: buildIrStats over a synthetic season — twenty
+ * Sports Car races and a handful of Oval ones, each with the ratings it went
+ * in with, and a sighting after all but the newest (which stays an estimate,
+ * SR pending). Built by the compiled module so the card gets exactly the shape
+ * main sends.
+ */
+function irStatsFixture() {
+  let ST;
+  try {
+    ST = require(path.join(__dirname, '..', 'dist', 'telemetry', 'iracing', 'irStats.js'));
+  } catch {
+    return { v: 1, categories: [], races: [] };
+  }
+  const tracks = ['Spa-Francorchamps - Grand Prix', 'Road Atlanta - Full Course', 'Monza - Grand Prix', 'Watkins Glen - Boot', 'Suzuka - Grand Prix', 'Okayama - Full Course'];
+  const ovals = ['Daytona - Oval', 'Charlotte - Oval', 'Phoenix - Oval'];
+  const snaps = [];
+  const obs = [];
+  const H = 3600000;
+  let t = Date.UTC(2026, 10, 2, 19);
+  let ir = 1642;
+  let sr = 2.71;
+  let letter = 'D';
+  const lic = () => `${letter} ${sr.toFixed(2)}`;
+  const mk = (id, cat, track, car, finish, field, inc, irs, official, est, at) => {
+    const cars = [];
+    for (let i = 1; i <= field; i++) {
+      cars.push({
+        carIdx: i === finish ? 0 : i, car, carClass: 'GT3', position: i, classPosition: i, laps: 18, lapsLed: i === 1 ? 12 : 0,
+        incidents: null, status: 'Finished', classId: 1, iRating: i === finish ? irs : 1200 + ((i * 337) % 1400),
+      });
+    }
+    return {
+      v: 1, sim: 'iracing', id, subSessionId: Number(id.split('-')[1]), sessionNum: 2, track, trackLengthM: 5000,
+      sessionStartMs: at, updatedAt: at + 50 * 60000, official, teamRacing: false, ownCarIdx: 0, incidentLimit: 17,
+      ourIncidents: inc, resultsOfficial: true, checkered: true, multiclass: false, scheduledLaps: 0, scheduledSec: 2400,
+      cars, category: cat, trackNumTurns: 14,
+      ours: { userId: 5, iRating: irs, licString: lic(), licLevel: null, licSubLevel: Math.round(sr * 100), iRatingDeltaEst: est },
+    };
+  };
+  const FIN = [7, 4, 9, 3, 2, 6, 11, 5, 1, 4, 8, 3, 6, 2, 5, 13, 4, 3, 2, 5];
+  const INC = [4, 2, 8, 0, 2, 4, 12, 2, 0, 4, 6, 1, 2, 0, 4, 9, 2, 2, 0, 3];
+  for (let n = 0; n < FIN.length; n++) {
+    const finish = FIN[n];
+    const field = 16;
+    const delta = Math.round((field / 2 - finish) * 9 + (n % 3) - 1);
+    const dsr = INC[n] === 0 ? 0.11 : INC[n] <= 2 ? 0.05 : INC[n] >= 8 ? -0.21 : -0.04;
+    const at = t;
+    snaps.push(mk(`ir-${7000 + n}-2`, 'SportsCar', tracks[n % tracks.length], n < 10 ? 'Porsche 911 GT3 R (992)' : 'BMW M4 GT3 EVO', finish, field, INC[n], ir, n !== 5, delta + 2, at));
+    if (n < FIN.length - 1) {
+      ir += delta;
+      sr = Math.round((sr + dsr) * 100) / 100;
+      if (sr >= 4.0 && letter === 'D') { letter = 'C'; sr = 3.02; }
+      if (n === 5) { ir -= delta; } // unofficial race: nothing moved
+      obs.push({ at: at + 3 * H, sub: 9000 + n, cat: 'SportsCar', ir, lic: lic(), ll: null, sl: Math.round(sr * 100) });
+    }
+    t += (n % 3 === 0 ? 2 : 1) * 24 * H + 2 * H;
+  }
+  let oir = 1350;
+  for (let n = 0; n < 4; n++) {
+    const at = Date.UTC(2026, 10, 5 + n * 6, 20);
+    const s = mk(`ir-${8000 + n}-2`, 'Oval', ovals[n % 3], 'NASCAR Cup Next Gen', [10, 6, 12, 4][n], 20, [4, 2, 6, 0][n], oir, true, null, at);
+    s.ours.licString = 'C 3.12';
+    s.ours.licSubLevel = 312;
+    snaps.push(s);
+    oir += [-31, 18, -40, 27][n];
+    obs.push({ at: at + 2 * H, sub: 9500 + n, cat: 'Oval', ir: oir, lic: 'C 3.12', ll: null, sl: 312 });
+  }
+  return ST.buildIrStats(snaps, obs);
+}
+
 function irRaceLogFixture() {
   const none = { races: [], logs: {}, picks: {} };
   let SI, RR, IRL, REC;
@@ -1510,6 +1591,8 @@ if (!html.includes(marker)) {
   const { lap, lapVs } = reviewLapFixture();
   const raceLogs = raceLogFixture();
   const irRaceLogs = irRaceLogFixture();
+  const irStats = irStatsFixture();
+  console.log(`  iRacing stats: ${irStats.races.length} race(s) in ${irStats.categories.length} categor(ies)`);
   console.log(`  iRacing racelog: ${irRaceLogs.races.length} race(s)`);
   const practice = practiceFixture(fixture.byId);
   const practiceLap = practiceLapFixture(lapVs);
@@ -1542,6 +1625,7 @@ if (!html.includes(marker)) {
     // A function replacement: JSON can hold a '$', which a string replacement
     // would read as a pattern.
     STUB.replace('IRLOG_FIX_JSON', () => JSON.stringify(irRaceLogs))
+        .replace('IRSTATS_FIXTURE', () => JSON.stringify(irStats))
         .replace('RACELOG_FIXTURE', () => JSON.stringify(raceLogs))
         .replace('PRACTICE_FIXTURE', () => JSON.stringify(practice.byId))
         .replace('PRACTICE_LAP_FIXTURE', () => JSON.stringify(practiceLap))
