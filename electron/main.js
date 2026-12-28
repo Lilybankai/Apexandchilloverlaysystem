@@ -71,6 +71,7 @@ const { createTrainingGate, sessionOfFrame, coachSessionOfFrame } = require('./t
 const { createPracticeWatch } = require('./practiceSession');
 const { createTrainingLayer, layerOfSender } = require('./trainingLayer');
 const { migrateTrainingSettings } = require('./trainingSettings');
+const simProfiles = require('./sim-profiles');
 // The headset panel. Requiring it is free — no koffi, no worker, no window —
 // until the driver switches VR on (see electron/vr/index.js).
 const { VrOverlay } = require('./vr');
@@ -1208,6 +1209,108 @@ function loadSettings() {
   }
   // Ghost HUD's switch and placement move out of the race maps, once.
   stored = migrateTrainingSettings(stored, TRAINING_IDS);
+  const settings = {
+    httpPort: clamp(stored.httpPort, MIN_PORT, MAX_PORT, defaults.httpPort),
+    updateRateHz: clamp(stored.updateRateHz, MIN_HZ, MAX_HZ, defaults.updateRateHz),
+    forceSimulator:
+      typeof stored.forceSimulator === 'boolean' ? stored.forceSimulator : defaults.forceSimulator,
+    provider:
+      stored.provider === 'lmu' || stored.provider === 'rf2' || stored.provider === 'simulator'
+        ? stored.provider
+        : defaults.provider,
+    sim: SIMS.includes(stored.sim) ? stored.sim : defaults.sim,
+    simRemember:
+      typeof stored.simRemember === 'boolean' ? stored.simRemember : defaults.simRemember,
+    lmuApiPort: clamp(stored.lmuApiPort, MIN_PORT, MAX_PORT, defaults.lmuApiPort),
+    lmuRoot: typeof stored.lmuRoot === 'string' ? stored.lmuRoot.trim() : defaults.lmuRoot,
+    ingameEnabled:
+      typeof stored.ingameEnabled === 'boolean' ? stored.ingameEnabled : defaults.ingameEnabled,
+    ingameAutoHide:
+      typeof stored.ingameAutoHide === 'boolean' ? stored.ingameAutoHide : defaults.ingameAutoHide,
+    obsAutoHide:
+      typeof stored.obsAutoHide === 'boolean' ? stored.obsAutoHide : defaults.obsAutoHide,
+    ingameMagneticDock:
+      typeof stored.ingameMagneticDock === 'boolean'
+        ? stored.ingameMagneticDock
+        : defaults.ingameMagneticDock,
+    trainingMode:
+      typeof stored.trainingMode === 'boolean' ? stored.trainingMode : defaults.trainingMode,
+    peripherals: peripherals.normalizeSettings(stored.peripherals),
+    shakers: shakerEngine.normalizeSettings(stored.shakers),
+    pedals: pedalEngine.normalizeSettings(stored.pedals),
+    engineerEnabled:
+      typeof stored.engineerEnabled === 'boolean' ? stored.engineerEnabled : defaults.engineerEnabled,
+    engineerVoice:
+      typeof stored.engineerVoice === 'string' && stored.engineerVoice.trim()
+        ? stored.engineerVoice.trim()
+        : defaults.engineerVoice,
+    engineer: sanitizeEngineer(stored.engineer, defaults.engineer),
+    ingameToggleShortcut: normalizeShortcut(
+      stored.ingameToggleShortcut,
+      defaults.ingameToggleShortcut,
+    ),
+    ingameInteractShortcut: normalizeShortcut(
+      stored.ingameInteractShortcut,
+      defaults.ingameInteractShortcut,
+    ),
+    sponsorsEnabled:
+      typeof stored.sponsorsEnabled === 'boolean'
+        ? stored.sponsorsEnabled
+        : defaults.sponsorsEnabled,
+    sponsorIntervalSec: clamp(stored.sponsorIntervalSec, 3, 120, defaults.sponsorIntervalSec),
+    panelOpacity: clamp(stored.panelOpacity, 0, 100, defaults.panelOpacity),
+    textScale: clamp(stored.textScale, 75, 200, defaults.textScale),
+    changeGlow:
+      typeof stored.changeGlow === 'boolean' ? stored.changeGlow : defaults.changeGlow,
+    iracingPitCommands: stored.iracingPitCommands === true,
+    audioCues: typeof stored.audioCues === 'boolean' ? stored.audioCues : defaults.audioCues,
+    audioVolume: clamp(stored.audioVolume, 0, 100, defaults.audioVolume),
+    actionBindings: normalizeBindings(stored, defaults),
+    speedUnit: stored.speedUnit === 'mph' ? 'mph' : defaults.speedUnit,
+    tempUnit: stored.tempUnit === 'f' ? 'f' : defaults.tempUnit,
+    wheelBindings: normalizeWheelBindings(stored),
+    launchOnStartup:
+      typeof stored.launchOnStartup === 'boolean'
+        ? stored.launchOnStartup
+        : defaults.launchOnStartup,
+    webRelay: typeof stored.webRelay === 'boolean' ? stored.webRelay : defaults.webRelay,
+    relaySource: normalizeRelaySource(stored.relaySource),
+    overlaySkin: normalizeOverlaySkin(stored.overlaySkin),
+    offlineMode: typeof stored.offlineMode === 'boolean' ? stored.offlineMode : defaults.offlineMode,
+    lastAuthEmail:
+      typeof stored.lastAuthEmail === 'string' ? stored.lastAuthEmail : defaults.lastAuthEmail,
+    lastSeenVersion:
+      typeof stored.lastSeenVersion === 'string'
+        ? stored.lastSeenVersion
+        : defaults.lastSeenVersion,
+    updateChannel: updateChannel.normalizeChannel(stored.updateChannel),
+    // Which team the relay publishes to / the pit wall watches (a UUID from
+    // my_teams). team-cloud re-validates it against the live roster.
+    teamActiveId:
+      typeof stored.teamActiveId === 'string' && stored.teamActiveId
+        ? stored.teamActiveId
+        : null,
+    // Training: which lap Ghost HUD chases, per `trackKey|CLASS`. See
+    // electron/trainingReference.js.
+    trainingRefs: trainingReference.normalizeTrainingRefs(stored.trainingRefs),
+    // The overlay set-up of the sim the top level belongs to (sim-profiles.js).
+    ...normalizeSimState(stored, defaults),
+    simProfiles: stored.simProfiles,
+    simProfilesActive: stored.simProfilesActive,
+  };
+  // Each sim keeps its own overlay set-up: swap in the active sim's, and copy
+  // a config from before per-sim state to every sim (sim-profiles.js).
+  return simProfiles.reconcile(settings, simOf(settings), SIMS, (raw) =>
+    normalizeSimState(migrateTrainingSettings(raw, TRAINING_IDS), defaults),
+  );
+}
+
+/**
+ * The per-sim overlay keys (sim-profiles.js PER_SIM_KEYS), normalised from a
+ * stored-shaped object: config.json's top level, or one sim's profile in it.
+ */
+function normalizeSimState(stored, defaults) {
+  stored = stored && typeof stored === 'object' ? stored : {};
   const enabledOverlays = { ...defaults.enabledOverlays };
   const ingameOverlays = { ...defaults.ingameOverlays };
   for (const o of OVERLAY_CATALOG) {
@@ -1241,106 +1344,23 @@ function loadSettings() {
     if (entry) trainingLayout[o.id] = entry;
   }
   return {
-    httpPort: clamp(stored.httpPort, MIN_PORT, MAX_PORT, defaults.httpPort),
-    updateRateHz: clamp(stored.updateRateHz, MIN_HZ, MAX_HZ, defaults.updateRateHz),
-    forceSimulator:
-      typeof stored.forceSimulator === 'boolean' ? stored.forceSimulator : defaults.forceSimulator,
-    provider:
-      stored.provider === 'lmu' || stored.provider === 'rf2' || stored.provider === 'simulator'
-        ? stored.provider
-        : defaults.provider,
-    sim: SIMS.includes(stored.sim) ? stored.sim : defaults.sim,
-    simRemember:
-      typeof stored.simRemember === 'boolean' ? stored.simRemember : defaults.simRemember,
-    lmuApiPort: clamp(stored.lmuApiPort, MIN_PORT, MAX_PORT, defaults.lmuApiPort),
-    lmuRoot: typeof stored.lmuRoot === 'string' ? stored.lmuRoot.trim() : defaults.lmuRoot,
     enabledOverlays,
-    ingameEnabled:
-      typeof stored.ingameEnabled === 'boolean' ? stored.ingameEnabled : defaults.ingameEnabled,
-    ingameAutoHide:
-      typeof stored.ingameAutoHide === 'boolean' ? stored.ingameAutoHide : defaults.ingameAutoHide,
-    obsAutoHide:
-      typeof stored.obsAutoHide === 'boolean' ? stored.obsAutoHide : defaults.obsAutoHide,
-    ingameMagneticDock:
-      typeof stored.ingameMagneticDock === 'boolean'
-        ? stored.ingameMagneticDock
-        : defaults.ingameMagneticDock,
     ingameOverlays,
     ingameLayout,
-    trainingMode:
-      typeof stored.trainingMode === 'boolean' ? stored.trainingMode : defaults.trainingMode,
     trainingOverlays,
     trainingLayout,
     vr: normalizeVr(stored.vr),
-    peripherals: peripherals.normalizeSettings(stored.peripherals),
-    shakers: shakerEngine.normalizeSettings(stored.shakers),
-    pedals: pedalEngine.normalizeSettings(stored.pedals),
-    engineerEnabled:
-      typeof stored.engineerEnabled === 'boolean' ? stored.engineerEnabled : defaults.engineerEnabled,
-    engineerVoice:
-      typeof stored.engineerVoice === 'string' && stored.engineerVoice.trim()
-        ? stored.engineerVoice.trim()
-        : defaults.engineerVoice,
-    engineer: sanitizeEngineer(stored.engineer, defaults.engineer),
-    ingameToggleShortcut: normalizeShortcut(
-      stored.ingameToggleShortcut,
-      defaults.ingameToggleShortcut,
-    ),
-    ingameInteractShortcut: normalizeShortcut(
-      stored.ingameInteractShortcut,
-      defaults.ingameInteractShortcut,
-    ),
-    sponsorsEnabled:
-      typeof stored.sponsorsEnabled === 'boolean'
-        ? stored.sponsorsEnabled
-        : defaults.sponsorsEnabled,
-    sponsorIntervalSec: clamp(stored.sponsorIntervalSec, 3, 120, defaults.sponsorIntervalSec),
-    panelOpacity: clamp(stored.panelOpacity, 0, 100, defaults.panelOpacity),
-    textScale: clamp(stored.textScale, 75, 200, defaults.textScale),
-    changeGlow:
-      typeof stored.changeGlow === 'boolean' ? stored.changeGlow : defaults.changeGlow,
-    mfdAutoFade:
-      typeof stored.mfdAutoFade === 'boolean' ? stored.mfdAutoFade : defaults.mfdAutoFade,
-    mfdScreens: normalizeMfdScreens(stored.mfdScreens, defaults.mfdScreens),
-    speedoClassic: normalizeSpeedoClassic(stored.speedoClassic),
-    iracingPitCommands: stored.iracingPitCommands === true,
-    radarIconScale: clamp(stored.radarIconScale, 30, 150, defaults.radarIconScale),
-    audioCues: typeof stored.audioCues === 'boolean' ? stored.audioCues : defaults.audioCues,
-    audioVolume: clamp(stored.audioVolume, 0, 100, defaults.audioVolume),
-    actionBindings: normalizeBindings(stored, defaults),
     widgetModes: normalizeWidgetModes(stored),
     widgetOpacity: normalizeWidgetOpacity(stored),
     widgetTextScale: normalizeWidgetTextScale(stored),
-    speedUnit: stored.speedUnit === 'mph' ? 'mph' : defaults.speedUnit,
-    tempUnit: stored.tempUnit === 'f' ? 'f' : defaults.tempUnit,
     standings: normalizeStandings(stored),
     relative: normalizeRelative(stored),
     trackmap: normalizeTrackmap(stored.trackmap),
-    wheelBindings: normalizeWheelBindings(stored),
-    launchOnStartup:
-      typeof stored.launchOnStartup === 'boolean'
-        ? stored.launchOnStartup
-        : defaults.launchOnStartup,
-    webRelay: typeof stored.webRelay === 'boolean' ? stored.webRelay : defaults.webRelay,
-    relaySource: normalizeRelaySource(stored.relaySource),
-    overlaySkin: normalizeOverlaySkin(stored.overlaySkin),
-    offlineMode: typeof stored.offlineMode === 'boolean' ? stored.offlineMode : defaults.offlineMode,
-    lastAuthEmail:
-      typeof stored.lastAuthEmail === 'string' ? stored.lastAuthEmail : defaults.lastAuthEmail,
-    lastSeenVersion:
-      typeof stored.lastSeenVersion === 'string'
-        ? stored.lastSeenVersion
-        : defaults.lastSeenVersion,
-    updateChannel: updateChannel.normalizeChannel(stored.updateChannel),
-    // Which team the relay publishes to / the pit wall watches (a UUID from
-    // my_teams). team-cloud re-validates it against the live roster.
-    teamActiveId:
-      typeof stored.teamActiveId === 'string' && stored.teamActiveId
-        ? stored.teamActiveId
-        : null,
-    // Training: which lap Ghost HUD chases, per `trackKey|CLASS`. See
-    // electron/trainingReference.js.
-    trainingRefs: trainingReference.normalizeTrainingRefs(stored.trainingRefs),
+    mfdScreens: normalizeMfdScreens(stored.mfdScreens, defaults.mfdScreens),
+    mfdAutoFade:
+      typeof stored.mfdAutoFade === 'boolean' ? stored.mfdAutoFade : defaults.mfdAutoFade,
+    speedoClassic: normalizeSpeedoClassic(stored.speedoClassic),
+    radarIconScale: clamp(stored.radarIconScale, 30, 150, defaults.radarIconScale),
   };
 }
 
@@ -1530,6 +1550,11 @@ let overlayGallery = null;
 
 /** Persist settings to userData, tolerant of transient write failures. */
 function saveSettings(settings) {
+  // The top level is the active sim's overlay set-up: file it under that sim,
+  // and on a sim switch bring the new sim's own up (sim-profiles.js).
+  simProfiles.reconcile(settings, simOf(settings), SIMS, (raw) =>
+    normalizeSimState(migrateTrainingSettings(raw, TRAINING_IDS), defaultSettings()),
+  );
   try {
     fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
     fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf8');
