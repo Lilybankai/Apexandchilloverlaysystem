@@ -1947,6 +1947,7 @@ const { TeamHistory, tyreProjection } = require('./team-history');
 const teamCloud = require('./team-cloud');
 const discordCloud = require('./discord-cloud');
 const resultsHarvest = require('./results-harvest');
+const irResultsUpload = require('./ir-results-upload');
 
 /**
  * The race memory behind the Positions/lap-time charts and the tyre
@@ -7660,6 +7661,7 @@ function registerIpc() {
       void lapUpload.sync({ reason: 'sign-in' });
       teamCloud.onAuthChanged();
       discordCloud.onAuthChanged();
+      irResultsUpload.onAuthChanged();
       partnerSkins.onAuthChanged();
       void hardwareDash.onAuthChanged();
       // LMU only; when they are not running yet, choosing LMU starts them
@@ -9175,6 +9177,24 @@ app.whenReady().then(async () => {
           if (mainWindow && !mainWindow.isDestroyed()) {
             try { mainWindow.webContents.send('discord:state', state); } catch { /* teardown */ }
           }
+        },
+      });
+      // iRacing race results to Discord (0054): the app's own copies of the
+      // session-info classification, uploaded once a race is settled. Any
+      // sim — a race finished in iRacing still goes after switching back to
+      // LMU — and a directory listing a minute when there is nothing to send.
+      irResultsUpload.init({
+        auth: authService,
+        userDataDir: app.getPath('userData'),
+        loadModule: () => {
+          const d = (p) => require(path.join(__dirname, '..', 'dist', 'telemetry', 'iracing', p));
+          const up = d('irResultsUpload.js');
+          return {
+            readSnapshots: d('irRaceLog.js').readSnapshots,
+            irRaceResultsDir: d('raceResults.js').irRaceResultsDir,
+            irUploadOf: up.irUploadOf,
+            irEventKey: up.irEventKey,
+          };
         },
       });
       // Official race results and the shared schedule sweep — LMU only, so

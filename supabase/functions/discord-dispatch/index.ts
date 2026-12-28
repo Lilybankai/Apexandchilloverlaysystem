@@ -321,6 +321,11 @@ function resultEmbed(p: Record<string, unknown>, style: { colour: number; title:
   const name = clean(p.name, '');
   const track = clean(p.track, 'an unknown circuit');
   const entries = Number(p.entries ?? 0);
+  // iRacing / RaceRoom results come from submit_sim_event_results (0054) and
+  // carry their sim; an LMU result (RaceOS) carries none. Named in the title,
+  // like the records, because a league can announce more than one sim.
+  const sim = String(p.sim ?? '');
+  const simName = sim === 'iracing' ? 'iRacing' : sim === 'r3e' ? 'RaceRoom' : '';
 
   const STEPS = ['🥇', '🥈', '🥉'];
   const places = podium
@@ -365,12 +370,12 @@ function resultEmbed(p: Record<string, unknown>, style: { colour: number; title:
 
   return {
     color: style.colour,
-    title: `${style.title} — ${name || track}`,
+    title: `${style.title} — ${name || track}${simName ? ' · ' + simName : ''}`,
     description:
       `${name ? `${track}\n` : ''}${places || 'No classification published.'}` +
       (entries ? `\n\n${entries} classified` : ''),
     fields,
-    footer: { text: 'Apex AIO System' },
+    footer: { text: simName ? `Apex AIO System · ${simName}` : 'Apex AIO System' },
     timestamp: isoOrNow(p.started_at),
   };
 }

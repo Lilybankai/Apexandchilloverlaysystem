@@ -1756,6 +1756,16 @@
     if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
     let best = null;
     let bestScore = 0;
+    let bestSameTrack = false;
+    // Two short races back to back tie on overlap (the 20-minute lead-in
+    // reaches the next race): Carl's 2026-12-01 Limaland session read
+    // Charlotte's result. On a tie, the race on the session's own circuit.
+    const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const sTrack = norm(s.track);
+    const sameTrack = (r) => {
+      const t = norm(r.track);
+      return !!t && !!sTrack && (sTrack.startsWith(t) || t.startsWith(sTrack));
+    };
     for (const r of races) {
       let score = 0;
       if (known(r.endedAt) && r.endedAt > r.startedAt) {
@@ -1769,7 +1779,12 @@
       // The game's own file over the recorder's provisional copy of the same
       // race: the file has the whole field, the penalties and the replay.
       if (r.provisional) score *= 0.25;
-      if (score > bestScore) { best = r; bestScore = score; }
+      const same = sameTrack(r);
+      if (score > bestScore || (score > 0 && score === bestScore && same && !bestSameTrack)) {
+        best = r;
+        bestScore = score;
+        bestSameTrack = same;
+      }
     }
     return best;
   }
