@@ -504,6 +504,9 @@ contextBridge.exposeInMainWorld('apex', {
   /** One race as a timeline: `{ ok, log }`; `log.slot` null means "Which car was yours?" (`log.cars`). */
   reviewRacelog: (id) => ipcRenderer.invoke('review:racelog', id),
 
+  /** iRacing stats (Review, iRacing mode): `{ ok, stats }` — ratings per category, trends, races. Local only. */
+  reviewIrStats: () => ipcRenderer.invoke('review:irStats'),
+
   /** Remember our car for one race, `{ id, slot }` (`slot: null` forgets): `{ ok, log }`. */
   reviewRacelogPick: (req) => ipcRenderer.invoke('review:racelogPick', req),
 

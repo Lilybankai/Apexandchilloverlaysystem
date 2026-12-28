@@ -88,6 +88,7 @@ import { IracingPositionIntegrator } from './positionIntegrator';
 import { buildIracingRadar } from './radar';
 import { irSessionId, irTeamStint } from './teamIdentity';
 import { IrRaceResultsRecorder, irRaceResultsDir, raceTeleOf } from './raceResults';
+import { IrRatingLog, irStatsDir } from './irStats';
 import { IrRaceControlReader } from './irRaceControl';
 import { TrackMapBuilder } from '../trackMap';
 import { cleanSectorFractions } from '../sectorLines';
@@ -391,6 +392,12 @@ export interface IRacingProviderOptions {
    * and to `null` (nothing written) when a `source` is supplied (tests, replays).
    */
   raceResultsDir?: string | null;
+  /**
+   * Where the ratings log goes (irStats.ts, Review ▸ iRacing stats). Same
+   * defaults as {@link raceResultsDir}: `~/.apex-overlay/iracing` live,
+   * nothing written with a test `source`.
+   */
+  statsDir?: string | null;
 }
 
 /** One standings row plus the raw readings the later blocks need. */
@@ -441,6 +448,8 @@ export class IRacingProvider implements TelemetryProvider {
   private readonly capture = new IracingLapCapture();
   /** The race log's results copy (raceResults.ts). */
   public readonly raceResults: IrRaceResultsRecorder;
+  /** Our published iRating / licence per session joined (irStats.ts). */
+  public readonly ratingLog: IrRatingLog;
   private readonly verbose: boolean;
   private live = false;
   private wasConnected = false;
@@ -510,6 +519,9 @@ export class IRacingProvider implements TelemetryProvider {
     this.raceResults = new IrRaceResultsRecorder(
       opts.raceResultsDir !== undefined ? opts.raceResultsDir : opts.source ? null : irRaceResultsDir(),
     );
+    this.ratingLog = new IrRatingLog(
+      opts.statsDir !== undefined ? opts.statsDir : opts.source ? null : irStatsDir(),
+    );
   }
 
   public start(): void {
@@ -525,6 +537,7 @@ export class IRacingProvider implements TelemetryProvider {
 
   public stop(): void {
     void this.raceResults.flush();
+    void this.ratingLog.flush();
     this.fallback.stop();
     this.source.close();
     this.live = false;
@@ -585,6 +598,14 @@ export class IRacingProvider implements TelemetryProvider {
         this.raceResults.update(info, raceTeleOf(f, info, frame), nowMs);
       } catch {
         /* the race log is a record, never the frame's problem */
+      }
+      try {
+        // Not gated on IsReplayPlaying: that is true all through the garage
+        // screen, and a live session's DriverInfo is current either way. A
+        // saved replay file (SimMode replay) is refused inside the log.
+        this.ratingLog.update(info, false, nowMs);
+      } catch {
+        /* the same */
       }
       return frame;
     } catch (err) {

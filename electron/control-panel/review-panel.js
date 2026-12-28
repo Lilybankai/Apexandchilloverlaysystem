@@ -48,6 +48,8 @@
    * own. This file owns the list and the header; the log paints itself.
    */
   const RL = window.APEX_REVIEW_RACELOG || null;
+  /** The iRacing ratings card (review-irstats.js); painted in iRacing mode only. */
+  const IRS = window.APEX_REVIEW_IRSTATS || null;
 
   const $ = (sel) => document.querySelector(sel);
   const dash = '—';
@@ -62,7 +64,7 @@
   const FMT = { fmtLap: null, dayLabel: null };
 
   const els = {
-    career: null,
+    career: null, irstats: null,
     view: null, search: null, filter: null, list: null, detail: null,
   };
 
@@ -101,6 +103,8 @@
   let ready = false;
   /** The driver's whole history, from the same read as the sessions list. */
   let career = null;
+  /** iRacing stats (`review:irStats`), or null outside iRacing mode. */
+  let irStats = null;
   /**
    * The lap every other lap in this session is measured against.
    *
@@ -361,6 +365,10 @@
 
   function renderCareer() {
     if (els.career) els.career.innerHTML = careerHtml();
+    if (els.irstats) {
+      if (IRS && activeSim() === 'iracing' && irStats) IRS.render(els.irstats, irStats);
+      else els.irstats.innerHTML = '';
+    }
   }
 
   function matchesFilter(row) {
@@ -3431,6 +3439,12 @@
     // iRacing's own results copies. The sessions are the active sim's only.
     const sim = activeSim();
     const racesRead = RL ? RL.load().catch(() => []) : Promise.resolve([]);
+    // iRacing's ratings card: a read of the same results copies plus the
+    // small ratings log, alongside the list.
+    const statsRead =
+      sim === 'iracing' && IRS && window.apex.reviewIrStats
+        ? window.apex.reviewIrStats().then((r) => (r && r.ok ? r.stats : null)).catch(() => null)
+        : Promise.resolve(null);
     try {
       const res = await window.apex.reviewSessions(sim);
       summaries = (res && Array.isArray(res.sessions)) ? res.sessions : [];
@@ -3441,6 +3455,7 @@
       career = null;
     }
     await racesRead;
+    irStats = await statsRead;
     mergeRaces();
     renderCareer();
     loadedOnce = true;
@@ -3535,6 +3550,7 @@
     els.list = $('#rv-sessions');
     els.detail = $('#rv-detail');
     els.career = $('#rv-career');
+    els.irstats = $('#rv-irstats');
     loadPrefs();
 
     if (els.search) els.search.addEventListener('input', renderList);
