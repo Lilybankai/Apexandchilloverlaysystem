@@ -57,6 +57,7 @@ function legacy() {
     mfdAutoFade: true,
     speedoClassic: { centre: 'delta', info: 'laps' },
     radarIconScale: 70,
+    delta: { sectors: 'on' },
     vr: { enabled: true, widgets: { speedo: { on: true } } },
   };
 }
