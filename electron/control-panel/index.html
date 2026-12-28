@@ -3324,54 +3324,62 @@
 
     <section class="view" data-view="training" data-sims="lmu r3e">
       <div class="wrap">
-        <div class="view__head">
-          <div>
-            <h1 class="view__title">Training</h1>
-            <p class="view__sub">
-              Overlays for practice. They run in a window of their own, only in practice sessions and test days, and only while Training mode is on — a race never loads them. While they run, the race overlays step aside: one set on screen at a time.
-            </p>
+        <!-- Built like the Overlays tab (Carl, 2026-12-28): a gallery of the
+             training widgets, then one page per widget with it live beside
+             its settings — the same overlay-gallery.js, a second instance
+             (control-panel.js trainingGallery). -->
+        <div class="ovg" id="tr-gallery">
+          <div class="view__head">
+            <div>
+              <h1 class="view__title">Training</h1>
+              <p class="view__sub">
+                Overlays for practice. Pick a widget to see it and set it up. They run in a window of their own, only in practice sessions and test days, and only while Training mode is on — a race never loads them. While they run, the race overlays step aside: one set on screen at a time.
+              </p>
+            </div>
+            <!-- Disabled until the training layer is actually up: it only exists
+                 in a practice session (control-panel.js renderTrainingStatus). -->
+            <button class="btn btn--accent" id="training-edit-btn" type="button" disabled>Edit training layout</button>
           </div>
-          <!-- Disabled until the training layer is actually up: it only exists
-               in a practice session (control-panel.js renderTrainingStatus). -->
-          <button class="btn btn--accent" id="training-edit-btn" type="button" disabled>Edit training layout</button>
+
+          <!-- Live or not, and why not. Rewritten on every status push. -->
+          <p class="field__hint training-status" id="training-status" aria-live="polite"></p>
+          <!-- Shown only when Chromium is compositing without the graphics card. -->
+          <p class="field__hint training-status" id="training-gpu-note" hidden>
+            Your PC is drawing overlays without the graphics card (software compositing), so the training layer will cost more here than it would elsewhere.
+          </p>
+
+          <!-- The training widgets (group:'training' in TRAINING_CATALOG,
+               main.js), as the Overlays tab's picture cards. -->
+          <ul class="overlay-list ovg__grid" id="training-widget-list"><!-- picture cards injected by JS --></ul>
+
+          <section class="card tr-chase">
+            <div class="card__head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-trophy" /></svg>Chase</h2>
+              <p class="card__desc">Which lap the training overlays measure you against: the quickest board lap with a line in your class, your own best, or a driver you pick.</p>
+            </div>
+            <!-- Rendered by training-reference.js. -->
+            <div data-training-chase></div>
+          </section>
         </div>
 
-        <!-- Live or not, and why not. Rewritten on every status push. -->
-        <p class="field__hint training-status" id="training-status" aria-live="polite"></p>
-        <!-- Shown only when Chromium is compositing without the graphics card. -->
-        <p class="field__hint training-status" id="training-gpu-note" hidden>
-          Your PC is drawing overlays without the graphics card (software compositing), so the training layer will cost more here than it would elsewhere.
-        </p>
+        <!-- One training widget's page: built by overlay-gallery.js on a card click. -->
+        <div class="ovd" id="tr-detail" hidden></div>
 
-        <!-- The training widgets' cards: the Overlays tab's card, mounted here
-             (group:'training' in TRAINING_CATALOG, main.js). -->
-        <ul class="overlay-list" id="training-widget-list"><!-- cards injected by JS --></ul>
-
-        <section class="card">
-          <div class="card__head">
-            <h2 class="card__title"><svg class="icon"><use href="#i-trophy" /></svg>Chase</h2>
-            <p class="card__desc">Which lap the training overlays measure you against: the quickest board lap with a line in your class, your own best, or a driver you pick.</p>
-          </div>
-          <!-- Rendered by training-reference.js. -->
-          <div data-training-chase></div>
-        </section>
-
-        <section class="card">
-          <div class="card__head">
-            <h2 class="card__title"><svg class="icon"><use href="#i-graduation-cap" /></svg>Ghost HUD</h2>
-            <p class="card__desc">The road ahead, drawn from the circuit, with a faster lap's racing line painted on it and a marker where that lap is right now.</p>
-          </div>
-          <div class="settings-grid">
+        <!-- Settings that belong to one training widget, moved onto its page
+             when it opens, as #ov-parked does for the Overlays tab. -->
+        <div class="ov-parked" id="tr-parked" hidden>
+          <div class="ov-extra" data-ov-for="ghosthud" data-ov-title="How it works">
+            <p class="ov-extra__desc">The road ahead, drawn from the circuit, with a faster lap's racing line painted on it and a marker where that lap is right now.</p>
             <label class="field">
               <span class="field__label">Which lap it chases</span>
-              <span class="field__hint" id="training-ghost-rule">The one picked under Chase above. Your own best is your fastest clean lap in this car class, at this circuit, on the same surface — every lap you drive is already kept, so there is nothing to record first. Board laps are dry only, so on a damp or wet track it is always your own.</span>
+              <span class="field__hint" id="training-ghost-rule">The one picked under Chase on the Training page. Your own best is your fastest clean lap in this car class, at this circuit, on the same surface — every lap you drive is already kept, so there is nothing to record first. Board laps are dry only, so on a damp or wet track it is always your own.</span>
             </label>
             <label class="field">
               <span class="field__label">When it starts</span>
               <span class="field__hint">On your first lap through the start/finish line. Before that the lap clock has no zero to measure from, so it waits.</span>
             </label>
           </div>
-        </section>
+        </div>
       </div>
     </section>
 

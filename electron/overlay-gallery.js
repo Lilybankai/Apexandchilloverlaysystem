@@ -160,7 +160,11 @@ function thumbKey(o, s, appVersion) {
   return crypto.createHash('sha1').update(JSON.stringify(parts)).digest('hex').slice(0, 16);
 }
 
-/** Only the main Overlays grid is a gallery; Streamers and Training keep cards. */
+/**
+ * Only the main Overlays grid is photographed. Streamers keeps cards; the
+ * Training tab is a gallery too but takes no pictures (captures: false in
+ * control-panel.js): a training widget draws nothing outside a live practice.
+ */
 function galleryWidgets(overlays) {
   return (Array.isArray(overlays) ? overlays : []).filter((o) => o && o.id && !o.group);
 }

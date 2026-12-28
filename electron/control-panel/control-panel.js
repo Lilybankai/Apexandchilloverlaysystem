@@ -232,6 +232,62 @@
     })
     : null;
 
+  // The Training tab: the same gallery and widget page over the training
+  // widgets (Carl, 2026-12-28: "same menu style as the normal overlays"). Its
+  // on-screen switch is the training layer's (trainingOverlays), its OBS
+  // source draws only while training is live, and it has no pictures to take
+  // (a training widget draws nothing outside a live practice session).
+  const trainingGallery = window.ApexOverlayGallery && trainingWidgetList
+    ? window.ApexOverlayGallery.create({
+      grid: trainingWidgetList,
+      gallery: $('#tr-gallery'),
+      detail: $('#tr-detail'),
+      parked: $('#tr-parked'),
+      search: null,
+      chips: null,
+      none: null,
+      rows: { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow, speedoClassicRow, trackmapRow },
+      icon: (name) => (window.apexIcon ? window.apexIcon(name) : ''),
+      captures: false,
+      labels: {
+        back: 'All training overlays',
+        screen: 'In practice',
+        screenHint: 'On screen in practice sessions and test days while Training mode is on',
+        stream: 'On stream',
+        streamHint: 'Ready to add to OBS as a Browser Source',
+        obsNote: 'In OBS too, this widget has data only while Training mode is live in a practice session.',
+        positionHint:
+          'Lost it off screen after changing monitors or resolution? This brings it back to the middle of your main screen. Move it from there with Edit training layout.',
+        idle: 'Draws in practice, with Training mode on',
+      },
+      setObs: (id, on) => toggleOverlay(id, on),
+      setIngame: async (id, on) => {
+        const state = await window.apex.updateSettings({ trainingOverlays: { [id]: on } });
+        renderOverlays(state.overlays, state.combinedUrl);
+      },
+      copyUrl: (url, label) => copyUrl(url, label),
+      openInBrowser: (url) => window.apex.openInBrowser(url),
+      resetPosition: async (o) => {
+        const done = await window.apex.ingameLayoutCentre(o.id);
+        showToast(done ? `${o.label} moved to the centre of your main screen` : `Could not reset ${o.label}`);
+        return done;
+      },
+      refresh: async () => {
+        const state = await window.apex.getState();
+        renderOverlays(state.overlays, state.combinedUrl);
+      },
+      // The Training tab only shows with Training mode on, which is this
+      // layer's master switch — there is no "turn it on" to offer here.
+      ingameOn: () => true,
+      turnOnIngame: () => {},
+      scrollTop: () => {
+        const content = $('#content');
+        if (content) content.scrollTop = 0;
+      },
+      api: undefined,
+    })
+    : null;
+
   // The VR tab, built the same way (vr-gallery.js): a status strip and a
   // gallery of headset panels, then a page per panel. The settings it shows
   // are written by this file's own VR handlers below (vrToggle, the sliders,
@@ -454,6 +510,7 @@
     renderTrainingStatus(status);
     renderShellStatus(status, feed);
     if (overlayGallery) overlayGallery.status(status);
+    if (trainingGallery) trainingGallery.status(status);
     if (vrGallery) vrGallery.status(status);
     // The partner's skin designer previews real widgets: it needs the server.
     window.ApexSkinDesigner?.status?.(status);
@@ -1773,14 +1830,16 @@
     if (lastVrSettings) renderVrSettings(lastVrSettings);
     if (streamersWidgetList) streamersWidgetList.innerHTML = '';
     if (trainingWidgetList) trainingWidgetList.innerHTML = '';
-    // The Overlays tab is a gallery of pictures (overlay-gallery.js); the
-    // Streamers and Training tabs keep the card per widget, for now.
+    // The Overlays and Training tabs are galleries (overlay-gallery.js, two
+    // instances); the Streamers tab keeps the card per widget, for now.
     const galleryItems = [];
+    const trainingItems = [];
     for (const o of lastOverlays) {
       if (o.group === 'streaming' && streamersWidgetList) {
         streamersWidgetList.appendChild(buildOverlayCard(o));
       } else if (o.group === 'training' && trainingWidgetList) {
-        trainingWidgetList.appendChild(buildOverlayCard(o));
+        if (trainingGallery) trainingItems.push(o);
+        else trainingWidgetList.appendChild(buildOverlayCard(o));
       } else if (overlayGallery) {
         galleryItems.push(o);
       } else {
@@ -1788,6 +1847,7 @@
       }
     }
     if (overlayGallery) overlayGallery.render(galleryItems);
+    if (trainingGallery) trainingGallery.render(trainingItems);
     combinedUrl.value = combined;
   }
 
@@ -8174,6 +8234,11 @@
     if (overlayGallery) {
       if (target === 'overlays') void overlayGallery.shown();
       else overlayGallery.left();
+    }
+    // The Training tab the same way: back on its gallery, preview dropped on leaving.
+    if (trainingGallery) {
+      if (target === 'training') void trainingGallery.shown();
+      else trainingGallery.left();
     }
     if (target === 'iracingboard') iracingBoard.refreshFilters();
     if (target === 'r3eboard') r3eBoard.refreshFilters();

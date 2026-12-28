@@ -31,6 +31,13 @@
  *
  * Loaded before control-panel.js, which calls
  *   window.ApexOverlayGallery.create(deps) → { render, open, close, shown, left, status }
+ *
+ * The Training tab is a second instance (Carl, 2026-12-28: "make sure the
+ * Training tab has the same menu style as the normal overlays"): the same
+ * gallery and widget page over the training widgets, with its own words
+ * (`labels`), no pictures (`captures: false` — a training widget draws
+ * nothing until Training mode is live in practice, so there is nothing to
+ * photograph) and its own switch handlers.
  */
 
 (function () {
@@ -60,6 +67,23 @@
     limits: 'Shows up once you are in a session',
   };
   const EMPTY_DEFAULT = 'Shows up once you are in a session';
+
+  /** The words the Overlays tab uses; another instance (Training) overrides some. */
+  const DEFAULT_LABELS = {
+    back: 'All overlays',
+    screen: 'On my screen',
+    screenHint: 'Drawn over the game while you drive',
+    stream: 'On stream',
+    streamHint: 'Ready to add to OBS as a Browser Source',
+    masterOff: 'Your screen overlays are switched off.',
+    masterOn: 'Turn on Show in game',
+    positionHint:
+      'Lost it off screen after changing monitors or resolution? This brings it back to the middle of your main screen. Move it from there with your overlay hotkey (edit layout).',
+    // A line under the OBS link, for widgets whose source needs saying more.
+    obsNote: '',
+    // With captures off: what the picture area says instead.
+    idle: 'Shows up once you are in a session',
+  };
 
   /**
    * The widget's OBS-page size before its first capture has measured it, so the
@@ -116,6 +140,10 @@
       scrollTop, // () => void
       api, // window.apex.gallery, or undefined
     } = deps;
+    /** Overrides for DEFAULT_LABELS (the Training tab's words). */
+    const L = { ...DEFAULT_LABELS, ...(deps.labels || {}) };
+    /** False: never wait for a picture — this gallery has none (Training). */
+    const captures = deps.captures !== false;
 
     let list = [];
     let category = 'all';
@@ -216,6 +244,13 @@
 
     /** One picture: the capture, the "appears in a session" line, or the wait. */
     function paintShot(stage, o, shotImg, note) {
+      if (!captures) {
+        shotImg.hidden = true;
+        note.hidden = false;
+        note.textContent = L.idle;
+        stage.dataset.state = 'empty';
+        return;
+      }
       const t = thumbs.get(o.id);
       if (t && t.src && !t.empty) {
         shotImg.src = t.src;
@@ -237,8 +272,8 @@
 
     function pills(o) {
       const wrap = el('span', 'ovtile__pills');
-      if (o.ingame) wrap.appendChild(el('span', 'ovpill', 'On my screen')).dataset.on = 'true';
-      if (o.enabled) wrap.appendChild(el('span', 'ovpill', 'On stream')).dataset.on = 'true';
+      if (o.ingame) wrap.appendChild(el('span', 'ovpill', L.screen)).dataset.on = 'true';
+      if (o.enabled) wrap.appendChild(el('span', 'ovpill', L.stream)).dataset.on = 'true';
       if (!o.ingame && !o.enabled) wrap.appendChild(el('span', 'ovpill', 'Off')).dataset.on = 'false';
       return wrap;
     }
@@ -369,7 +404,7 @@
       const back = el('button', 'ovd__back');
       back.type = 'button';
       back.innerHTML = icon ? icon('arrow-left') : '';
-      back.appendChild(document.createTextNode('All overlays'));
+      back.appendChild(document.createTextNode(L.back));
       back.addEventListener('click', () => close());
 
       const head = el('div', 'ovd__head');
@@ -407,16 +442,16 @@
       const side = el('div', 'ovd__side');
 
       const dests = el('div', 'ovd__dests');
-      const screen = bigSwitch('On my screen', 'Drawn over the game while you drive', o.ingame, (on) => void setIngame(o.id, on));
-      const stream = bigSwitch('On stream', 'Ready to add to OBS as a Browser Source', o.enabled, (on) => void setObs(o.id, on));
+      const screen = bigSwitch(L.screen, L.screenHint, o.ingame, (on) => void setIngame(o.id, on));
+      const stream = bigSwitch(L.stream, L.streamHint, o.enabled, (on) => void setObs(o.id, on));
       dests.appendChild(screen.wrap);
       dests.appendChild(stream.wrap);
       side.appendChild(dests);
 
       // Show in game is the master switch for everything "on my screen".
       const igNote = el('div', 'ovd__ignote');
-      igNote.appendChild(el('span', '', 'Your screen overlays are switched off.'));
-      const igBtn = el('button', 'btn btn--accent btn--sm', 'Turn on Show in game');
+      igNote.appendChild(el('span', '', L.masterOff));
+      const igBtn = el('button', 'btn btn--accent btn--sm', L.masterOn);
       igBtn.type = 'button';
       igBtn.addEventListener('click', () => {
         turnOnIngame();
@@ -452,6 +487,7 @@
         size.textContent = 'In OBS: Sources, +, Browser, paste the link.';
       }
       side.appendChild(size);
+      if (L.obsNote) side.appendChild(el('p', 'ovd__size ovd__obsnote', L.obsNote));
 
       const secs = el('div', 'ovd__secs');
       if (Array.isArray(o.designs) && o.designs.length) {
@@ -510,8 +546,7 @@
       }
       {
         const s = section('Position on screen', false);
-        s.body.appendChild(el('p', 'ovd__hint',
-          'Lost it off screen after changing monitors or resolution? This brings it back to the middle of your main screen. Move it from there with your overlay hotkey (edit layout).'));
+        s.body.appendChild(el('p', 'ovd__hint', L.positionHint));
         const reset = el('button', 'btn btn--ghost btn--sm ovd__reset');
         reset.type = 'button';
         reset.innerHTML = icon ? icon('rotate-ccw') : '';
@@ -727,7 +762,7 @@
           if (t) paintShot(t.stage, o, t.shot, t.note);
         }
         // Started while the gallery was open: ask for the pictures again.
-        if (status.running && artAsked && !gallery.hidden) void shown();
+        if (captures && status.running && artAsked && !gallery.hidden) void shown();
       }
       if (page) paintStage();
     }
