@@ -1360,6 +1360,26 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
   check('?standings=ir=off,irdelta=off,lic=off drops all three',
     attrs(off) === 'off,off,off' && licShown(off).length === 0, attrs(off));
 
+  // The nationality chip (iRacing, opt-in): off unless asked for.
+  {
+    const withCountry = () => irField(true).map((e, i) => (i < 2 ? { ...e, country: [
+      { code: 'GBR', iso2: 'gb', name: 'United Kingdom' }, { code: 'NLD', iso2: 'nl', name: 'Netherlands' }][i] } : e));
+    const flagsShown = (w) => w.withClass('standings__flag').filter((c) => !c.hidden && c.textContent).map((c) => c.textContent);
+    const dflt = mount();
+    dflt.update(withCountry(), { source: 'iracing' });
+    check('nationality: no chip by default, though rows carry a country', flagsShown(dflt).length === 0, flagsShown(dflt).join());
+    const on = mount('?standings=all,flag=on');
+    on.update(withCountry(), { source: 'iracing' });
+    check('?standings=flag=on: "GBR", "NLD" on the rows that have one', flagsShown(on).join() === 'GBR,NLD', flagsShown(on).join());
+    const el = on.withClass('standings__flag').find((c) => !c.hidden);
+    check('nationality: the country\'s name on the tooltip', el && el.title === 'United Kingdom', el && el.title);
+    const blanks = on.withClass('standings__flag').filter((c) => !c.hidden && !c.textContent);
+    check('nationality: a row without a country keeps an invisible chip (names stay aligned)',
+      blanks.length > 0 && blanks.every((c) => c.getAttribute('data-empty') === '1'), blanks.length);
+    check('nationality: the chip sits straight before the name', el && el.parentNode.children[el.parentNode.children.indexOf(el) + 1] &&
+      el.parentNode.children.indexOf(el) === el.parentNode.children.length - 2);
+  }
+
   // Back to LMU on the same tower (the app switched provider): the columns follow.
   ir.update(field(), { source: 'lmu' });
   check('an LMU frame after an iRacing one restores the LMU columns', attrs(ir) === 'on,off,off', attrs(ir));

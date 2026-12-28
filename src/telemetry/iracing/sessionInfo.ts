@@ -32,6 +32,7 @@
  */
 
 import type { IrsdkSource } from './irsdk';
+import { irCountryOf, type IrCountry } from './irCountry';
 
 /* -------------------------------------------------------------------------- */
 /*  Parsed shapes                                                             */
@@ -66,6 +67,11 @@ export interface IrDriver {
   licString: string;
   /** `LicColor` as `#rrggbb`, when present. */
   licColor?: string;
+  /**
+   * The driver's country, from `FlairName` (else a `ClubName` that is a
+   * country) — irCountry.ts. Absent when neither names one.
+   */
+  country?: IrCountry;
   isSpectator: boolean;
   isPaceCar: boolean;
   isAI: boolean;
@@ -305,6 +311,7 @@ export function parseSessionInfo(text: string): IrSessionInfo | null {
     const d = obj(raw);
     const color = hexColor(d.CarClassColor);
     const lic = hexColor(d.LicColor);
+    const country = irCountryOf(str(d.FlairName), str(d.ClubName));
     return {
       carIdx: num(d.CarIdx, -1),
       userName: str(d.UserName),
@@ -323,6 +330,7 @@ export function parseSessionInfo(text: string): IrSessionInfo | null {
       iRating: num(d.IRating),
       licString: str(d.LicString),
       ...(lic !== undefined ? { licColor: cssHex(lic) } : {}),
+      ...(country ? { country } : {}),
       isSpectator: num(d.IsSpectator) === 1,
       isPaceCar: num(d.CarIsPaceCar) === 1,
       isAI: num(d.CarIsAI) === 1,

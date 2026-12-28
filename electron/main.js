@@ -974,6 +974,10 @@ function defaultSettings() {
       ir: 'on', // 'on' | 'off'
       irdelta: 'on', // 'on' | 'off'
       lic: 'on', // 'on' | 'off'
+      // iRacing nationality chip ("GBR") before the driver's name, from the
+      // driver's profile flair. Off by default (owner, 2026-12): an option,
+      // not a change to every tower.
+      flag: 'off', // 'off' | 'on'
       // Per-element switches (2026-12, a streamer's ask: "name and VE and
       // that's about it"). Every part of a row can go, and whatever a column
       // gave up goes to the driver names — at a big text size the names are
@@ -1004,6 +1008,7 @@ function defaultSettings() {
       pen: 'on', // 'on' | 'off'
       ir: 'on', // 'on' | 'off' (iRacing only, as standings.ir)
       lic: 'on', // 'on' | 'off' (iRacing only, as standings.lic)
+      flag: 'off', // 'off' | 'on' (iRacing only, as standings.flag)
       ve: 'on', // 'on' | 'off' (LMU only)
       gap: 'on', // 'on' | 'off'
       pit: 'on', // 'on' | 'off'
@@ -1405,6 +1410,7 @@ function normalizeStandings(stored) {
     ir: from.ir === 'off' ? 'off' : d.ir,
     irdelta: from.irdelta === 'off' ? 'off' : d.irdelta,
     lic: from.lic === 'off' ? 'off' : d.lic,
+    flag: from.flag === 'on' ? 'on' : d.flag,
     // The per-element switches: on unless stored off, so a config from before
     // they existed is the tower it always was.
     place: from.place === 'off' ? 'off' : d.place,
@@ -1435,6 +1441,7 @@ function normalizeRelative(stored) {
     pen: from.pen === 'off' ? 'off' : d.pen,
     ir: from.ir === 'off' ? 'off' : d.ir,
     lic: from.lic === 'off' ? 'off' : d.lic,
+    flag: from.flag === 'on' ? 'on' : d.flag,
     ve: from.ve === 'off' ? 'off' : d.ve,
     gap: from.gap === 'off' ? 'off' : d.gap,
     pit: from.pit === 'off' ? 'off' : d.pit,

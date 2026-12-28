@@ -234,6 +234,9 @@ function mount(search) {
     irs: () => all((e) => e.className === 'relative__cell relative__ir').map((c) => c.textContent),
     /** Licence chips as drawn ("" when hidden), in table order. */
     // Split chip (2026-12-20): "3.70 A" — safety rating, then the class letter.
+    /** Nationality chips as drawn ("" when hidden), in table order. */
+    flags: () => all((e) => e.className === 'relative__flag').map((c) => (c.hidden ? '' : c.textContent)),
+    flagEls: () => all((e) => e.className === 'relative__flag'),
     lics: () => all((e) => e.className === 'relative__lic').map((c) => (c.hidden ? '' : c.children.length >= 2 ? c.children.slice(-2).map((k) => k.textContent).join(' ') : c.textContent)),
   };
 }
@@ -344,6 +347,36 @@ console.log('\niRacing — licence chip and iRating');
 }
 
 /* -------------------------------------------------------------------------- */
+console.log('\niRacing — nationality chip (opt-in)');
+{
+  const gb = { code: 'GBR', iso2: 'gb', name: 'United Kingdom' };
+  const de = { code: 'DEU', iso2: 'de', name: 'Germany' };
+  const rows = () => field({ 1: { country: gb }, 2: { country: de } });
+  const w = mount();
+  w.update(rows());
+  check('off by default: no chip though the rows carry a country', w.flags().every((f) => f === ''), w.flags().join('|'));
+  w.push({ flag: 'on' });
+  w.update(rows());
+  check('switched on: "GBR" / "DEU" before the name, none for a row without one',
+    w.flags().join('|') === 'GBR|DEU|||', w.flags().join('|'));
+  check('the country\'s name on the tooltip', w.flagEls()[0].title === 'United Kingdom', w.flagEls()[0].title);
+  check('a row without one keeps an invisible chip, so the names line up',
+    w.flagEls()[2].hidden === false && w.flagEls()[2].getAttribute('data-empty') === '1');
+  w.push({ flag: 'off' });
+  w.update(rows());
+  check('switched back off: gone', w.flags().every((f) => f === ''));
+  w.push({ pen: 'on' });
+  w.update(rows());
+  check('a view without the key (an older app) keeps it off', w.flags().every((f) => f === ''));
+  const pinned = mount('?relative=flag=on');
+  pinned.update(rows());
+  check('?relative=flag=on shows it for one OBS source', pinned.flags()[0] === 'GBR', pinned.flags().join('|'));
+  const lmu = mount('?relative=flag=on');
+  lmu.update(field());
+  check('an LMU table (no country) draws none even when on', lmu.flags().every((f) => f === ''));
+}
+
+/* -------------------------------------------------------------------------- */
 console.log('\nThe stylesheet');
 {
   const css = fs.readFileSync(path.join(__dirname, '..', 'overlay', 'css', 'overlay.css'), 'utf8');
@@ -351,6 +384,7 @@ console.log('\nThe stylesheet');
   for (const cls of [
     'standings__badge', 'relative__badge', 'standings__srbadge',
     'relative__srbadge', 'standings__rank', 'relative__rank',
+    'standings__flag', 'relative__flag',
   ]) {
     check(`.${cls}[hidden] collapses on the OBS pages`, css.includes(`.${cls}[hidden]`));
   }

@@ -35,6 +35,9 @@
  *     does — draws exactly the columns it always has. On an iRacing frame the
  *     VE column (an LMU-only budget) gives its width to them instead. `ir=off`,
  *     `irdelta=off`, `lic=off` on `?standings=` drop any of the three.
+ *   - iRacing nationality: a three-letter chip ("GBR") before the name, from
+ *     the driver's profile flag (`country`). Off unless switched on — the
+ *     card's NATIONALITY row, or `flag=on` on `?standings=`.
  *   - RaceRoom: the same three toggles drive RTG (ranked rating, the IR
  *     cells), R± (projected rating change, one decimal, the IR± chip) and REP
  *     (reputation, its own column, banded; our row adds its projected change).
@@ -302,6 +305,12 @@
     var licChip = document.createElement("span");
     licChip.className = "standings__lic";
     licChip.hidden = true;
+    // iRacing nationality chip ("GBR"), straight before the name: whose
+    // country, from the driver's profile flag. An option, off by default
+    // (`flag`); hidden until the frame names a country.
+    var flagChip = document.createElement("span");
+    flagChip.className = "standings__flag";
+    flagChip.hidden = true;
     var nameSpan = document.createElement("span");
     // Outstanding-penalty badge. FIRST in the cell but floated to its right
     // edge (see .standings__pen): the name's start stays exactly where every
@@ -317,6 +326,7 @@
     driverTd.appendChild(badge);
     driverTd.appendChild(drRank);
     driverTd.appendChild(srBadge);
+    driverTd.appendChild(flagChip);
     driverTd.appendChild(nameSpan);
 
     // Virtual energy: a bar-backed % cell.
@@ -435,6 +445,7 @@
       drRank: drRank,
       nameSpan: nameSpan,
       licChip: licChip,
+      flagChip: flagChip,
       penChip: penChip,
       irTd: irTd,
       irVal: irVal,
@@ -521,6 +532,9 @@
     ir: "on",
     irdelta: "on",
     lic: "on",
+    // iRacing's nationality chip: OFF unless asked for (an option, not a
+    // change to every tower), so a view without it draws no chip.
+    flag: "off",
     // The per-element switches (see ELEMENT_KEYS). All on: a view arriving
     // from a build that has never heard of them draws the tower it always did.
     place: "on",
@@ -616,6 +630,7 @@
         ir: "on",
         irdelta: "on",
         lic: "on",
+        flag: "off",
       };
       for (var k = 0; k < ELEMENT_KEYS.length; k++) next[ELEMENT_KEYS[k]] = "on";
       var parts = raw.split(",");
@@ -644,6 +659,10 @@
           // `pen=off` drops the penalty badges for an OBS source that wants a
           // plain timing tower. Anything else keeps them — they are on by default.
           next.pen = val === "off" || val === "0" || val === "no" ? "off" : "on";
+        } else if (key === "flag") {
+          // `flag=on` adds iRacing's nationality chip for an OBS source; it
+          // is off unless asked for.
+          next.flag = val === "on" || val === "1" || val === "yes" ? "on" : "off";
         } else if (
           key === "ir" || key === "irdelta" || key === "lic" ||
           ELEMENT_KEYS.indexOf(key) >= 0
@@ -1448,6 +1467,7 @@
     var anyIr = false;
     var anyIrd = false;
     var anyLic = false;
+    var anyFlag = false;
     var anyRep = false;
     var anyRepd = false;
     for (var i = 0; i < full.length; i++) {
@@ -1465,6 +1485,7 @@
       if (typeof e.iRating === "number" && e.iRating > 0) anyIr = true;
       if (typeof e.iRatingDelta === "number" && isFinite(e.iRatingDelta)) anyIrd = true;
       if (e.license && e.license.text) anyLic = true;
+      if (e.country && e.country.code) anyFlag = true;
     }
     var repOn = anyRep && !(view && view.lic === "off");
     return {
@@ -1478,6 +1499,8 @@
       // no longer appears at the green flag and squeezes the names.
       irdelta: (r3e ? anyIrd : anyIrd || anyIr) && !(view && view.irdelta === "off"),
       lic: anyLic && !(view && view.lic === "off"),
+      // Off unless the operator asked for it.
+      flag: anyFlag && !!view && view.flag === "on",
       rep: repOn,
       repd: repOn && anyRepd,
     };
@@ -1806,6 +1829,24 @@
       if (licCls) row.licChip.setAttribute("data-lic", licCls);
       else row.licChip.removeAttribute("data-lic");
     }
+    paintFlag(row, cols.flag, e);
+  }
+
+  /**
+   * The nationality chip: the three-letter code, the country's name on the
+   * tooltip. While the chip is on, a row with no country keeps an invisible
+   * one (`data-empty`) so its name starts at the same x as every other.
+   */
+  function paintFlag(row, on, e) {
+    var code = on && e.country && e.country.code ? String(e.country.code) : "";
+    var state = !on ? "" : code || "-";
+    if (row.cache.flag === state) return;
+    row.cache.flag = state;
+    row.flagChip.textContent = code;
+    row.flagChip.hidden = !on;
+    if (on && !code) row.flagChip.setAttribute("data-empty", "1");
+    else row.flagChip.removeAttribute("data-empty");
+    row.flagChip.title = code ? String(e.country.name || code) : "";
   }
 
   /** "B 1.41" → "b"; "PWC 4.99"/"P 4.99" (Pro) → "p"; anything else → "". */

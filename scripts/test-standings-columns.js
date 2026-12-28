@@ -221,6 +221,13 @@ console.log('1) main.js — the normalisers');
     check('relative switches round-trip off', REL_KEYS.every((k) => r[k] === 'off') && r.pen === 'off' && r.ir === 'on');
     const r0 = ctx.normalizeRelative({});
     check('relative with nothing stored: all on', REL_KEYS.every((k) => r0[k] === 'on'));
+    // iRacing nationality chip: opt-in on both panels.
+    check('nationality: off by default on both panels', d.standings.flag === 'off' && d.relative.flag === 'off' &&
+      old.flag === 'off' && r0.flag === 'off');
+    const fl = ctx.normalizeStandings({ standings: { flag: 'on' } });
+    const rf = ctx.normalizeRelative({ relative: { flag: 'on' } });
+    const fj = ctx.normalizeStandings({ standings: { flag: 'yes' } });
+    check('nationality: "on" round-trips, junk falls back to off', fl.flag === 'on' && rf.flag === 'on' && fj.flag === 'off');
   }
 }
 
@@ -243,6 +250,9 @@ console.log('\n2) server — setAppearance keeps every switch');
     const a = srv.setAppearance({ standings: { ...before.standings, ...offAll } });
     check('every tower switch survives the rebuild', TOWER_KEYS.every((k) => a.standings[k] === 'off'), JSON.stringify(a.standings));
     check('the old switches still do too', a.standings.avg === before.standings.avg && a.standings.pen === 'on');
+    check('nationality: off by default in the served appearance', before.standings.flag === 'off' && before.relative.flag === 'off');
+    const fa = srv.setAppearance({ standings: { flag: 'on' }, relative: { flag: 'on' } });
+    check('nationality: survives the rebuild on both panels', fa.standings.flag === 'on' && fa.relative.flag === 'on');
     const b = srv.setAppearance({ standings: { ve: 'on' } });
     check('one switch sent alone changes that one alone',
       b.standings.ve === 'on' && b.standings.last === 'off' && b.standings.limit === before.standings.limit);
@@ -518,7 +528,7 @@ console.log('\n6) the control panel — the real builders, in a vm');
     const c = panel.indexOf('\n  /**', a + 10);
     return a < 0 ? '' : panel.slice(a, Math.min(...[b, c].filter((x) => x > a)));
   };
-  const names = ['standingsRow', 'relativeRow', 'irOnOffRow', 'viewChipsRow'];
+  const names = ['standingsRow', 'relativeRow', 'irOnOffRow', 'flagRow', 'viewChipsRow'];
   const parts = names.map(slice);
   check('builders found in control-panel.js', parts.every((p) => p.length > 0), names.filter((_, i) => !parts[i]).join());
   const sent = [];
@@ -556,6 +566,12 @@ console.log('\n6) the control panel — the real builders, in a vm');
     chip('ve').listeners.click();
     check('clicking VE sends ve off', JSON.stringify(sent[1]) === '{"standings":{"ve":"off"}}', JSON.stringify(sent[1]));
     check('the existing selects are still there', ['standings-limit', 'standings-avg', 'standings-pen', 'standings-names'].every((id) => byId(card, id)));
+    const fsel = byId(card, 'standings-flag');
+    check('NATIONALITY row: iRacing only, Hidden unless stored on', fsel && fsel.parentNode.dataset.sims === 'iracing' && fsel.value === 'off');
+    sent.length = 0;
+    fsel.value = 'on';
+    fsel.listeners.change();
+    check('NATIONALITY sends standings.flag', JSON.stringify(sent[0]) === '{"standings":{"flag":"on"}}', JSON.stringify(sent));
   }
   if (ctx.relativeRow) {
     sent.length = 0;
@@ -567,6 +583,8 @@ console.log('\n6) the control panel — the real builders, in a vm');
     chip('num').listeners.click();
     check('relative: clicks send one field each', JSON.stringify(sent) === '[{"relative":{"ve":"on"}},{"relative":{"num":"off"}}]', JSON.stringify(sent));
     check('relative: penalty select still there', !!byId(card, 'relative-pen'));
+    const rsel = byId(card, 'relative-flag');
+    check('relative: NATIONALITY row, iRacing only, Hidden by default', rsel && rsel.parentNode.dataset.sims === 'iracing' && rsel.value === 'off');
     const old = ctx.relativeRow({ id: 'relative', relativeView: { pen: 'on' } });
     check('relative: a view from an older build shows every chip on',
       REL_KEYS.every((k) => byId(old, `relative-col-${k}`).getAttribute('aria-pressed') === 'true'));

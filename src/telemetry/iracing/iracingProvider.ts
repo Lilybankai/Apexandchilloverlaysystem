@@ -1064,6 +1064,7 @@ export class IRacingProvider implements TelemetryProvider {
         ...(d.licString && !d.isAI
           ? { license: { text: d.licString, ...(d.licColor ? { color: d.licColor } : {}) } }
           : {}),
+        ...(d.country && !d.isAI ? { country: d.country } : {}),
         ...classColorOf(d),
       };
       return row;
@@ -1571,6 +1572,7 @@ export class IRacingProvider implements TelemetryProvider {
         ...(s?.iRating !== undefined ? { iRating: s.iRating } : {}),
         ...(s?.iRatingDelta !== undefined ? { iRatingDelta: s.iRatingDelta } : {}),
         ...(s?.license ? { license: s.license } : {}),
+        ...(s?.country ? { country: s.country } : {}),
         ...(s?.classColor ? { classColor: s.classColor } : {}),
       };
       if (isPlayer) return e;
