@@ -7,7 +7,60 @@
 
 ## Unreleased
 
+## 1.3.34-beta.2 — 2026-12-28
+
+A big round from your requests: sector colours on the Delta bar, each sim
+keeping its own overlay layout, one action on buttons from several wheels,
+real flags and a Stats tab for iRacing, iRacing race results in Discord, a
+race engineer who knows your name, and a full-screen dash for a second screen.
+
 ### Added
+
+- **Sector colours on the Delta bar.** A thin strip under the bar lights up
+  each sector as you finish it: purple for the fastest in your class this
+  session, green for your own best, yellow for slower. The sector you are in
+  is outlined. Turn it off with **Sectors** on the Delta card.
+- **Each sim keeps its own overlays.** Le Mans Ultimate, iRacing and RaceRoom
+  now each remember which widgets are on, where they sit and how they are set
+  up, in game, in OBS, in training and in VR. Your current layout is copied to
+  every sim the first time you open this version, so nothing is lost.
+- **One action, buttons on more than one wheel.** Each binding in Settings,
+  Controls can now hold several buttons: click **+ another** and press a
+  button on your other rim. Any of them does the job, so a GT wheel and a
+  formula wheel can both change the Classic dash page without rebinding.
+- **An edit bar at the top of the screen.** Push the mouse to the top edge of
+  your main screen and a small **Edit overlays** bar slides down. It hides
+  again by itself and never takes focus from the game. Turn it off with
+  **Edit bar at top of screen** in the in-game overlay settings.
+- **Your engineer can call you by name.** Type it in **What should your
+  engineer call you?** on the Engineer tab. He uses it now and then on the big
+  moments (the start, the flag, a place won or lost, a personal best), never
+  on warnings.
+- **Damage for every car in the standings (Le Mans Ultimate).** A new **DMG**
+  column, off by default, shows each car's bodywork damage as a percentage,
+  amber then red, with a red square when a part has come off.
+- **Pimax, our VR partner.** The VR tab now has a Pimax Dream Air card with a
+  shop link and the code **CHILL** for 2% off.
+- **Release notes for your sim first.** Notes about another sim are folded
+  away behind a **Show** line, and the update popup stays shut when an update
+  has nothing for the sim you drive.
+- **A Stats tab for iRacing.** Your iRating and safety rating over time,
+  wins, podiums, average finish and incidents, and every race with what it
+  did to your iRating and SR. It starts from this version.
+  <!-- sims: iracing -->
+- **Nationality flags in the iRacing standings and relative.** Switch on
+  **Nationality** on either card to show each driver's flag before their
+  name, from the flag they chose in iRacing.
+  <!-- sims: iracing -->
+- **iRacing race results in Discord.** A finished online iRacing race now
+  posts to any Discord channel that announces iRacing, once the result has
+  settled, just like Le Mans Ultimate results.
+  <!-- sims: iracing -->
+- **The engineer knows the cars around you in iRacing.** The first time a car
+  settles close ahead or behind, he tells you their iRating and licence
+  ("right behind, 2.3k, A-licence"). Asking for the car ahead or behind
+  includes it too. Turn it off with **Rival ratings** on the Engineer tab.
+  <!-- sims: iracing -->
 
 - **A full-screen dash for a 1920 × 720 screen on your rig (beta).** The new
   **Dash** tab puts revs, gear, speed, delta, predicted lap, tyres, fuel laps,
@@ -19,12 +72,41 @@
   the card in the box in Settings, Account, **Hardware dash**, and the Dash tab
   is added to your account on any release channel.
 
+### Changed
+
+- **The Training tab looks like the Overlays tab.** The same picture gallery,
+  and a page per widget with it live beside its settings.
+- **iRating colours follow iRacing's own scale.** Fifteen colours, each
+  covering 200, from orange for a new driver through blue and violet to red at
+  the top.
+  <!-- sims: iracing -->
+
 ### Fixed
 
 - **Speed, revs, tyres and fuel no longer freeze when someone leaves the
   session (Le Mans Ultimate).** When a car left, Apex could keep reading an old
   copy of yours that the game leaves behind, so everything about your own car
   stopped while the gaps carried on. It now always follows the live car.
+- **The edit hotkey toggles every time.** Holding the key a fraction too long
+  made it go round more than once and land back in edit mode, so you had to
+  click Done. Now one press is one step, and the game gets the keyboard back
+  as soon as you leave edit mode.
+- **The race engineer talks more in iRacing.** He skipped the start call and
+  the black-and-white flag when they came just after an incident, started
+  over every time someone joined a practice, and held tow and meatball calls
+  while you were stopped.
+  <!-- sims: iracing -->
+- **Track and driver names with accents in iRacing.** Interlagos (Autódromo
+  José Carlos Pace), Hockenheim and drivers like Hrabkovský were shown with
+  garbled letters. Names already saved wrong are mended too.
+  <!-- sims: iracing -->
+- **iRacing standings in a replay.** The tower now follows what is on screen,
+  instead of keeping the cars that had finished at the top.
+  <!-- sims: iracing -->
+- **iRacing results keep coming in after you leave the car.** The rest of the
+  field's finishes and the official result were lost once you climbed out.
+  Review also no longer pairs a race with the wrong track's result.
+  <!-- sims: iracing -->
 
 ## 1.3.34-beta.1 — 2026-12-23
 
