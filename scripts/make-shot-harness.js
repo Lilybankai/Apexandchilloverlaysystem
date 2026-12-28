@@ -234,6 +234,27 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
     setTimeout(tick, 300);
   }
 
+  if (new URLSearchParams(location.search).get('whatsnew')) {
+    let wtries = 0;
+    const openNotes = setInterval(() => {
+      const b = document.getElementById('whatsnew-open');
+      if (b) { b.click(); clearInterval(openNotes); }
+      if (++wtries > 40) clearInterval(openNotes);
+    }, 300);
+  }
+
+  // ?ovopen=<widget id> opens that widget's page in whichever gallery holds it
+  // (the Overlays tab's, or the Training tab's), once the cards are drawn.
+  if (new URLSearchParams(location.search).get('ovopen')) {
+    const want = new URLSearchParams(location.search).get('ovopen');
+    let tries = 0;
+    const openTile = setInterval(() => {
+      const hit = document.querySelector('.ovtile[data-id="' + want + '"] .ovtile__hit');
+      if (hit && hit.offsetParent) { hit.click(); clearInterval(openTile); }
+      if (++tries > 40) clearInterval(openTile);
+    }, 150);
+  }
+
   // Read again out here: the block above runs inside a try, so its \`q\` is not
   // in scope for the stub object below, which also wants query flags.
   const q = new URLSearchParams(location.search);
@@ -913,7 +934,10 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
       }
       return () => {};
     },
-    changelog: { pending: P({ show: false, entries: [] }), history: P({ entries: [] }), markSeen: P({}) },
+    // ?whatsnew=1 opens the release notes on the real CHANGELOG.md's newest
+    // entries (parsed at harness build time), so the sheet and its folding of
+    // other sims' changes can be shot.
+    changelog: { pending: P({ show: false, entries: [] }), history: P({ current: 'dev', entries: CHANGELOG_FIXTURE }), markSeen: P({}) },
     // The Review tab. The fixture below is real output from the compiled
     // stintReview module fed a synthetic lap log, rather than hand-written
     // JSON — so the harness cannot drift from what the tab actually receives.
@@ -1533,6 +1557,8 @@ if (!html.includes(marker)) {
     // A function replacement: JSON can hold a '$', which a string replacement
     // would read as a pattern.
     STUB.replace('IRLOG_FIX_JSON', () => JSON.stringify(irRaceLogs))
+        .replace('CHANGELOG_FIXTURE', () =>
+          JSON.stringify(require('../electron/changelog.js').parseChangelog(fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8')).filter((e) => !e.internal).slice(0, 12)))
         .replace('RACELOG_FIXTURE', () => JSON.stringify(raceLogs))
         .replace('PRACTICE_FIXTURE', () => JSON.stringify(practice.byId))
         .replace('PRACTICE_LAP_FIXTURE', () => JSON.stringify(practiceLap))

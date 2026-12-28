@@ -311,5 +311,62 @@ console.log('\nThe real CHANGELOG.md');
 }
 
 /* -------------------------------------------------------------------------- */
+console.log('\nwhich sim a change is for');
+{
+  const md = [
+    '## 9.9.9 — 2026-12-28',
+    '',
+    'One release, three sims.',
+    '',
+    '### Added',
+    '',
+    '- **Damage on iRacing.** The widget now reads iRacing damage.',
+    '- **The iRacing Pit panel shows the stop.** The buttons you bind for Le Mans Ultimate work it too.',
+    '- **Radar zoom, MFD auto-fade, iRacing pit commands and the sponsor strip** got pages.',
+    '- **A RaceRoom Pit panel.** For RaceRoom.',
+    '- **Faster standings.** Everyone gets it.',
+    '- **Something with no sim in the title.** Body says iRacing only.',
+    '  <!-- sims: iracing -->',
+    '- **Damage on iRacing, explicitly everyone.** Marked all.',
+    '  <!-- sims: all -->',
+    '- **Two sims, by marker.** Text.',
+    '  <!-- sims: lmu, r3e -->',
+    '',
+    '### Fixed',
+    '',
+    '- **Fuel on iRacing.** Fixed.',
+    '- **iRacing and RaceRoom standings agree.** Both.',
+    '',
+  ].join('\n');
+  const [e] = cl.parseChangelog(md);
+  const items = e.blocks.filter((b) => b.type === 'item');
+  const simsOf = (i) => (items[i].sims || []).join(',');
+  check('title naming one sim, body agreeing → that sim', simsOf(0) === 'iracing');
+  check('the title decides, whatever the body compares it with', simsOf(1) === 'iracing');
+  check('a list title → everyone', simsOf(2) === '');
+  check('RaceRoom title → r3e', simsOf(3) === 'r3e');
+  check('no sim named → everyone', simsOf(4) === '');
+  check('explicit marker → that sim', simsOf(5) === 'iracing');
+  check('marker line consumed, not shown', !JSON.stringify(items[5]).includes('<!--'));
+  check('"all" marker beats the title', simsOf(6) === '');
+  check('marker with two sims', simsOf(7) === 'lmu,r3e');
+  check('a title naming two sims → everyone', simsOf(9) === '');
+  check('itemIsFor: untagged is everyone', cl.itemIsFor(items[4], 'r3e'));
+  check('itemIsFor: tagged only for its sims', cl.itemIsFor(items[0], 'iracing') && !cl.itemIsFor(items[0], 'lmu'));
+  check('entry with an intro paragraph has news for any sim', cl.entryHasNewsFor(e, 'lmu'));
+
+  const [only] = cl.parseChangelog(
+    ['## 9.9.8', '', '### Fixed', '', '- **Fuel on iRacing.** Fixed.', '- **Kerbs in iRacing.** Better.', ''].join('\n'),
+  );
+  check('iRacing-only release: nothing for LMU', !cl.entryHasNewsFor(only, 'lmu'));
+  check('iRacing-only release: news for iRacing', cl.entryHasNewsFor(only, 'iracing'));
+
+  const real = cl.parseChangelog(fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8'));
+  const tagged = real.flatMap((x) => x.blocks).filter((b) => b.sims);
+  check('the real file tags some bullets', tagged.length > 10, `${tagged.length} tagged`);
+  check('the real file never shows a marker as text', !JSON.stringify(real).includes('<!-- sims'));
+}
+
+/* -------------------------------------------------------------------------- */
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);
