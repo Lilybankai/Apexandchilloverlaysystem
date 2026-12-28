@@ -85,7 +85,7 @@ export interface IrRaceCar {
  * The member at this PC, as the race's session info published them: the
  * ratings going IN to the race (iRacing does not rewrite the YAML once the
  * result is official — the new values first appear in the next session joined
- * in the same category; see irStats.ts). Added 2026-12-28 for the Stats card.
+ * in the same category; see irStats.ts). Added 2026-12-28 for the Stats tab.
  */
 export interface IrRaceOurRating {
   userId: number;

@@ -40,13 +40,6 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
   try {
     const q = new URLSearchParams(location.search);
     const tab = q.get('tab') || 'settings';
-    // ?irlist=1 unfolds Review's iRacing race list once the card is up.
-    if (q.get('irlist')) {
-      const tick = setInterval(() => {
-        const sum = document.querySelector('.rv-ir__list > summary');
-        if (sum) { clearInterval(tick); sum.click(); }
-      }, 200);
-    }
     const pane = q.get('pane') || 'general';
     localStorage.setItem('apex.panel.tab', tab);
     // ?sim=iracing shoots the panel in iRacing mode (sim-boot.js reads the same
@@ -953,9 +946,10 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
     // results files in scripts/fixtures/results (see raceLogFixture below).
     // Silverstone has no car picked, so it opens on "Which car was yours?";
     // picking any car there answers with that car's real log.
-    // Review ▸ iRacing ratings (?sim=iracing): real output of the compiled
+    // The Stats tab (?sim=iracing&tab=stats): real output of the compiled
     // irStats module over a synthetic season (irStatsFixture below).
-    reviewIrStats: P({ ok: true, stats: IRSTATS_FIXTURE }),
+    // ?irstats=empty shoots the first-run state.
+    reviewIrStats: P({ ok: true, stats: q.get('irstats') === 'empty' ? { v: 1, categories: [], races: [] } : IRSTATS_FIXTURE }),
     reviewRacelogs: P({ ok: true, races: RL_FIX.races }),
     reviewRacelog: (id) => Promise.resolve({ ok: true, log: RL_FIX.logs[id] || null }),
     reviewRacelogPick: (req) => Promise.resolve({ ok: true, log: (req && req.slot !== null
@@ -1432,7 +1426,7 @@ function raceLogFixture() {
  * iRacing-shaped frames. Same construction as scripts/test-iracing-racelog.js.
  */
 /**
- * Review ▸ iRacing ratings: buildIrStats over a synthetic season — twenty
+ * The Stats tab (iRacing): buildIrStats over a synthetic season — twenty
  * Sports Car races and a handful of Oval ones, each with the ratings it went
  * in with, and a sighting after all but the newest (which stays an estimate,
  * SR pending). Built by the compiled module so the card gets exactly the shape

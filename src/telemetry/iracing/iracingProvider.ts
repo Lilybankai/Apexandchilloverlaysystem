@@ -393,7 +393,7 @@ export interface IRacingProviderOptions {
    */
   raceResultsDir?: string | null;
   /**
-   * Where the ratings log goes (irStats.ts, Review ▸ iRacing stats). Same
+   * Where the ratings log goes (irStats.ts, the Stats tab). Same
    * defaults as {@link raceResultsDir}: `~/.apex-overlay/iracing` live,
    * nothing written with a test `source`.
    */
@@ -448,7 +448,7 @@ export class IRacingProvider implements TelemetryProvider {
   private readonly capture = new IracingLapCapture();
   /** The race log's results copy (raceResults.ts). */
   public readonly raceResults: IrRaceResultsRecorder;
-  /** Our published iRating / licence per session joined (irStats.ts). */
+  /** Our published iRating / licence per session joined (irStats.ts, the Stats tab). */
   public readonly ratingLog: IrRatingLog;
   private readonly verbose: boolean;
   private live = false;
