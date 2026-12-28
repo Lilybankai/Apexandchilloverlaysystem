@@ -328,7 +328,7 @@ function wiringChecks() {
   check('main routes the iRacing list to irRaceLog', /getActiveSim\(\) === 'iracing'[\s\S]{0,300}listIrRaceLogs\(\)/.test(main));
   check('main routes the iRacing log to irRaceLog', /getActiveSim\(\) === 'iracing'[\s\S]{0,300}loadIrRaceLog\(id\)/.test(main));
   const panel = read('electron', 'control-panel', 'review-panel.js');
-  check('Review offers Race log in iRacing mode when a race paired', /if \(!IS_LMU\) return TABS\.filter\(\(t\) => !t\.coach && \(!t\.race \|\| \(s && raceOf\.has\(s\.id\)\)\)\)/.test(panel));
+  check('Review offers Race log in iRacing mode when a race paired', /if \(!(?:IS_LMU|COACH_SIM)\) return TABS\.filter\(\(t\) => !t\.coach && \(!t\.race \|\| \(s && raceOf\.has\(s\.id\)\)\)\)/.test(panel));
   check('Review reads the race list in both sims', /const racesRead = RL \? RL\.load\(\)/.test(panel));
   const rl = read('electron', 'control-panel', 'review-racelog.js');
   check('renderer: no replay buttons on an iRacing log', /!isIr\(log\) \? \{ ok: replayOk\(\)/.test(rl));
