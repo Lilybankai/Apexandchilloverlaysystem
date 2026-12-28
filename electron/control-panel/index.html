@@ -494,6 +494,16 @@
               </span>
               <span class="ingame-switch__label">Magnetic docking</span>
             </label>
+            <!-- The way into Edit layout from over the game: mouse to the middle
+                 of the top edge and a bar slides down (main.js syncEdgeBar). -->
+            <label class="ingame-switch ingame-switch--auto" for="ingame-edgebar-toggle"
+                   title="Move the mouse to the top edge of your main screen, in the middle, and a bar slides down with an Edit overlays button. It goes again when you move away.">
+              <span class="switch">
+                <input type="checkbox" id="ingame-edgebar-toggle" />
+                <span class="switch__track"><span class="switch__thumb"></span></span>
+              </span>
+              <span class="ingame-switch__label">Edit bar at top of screen</span>
+            </label>
             <div class="hero__buttons">
               <button class="btn btn--accent" id="ig-edit-btn" type="button" disabled
                       title="Turn on Show in game first">Edit layout</button>

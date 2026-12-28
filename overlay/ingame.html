@@ -63,6 +63,15 @@
     <button class="ig-btn" id="ig-done" type="button">Done</button>
   </div>
 
+  <!-- Top-edge bar: slides down when the mouse reaches the middle of the main
+       screen's top edge while the layer is locked (main.js syncEdgeBar). The
+       way into Edit layout without the hotkey or an alt-tab. -->
+  <div class="ig-edgebar" id="ig-edgebar" aria-hidden="true">
+    <img class="ig-toolbar__brand" src="img/apex-aio-icon.svg" alt="" />
+    <button class="ig-btn" id="ig-edgebar-edit" type="button">Edit overlays</button>
+    <span class="ig-edgebar__key" id="ig-edgebar-key" hidden></span>
+  </div>
+
   <!-- Interact-mode banner: shown when the layer is made clickable (F7). -->
   <div class="ig-interact-hint" id="ig-interact-hint" hidden>
     <img class="ig-toolbar__brand" src="img/apex-aio-icon.svg" alt="" />

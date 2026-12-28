@@ -76,6 +76,20 @@ contextBridge.exposeInMainWorld('apexIngame', {
   /** Leave interact mode from the page banner; re-locks the window. */
   interactStop: () => ipcRenderer.invoke('ingame:interactStop'),
 
+  /**
+   * The "Edit overlays" bar at the top edge (main.js syncEdgeBar):
+   * `{ shown, hotkey }` whenever main slides it down or puts it away.
+   */
+  onEdgeBar: (callback) => {
+    ipcRenderer.on('ingame:edgebar', (_evt, state) => callback(state || {}));
+  },
+
+  /** The pointer arrived on (true) or left (false) the bar — main lets it click. */
+  edgeBarHover: (on) => ipcRenderer.send('ingame:edgebarHover', !!on),
+
+  /** The bar's "Edit overlays" button. */
+  edgeBarEdit: () => ipcRenderer.invoke('ingame:edgebarEdit'),
+
   /** Layout was reset from the control panel. */
   onLayoutReset: (callback) => {
     ipcRenderer.on('ingame:layout-reset', () => callback());
