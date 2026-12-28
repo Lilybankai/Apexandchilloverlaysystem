@@ -241,6 +241,27 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
     setTimeout(tick, 300);
   }
 
+  if (new URLSearchParams(location.search).get('whatsnew')) {
+    let wtries = 0;
+    const openNotes = setInterval(() => {
+      const b = document.getElementById('whatsnew-open');
+      if (b) { b.click(); clearInterval(openNotes); }
+      if (++wtries > 40) clearInterval(openNotes);
+    }, 300);
+  }
+
+  // ?ovopen=<widget id> opens that widget's page in whichever gallery holds it
+  // (the Overlays tab's, or the Training tab's), once the cards are drawn.
+  if (new URLSearchParams(location.search).get('ovopen')) {
+    const want = new URLSearchParams(location.search).get('ovopen');
+    let tries = 0;
+    const openTile = setInterval(() => {
+      const hit = document.querySelector('.ovtile[data-id="' + want + '"] .ovtile__hit');
+      if (hit && hit.offsetParent) { hit.click(); clearInterval(openTile); }
+      if (++tries > 40) clearInterval(openTile);
+    }, 150);
+  }
+
   // Read again out here: the block above runs inside a try, so its \`q\` is not
   // in scope for the stub object below, which also wants query flags.
   const q = new URLSearchParams(location.search);
@@ -360,10 +381,19 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
   const LMU_ONLY = ['refpace', 'fuelplan', 'damage', 'racecontrol', 'mfd'];
   for (const o of overlayCatalog) if (LMU_ONLY.includes(o.id)) o.sims = ['lmu'];
   const streamingOverlays = [{ id: 'chat', label: 'Stream Chat', enabled: true, url: '', group: 'streaming' }];
-  const trainingOverlays = [{ id: 'ghosthud', label: 'Ghost HUD', enabled: true, ingame: true,
-    url: 'http://127.0.0.1:8082/widget.html?w=ghosthud', group: 'training', gated: 'beta', sims: ['lmu'],
-    description: 'A fast lap’s racing line on the road ahead, with the live delta',
-    obs: { w: 640, h: 307 } }];
+  // The training widgets, as TRAINING_CATALOG in main.js lists them.
+  const trainingOverlays = [
+    ['ghosthud', 'Ghost HUD', 'A fast lap’s racing line on the road ahead, with the live delta', 640, 307, true],
+    ['traininginputs', 'Telemetry', 'Throttle, brake, speed and the gap against the reference lap by distance — with its next braking zone coming', 830, 418, true],
+    ['trainingcorner', 'Corner Analysis', 'How the corner you just left went against the reference: time, speed through it, and what to change', 430, 352, false],
+    ['trainingsectors', 'Lap Strip', 'Sectors against the reference, and every corner of the lap coloured by time won or lost', 800, 136, false],
+    ['trainingcoach', 'Coach', 'Your pedals, speed and gear against the reference right now, with the last few seconds of inputs', 660, 236, false],
+    ['trainingbrake', 'Brake Cue', 'A red light that comes on at the reference lap’s braking point', 360, 84, false],
+    ['trainingfocus', 'Focus', 'The live coach’s one corner to work on, what to change there, and a light as you come to it', 400, 200, true],
+  ].map(([id, label, description, w, h, ingame]) => ({
+    id, label, description, enabled: true, ingame, group: 'training', gated: 'beta', sims: ['lmu'],
+    url: 'http://127.0.0.1:8082/widget.html?w=' + id, obs: { w, h }, opacity: null, globalOpacity: 100,
+  }));
   const SIM = q.get('sim') === 'iracing' ? 'iracing' : 'lmu';
   const overlays = overlayCatalog
     .concat(streamingOverlays, trainingOverlays)
@@ -929,7 +959,10 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
       }
       return () => {};
     },
-    changelog: { pending: P({ show: false, entries: [] }), history: P({ entries: [] }), markSeen: P({}) },
+    // ?whatsnew=1 opens the release notes on the real CHANGELOG.md's newest
+    // entries (parsed at harness build time), so the sheet and its folding of
+    // other sims' changes can be shot.
+    changelog: { pending: P({ show: false, entries: [] }), history: P({ current: 'dev', entries: CHANGELOG_FIXTURE }), markSeen: P({}) },
     // The Review tab. The fixture below is real output from the compiled
     // stintReview module fed a synthetic lap log, rather than hand-written
     // JSON — so the harness cannot drift from what the tab actually receives.
@@ -1626,6 +1659,8 @@ if (!html.includes(marker)) {
     // would read as a pattern.
     STUB.replace('IRLOG_FIX_JSON', () => JSON.stringify(irRaceLogs))
         .replace('IRSTATS_FIXTURE', () => JSON.stringify(irStats))
+        .replace('CHANGELOG_FIXTURE', () =>
+          JSON.stringify(require('../electron/changelog.js').parseChangelog(fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8')).filter((e) => !e.internal).slice(0, 12)))
         .replace('RACELOG_FIXTURE', () => JSON.stringify(raceLogs))
         .replace('PRACTICE_FIXTURE', () => JSON.stringify(practice.byId))
         .replace('PRACTICE_LAP_FIXTURE', () => JSON.stringify(practiceLap))

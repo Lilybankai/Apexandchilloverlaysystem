@@ -148,6 +148,14 @@ function catalog() {
   return new Function(main.slice(s, e).replace('const OVERLAY_CATALOG =', 'return'))();
 }
 
+/** TRAINING_CATALOG from main.js, the same way. */
+function trainingCatalog() {
+  const main = read('electron', 'main.js');
+  const s = main.indexOf('const TRAINING_CATALOG = [');
+  const e = main.indexOf('\n];', s) + 3;
+  return new Function(main.slice(s, e).replace('const TRAINING_CATALOG =', 'return'))();
+}
+
 function testMainSide() {
   console.log('\noverlay-gallery.js — keys, backdrops, emptiness');
   const g = require('../electron/overlay-gallery');
@@ -386,6 +394,86 @@ async function testPanel() {
   check('no throws anywhere', errors.length === 0, errors.map(String).join(' | '));
 }
 
+/* ------------------------- the Training tab's gallery ----------------------- */
+
+async function testTrainingPanel() {
+  console.log('\npanel — the Training tab is the same gallery');
+  const document = { createElement: (t) => makeEl(t), createTextNode: (t) => ({ text: t }) };
+  const window = { APEX_WIDGET_ICONS: {} };
+  const ctx = vm.createContext({
+    window, document, console, setTimeout, clearTimeout, Promise,
+    requestAnimationFrame: (fn) => setTimeout(fn, 0),
+    ResizeObserver: function () { return { observe() {}, unobserve() {} }; },
+  });
+  vm.runInContext(read('electron', 'control-panel', 'overlay-gallery.js'), ctx, { filename: 'overlay-gallery.js' });
+  const grid = makeEl('ul');
+  const gallery = makeEl('div');
+  const detail = makeEl('div');
+  detail.hidden = true;
+  const parked = makeEl('div');
+  const extra = makeEl('div');
+  extra.className = 'ov-extra';
+  extra.dataset.ovFor = 'ghosthud';
+  extra.dataset.ovTitle = 'How it works';
+  parked.appendChild(extra);
+  const calls = [];
+  const set = [];
+  const row = (name) => (o) => { calls.push(`${name}:${o.id}`); return makeEl('div'); };
+  const items = trainingCatalog()
+    .map((o) => ({ ...o, enabled: true, ingame: o.ingameDefault !== false, url: `http://127.0.0.1:17080/widget.html?w=${o.id}`, textSizeApplies: false }));
+  const errors = [];
+  let gal;
+  try {
+    gal = window.ApexOverlayGallery.create({
+      grid, gallery, detail, parked, search: null, chips: null, none: null,
+      rows: { opacityRow: row('bg'), textRow: row('text'), designRow: row('design'), standingsRow: row('standings'), relativeRow: row('relative') },
+      icon: () => '<svg></svg>',
+      captures: false,
+      labels: { back: 'All training overlays', screen: 'In practice', idle: 'Draws in practice, with Training mode on',
+        obsNote: 'In OBS too, this widget has data only while Training mode is live in a practice session.' },
+      setObs: async (id, on) => set.push(`obs:${id}:${on}`),
+      setIngame: async (id, on) => set.push(`screen:${id}:${on}`),
+      copyUrl: () => {}, openInBrowser: () => {}, resetPosition: async () => true,
+      refresh: async () => gal.render(items), ingameOn: () => true, turnOnIngame: () => {}, scrollTop: () => {}, api: undefined,
+    });
+    gal.status({ running: true, feed: 'live' });
+    gal.render(items);
+    await gal.shown();
+  } catch (e) {
+    errors.push(e);
+  }
+  check('training gallery renders without search, chips or pictures', errors.length === 0, errors.map(String).join(' | '));
+  check('one card per training widget', items.length > 3 && grid.children.length === items.length, `${grid.children.length}/${items.length}`);
+  const stage = grid.children[0].children[0].children[0];
+  check('no picture to wait for: the practice line, not "Taking a picture"',
+    stage.dataset.state === 'empty' && stage.children[2].textContent === 'Draws in practice, with Training mode on');
+  const pillText = (li) => li.children[0].children[1].children[2].children.map((p) => p.textContent);
+  const ghost = grid.children.find((li) => li.dataset.id === 'ghosthud');
+  check('pills say In practice / On stream', items.find((o) => o.id === 'ghosthud').ingame
+    ? pillText(ghost).includes('In practice')
+    : pillText(ghost).includes('On stream'), pillText(ghost).join(','));
+  try {
+    await gal.open('ghosthud');
+    await new Promise((r) => setTimeout(r, 5));
+  } catch (e) {
+    errors.push(e);
+  }
+  check('a training widget page opens', errors.length === 0 && gallery.hidden && !detail.hidden, errors.map(String).join(' | '));
+  const back = detail.children[0];
+  check('its back button names the Training gallery', back.children.some((c) => c.text === 'All training overlays'));
+  check('its page uses the same Look row', calls.includes('bg:ghosthud'), calls.join(','));
+  check('it says when its OBS source has data', !!detail.querySelector('.ovd__obsnote'));
+  check('Ghost HUD borrows its notes from the Training tab', extra.parentNode !== parked);
+  const dest = detail.querySelectorAll('.ovd__dest')[0];
+  const input = dest.children[1].children[0];
+  input.checked = !input.checked;
+  input.fire('change');
+  check('its first switch is the practice (training layer) one', set[0] === `screen:ghosthud:${input.checked}`, set.join(','));
+  gal.left();
+  check('leaving the tab closes the page and returns its notes', detail.hidden && extra.parentNode === parked);
+  check('no throws anywhere (training)', errors.length === 0, errors.map(String).join(' | '));
+}
+
 /* --------------------------------- wiring -------------------------------- */
 
 function testWiring() {
@@ -400,7 +488,12 @@ function testWiring() {
   }
   const cp = read('electron', 'control-panel', 'control-panel.js');
   check('renderOverlays hands the grid to the gallery', /overlayGallery\.render\(galleryItems\)/.test(cp));
-  check('Streamers + Training keep their cards', /streamersWidgetList\.appendChild\(buildOverlayCard\(o\)\)/.test(cp) && /trainingWidgetList\.appendChild\(buildOverlayCard\(o\)\)/.test(cp));
+  check('Streamers keeps its cards', /streamersWidgetList\.appendChild\(buildOverlayCard\(o\)\)/.test(cp));
+  check('Training is a second gallery over the training widgets', /trainingGallery = window\.ApexOverlayGallery[\s\S]{0,200}grid: trainingWidgetList/.test(cp) && /trainingGallery\.render\(trainingItems\)/.test(cp));
+  check('Training gallery: its switch is the training layer\'s', /trainingGallery = [\s\S]{0,2500}updateSettings\(\{ trainingOverlays: \{ \[id\]: on \} \}\)/.test(cp));
+  check('Training tab arrival / leaving reach its gallery', /target === 'training'\) void trainingGallery\.shown\(\)/.test(cp) && /trainingGallery\.left\(\)/.test(cp));
+  const trView = html.slice(html.indexOf('data-view="training"'), html.indexOf('data-view="fuel"'));
+  check('Training view has the gallery, page and parked mounts', ['id="tr-gallery"', 'class="ovd" id="tr-detail"', 'id="tr-parked"', 'ovg__grid" id="training-widget-list"'].every((x) => trView.includes(x)));
   check('tab arrival fetches pictures, leaving drops the preview', /target === 'overlays'\) void overlayGallery\.shown\(\)/.test(cp) && /overlayGallery\.left\(\)/.test(cp));
   check('server status reaches the gallery', /overlayGallery\.status\(status\)/.test(cp));
   const pre = read('electron', 'preload.js');
@@ -421,6 +514,7 @@ function testWiring() {
     testMainSide();
     testCatalog();
     await testPanel();
+    await testTrainingPanel();
     testWiring();
   } catch (e) {
     check('no unexpected throw', false, e && e.stack);
