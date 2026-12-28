@@ -836,6 +836,20 @@ function crashCalls() {
   const fast = frame({ kph: 180, steer: 0.5, latG: 2 });
   check('back up to speed it waits for a straight like before', g.verdict(fast, on).clear === false, g.verdict(fast, on).reason);
   check('other calls still wait while crawling alongside', g.verdict(crawl, { onlyStraights: true, kind: 'positionChange' }).clear === false);
+  // Parked on the brake — sat in the gravel, waiting out a tow — is no braking zone.
+  const parked = frame({ kph: 0, brake: 1, throttle: 0 });
+  check('stopped with the brake held: clear', g.verdict(parked, on).clear === true, g.verdict(parked, on).reason);
+  // iRacing has no damage on the wire: its damage news is the meatball / tow and
+  // the contact's incident points, and they get the same crash rule (2026-12-28,
+  // iracing-cap4-race: "plus four, contact" waited 25 s for a straight and died).
+  for (const kind of ['irRepair', 'irIncident']) {
+    const k = { onlyStraights: true, kind, text: 'Plus four, contact — 7 of 17.' };
+    check(`${kind}: crawling, wheel turned, car alongside: clear`, g.verdict(crawl, k).clear === true, g.verdict(crawl, k).reason);
+    check(`${kind}: towed / parked on the brake: clear`, g.verdict(parked, k).clear === true, g.verdict(parked, k).reason);
+    check(`${kind}: still not mid-stop on the brakes`, g.verdict(brk, k).clear === false, g.verdict(brk, k).reason);
+    check(`${kind}: at speed it waits for a straight`, g.verdict(fast, k).clear === false, g.verdict(fast, k).reason);
+  }
+  check('RaceRoom incident points keep the straights rule', g.verdict(crawl, { onlyStraights: true, kind: 'r3eIncident' }).clear === false);
 }
 
 /* "Mature radio": the engineer may swear at a mistake, and only at a mistake. */
