@@ -4230,6 +4230,12 @@
     await renderBindings();
   }
 
+  /** A device name short enough to sit on a chip; the full name is in the title. */
+  function shortDevice(name) {
+    const s = String(name || '').trim();
+    return s.length > 16 ? s.slice(0, 15) + '…' : s;
+  }
+
   function bindingRow(action) {
     const li = document.createElement('li');
     li.className = 'binding-row';
@@ -4284,58 +4290,116 @@
     clear.innerHTML = '&times;';
     clear.addEventListener('click', async () => {
       await commitBinding(action.id, '', chip);
-      if (action.wheel && (action.wheel.inc || action.wheel.dec)) {
+      if (action.wheel && (action.wheel.inc.length || action.wheel.dec.length)) {
         for (const dir of ['inc', 'dec']) {
-          if (action.wheel[dir]) await window.apex.wheelBind(action.id, dir, null);
+          if (action.wheel[dir].length) await window.apex.wheelBind(action.id, dir, null);
         }
         showToast('Cleared key and wheel bindings');
         await renderBindings();
       }
     });
 
-    // Wheel chips. A `delta` action gets two (an encoder's two directions); a
-    // `pulse` action gets one. Unlike a global hotkey, a wheel button is NOT
-    // consumed — the sim still receives it, so it can safely be a button LMU
-    // also uses.
+    // Wheel chips. A `delta` action gets two directions (an encoder's two
+    // ways); a `pulse` action gets one. Each direction holds a LIST of buttons
+    // and any one of them fires the action — the same job on a GT rim and a
+    // Formula rim, without rebinding on every rim swap. One chip per bound
+    // button (click to rebind that one, × to remove it), then an add chip that
+    // listens for the next press and ADDS it. Unlike a global hotkey, a wheel
+    // button is NOT consumed — the sim still receives it, so it can safely be
+    // a button LMU also uses.
     const wheelWrap = document.createElement('div');
     wheelWrap.className = 'binding-row__wheels';
     const dirs = action.kind === 'delta' ? ['dec', 'inc'] : ['inc'];
+    const wheel = action.wheel || { inc: [], dec: [] };
+    // Name the device on the chip only when the row spans more than one — then
+    // "btn 3" alone no longer says which rim it is on.
+    const devices = new Set([...wheel.inc, ...wheel.dec].map((b) => b.device));
+    const showDevice = devices.size > 1;
+
+    /** Capture one press; null (after a toast) when nothing came. */
+    async function captureWheel(el) {
+      el.setAttribute('data-capturing', 'true');
+      el.textContent = 'press…';
+      const res = await window.apex.wheelCapture();
+      el.removeAttribute('data-capturing');
+      if (!res || res.ok === false) {
+        showToast(res && res.error ? res.error : 'No button captured');
+        await renderBindings();
+        return null;
+      }
+      return res;
+    }
+
+    async function bindWheel(dir, res, target) {
+      const out = await window.apex.wheelBind(
+        action.id,
+        dir,
+        { device: res.device, button: res.button },
+        target ? { device: target.device, button: target.button } : null,
+      );
+      const name = `${res.device} ${res.label || `button ${res.button}`}`;
+      if (out && out.ok === false) showToast(`Could not bind: ${out.error || 'failed'}`);
+      else if (out && out.duplicate) showToast(`${name} is already bound here`);
+      else showToast(target ? `Rebound to ${name}` : `Bound to ${name}`);
+      await renderBindings();
+    }
+
     for (const dir of dirs) {
-      const bound = action.wheel && action.wheel[dir];
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'hotkey__key binding-row__wheel';
       const glyph = action.kind === 'delta' ? (dir === 'dec' ? '− ' : '+ ') : '';
-      // `label` names hat directions ("hat 1 up") that a bare number cannot.
-      // Bindings saved before hats existed have none, so fall back to the number.
-      const boundLabel = bound ? bound.label || `btn ${bound.button}` : '';
-      chip.textContent = bound ? glyph + boundLabel : glyph + 'wheel';
-      chip.setAttribute('data-empty', String(!bound));
-      chip.title = bound
-        ? `${bound.device} ${boundLabel} — click to rebind, right-click to clear`
-        : 'Click, then press a wheel button';
-      chip.addEventListener('click', async () => {
-        chip.setAttribute('data-capturing', 'true');
-        chip.textContent = 'press…';
-        const res = await window.apex.wheelCapture();
-        chip.removeAttribute('data-capturing');
-        if (!res || res.ok === false) {
-          showToast(res && res.error ? res.error : 'No button captured');
+      const group = document.createElement('div');
+      group.className = 'binding-row__wheeldir';
+      for (const bound of wheel[dir]) {
+        // `label` names hat directions ("hat 1 up") that a bare number cannot.
+        const boundLabel = bound.label || `btn ${bound.button}`;
+        const pill = document.createElement('span');
+        pill.className = 'binding-row__wheelpill';
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'hotkey__key binding-row__wheel';
+        chip.textContent = glyph + boundLabel + (showDevice ? ` · ${shortDevice(bound.device)}` : '');
+        chip.setAttribute('data-empty', 'false');
+        chip.title = `${bound.device} ${boundLabel} — click to rebind this one`;
+        chip.addEventListener('click', async () => {
+          const res = await captureWheel(chip);
+          if (res) await bindWheel(dir, res, bound);
+        });
+        // Right-click still removes, as it always has.
+        const remove = async (e) => {
+          if (e) e.preventDefault();
+          await window.apex.wheelBind(action.id, dir, null, {
+            device: bound.device,
+            button: bound.button,
+          });
+          showToast(`Removed ${bound.device} ${boundLabel}`);
           await renderBindings();
-          return;
-        }
-        await window.apex.wheelBind(action.id, dir, { device: res.device, button: res.button });
-        showToast(`Bound to ${res.device} ${res.label || `button ${res.button}`}`);
-        await renderBindings();
+        };
+        chip.addEventListener('contextmenu', remove);
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'binding-row__wheelx';
+        x.title = `Remove ${bound.device} ${boundLabel}`;
+        x.setAttribute('aria-label', x.title);
+        x.innerHTML = '&times;';
+        x.addEventListener('click', () => void remove());
+        pill.appendChild(chip);
+        pill.appendChild(x);
+        group.appendChild(pill);
+      }
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'hotkey__key binding-row__wheel binding-row__wheeladd';
+      const empty = wheel[dir].length === 0;
+      add.textContent = empty ? glyph + 'wheel' : (glyph || '+ ') + 'another';
+      add.setAttribute('data-empty', 'true');
+      add.title = empty
+        ? 'Click, then press a wheel button'
+        : 'Add another button for this — e.g. the same one on your other wheel rim';
+      add.addEventListener('click', async () => {
+        const res = await captureWheel(add);
+        if (res) await bindWheel(dir, res, null);
       });
-      // Right-click clears, keeping the row from growing a third control.
-      chip.addEventListener('contextmenu', async (e) => {
-        e.preventDefault();
-        await window.apex.wheelBind(action.id, dir, null);
-        showToast('Wheel binding cleared');
-        await renderBindings();
-      });
-      wheelWrap.appendChild(chip);
+      group.appendChild(add);
+      wheelWrap.appendChild(group);
     }
 
     const test = document.createElement('button');
