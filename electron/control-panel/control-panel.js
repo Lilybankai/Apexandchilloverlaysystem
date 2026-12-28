@@ -1114,7 +1114,7 @@
       RANKED_ROWS.lic.standings,
       (val) => void send({ lic: val })));
     wrap.appendChild(flagRow('standings-flag', v.flag,
-      'Each driver’s nationality (GBR, DEU…) before their name, from their iRacing profile flag. iRacing only',
+      'Each driver’s nationality flag before their name, from their iRacing profile. iRacing only',
       (val) => void send({ flag: val })));
     wrap.appendChild(flHead);
     wrap.appendChild(posHead);
@@ -1212,7 +1212,7 @@
       RANKED_ROWS.lic.relative,
       (val) => void window.apex.updateSettings({ relative: { lic: val } })));
     wrap.appendChild(flagRow('relative-flag', v.flag,
-      'Each nearby driver’s nationality (GBR, DEU…) before their name, from their iRacing profile flag. iRacing only',
+      'Each nearby driver’s nationality flag before their name, from their iRacing profile. iRacing only',
       (val) => void window.apex.updateSettings({ relative: { flag: val } })));
     return wrap;
   }

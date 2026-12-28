@@ -1868,11 +1868,12 @@ export interface StandingEntry {
   license?: { text: string; color?: string };
   /**
    * **iRacing only.** The driver's country, from their profile flair
-   * (`FlairName`; see telemetry/iracing/irCountry.ts): `code` the three-letter
-   * code the nationality chip shows ("GBR"), `iso2` the ISO alpha-2 ("gb"),
-   * `name` as the sim wrote it. Omitted when the driver names none.
+   * (`FlairName`; see telemetry/iracing/irCountry.ts): `flag` the flag file in
+   * overlay/img/flags/ ("gb", "gb-eng"), `code` a three-letter code ("GBR"),
+   * `iso2` the ISO alpha-2 ("gb"), `name` as the sim wrote it (the flag's
+   * tooltip). Omitted when the driver names none.
    */
-  country?: { code: string; iso2: string; name: string };
+  country?: { code: string; iso2: string; flag: string; name: string };
   /**
    * **RaceRoom only.** Ranked multiplayer rating (Elo, starts 1500) from
    * `game.raceroom.com/multiplayer-rating/user/<id>.json`, keyed by the shared
@@ -2016,11 +2017,12 @@ export interface RelativeEntry {
   license?: { text: string; color?: string };
   /**
    * **iRacing only.** The driver's country, from their profile flair
-   * (`FlairName`; see telemetry/iracing/irCountry.ts): `code` the three-letter
-   * code the nationality chip shows ("GBR"), `iso2` the ISO alpha-2 ("gb"),
-   * `name` as the sim wrote it. Omitted when the driver names none.
+   * (`FlairName`; see telemetry/iracing/irCountry.ts): `flag` the flag file in
+   * overlay/img/flags/ ("gb", "gb-eng"), `code` a three-letter code ("GBR"),
+   * `iso2` the ISO alpha-2 ("gb"), `name` as the sim wrote it (the flag's
+   * tooltip). Omitted when the driver names none.
    */
-  country?: { code: string; iso2: string; name: string };
+  country?: { code: string; iso2: string; flag: string; name: string };
   /**
    * **RaceRoom only.** Ranked multiplayer rating (Elo, starts 1500) from
    * `game.raceroom.com/multiplayer-rating/user/<id>.json`, keyed by the shared
