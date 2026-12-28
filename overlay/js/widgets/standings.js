@@ -162,6 +162,12 @@
   /** RaceRoom's REP `<col>` — collapsed on every other sim. */
   var repCol = null;
   /**
+   * LMU's DMG `<col>`: each car's body damage %, off by default. Opens on the
+   * `damage` setting and an LMU frame — like VE, tested on the source, not the
+   * data, so a field with no reading shows dashes rather than no column.
+   */
+  var dmgCol = null;
+  /**
    * The `<col>`s the per-element switches collapse (see ELEMENT_KEYS): POS, ±,
    * LAST, BEST and the pit flag. GAP and VE are above.
    */
@@ -184,6 +190,8 @@
   /** REP alone, and REP with our row's projected change beside it. */
   var REP_PX = 30;
   var REPD_PX = 68;
+  /** DMG: "100%" plus the detached-part mark, with the cell's padding. */
+  var DMG_PX = 46;
   /**
    * The IR / IR± headings: relabelled RTG / R± on a RaceRoom frame, where the
    * same two columns carry RaceRoom's ranked rating and its projection.
@@ -362,6 +370,19 @@
     repTd.appendChild(repText);
     repTd.appendChild(repDelta);
 
+    // Body damage (LMU, off by default): a percentage off the sim's coarse
+    // dent levels, coloured by grade, and a small mark when a part has come
+    // off. Collapsed unless the DMG setting is on (`data-dmg`).
+    var dmgTd = document.createElement("td");
+    dmgTd.className = "standings__cell standings__dmg";
+    var dmgText = document.createElement("span");
+    dmgText.className = "standings__dmg-text";
+    var dmgPart = document.createElement("span");
+    dmgPart.className = "standings__dmg-part";
+    dmgPart.hidden = true;
+    dmgTd.appendChild(dmgText);
+    dmgTd.appendChild(dmgPart);
+
     var gapTd = document.createElement("td");
     gapTd.className = "standings__cell standings__gap";
 
@@ -422,6 +443,7 @@
     tr.appendChild(irTd);
     tr.appendChild(irdTd);
     tr.appendChild(repTd);
+    tr.appendChild(dmgTd);
     tr.appendChild(pitTd);
 
     return {
@@ -443,6 +465,9 @@
       repTd: repTd,
       repText: repText,
       repDelta: repDelta,
+      dmgTd: dmgTd,
+      dmgText: dmgText,
+      dmgPart: dmgPart,
       veTd: veTd,
       veBar: veBar,
       veText: veText,
@@ -463,7 +488,7 @@
     td.className = "standings__group";
     // Every column including the AVG one; a span past the drawn columns is
     // harmless when AVG is off, a one-short span would leave a notch when on.
-    td.colSpan = 12;
+    td.colSpan = 13;
     var dot = document.createElement("span");
     dot.className = "standings__group-dot";
     var label = document.createElement("span");
@@ -534,6 +559,8 @@
     best: "on",
     ve: "on",
     pit: "on",
+    // LMU's DMG column. Off unless switched on, like AVG.
+    damage: "off",
   };
   var viewPinned = false;
 
@@ -616,6 +643,7 @@
         ir: "on",
         irdelta: "on",
         lic: "on",
+        damage: "off",
       };
       for (var k = 0; k < ELEMENT_KEYS.length; k++) next[ELEMENT_KEYS[k]] = "on";
       var parts = raw.split(",");
@@ -640,6 +668,10 @@
           // `avg=on` (also accepted: `5`, `last5`) adds the last-5-average
           // column for an OBS source, e.g. `?standings=all,avg=on`.
           next.avg = val === "on" || val === "5" || val === "last5" ? "on" : "off";
+        } else if (key === "damage" || key === "dmg") {
+          // `damage=on` (or `dmg=on`) adds LMU's body-damage column to an OBS
+          // source. Off by default, like AVG.
+          next.damage = val === "on" || val === "1" || val === "yes" ? "on" : "off";
         } else if (key === "pen") {
           // `pen=off` drops the penalty badges for an OBS source that wants a
           // plain timing tower. Anything else keeps them — they are on by default.
@@ -885,6 +917,7 @@
     rootEl.setAttribute("data-ir", "off");
     rootEl.setAttribute("data-irdelta", "off");
     rootEl.setAttribute("data-rep", "off");
+    rootEl.setAttribute("data-dmg", "off");
     mount = root.querySelector('[data-role="mount"]');
     mount.innerHTML = "";
     // Strength of field in the header bar, straight after the title: the
@@ -949,8 +982,8 @@
     // Index 5 is the AVG column, 0 until the setting turns it on (update()).
     // Indices 8 and 9 are IR and IR±, 0 until a frame carries iRatings; 7 (VE)
     // goes to 0 on an iRacing or RaceRoom frame; 10 is RaceRoom's REP, 0
-    // everywhere else. See update().
-    var widths = [32, 28, 0, GAP_PX[3], 70, 0, 70, VE_PX, 0, 0, 0, 23];
+    // everywhere else; 11 is LMU's DMG, 0 until its setting is on. See update().
+    var widths = [32, 28, 0, GAP_PX[3], 70, 0, 70, VE_PX, 0, 0, 0, 0, 23];
     for (var c = 0; c < widths.length; c++) {
       var col = document.createElement("col");
       if (widths[c] > 0) col.style.width = (widths[c] / BASE_PX).toFixed(3) + "em";
@@ -967,12 +1000,13 @@
     irCol = colgroup.children[8];
     irdCol = colgroup.children[9];
     repCol = colgroup.children[10];
+    dmgCol = colgroup.children[11];
     // …and the ones the per-element switches collapse (applyElements).
     posCol = colgroup.children[0];
     deltaCol = colgroup.children[1];
     lastCol = colgroup.children[4];
     bestCol = colgroup.children[6];
-    pitCol = colgroup.children[11];
+    pitCol = colgroup.children[12];
     table.appendChild(colgroup);
     table.appendChild(createHead());
     tbody = document.createElement("tbody");
@@ -1008,8 +1042,8 @@
     var thead = document.createElement("thead");
     var tr = document.createElement("tr");
     tr.className = "standings__headrow";
-    var labels = ["POS", "±", "DRIVER", "GAP", "LAST", "AVG", "BEST", "VE", "IR", "IR±", "REP", ""];
-    var classes = ["pos", "delta", "driver", "gap", "last", "avg", "best", "ve", "ir", "irdelta", "rep", "pit"];
+    var labels = ["POS", "±", "DRIVER", "GAP", "LAST", "AVG", "BEST", "VE", "IR", "IR±", "REP", "DMG", ""];
+    var classes = ["pos", "delta", "driver", "gap", "last", "avg", "best", "ve", "ir", "irdelta", "rep", "dmg", "pit"];
     for (var i = 0; i < labels.length; i++) {
       var th = document.createElement("th");
       th.className = "standings__head standings__" + classes[i];
@@ -1021,6 +1055,7 @@
         th.title = "Projected iRating change if the race finished in this order";
       }
       if (classes[i] === "rep") th.title = "RaceRoom reputation";
+      if (classes[i] === "dmg") th.title = "Body damage, from the game's dent levels (bodywork only, in steps of about 6%)";
       tr.appendChild(th);
     }
     headGap = tr.children[3];
@@ -1208,6 +1243,7 @@
     setColumn("data-ir", irCol, cols.ir, IR_PX);
     setColumn("data-irdelta", irdCol, cols.irdelta, IRD_PX);
     setColumn("data-rep", repCol, cols.rep, cols.repd ? REPD_PX : REP_PX);
+    setColumn("data-dmg", dmgCol, cols.dmg, DMG_PX);
     labelRatingHeads(cols.r3e);
     var pill = cols.ir && !cols.r3e ? "on" : "off";
     if (rootEl && rootEl.getAttribute("data-irpill") !== pill) rootEl.setAttribute("data-irpill", pill);
@@ -1480,6 +1516,9 @@
       lic: anyLic && !(view && view.lic === "off"),
       rep: repOn,
       repd: repOn && anyRepd,
+      // Body damage is read off LMU's shared memory alone, and is off unless
+      // the operator turned it on.
+      dmg: !!(view && view.damage === "on") && (!frame || (frame.source !== "iracing" && frame.source !== "r3e")),
     };
   }
 
@@ -1804,6 +1843,41 @@
   function licClassOf(text) {
     var c = String(text).trim().charAt(0).toLowerCase();
     return "rdcbap".indexOf(c) >= 0 && c ? c : "";
+  }
+
+  /* ---------------------------- Body damage ------------------------------ */
+
+  /**
+   * The DMG cell. A clean car is BLANK, not "0%" — thirty zeros would be
+   * wallpaper and the eye should land on the cars that are hurt. No reading at
+   * all is a dash. The percentage moves in 1/16 steps (the sim's dent levels,
+   * see telemetry/fieldDamage.ts), so it is written as a whole number: a
+   * decimal would claim a precision the source does not have. Amber for a
+   * minor grade, red for major and up — the scale the Damage widget, the
+   * engineer and the race log share.
+   */
+  function renderDamage(row, e) {
+    var has = typeof e.bodyDamage === "number" && isFinite(e.bodyDamage) && e.bodyDamage >= 0;
+    var pct = has ? Math.round(e.bodyDamage * 100) : 0;
+    var detached = has && e.partDetached === true;
+    var text = !has ? "—" : pct > 0 ? pct + "%" : "";
+    set(row, "dmg", row.dmgText, "textContent", text);
+    var g = e.bodyDamageGrade;
+    var band = !has ? "none" : g === "major" || g === "critical" ? "heavy" : pct > 0 ? "light" : "clean";
+    if (row.cache.dmgBand !== band) {
+      row.cache.dmgBand = band;
+      row.dmgTd.setAttribute("data-dmg", band);
+    }
+    if (row.cache.dmgPart !== detached) {
+      row.cache.dmgPart = detached;
+      row.dmgPart.hidden = !detached;
+    }
+    set(row, "dmgTitle", row.dmgTd, "title",
+      !has
+        ? "No damage reading for this car"
+        : (pct > 0 ? "Body damage " + pct + "%" : "No body damage") +
+          (detached ? ", and a part has come off" : "") +
+          " (the game's dent levels: bodywork only, in steps of about 6%)");
   }
 
   /* ------------------------------ RaceRoom ------------------------------- */
@@ -2232,6 +2306,9 @@
     // Virtual energy: % + a fill bar behind the number. Skipped while the
     // column is collapsed — an iRacing frame has no budget to draw.
     if (cols.ve) renderVe(row, e, fmt);
+
+    // Body damage (LMU): only while its column is open.
+    if (cols.dmg) renderDamage(row, e);
 
     // GAP. Two readings, and which one is drawn is the operator's choice (the
     // Hub's standings card, or `?standings=gap=ahead`):
