@@ -67,6 +67,7 @@ const stallWatch = require('./stall-watch');
 // ordering is the guarantee, so it stays at the top rather than in whenReady.
 stallWatch.installCensus();
 const { createLayerWatch, createLayerDiagnosis } = require('./layer-watch');
+const { createEdgeBar } = require('./edge-bar');
 const { createRepeatGuard, keyStateReader } = require('./hotkey-repeat');
 const { createForegroundMemo } = require('./foreground');
 const { createTrainingGate, sessionOfFrame, coachSessionOfFrame } = require('./trainingGate');
@@ -725,6 +726,12 @@ function defaultSettings() {
     // find their widgets jumping on upgrade. It is opt-in until it has some
     // mileage on it.
     ingameMagneticDock: false,
+    // Push the mouse to the top edge of the main screen while the overlays
+    // are up and a small bar slides down with an "Edit overlays" button
+    // (electron/edge-bar.js). On by default: it is the way into the layout
+    // that needs neither the hotkey nor an alt-tab, and it only reacts to a
+    // cursor ARRIVING at the middle of the top edge.
+    ingameEdgeBar: true,
     ingameOverlays,
     // Training mode: the Race/Training switch in the top bar. Main owns it,
     // because main decides whether the training layer exists (trainingGate.js);
@@ -1277,6 +1284,8 @@ function loadSettings() {
       typeof stored.ingameMagneticDock === 'boolean'
         ? stored.ingameMagneticDock
         : defaults.ingameMagneticDock,
+    ingameEdgeBar:
+      typeof stored.ingameEdgeBar === 'boolean' ? stored.ingameEdgeBar : defaults.ingameEdgeBar,
     ingameOverlays,
     ingameLayout,
     trainingMode:
@@ -3293,6 +3302,11 @@ function overlaysForUi() {
 let overlayWin = null;
 let ingameEditing = false;
 let ingameInteractive = false;
+// The top-edge "Edit overlays" bar (see syncEdgeBar). Up here with the other
+// layer state because applyIngameMouse reads it. shown: the bar is down;
+// hover: the pointer is over it (the page says so).
+const edgeBarRules = createEdgeBar();
+const edgeBar = { shown: false, hover: false, timer: null };
 /** Who had the keyboard before edit/interact mode gave it to the layer. */
 const layerFocus = createForegroundMemo();
 
@@ -3777,6 +3791,13 @@ function syncRaceLayerWindow(settings) {
     overlayWin.webContents.setZoomFactor(1);
     overlayWin.webContents.send('ingame:edit', ingameEditing);
     overlayWin.webContents.send('ingame:interact', ingameInteractive);
+    // A reload under a bar that was down: the page comes back without it, and
+    // the hover it reported is gone with the old document.
+    if (edgeBar.hover) {
+      edgeBar.hover = false;
+      applyIngameMouse();
+    }
+    sendEdgeBar();
   });
   watchLayerRenderer(overlayWin);
   layerWatch.excuse(Date.now());
@@ -3794,7 +3815,10 @@ function syncRaceLayerWindow(settings) {
     overlayWin = null;
     ingameInteractive = false;
     if (ingameEditing) setIngameEdit(false);
+    syncEdgeBar();
   });
+  // The top-edge bar watches the cursor for as long as this layer lives.
+  syncEdgeBar(settings);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -3970,6 +3994,7 @@ function destroyOverlayWindow() {
   ingameInteractive = false;
   if (overlayWin && !overlayWin.isDestroyed()) overlayWin.destroy();
   overlayWin = null;
+  stopEdgeBar();
 }
 
 /**
@@ -4108,7 +4133,20 @@ function startIngameUsageTicker() {
 function applyIngameMouse() {
   if (!overlayWin || overlayWin.isDestroyed()) return;
   const active = ingameEditing || ingameInteractive;
-  overlayWin.setIgnoreMouseEvents(!active);
+  if (active || edgeBar.hover) {
+    // Over the top-edge bar the window takes the click (it lands on the bar)
+    // but stays non-focusable below, so the sim keeps the keyboard and is
+    // never deactivated by it.
+    overlayWin.setIgnoreMouseEvents(false);
+  } else if (edgeBar.shown) {
+    // The bar is down: still click-through, but mouse moves are forwarded so
+    // the page can tell when the pointer reaches the bar. Only while the bar
+    // is shown — on Windows forwarding is a system-wide low-level mouse hook,
+    // which is not something to leave running through a race.
+    overlayWin.setIgnoreMouseEvents(true, { forward: true });
+  } else {
+    overlayWin.setIgnoreMouseEvents(true);
+  }
   try {
     overlayWin.setFocusable(active);
   } catch (e) {
@@ -4123,6 +4161,8 @@ function setIngameEdit(editing) {
   // One layer in edit mode at a time: the two windows overlap, and handles on
   // both would leave the driver dragging whichever happened to be on top.
   if (ingameEditing && trainingLayer.editing()) setTrainingEdit(false);
+  // The top-edge bar is a way IN; edit mode has its own toolbar up there.
+  hideEdgeBar();
   if (overlayWin && !overlayWin.isDestroyed()) {
     // Keyboard handoff, the bargain interact mode has always taken. On the
     // way in the layer takes the focus, so the overlay hotkey that leaves
@@ -4161,6 +4201,7 @@ function setIngameEdit(editing) {
 function setIngameInteract(on) {
   const was = ingameInteractive;
   ingameInteractive = !!on;
+  hideEdgeBar();
   if (overlayWin && !overlayWin.isDestroyed()) {
     // Note who had the keyboard before the layer takes it, and give it back
     // on the way out (electron/foreground.js) — blur() alone hands it to no
@@ -4189,6 +4230,118 @@ function setIngameInteract(on) {
 function toggleIngameInteract() {
   syncOverlayWindow();
   setIngameInteract(!ingameInteractive);
+}
+
+/* -------------------------------------------------------------------------- */
+/*  In-game layer: the "Edit overlays" bar at the top edge                    */
+/* -------------------------------------------------------------------------- */
+/*
+ * Mouse to the middle of the main screen's top edge, and a small bar slides
+ * down from there with an "Edit overlays" button. The rules for when it shows
+ * are in electron/edge-bar.js; this is the plumbing.
+ *
+ * The layer is click-through and cannot see the mouse, so main reads the
+ * cursor position on a slow tick, and only while the bar could show at all:
+ * the setting on, the layer up and visible, not already editing or
+ * interacting. That is one GetCursorPos every EDGE_BAR_TICK_MS on the main
+ * thread — chosen over the alternative, forwarding mouse moves to the page
+ * all the time, because on Windows forwarding is a system-wide low-level
+ * mouse hook, and a main thread that stalls (see electron/stall-watch.js)
+ * would stall every mouse movement on the PC with it. Forwarding is switched
+ * on only while the bar is actually down (applyIngameMouse), for the page to
+ * notice the pointer arriving on it; while it is over the bar the window takes
+ * the click, without ever becoming focusable, so the sim is not deactivated.
+ */
+
+/** How often the cursor is read while the bar could show. */
+const EDGE_BAR_TICK_MS = 150;
+
+/**
+ * Whether the bar may show right now. The switch itself is not read here:
+ * the tick only runs while it is on (syncEdgeBar), and reading settings means
+ * a disk read — not something to do seven times a second on the main thread.
+ */
+function edgeBarAllowed() {
+  return (
+    !!overlayWin &&
+    !overlayWin.isDestroyed() &&
+    overlayWin.isVisible() &&
+    !ingameEditing &&
+    !ingameInteractive
+  );
+}
+
+function sendEdgeBar() {
+  if (!overlayWin || overlayWin.isDestroyed()) return;
+  const s = loadSettings();
+  overlayWin.webContents.send('ingame:edgebar', {
+    shown: edgeBar.shown,
+    // Shown on the bar so the hotkey is learnt from it — '' when unbound.
+    hotkey: (s.actionBindings && s.actionBindings['overlay.toggle']) || '',
+  });
+}
+
+/** Put the bar away now (edit/interact started, layer going, setting off). */
+function hideEdgeBar() {
+  edgeBarRules.step({ now: Date.now(), allowed: false });
+  if (!edgeBar.shown && !edgeBar.hover) return;
+  edgeBar.shown = false;
+  edgeBar.hover = false;
+  applyIngameMouse();
+  sendEdgeBar();
+}
+
+function edgeBarTick() {
+  try {
+    if (!overlayWin || overlayWin.isDestroyed()) {
+      stopEdgeBar();
+      return;
+    }
+    const allowed = edgeBarAllowed();
+    const verdict = edgeBarRules.step({
+      now: Date.now(),
+      cursor: allowed ? screen.getCursorScreenPoint() : null,
+      area: allowed ? screen.getPrimaryDisplay().bounds : null,
+      hover: edgeBar.hover,
+      allowed,
+    });
+    if (verdict === 'show') {
+      edgeBar.shown = true;
+      applyIngameMouse();
+      sendEdgeBar();
+    } else if (verdict === 'hide') {
+      edgeBar.shown = false;
+      edgeBar.hover = false;
+      applyIngameMouse();
+      sendEdgeBar();
+    }
+  } catch {
+    /* a cursor read must never be the thing that stops the layer */
+  }
+}
+
+function stopEdgeBar() {
+  if (edgeBar.timer) clearInterval(edgeBar.timer);
+  edgeBar.timer = null;
+  hideEdgeBar();
+}
+
+/**
+ * Run the cursor tick while the layer exists and the setting is on. Called
+ * when the layer window is built and closed and when the switch moves; the
+ * tick itself skips the read while the bar is not allowed (hidden layer,
+ * edit or interact mode).
+ */
+function syncEdgeBar(settings) {
+  const s = settings || loadSettings();
+  const want = s.ingameEdgeBar !== false && !!overlayWin && !overlayWin.isDestroyed();
+  if (!want) {
+    stopEdgeBar();
+    return;
+  }
+  if (edgeBar.timer) return;
+  edgeBar.timer = setInterval(edgeBarTick, EDGE_BAR_TICK_MS);
+  if (edgeBar.timer.unref) edgeBar.timer.unref();
 }
 
 /* -------------------------------------------------------------------------- */
@@ -4986,6 +5139,9 @@ function registerIpc() {
       if (typeof partial.ingameMagneticDock === 'boolean') {
         next.ingameMagneticDock = partial.ingameMagneticDock;
       }
+      if (typeof partial.ingameEdgeBar === 'boolean') {
+        next.ingameEdgeBar = partial.ingameEdgeBar;
+      }
       if (partial.ingameOverlays && typeof partial.ingameOverlays === 'object') {
         next.ingameOverlays = { ...current.ingameOverlays, ...partial.ingameOverlays };
       }
@@ -5208,6 +5364,9 @@ function registerIpc() {
       if (trainingWin) trainingWin.webContents.send('ingame:dock', !!next.ingameMagneticDock);
     }
 
+    // The top-edge bar: start or stop watching the cursor (syncEdgeBar).
+    if (next.ingameEdgeBar !== current.ingameEdgeBar) syncEdgeBar(next);
+
     // Re-register hotkeys whenever any binding changed. Compared as a whole map
     // rather than per-key: a rebind, a clear and a brand-new binding all need
     // the same re-registration pass.
@@ -5349,6 +5508,25 @@ function registerIpc() {
     const layer = layerOf(evt);
     if (layer === 'training') setTrainingEdit(false);
     else if (layer === 'race') setIngameEdit(false);
+    return true;
+  });
+
+  /**
+   * The top-edge bar (syncEdgeBar). The page reports the pointer arriving on
+   * and leaving the bar, so the window takes the click only while it is over
+   * it; and its button opens edit mode. Both from the race layer only.
+   */
+  ipcMain.on('ingame:edgebarHover', (evt, on) => {
+    if (layerOf(evt) !== 'race') return;
+    const hover = !!on && edgeBar.shown;
+    if (hover === edgeBar.hover) return;
+    edgeBar.hover = hover;
+    applyIngameMouse();
+  });
+  ipcMain.handle('ingame:edgebarEdit', (evt) => {
+    if (layerOf(evt) !== 'race') return false;
+    featureUsage.feature('action:overlay.layout');
+    setIngameEdit(true);
     return true;
   });
 

@@ -121,6 +121,7 @@
   const ingameAutoToggle = $('#ingame-auto-toggle');
   const obsAutoToggle = $('#obs-auto-toggle');
   const ingameDockToggle = $('#ingame-dock-toggle');
+  const ingameEdgeBarToggle = $('#ingame-edgebar-toggle');
   const vrToggle = $('#vr-toggle');
   const vrStatus = $('#vr-status');
   const vrResetBtn = $('#vr-reset-btn');
@@ -626,6 +627,8 @@
     obsAutoToggle.checked = !!settings.obsAutoHide;
     // Ships OFF, so the plain truthiness test rather than `!== false`.
     ingameDockToggle.checked = !!settings.ingameMagneticDock;
+    // Ships ON, so absent reads as on.
+    if (ingameEdgeBarToggle) ingameEdgeBarToggle.checked = settings.ingameEdgeBar !== false;
     lastIngameEnabled = !!settings.ingameEnabled;
     // Overlays tab: say so when In game ticks cannot show anything yet.
     if (ovIngameOff) ovIngameOff.hidden = lastIngameEnabled;
@@ -4118,6 +4121,18 @@
         : 'Magnetic docking off — widgets move freely again.',
     );
   });
+
+  // Like docking, nothing changes in this window — say what the switch does.
+  if (ingameEdgeBarToggle) {
+    ingameEdgeBarToggle.addEventListener('change', async () => {
+      await window.apex.updateSettings({ ingameEdgeBar: ingameEdgeBarToggle.checked });
+      showToast(
+        ingameEdgeBarToggle.checked
+          ? 'Edit bar on: move the mouse to the top of your main screen, in the middle, to open Edit layout.'
+          : 'Edit bar off: use the overlay hotkey or Edit layout here instead.',
+      );
+    });
+  }
 
   igEditBtn.addEventListener('click', async () => {
     const editing = !!lastStatus.ingameEditing;
