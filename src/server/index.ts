@@ -352,6 +352,11 @@ export interface StandingsView {
   ve: 'on' | 'off';
   /** The pit-lane flag column at the right edge. */
   pit: 'on' | 'off';
+  /**
+   * LMU only: the DMG column — each car's body damage % off the shared-memory
+   * dent levels (telemetry/fieldDamage.ts). `'off'` by default, like AVG.
+   */
+  damage: 'off' | 'on';
 }
 
 /** @see Appearance.trackmap */
@@ -392,14 +397,14 @@ export interface RelativeView {
 
 /**
  * The on/off keys of each view, all of which default to `'on'` except the
- * tower's `avg`. One list, so {@link setAppearance} can carry every one of them
+ * tower's `avg` and `damage`. One list, so {@link setAppearance} can carry every one of them
  * through — a key missing from its rebuild is a key every OBS source silently
  * ignores (the trap documented there, hit three times before this list).
  */
 const STANDINGS_SWITCHES = [
   'avg', 'pen', 'ir', 'irdelta', 'lic',
   'place', 'gained', 'num', 'classdot', 'brand', 'ratings',
-  'gapcol', 'last', 'best', 've', 'pit',
+  'gapcol', 'last', 'best', 've', 'pit', 'damage',
 ] as const;
 const RELATIVE_SWITCHES = ['pen', 'ir', 'lic', 've', 'gap', 'pit', 'num'] as const;
 
@@ -480,6 +485,7 @@ const appearance: Appearance = {
     best: 'on',
     ve: 'on',
     pit: 'on',
+    damage: 'off',
   },
   relative: { pen: 'on', ir: 'on', lic: 'on', ve: 'on', gap: 'on', pit: 'on', num: 'on', alert: 'down' },
   trackmap: { sectors: 'practice' },

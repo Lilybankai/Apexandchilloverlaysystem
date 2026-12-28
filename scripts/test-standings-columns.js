@@ -312,8 +312,8 @@ function car(slot, extra) {
   };
 }
 const FIELD = [car(1), car(2), car(3, { virtualEnergy: 0.1 })];
-// colgroup indices (standings.js init): 0 pos, 1 ±, 3 gap, 4 last, 6 best, 7 VE, 11 pit.
-const COLS = { place: 0, gained: 1, gapcol: 3, last: 4, best: 6, ve: 7, pit: 11 };
+// colgroup indices (standings.js init): 0 pos, 1 ±, 3 gap, 4 last, 6 best, 7 VE, 11 DMG, 12 pit.
+const COLS = { place: 0, gained: 1, gapcol: 3, last: 4, best: 6, ve: 7, pit: 12 };
 const ATTR = { place: 'data-place', gained: 'data-gained', gapcol: 'data-gapcol', last: 'data-last', best: 'data-best', ve: 'data-vecol', pit: 'data-pit' };
 {
   const t = mountTower('');

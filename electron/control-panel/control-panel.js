@@ -1073,6 +1073,17 @@
       { key: 'last', text: 'LAST', title: 'Each car’s last lap' },
       { key: 'best', text: 'BEST', title: 'Each car’s best lap' },
       { key: 've', text: 'VE', title: 'Virtual energy left, with a thin bar. Le Mans Ultimate only', sims: 'lmu' },
+      {
+        key: 'damage',
+        text: 'DMG',
+        title:
+          'Each car’s body damage as a percentage: amber for light, red for heavy, ' +
+          'and a red mark when a part has come off. Built from the game’s coarse ' +
+          'dent levels, so it moves in steps of about 6% and does not count ' +
+          'suspension. Off by default. Le Mans Ultimate only',
+        sims: 'lmu',
+        defaultOff: true,
+      },
       { key: 'pit', text: 'PIT', title: 'The P flag on cars in the pit lane' },
     ], v, (key, val) => {
       if (key === 'gapcol') paintGap(val);
@@ -1531,11 +1542,11 @@
    * place of a full-width dropdown each. The standings tower alone has eleven
    * such switches; eleven more selects would bury the card's real settings.
    *
-   * `items` is `[{ key, text, title, sims? }]`: `key` is the view setting,
+   * `items` is `[{ key, text, title, sims?, defaultOff? }]`: `key` is the view setting,
    * `text` the chip, `title` its tooltip, and `sims` (e.g. 'lmu') tags a chip
    * for hub.css's per-sim rule the way irOnOffRow's rows are tagged — VE and
    * the LMU rating marks never appear in iRacing or RaceRoom mode. A chip is on
-   * unless its setting says 'off'. Clicking one flips it there and then and
+   * unless its setting says 'off' (a `defaultOff` chip: off unless 'on'). Clicking one flips it there and then and
    * calls `onChange(key, 'on' | 'off')`; main merges the one field over the
    * rest, so two chips clicked in quick succession cannot undo each other.
    *
@@ -1565,7 +1576,9 @@
       btn.textContent = it.text;
       btn.title = it.title;
       if (it.sims) btn.dataset.sims = it.sims;
-      let on = !view || view[it.key] !== 'off';
+      // Most switches are on unless stored off; a `defaultOff` one (DMG) is
+      // off unless stored on, so a view without the key shows it off.
+      let on = it.defaultOff ? !!view && view[it.key] === 'on' : !view || view[it.key] !== 'off';
       paint(btn, on);
       btn.addEventListener('click', () => {
         on = !on;

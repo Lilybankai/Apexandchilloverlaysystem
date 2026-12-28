@@ -148,6 +148,7 @@ function makeProvider() {
       return f ? f() : null;
     },
     readField: () => null,
+    readFieldDents: () => null, // the standings DMG column's dent sweep
     inRealtime: () => null,
     sessionClock: () => null, // THE-33 reads the event clock here; no shared memory in this stub
     sectorFlagBytes: () => [1, 1, 1], // a frozen buffer showing yellow everywhere
