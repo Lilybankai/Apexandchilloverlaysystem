@@ -35,8 +35,8 @@
  *     does — draws exactly the columns it always has. On an iRacing frame the
  *     VE column (an LMU-only budget) gives its width to them instead. `ir=off`,
  *     `irdelta=off`, `lic=off` on `?standings=` drop any of the three.
- *   - iRacing nationality: a three-letter chip ("GBR") before the name, from
- *     the driver's profile flag (`country`). Off unless switched on — the
+ *   - iRacing nationality: a small flag before the name, from the driver's
+ *     profile flag (`country`; artwork in overlay/img/flags/). Off unless switched on — the
  *     card's NATIONALITY row, or `flag=on` on `?standings=`.
  *   - RaceRoom: the same three toggles drive RTG (ranked rating, the IR
  *     cells), R± (projected rating change, one decimal, the IR± chip) and REP
@@ -313,8 +313,8 @@
     var licChip = document.createElement("span");
     licChip.className = "standings__lic";
     licChip.hidden = true;
-    // iRacing nationality chip ("GBR"), straight before the name: whose
-    // country, from the driver's profile flag. An option, off by default
+    // iRacing nationality flag, straight before the name: whose country,
+    // from the driver's profile flag. An option, off by default
     // (`flag`); hidden until the frame names a country.
     var flagChip = document.createElement("span");
     flagChip.className = "standings__flag";
@@ -692,7 +692,7 @@
           // plain timing tower. Anything else keeps them — they are on by default.
           next.pen = val === "off" || val === "0" || val === "no" ? "off" : "on";
         } else if (key === "flag") {
-          // `flag=on` adds iRacing's nationality chip for an OBS source; it
+          // `flag=on` adds iRacing's nationality flag for an OBS source; it
           // is off unless asked for.
           next.flag = val === "on" || val === "1" || val === "yes" ? "on" : "off";
         } else if (
@@ -1872,20 +1872,34 @@
   }
 
   /**
-   * The nationality chip: the three-letter code, the country's name on the
-   * tooltip. While the chip is on, a row with no country keeps an invisible
+   * The nationality flag: the country's flag (overlay/img/flags/, lipis/
+   * flag-icons, MIT) drawn as the chip's background, the country's name on
+   * the tooltip. While it is on, a row with no country keeps an invisible
    * one (`data-empty`) so its name starts at the same x as every other.
    */
   function paintFlag(row, on, e) {
-    var code = on && e.country && e.country.code ? String(e.country.code) : "";
-    var state = !on ? "" : code || "-";
+    var c = e.country;
+    // Only a well-formed file stem goes into the url(): "gb", "gb-eng".
+    var flag = on && c && typeof c.flag === "string" && /^[a-z]{2}(-[a-z]{3})?$/.test(c.flag) ? c.flag : "";
+    var state = !on ? "" : flag || "-";
     if (row.cache.flag === state) return;
     row.cache.flag = state;
-    row.flagChip.textContent = code;
-    row.flagChip.hidden = !on;
-    if (on && !code) row.flagChip.setAttribute("data-empty", "1");
-    else row.flagChip.removeAttribute("data-empty");
-    row.flagChip.title = code ? String(e.country.name || code) : "";
+    var el = row.flagChip;
+    el.hidden = !on;
+    if (flag) {
+      el.style.setProperty("background-image", 'url("img/flags/' + flag + '.svg")');
+      el.setAttribute("data-flag", flag);
+      el.removeAttribute("data-empty");
+      el.title = String(c.name || c.code || flag);
+      el.setAttribute("aria-label", el.title);
+    } else {
+      el.style.removeProperty("background-image");
+      el.removeAttribute("data-flag");
+      if (on) el.setAttribute("data-empty", "1");
+      else el.removeAttribute("data-empty");
+      el.title = "";
+      el.removeAttribute("aria-label");
+    }
   }
 
   /** "B 1.41" → "b"; "PWC 4.99"/"P 4.99" (Pro) → "p"; anything else → "". */

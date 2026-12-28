@@ -41,8 +41,8 @@
  * `?relative=ir=off` / `lic=off` drop either for one OBS source.
  *
  * ## iRacing: nationality
- * An option, OFF by default: a three-letter chip ("GBR") before the name, from
- * the driver's profile flag (`country`). The relative card's NATIONALITY row,
+ * An option, OFF by default: a small flag before the name, from the driver's
+ * profile flag (`country`; artwork in overlay/img/flags/). The relative card's NATIONALITY row,
  * or `?relative=flag=on` for one OBS source.
  *
  * ## LMU: virtual energy
@@ -84,7 +84,7 @@
    *
    * …and one that is OFF unless asked for:
    *
-   *   flag  iRacing's nationality chip ("GBR") before the name
+   *   flag  iRacing's nationality flag before the name
    *
    * `?relative=pen=off,ve=off` pins them for one OBS source (and is then deaf
    * to the app, like the tower's `?standings=`); otherwise they follow the
@@ -278,7 +278,7 @@
     var licChip = document.createElement("span");
     licChip.className = "relative__lic";
     licChip.hidden = true;
-    // iRacing nationality chip ("GBR"), straight before the name. Off unless
+    // iRacing nationality flag, straight before the name. Off unless
     // the `flag` switch is on; hidden until the frame names a country.
     var flagChip = document.createElement("span");
     flagChip.className = "relative__flag";
@@ -555,20 +555,34 @@
   }
 
   /**
-   * The nationality chip: the three-letter code, the country's name on the
-   * tooltip. While the chip is on, a row with no country keeps an invisible
+   * The nationality flag: the country's flag (overlay/img/flags/, lipis/
+   * flag-icons, MIT) drawn as the chip's background, the country's name on
+   * the tooltip. While it is on, a row with no country keeps an invisible
    * one (`data-empty`) so its name starts at the same x as every other.
    */
   function paintFlag(row, on, e) {
-    var code = on && e.country && e.country.code ? String(e.country.code) : "";
-    var state = !on ? "" : code || "-";
+    var c = e.country;
+    // Only a well-formed file stem goes into the url(): "gb", "gb-eng".
+    var flag = on && c && typeof c.flag === "string" && /^[a-z]{2}(-[a-z]{3})?$/.test(c.flag) ? c.flag : "";
+    var state = !on ? "" : flag || "-";
     if (row.cache.flag === state) return;
     row.cache.flag = state;
-    row.flagChip.textContent = code;
-    row.flagChip.hidden = !on;
-    if (on && !code) row.flagChip.setAttribute("data-empty", "1");
-    else row.flagChip.removeAttribute("data-empty");
-    row.flagChip.title = code ? String(e.country.name || code) : "";
+    var el = row.flagChip;
+    el.hidden = !on;
+    if (flag) {
+      el.style.setProperty("background-image", 'url("img/flags/' + flag + '.svg")');
+      el.setAttribute("data-flag", flag);
+      el.removeAttribute("data-empty");
+      el.title = String(c.name || c.code || flag);
+      el.setAttribute("aria-label", el.title);
+    } else {
+      el.style.removeProperty("background-image");
+      el.removeAttribute("data-flag");
+      if (on) el.setAttribute("data-empty", "1");
+      else el.removeAttribute("data-empty");
+      el.title = "";
+      el.removeAttribute("aria-label");
+    }
   }
 
   /** The IR cell and the licence chip for one row (iRacing only). */

@@ -676,36 +676,35 @@
 /* In the relative panel it sits beside the class tag, so it takes the tag's
    height rather than the tower's tighter chip height. */
 .relative__lic { height: calc(var(--fs-body) * 1.35); }
-/* iRacing nationality chip ("GBR") before the driver's name — an option, off
-   by default (standings `flag`, relative `flag`). A quiet chip in the licence
-   chip's measures: the tower's dark control fill, secondary ink, a hairline
-   edge, and a fixed width so every name after it starts at the same x. Three
-   letters, not an emoji flag: Windows Chromium draws regional-indicator
-   emoji as two bare letters, and the overlay bundles no flag artwork. */
+/* iRacing nationality flag before the driver's name — an option, off by
+   default (standings `flag`, relative `flag`). The flag artwork
+   (overlay/img/flags/, lipis/flag-icons v7.10.0, MIT, 4x3) is the element's
+   background, set by the widget; here it is sized to the licence chip's
+   height at 4:3, softly rounded with a hairline edge so white flags (Japan,
+   England) still read against a light row. Fixed size, so every name after
+   it starts at the same x. Not emoji: Windows Chromium draws regional-
+   indicator emoji as two bare letters. */
 .standings__flag,
 .relative__flag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(var(--fs-label) * 2.7);
-  height: calc(var(--fs-body) * 1.2);
+  display: inline-block;
+  height: calc(var(--fs-body) * 1.05);
+  width: calc(var(--fs-body) * 1.4);
   margin-right: 6px;
   box-sizing: border-box;
   vertical-align: middle;
   position: relative;
   top: -1px;
-  border-radius: 3px;
-  background: var(--bg-control);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 40%, transparent);
-  color: var(--text-secondary);
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-label);
-  line-height: 1;
-  letter-spacing: 0.04em;
-  text-shadow: none;
+  border-radius: 2px;
+  background-color: var(--bg-control);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
-.relative__flag { height: calc(var(--fs-body) * 1.35); }
+.relative__flag {
+  height: calc(var(--fs-body) * 1.15);
+  width: calc(var(--fs-body) * 1.533);
+}
 .standings__flag[hidden],
 .relative__flag[hidden] { display: none; }
 /* A row with no country keeps the chip's width, so the names stay aligned. */

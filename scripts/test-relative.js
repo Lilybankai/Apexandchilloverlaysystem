@@ -235,7 +235,7 @@ function mount(search) {
     /** Licence chips as drawn ("" when hidden), in table order. */
     // Split chip (2026-12-20): "3.70 A" — safety rating, then the class letter.
     /** Nationality chips as drawn ("" when hidden), in table order. */
-    flags: () => all((e) => e.className === 'relative__flag').map((c) => (c.hidden ? '' : c.textContent)),
+    flags: () => all((e) => e.className === 'relative__flag').map((c) => (c.hidden ? '' : c.getAttribute('data-flag') || '')),
     flagEls: () => all((e) => e.className === 'relative__flag'),
     lics: () => all((e) => e.className === 'relative__lic').map((c) => (c.hidden ? '' : c.children.length >= 2 ? c.children.slice(-2).map((k) => k.textContent).join(' ') : c.textContent)),
   };
@@ -347,18 +347,18 @@ console.log('\niRacing — licence chip and iRating');
 }
 
 /* -------------------------------------------------------------------------- */
-console.log('\niRacing — nationality chip (opt-in)');
+console.log('\niRacing — nationality flag (opt-in)');
 {
-  const gb = { code: 'GBR', iso2: 'gb', name: 'United Kingdom' };
-  const de = { code: 'DEU', iso2: 'de', name: 'Germany' };
+  const gb = { code: 'GBR', iso2: 'gb', flag: 'gb', name: 'United Kingdom' };
+  const de = { code: 'ENG', iso2: 'gb', flag: 'gb-eng', name: 'England' };
   const rows = () => field({ 1: { country: gb }, 2: { country: de } });
   const w = mount();
   w.update(rows());
   check('off by default: no chip though the rows carry a country', w.flags().every((f) => f === ''), w.flags().join('|'));
   w.push({ flag: 'on' });
   w.update(rows());
-  check('switched on: "GBR" / "DEU" before the name, none for a row without one',
-    w.flags().join('|') === 'GBR|DEU|||', w.flags().join('|'));
+  check('switched on: the gb / gb-eng flags before the name, none for a row without one',
+    w.flags().join('|') === 'gb|gb-eng|||', w.flags().join('|'));
   check('the country\'s name on the tooltip', w.flagEls()[0].title === 'United Kingdom', w.flagEls()[0].title);
   check('a row without one keeps an invisible chip, so the names line up',
     w.flagEls()[2].hidden === false && w.flagEls()[2].getAttribute('data-empty') === '1');
@@ -370,7 +370,10 @@ console.log('\niRacing — nationality chip (opt-in)');
   check('a view without the key (an older app) keeps it off', w.flags().every((f) => f === ''));
   const pinned = mount('?relative=flag=on');
   pinned.update(rows());
-  check('?relative=flag=on shows it for one OBS source', pinned.flags()[0] === 'GBR', pinned.flags().join('|'));
+  check('?relative=flag=on shows it for one OBS source', pinned.flags()[0] === 'gb', pinned.flags().join('|'));
+  const evil = mount('?relative=flag=on');
+  evil.update(field({ 1: { country: { code: 'X', iso2: 'x', flag: 'x") url(http://evil', name: 'X' } } }));
+  check('a malformed flag stem never reaches the url()', evil.flags()[0] === '' && evil.flagEls()[0].getAttribute('data-empty') === '1');
   const lmu = mount('?relative=flag=on');
   lmu.update(field());
   check('an LMU table (no country) draws none even when on', lmu.flags().every((f) => f === ''));

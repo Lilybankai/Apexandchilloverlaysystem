@@ -46,6 +46,44 @@ const code = (n) => (countryFromName(n) || {}).code;
   check('country names, spellings and home nations map to their codes', bad.length === 0, bad.join('; '));
   check('the name is kept as written, for the tooltip', countryFromName('United Kingdom').name === 'United Kingdom');
   check('iso2 for the home nations is gb', countryFromName('Scotland').iso2 === 'gb' && countryFromName('Germany').iso2 === 'de');
+  check('flag files: iso2, and gb-eng / gb-wls / gb-sct / gb-nir for the home nations',
+    ['England:gb-eng', 'Wales:gb-wls', 'Scotland:gb-sct', 'Northern Ireland:gb-nir', 'Germany:de', 'United Kingdom:gb']
+      .every((x) => countryFromName(x.split(':')[0]).flag === x.split(':')[1]));
+}
+
+/* --- real flair names from Carl's live lobby (2026-12-28) all resolve ------- */
+const FLAGS_DIR = path.join(__dirname, '..', 'overlay', 'img', 'flags');
+{
+  const lobby = ['United Kingdom', 'Spain', 'Slovakia', 'Germany', 'France', 'Wales', 'Türkiye', 'Sweden', 'Portugal',
+    'Poland', 'Italy', 'Hungary', 'England', 'Denmark', 'Czechia', 'Cambodia'];
+  const want = ['gb', 'es', 'sk', 'de', 'fr', 'gb-wls', 'tr', 'se', 'pt', 'pl', 'it', 'hu', 'gb-eng', 'dk', 'cz', 'kh'];
+  const got = lobby.map((n) => (countryFromName(n) || {}).flag);
+  check('every name seen in the live lobby resolves to its flag', got.join() === want.join(),
+    lobby.map((n, i) => `${n}→${got[i]}`).filter((_, i) => got[i] !== want[i]).join('; '));
+  check('…and each of those flags is bundled', want.every((f) => fs.existsSync(path.join(FLAGS_DIR, `${f}.svg`))),
+    want.filter((f) => !fs.existsSync(path.join(FLAGS_DIR, `${f}.svg`))).join());
+}
+
+/* --- the bundled flag set ----------------------------------------------------- */
+{
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'telemetry', 'iracing', 'irCountry.ts'), 'utf8');
+  const iso2s = [...new Set((src.match(/\b[A-Z]{2}:[A-Z]{3}\b/g) || []).map((x) => x.slice(0, 2).toLowerCase()))];
+  const stems = [...iso2s, 'gb-eng', 'gb-wls', 'gb-sct', 'gb-nir'];
+  const missing = stems.filter((f) => !fs.existsSync(path.join(FLAGS_DIR, `${f}.svg`)));
+  check('a flag file for every country irCountry can name', iso2s.length > 240 && missing.length === 0, missing.join());
+  const files = fs.readdirSync(FLAGS_DIR).filter((f) => f.endsWith('.svg'));
+  const unsafe = files.filter((f) => {
+    const t = fs.readFileSync(path.join(FLAGS_DIR, f), 'utf8');
+    return /<script|foreignObject|\son[a-z]+\s*=|javascript:|<!ENTITY|<!DOCTYPE|@import/i.test(t) ||
+      /(?:xlink:)?href="(?!#)/i.test(t) || /url\((?!#)/i.test(t);
+  });
+  check('no flag SVG carries script, handlers or external references', unsafe.length === 0, unsafe.join());
+  const lic = fs.existsSync(path.join(FLAGS_DIR, 'LICENSE')) ? fs.readFileSync(path.join(FLAGS_DIR, 'LICENSE'), 'utf8') : '';
+  check('the MIT licence ships alongside', /MIT License/.test(lic) && /Lipiridis/.test(lic));
+  const bytes = files.reduce((a, f) => a + fs.statSync(path.join(FLAGS_DIR, f)).size, 0);
+  check(`the set stays small (${files.length} files, ${(bytes / 1024).toFixed(0)} KB)`, bytes < 2.5 * 1024 * 1024, bytes);
+  const builder = fs.readFileSync(path.join(__dirname, '..', 'electron-builder.js'), 'utf8');
+  check('packaged: electron-builder ships overlay/**/*', builder.includes("'overlay/**/*'"));
   const none = ['', 'Flair', 'None', 'UK and I', 'DE-AT-CH', 'Benelux', 'Mid-South', 'Pride', 'iRacing'];
   check('no flair, non-country flairs and regional clubs → none', none.every((n) => countryFromName(n) === undefined),
     none.filter((n) => countryFromName(n)).join());
@@ -66,6 +104,7 @@ const real = parseSessionInfo(yamlRaw.replace(/^(\s+)FlairName: .*$/gm, (_m, ind
 const byIdx = new Map(real.drivers.map((d) => [d.carIdx, d]));
 const withCountry = real.drivers.filter((d) => d.country);
 check('real flair names parse to countries', withCountry.length >= 8, withCountry.length);
+check('…with their flag file', withCountry.every((d) => /^[a-z]{2}(-[a-z]{3})?$/.test(d.country.flag)));
 check('"Flair" (no flair) gives none', real.drivers.some((d) => !d.country));
 
 /* --- through the provider ---------------------------------------------------- */
@@ -123,7 +162,8 @@ check('"Flair" (no flair) gives none', real.drivers.some((d) => !d.country));
     check('demo frame builds', false, e.message);
   }
   if (demo) {
-    check('demo standings carry countries', demo.standings.every((s) => s.country && /^[A-Z]{3}$/.test(s.country.code)),
+    check('demo standings carry countries', demo.standings.every((s) => s.country && /^[A-Z]{3}$/.test(s.country.code) &&
+      fs.existsSync(path.join(FLAGS_DIR, `${s.country.flag}.svg`))),
       JSON.stringify(demo.standings.map((s) => s.country)));
     check('demo relative carries them', demo.relative[0].country && demo.relative[0].country.code === demo.standings[1].country.code);
   }

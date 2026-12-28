@@ -23,10 +23,12 @@
  * in {@link ALIASES}) and anything unmatched simply shows no chip.
  *
  * ## What it gives
- * A three-letter code for the chip — ISO 3166-1 alpha-3 ("GBR", "DEU", "USA"),
- * with ENG / SCO / WAL / NIR for the UK home nations iRacing offers as flairs —
- * the ISO alpha-2 code (for flag artwork, should the overlay ever bundle any),
- * and the name as the sim wrote it, for the chip's tooltip.
+ * The flag file the overlay draws (`flag`: overlay/img/flags/<flag>.svg —
+ * the ISO alpha-2 code, or gb-eng / gb-wls / gb-sct / gb-nir for the UK home
+ * nations iRacing offers as flairs; the artwork is lipis/flag-icons v7.10.0,
+ * MIT, 4x3, LICENSE alongside), a three-letter code ("GBR", "DEU", "ENG";
+ * ISO alpha-3 otherwise) for text and alt use, the ISO alpha-2, and the name
+ * as the sim wrote it, for the flag's tooltip.
  */
 
 export interface IrCountry {
@@ -34,6 +36,8 @@ export interface IrCountry {
   code: string;
   /** ISO 3166-1 alpha-2, lower case (`"gb"`); `"gb"` for the home nations too. */
   iso2: string;
+  /** Flag file stem in overlay/img/flags/: `"gb"`, `"de"`, `"gb-eng"`… */
+  flag: string;
   /** The country as the sim named it (`FlairName` / `ClubName`). */
   name: string;
 }
@@ -64,11 +68,11 @@ const ISO3 = Object.fromEntries(
 );
 
 /** The UK's home nations — flairs of their own, with no ISO alpha-3. */
-const HOME_NATIONS: Record<string, string> = {
-  england: 'ENG',
-  scotland: 'SCO',
-  wales: 'WAL',
-  'northern ireland': 'NIR',
+const HOME_NATIONS: Record<string, { code: string; flag: string }> = {
+  england: { code: 'ENG', flag: 'gb-eng' },
+  scotland: { code: 'SCO', flag: 'gb-sct' },
+  wales: { code: 'WAL', flag: 'gb-wls' },
+  'northern ireland': { code: 'NIR', flag: 'gb-nir' },
 };
 
 /**
@@ -183,10 +187,10 @@ export function countryFromName(raw: string): IrCountry | undefined {
   const key = norm(name);
   if (!key) return undefined;
   const home = HOME_NATIONS[key];
-  if (home) return { code: home, iso2: 'gb', name };
+  if (home) return { code: home.code, iso2: 'gb', flag: home.flag, name };
   const iso2 = names().get(key);
   const iso3 = iso2 ? ISO3[iso2] : undefined;
-  return iso2 && iso3 ? { code: iso3, iso2: iso2.toLowerCase(), name } : undefined;
+  return iso2 && iso3 ? { code: iso3, iso2: iso2.toLowerCase(), flag: iso2.toLowerCase(), name } : undefined;
 }
 
 /**
