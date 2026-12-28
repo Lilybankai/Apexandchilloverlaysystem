@@ -81,6 +81,7 @@
       points: [
         'Do not try to make the wheel type F13 unless you have already set that up in the wheel’s own software — most bases never send a keystroke at all.',
         'Hats and axes are not buttons. Scan for wheels prints the button / hat / axis counts so a funky switch that is really a hat is obvious.',
+        'Two rims? Use “another” on the row to give the same job a button on each wheel. Either one works, and a rim that is unplugged keeps its button for next time.',
         'That is the card. This button reopens the walkthrough any time.',
       ],
     },

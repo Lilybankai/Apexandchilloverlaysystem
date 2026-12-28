@@ -809,12 +809,46 @@ html, body {
    not a 20px chip floating at its middle. */
 .chat-yt-row > .field__input + .btn { align-self: stretch; }
 
-/* Wheel-button chips, one per bindable direction. Narrower than the key chip:
-   they hold "btn 47", not an accelerator. */
+/* Wheel-button chips. Each direction is a group: one pill per bound button
+   (chip + ×) and an add chip — a direction can hold several buttons, e.g. the
+   same job on two wheel rims. Narrower than the key chip: they hold "btn 47",
+   not an accelerator. Wraps rather than pushing the Test button off the row. */
 .binding-row__wheels {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  max-width: 52%;
+}
+.binding-row__wheeldir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
 }
+.binding-row__wheelpill {
+  display: inline-flex;
+  align-items: center;
+}
+.binding-row__wheelpill > .binding-row__wheel {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.binding-row__wheelx {
+  appearance: none;
+  align-self: stretch;
+  border: 1px solid var(--line-2);
+  border-left: none;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 6px;
+  cursor: pointer;
+}
+.binding-row__wheelx:hover { color: var(--bad); }
+.binding-row__wheeladd { border-style: dashed; }
 .binding-row__wheel {
   min-width: 62px;
   font-size: 11px;

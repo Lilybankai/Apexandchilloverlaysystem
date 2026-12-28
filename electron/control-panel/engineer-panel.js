@@ -514,14 +514,17 @@
     if (!api.actionsList) return;
     const list = await api.actionsList();
     const action = list.find((a) => a.id === 'engineer.ask');
-    const wheel = action && action.wheel && action.wheel.inc;
+    // A list: push-to-talk can live on more than one wheel rim, and binding
+    // here ADDS a button rather than replacing the one already set.
+    const wheel = (action && action.wheel && action.wheel.inc) || [];
     const key = action && action.binding;
-    const parts = [];
-    if (wheel) parts.push(wheel.label || `button ${wheel.button}`);
+    const parts = wheel.map((b) => b.label || `button ${b.button}`);
     if (key) parts.push(key);
     pttChip.textContent = parts.length ? parts.join('  ·  ') : 'Not bound';
+    pttChip.title = wheel.map((b) => `${b.device} ${b.label || `button ${b.button}`}`).join('\n');
     pttChip.classList.toggle('eng-ptt-chip--bound', parts.length > 0);
-    pttClear.hidden = !wheel;
+    pttClear.hidden = wheel.length === 0;
+    pttBind.textContent = wheel.length ? 'Add another wheel button' : 'Bind wheel button';
   }
 
   pttBind.addEventListener('click', async () => {

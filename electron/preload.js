@@ -233,8 +233,13 @@ contextBridge.exposeInMainWorld('apex', {
   wheelDevices: () => ipcRenderer.invoke('wheel:devices'),
   /** Wait for the next wheel button press (for binding capture). */
   wheelCapture: () => ipcRenderer.invoke('wheel:capture'),
-  /** Bind one direction of an action to a wheel button; null binding clears. */
-  wheelBind: (actionId, dir, binding) => ipcRenderer.invoke('wheel:bind', actionId, dir, binding),
+  /**
+   * Edit one direction of an action's wheel buttons (a list — any one fires it).
+   * binding alone ADDS it; binding + target replaces target; null + target
+   * removes target; null alone clears the direction.
+   */
+  wheelBind: (actionId, dir, binding, target) =>
+    ipcRenderer.invoke('wheel:bind', actionId, dir, binding, target || null),
   /**
    * Subscribe to wheel-list pushes — fired when the reader's own re-scan finds
    * a device appeared, vanished, or was recreated by its driver. Same payload

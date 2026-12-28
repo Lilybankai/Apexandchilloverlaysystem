@@ -999,9 +999,13 @@ function defaultSettings() {
       alert: 'down',
     },
     // Wheel/controller bindings:
-    //   { [actionId]: { inc?: {device, button}, dec?: {device, button} } }
-    // A `delta` action can take two buttons (an encoder's two directions); a
-    // `pulse` action uses `inc` alone. Kept separate from actionBindings because
+    //   { [actionId]: { inc?: {device, button}, dec?: {device, button},
+    //                   also?: { inc?: [{device, button}…], dec?: […] } } }
+    // Each direction is a LIST of buttons — `inc`/`dec` hold the first and
+    // `also` the rest (electron/wheelBindings.js) — so the same job can live on
+    // two rims at once. A `delta` action can take both directions (an
+    // encoder's two ways); a `pulse` action uses `inc` alone. Kept separate
+    // from actionBindings because
     // a wheel button is a device+number, not an accelerator string — and unlike
     // a global hotkey it is NOT consumed, so the sim still sees it too.
     wheelBindings: {},
@@ -1336,23 +1340,14 @@ function loadSettings() {
   };
 }
 
-/** Validate the wheel binding map; a malformed entry is dropped, not trusted. */
+/**
+ * Validate the wheel binding map; a malformed entry is dropped, not trusted.
+ * Each direction holds a LIST of buttons (any one fires it) — old single-button
+ * settings load as one-item lists. Shape and the reason for it: wheelBindings.js.
+ */
 function normalizeWheelBindings(stored) {
-  const out = {};
   const from = stored && typeof stored.wheelBindings === 'object' ? stored.wheelBindings : null;
-  if (!from) return out;
-  for (const [actionId, entry] of Object.entries(from)) {
-    if (typeof actionId !== 'string' || !entry || typeof entry !== 'object') continue;
-    const clean = {};
-    for (const dir of ['inc', 'dec']) {
-      const b = entry[dir];
-      if (b && typeof b.device === 'string' && Number.isFinite(b.button) && b.button > 0) {
-        clean[dir] = { device: b.device, button: Math.round(b.button) };
-      }
-    }
-    if (clean.inc || clean.dec) out[actionId] = clean;
-  }
-  return out;
+  return require('./wheelBindings').normalizeWheelBindings(from);
 }
 
 /**
@@ -2931,14 +2926,11 @@ function onWheelButton(device, button, down) {
     return;
   }
 
-  const bindings = loadSettings().wheelBindings || {};
-  for (const [actionId, entry] of Object.entries(bindings)) {
-    for (const dir of ['inc', 'dec']) {
-      const b = entry[dir];
-      if (b && b.device === device && b.button === button) {
-        void runAction(actionId, dir === 'dec' ? -1 : 1);
-      }
-    }
+  // Any of an action's buttons fires it — a GT rim and a Formula rim can both
+  // carry the Classic dash page button without rebinding on every rim swap.
+  const { matchWheelPress } = require('./wheelBindings');
+  for (const { actionId, dir } of matchWheelPress(loadSettings().wheelBindings, device, button)) {
+    void runAction(actionId, dir === 'dec' ? -1 : 1);
   }
 }
 
@@ -7178,6 +7170,8 @@ function registerIpc() {
    */
   ipcMain.handle('actions:list', () => {
     const settings = loadSettings();
+    const { wheelForUi } = require('./wheelBindings');
+    const { describeButton } = require('./gamepad');
     return getActions()
       .list()
       // LMU's pit actions only in LMU mode (actions.js `sims`).
@@ -7185,7 +7179,8 @@ function registerIpc() {
       .map((a) => ({
         ...a,
         binding: settings.actionBindings[a.id] || '',
-        wheel: settings.wheelBindings[a.id] || null,
+        // { inc: [{device, button, label}…], dec: […] } or null.
+        wheel: wheelForUi(settings.wheelBindings[a.id], describeButton),
       }));
   });
 
@@ -7492,29 +7487,31 @@ function registerIpc() {
     });
   });
 
-  /** Bind (or clear, with a null button) one direction of one action. */
-  ipcMain.handle('wheel:bind', (_evt, actionId, dir, binding) => {
+  /**
+   * Edit one direction of one action's wheel buttons. A direction holds a list
+   * (wheelBindings.js), so:
+   *   binding, no target  → ADD it (a second rim joins rather than replaces)
+   *   binding + target    → replace that one button (click-to-rebind on a chip)
+   *   null + target       → remove that one button (the chip's ×)
+   *   null, no target     → clear the direction
+   */
+  ipcMain.handle('wheel:bind', (_evt, actionId, dir, binding, target) => {
     if (typeof actionId !== 'string' || (dir !== 'inc' && dir !== 'dec')) {
       return { ok: false, error: 'bad arguments' };
     }
+    const { editWheelBinding, MAX_PER_DIR } = require('./wheelBindings');
     const current = loadSettings();
-    const entry = { ...(current.wheelBindings[actionId] || {}) };
-    if (binding && typeof binding.device === 'string' && Number.isFinite(binding.button)) {
-      const button = Math.round(binding.button);
-      const { describeButton } = require('./gamepad');
-      entry[dir] = { device: binding.device, button, label: describeButton(button) };
-    } else {
-      delete entry[dir];
+    const res = editWheelBinding(current.wheelBindings, actionId, dir, binding || null, target || null);
+    if (res.full) {
+      return { ok: false, error: `at most ${MAX_PER_DIR} buttons per binding` };
     }
-    const wheelBindings = { ...current.wheelBindings };
-    if (entry.inc || entry.dec) wheelBindings[actionId] = entry;
-    else delete wheelBindings[actionId];
+    if (!res.changed) return { ok: true, duplicate: res.duplicate, settings: current };
 
-    const next = { ...current, wheelBindings };
+    const next = { ...current, wheelBindings: res.bindings };
     saveSettings(next);
     syncGamepad(next);
     pushSettings(next);
-    return { ok: true, settings: next };
+    return { ok: true, duplicate: res.duplicate, settings: next };
   });
 
   /* ---- Account (see electron/auth.js) ----
