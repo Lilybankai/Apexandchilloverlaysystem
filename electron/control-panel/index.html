@@ -23,6 +23,7 @@
   <!-- Review tab styles. After team-panel.css: the session report reuses the
        tile shapes the pit wall established and restyles on top of them. -->
   <link rel="stylesheet" href="review-panel.css" />
+  <link rel="stylesheet" href="stats-panel.css" />
   <link rel="stylesheet" href="practice-panel.css" />
   <link rel="stylesheet" href="fair-chips.css" />
   <link rel="stylesheet" href="show-me.css" />
@@ -248,6 +249,13 @@
       <!-- The race log (docs/RACE-LOG-PLAN.md) is a tab of a race inside
            Review since 2026-10-19; it had its own rail tab here from
            2026-09-30. -->
+      <!-- iRacing stats (stats-panel.js, telemetry/iracing/irStats.ts): iRating,
+           SR and licence per category, their trends and every race. Its own
+           tab on Carl's call (2026-12-28; it began as a card in Review).
+           iRacing mode only, so it shares iRacing's beta gate. -->
+      <button class="tab" type="button" data-tab="stats" data-sims="iracing">
+        <svg class="icon"><use href="#i-chart-line" /></svg><span class="tab__label">Stats</span>
+      </button>
       <!-- Practice review (docs/PRACTICE-REVIEW-PLAN.md): every practice session
            against the lap the driver chased, and where the time went. Its own
            tab, not a view inside Review (Carl, 2026-10-08). Beta-only from
@@ -3262,10 +3270,6 @@
         </div>
 
         <div id="rv-career"></div>
-        <!-- iRacing ratings (review-irstats.js, telemetry/iracing/irStats.ts):
-             iR / SR / licence per category, trends, races. iRacing mode only;
-             empty (and hidden) in the other sims. -->
-        <div id="rv-irstats"></div>
 
         <div class="rv">
           <aside class="rv__rail">
@@ -3315,6 +3319,28 @@
             </footer>
           </section>
         </div>
+      </div>
+    </section>
+
+    <!-- ========================= iRACING STATS ========================== -->
+    <!-- Painted by stats-panel.js into #irs-page from review:irStats: the
+         ratings now, the iRating and SR trends, totals, every race. Local
+         files only — no account, no iRacing Data API. -->
+    <section class="view" data-view="stats" data-sims="iracing">
+      <div class="wrap wrap--wide">
+        <div class="view__head">
+          <div>
+            <h1 class="view__title">Stats <span class="chip view__simchip" data-tone="cyan">iRacing</span></h1>
+            <p class="view__sub">Your iRating, safety rating and licence, race by race — read off the
+               sessions this PC has seen. No account needed.</p>
+          </div>
+          <div class="view__head-actions">
+            <button class="btn btn--ghost btn--sm" id="irs-refresh" type="button" title="Re-read your iRacing sessions">
+              <svg class="icon"><use href="#i-rotate-ccw" /></svg><span>Refresh</span>
+            </button>
+          </div>
+        </div>
+        <div id="irs-page"></div>
       </div>
     </section>
 
@@ -5491,11 +5517,11 @@
 <!-- The race log, painted into Review's Race log tab. Before review-panel.js,
      which asks it for the races to list. -->
 <script src="review-racelog.js"></script>
-<!-- The iRacing ratings card, painted above the list in iRacing mode. -->
-<script src="review-irstats.js"></script>
 <script src="show-me.js"></script>
 <script src="review-coach.js"></script>
 <script src="review-panel.js"></script>
+<!-- The Stats tab (iRacing); the router calls window.apexStats.shown(). -->
+<script src="stats-panel.js"></script>
 <script src="practice-habits.js"></script>
 <script src="practice-panel.js"></script>
 <script src="fair-chips.js"></script>

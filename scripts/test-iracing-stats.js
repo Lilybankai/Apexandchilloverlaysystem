@@ -1,5 +1,5 @@
 /**
- * test-iracing-stats.js — Review ▸ iRacing ratings (irStats.ts + review-irstats.js).
+ * test-iracing-stats.js — the Stats tab, iRacing ratings (irStats.ts + stats-panel.js).
  * -----------------------------------------------------------------------------
  * iRacing publishes our iRating / licence / SR in the session-info YAML as they
  * were when the session was joined, per category; the new values first appear
@@ -18,7 +18,8 @@
  *      spectator or a teammate in our car; no folder writes nothing.
  *   5. buildIrStats: confirmed vs estimated vs unofficial, SR pending, licence
  *      promotion, categories kept apart, totals, trend de-duplication, SOF.
- *   6. The card's markup and the wiring (IPC, preload, index.html, Review).
+ *   6. The page's markup and the wiring (IPC, preload, the rail tab gated to
+ *      iRacing, its view, the router, the catalog; Review left as it was).
  *
  * Run: npm run test:iracing-stats   (needs `npm run build` first)
  */
@@ -35,7 +36,7 @@ const { parseSessionInfo, ourDriverRow } = dist('iracing/sessionInfo.js');
 const { buildRaceSnapshot } = dist('iracing/raceResults.js');
 const { IRacingProvider } = dist('iracing/iracingProvider.js');
 const st = dist('iracing/irStats.js');
-const card = require(path.join(__dirname, '..', 'electron', 'control-panel', 'review-irstats.js'));
+const card = require(path.join(__dirname, '..', 'electron', 'control-panel', 'stats-panel.js'));
 
 let passed = 0;
 let failed = 0;
@@ -237,19 +238,23 @@ const H = 3_600_000;
   check('licence: sub-level wins', st.licenceOf('B 3.41', 342).sr === 3.42);
   check('empty', st.buildIrStats([], []).categories.length === 0);
 
-  // ── 6. The card ──────────────────────────────────────────────────────────
+  // ── 6. The page ──────────────────────────────────────────────────────────
   const html = card.html(s, {});
-  check('card: current iRating', html.includes('1,523<u>iR</u>'));
-  check('card: estimate marked with ~', html.includes('~+31'));
-  check('card: SR pending', html.includes('>pending<'));
-  check('card: confirmed change', html.includes('>+23<') && html.includes('>+0.14<'));
-  check('card: unofficial tagged', html.includes('unofficial'));
-  check('card: category chips with two categories', html.includes('data-ircat="Oval"'));
-  check('card: race list folded by default, last race in the summary', html.includes('<details class="rv-ir__list">') && html.includes('3 recorded'));
-  check('card: sparklines', (html.match(/<svg class="rv-ir__svg"/g) || []).length === 2);
-  check('card: oval selected shows its empty note', card.html(s, { cat: 'Oval' }).includes('No Oval races recorded yet'));
-  check('card: empty state explains itself', card.html({ categories: [], races: [] }).includes('confirmed the next time you join'));
-  check('card: escapes', !card.html(st.buildIrStats([{ ...A, track: '<b>x</b>' }], [])).includes('<b>x</b>'));
+  check('page: current iRating, big', html.includes('<span class="irs-hero__big">1,523</span>'));
+  check('page: licence chip', html.includes('irs-lic irs-lic--big') && html.includes('>D 2.50<'));
+  check('page: estimate marked with ~', html.includes('~+31'));
+  check('page: SR pending', html.includes('>pending<'));
+  check('page: confirmed change', html.includes('>+23<') && html.includes('>+0.14<'));
+  check('page: negative uses a real minus', card.html(st.buildIrStats([A], [{ ...obsA, ir: 1490 }]), {}).includes('>−10<'));
+  check('page: unofficial tagged', html.includes('unofficial'));
+  check('page: category switch with two categories', html.includes('data-ircat="Oval"'));
+  check('page: the last race card', html.includes('Last race ·'));
+  check('page: race table, every race of the category', html.includes('<table class="irs-table">') && html.includes('3 recorded'));
+  check('page: two trend charts', (html.match(/<svg class="irs-chart__svg"/g) || []).length === 2);
+  check('page: oval selected shows its empty note', card.html(s, { cat: 'Oval' }).includes('No Oval races recorded yet'));
+  check('page: empty state explains itself', card.html({ categories: [], races: [] }).includes('confirmed the next time you join'));
+  check('page: escapes', !card.html(st.buildIrStats([{ ...A, track: '<b>x</b>' }], [])).includes('<b>x</b>'));
+  check('chart: one reading is a sentence, not a line', !card.chart([{ v: 1, at: 1 }]).includes('<svg'));
 }
 
 // ── Wiring ──────────────────────────────────────────────────────────────────
@@ -261,9 +266,16 @@ const H = 3_600_000;
   const rp = read('electron/control-panel/review-panel.js');
   check('wiring: main answers review:irStats', /ipcMain\.handle\('review:irStats'/.test(main));
   check('wiring: preload bridges it', /reviewIrStats: \(\) => ipcRenderer\.invoke\('review:irStats'\)/.test(pre));
-  check('wiring: the card mounts above the list', html.indexOf('id="rv-irstats"') > html.indexOf('id="rv-career"'));
-  check('wiring: script before review-panel.js', html.indexOf('review-irstats.js') > 0 && html.indexOf('review-irstats.js') < html.indexOf('src="review-panel.js"'));
-  check('wiring: Review paints it in iRacing mode only', /activeSim\(\) === 'iracing' && irStats/.test(rp) && /APEX_REVIEW_IRSTATS/.test(rp));
+  const cp = read('electron/control-panel/control-panel.js');
+  const cat = require('../electron/control-panel/feature-catalog.js');
+  check('wiring: a Stats tab on the rail, iRacing only', /<button class="tab" type="button" data-tab="stats" data-sims="iracing">/.test(html));
+  check('wiring: its view, iRacing only, with the page mount', /<section class="view" data-view="stats" data-sims="iracing">[\s\S]{0,1200}id="irs-page"/.test(html));
+  check('wiring: its icon exists', /'chart-line':/.test(read('electron/control-panel/icons.js')) && html.includes('#i-chart-line'));
+  check('wiring: stylesheet + script loaded', html.includes('href="stats-panel.css"') && html.includes('<script src="stats-panel.js"></script>'));
+  check('wiring: the router shows/hides it', /if \(target === 'stats'\) window\.apexStats\?\.shown\(\);\s*else window\.apexStats\?\.hidden\(\);/.test(cp));
+  check('wiring: catalog knows the tab, beta-gated like iRacing', (cat.TABS.find((t) => t.id === 'stats') || {}).gated === 'beta');
+  check('wiring: a panel reopened on Stats still reads (load-time catch-up)', /querySelector\('\.view\[data-view="stats"\]'\)[\s\S]{0,120}api\.shown\(\)/.test(read('electron/control-panel/stats-panel.js')));
+  check('wiring: Review is left as it was (no ratings card)', !/irstats|IRSTATS|irStats/.test(rp) && !html.includes('rv-irstats'));
   check('wiring: provider keeps the ratings log', /this\.ratingLog\.update\(/.test(read('src/telemetry/iracing/iracingProvider.ts')));
 }
 

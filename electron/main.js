@@ -6616,7 +6616,7 @@ function registerIpc() {
   });
 
   /**
-   * Review ▸ iRacing stats (telemetry/iracing/irStats.ts): iRating, SR and
+   * The Stats tab, iRacing (telemetry/iracing/irStats.ts): iRating, SR and
    * licence per category, their trends, and every race with its iR/SR change.
    * Read from this PC's results copies + ratings log only; no Data API. Answers
    * an empty page outside iRacing mode, so a stray call scans nothing.

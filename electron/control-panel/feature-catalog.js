@@ -64,6 +64,9 @@
     { id: 'team', label: 'Team' },
     { id: 'review', label: 'Review (Analyse)' },
     { id: 'practice', label: 'Practice review' },
+    // iRacing's ratings history (2026-12-28): iRacing mode only, so beta only
+    // like the rest of iRacing.
+    { id: 'stats', label: 'Stats (iRacing)', gated: 'beta' },
     // Folded into Review on 2026-10-19: no tab to visit any more, and its
     // history stays under its own id.
     { id: 'racelog', label: 'Race log (retired)', retired: true },

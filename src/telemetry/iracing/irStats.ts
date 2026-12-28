@@ -2,7 +2,7 @@
  * @file src/telemetry/iracing/irStats.ts
  * @module telemetry/iracing/irStats
  *
- * Review ▸ **iRacing stats**: the driver's iRating, safety rating and licence
+ * The **Stats** tab (iRacing): the driver's iRating, safety rating and licence
  * over time, and every race with what it did to them. Local only — no iRacing
  * Data API call (no new OAuth clients since 2026-03; terms ban commercial use
  * without consent). Everything comes from the session-info YAML this PC saw.

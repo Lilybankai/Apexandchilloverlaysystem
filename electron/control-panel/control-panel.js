@@ -8485,6 +8485,10 @@
     // leaving drops the lap view's listeners.
     if (target === 'practice') window.apexPractice?.shown();
     else window.apexPractice?.hidden();
+    // The Stats tab (iRacing ratings, stats-panel.js), same contract: arriving
+    // re-reads the race copies and the ratings log; nothing runs while hidden.
+    if (target === 'stats') window.apexStats?.shown();
+    else window.apexStats?.hidden();
     // The VR tab's walkthrough. Most of what makes VR "not work" happens in
     // Steam and the headset, where nothing on the page can point, so the
     // first visit gets the preconditions before anything else.
