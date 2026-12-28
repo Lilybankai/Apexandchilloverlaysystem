@@ -2204,32 +2204,7 @@ class EngineerService {
     this.ws = ws;
     ws.on('message', (data) => {
       try {
-        const frame = JSON.parse(data);
-        if (!frame || !frame.session) return;
-        // A replay on screen (THE-35) is a past race nobody is driving: the
-        // engineer neither calls it nor answers questions against it. The
-        // trigger engine still sees the frame so it can drop its levels and
-        // prime afresh when the live session comes back (it returns null).
-        if (frame.session.replay === true) {
-          if (!this.replaying && this.commands) this.commands.reset(); // no stale answers
-          this.replaying = true;
-          this.lastFrame = null;
-          if (this.triggers) this.triggers.update(frame);
-          return;
-        }
-        this.replaying = false;
-        if (this.commands) this.commands.update(frame);
-        this.observeFrame(frame);
-        // Track B: the proactive readouts. `triggers.update` is the 0.24 µs
-        // edge detector — it returns null on essentially every frame, so this
-        // adds nothing measurable to a message handler that already parsed the
-        // JSON. Everything expensive (Piper) happens only on a cue.
-        if (this.triggers) {
-          const cue = this.triggers.update(frame);
-          if (cue) this.onCue(cue, frame);
-        }
-        this.pumpFuelTarget();
-        this.pumpHeldReadout();
+        this.handleFrame(JSON.parse(data));
       } catch {}
     });
     ws.on('error', () => {});
@@ -2237,6 +2212,38 @@ class EngineerService {
       if (!this.running) return;
       this.wsTimer = setTimeout(() => this.connectWs(port), 3000);
     });
+  }
+
+  /**
+   * One telemetry frame off the /ws stream (already parsed). Its own method so
+   * scripts/replay-engineer-radio.js drives the exact path the app runs.
+   */
+  handleFrame(frame) {
+    if (!frame || !frame.session) return;
+    // A replay on screen (THE-35) is a past race nobody is driving: the
+    // engineer neither calls it nor answers questions against it. The
+    // trigger engine still sees the frame so it can drop its levels and
+    // prime afresh when the live session comes back (it returns null).
+    if (frame.session.replay === true) {
+      if (!this.replaying && this.commands) this.commands.reset(); // no stale answers
+      this.replaying = true;
+      this.lastFrame = null;
+      if (this.triggers) this.triggers.update(frame);
+      return;
+    }
+    this.replaying = false;
+    if (this.commands) this.commands.update(frame);
+    this.observeFrame(frame);
+    // Track B: the proactive readouts. `triggers.update` is the 0.24 µs
+    // edge detector — it returns null on essentially every frame, so this
+    // adds nothing measurable to a message handler that already parsed the
+    // JSON. Everything expensive (Piper) happens only on a cue.
+    if (this.triggers) {
+      const cue = this.triggers.update(frame);
+      if (cue) this.onCue(cue, frame);
+    }
+    this.pumpFuelTarget();
+    this.pumpHeldReadout();
   }
 
   onRecognizerLine(line) {

@@ -171,6 +171,16 @@ export function urgencyOf(kind: string | null | undefined): RadioUrgency {
  */
 export const SAFETY_KINDS: ReadonlySet<string> = new Set(['redFlag', 'fullCourseYellow', 'sectorYellow', 'penalty', 'fuelCritical']);
 
+/**
+ * The damage calls — said at once below {@link GATE.crashCrawlKph}, straight
+ * or not, because after a crash the car is stopped or limping and there is no
+ * braking zone to protect. LMU's is `incident` (damage); iRacing has no damage
+ * model on the wire, so its damage news is the meatball / tow (`irRepair`) and
+ * the contact's incident points (`irIncident`). Without them here a
+ * "plus four, contact" waited for a straight the crawling car never found.
+ */
+export const CRASH_KINDS: ReadonlySet<string> = new Set(['incident', 'irRepair', 'irIncident']);
+
 /** Does this kind still speak after the driver said "keep quiet"? */
 export function breaksQuiet(kind: string | null | undefined): boolean {
   return !!kind && SAFETY_KINDS.has(kind);
@@ -546,9 +556,12 @@ export class RadioGate {
   verdict(frame: TelemetryFrame | null | undefined, opts: GateOptions): GateVerdict {
     if (!frame) return { clear: true, reason: 'noFrame' };
     const p = frame.player?.pedals;
-    if (opts.kind === 'incident') {
+    if (opts.kind && CRASH_KINDS.has(opts.kind)) {
       const kph = frame.player?.speedKph;
       if (finite(kph) && kph >= 0 && kph < GATE.crashCrawlKph) {
+        // Parked on the brake (waiting out a tow, sat in the gravel) is not a
+        // braking zone: iRacing's tow call waited behind a held pedal at 0 km/h.
+        if (kph < GATE.stoppedKph) return { clear: true, reason: 'stopped' };
         if (p && finite(p.brake) && p.brake > GATE.busyBrake) return { clear: false, reason: 'braking' };
         return { clear: true, reason: 'crash' };
       }

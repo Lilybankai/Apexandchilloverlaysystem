@@ -169,18 +169,21 @@ export class IrEngineerCalls {
         this.dq = true;
         this.incPending = null;
         const pts = frame.player?.trackLimits?.points;
+        // `sim` marks the stewards' calls as iRacing's: they skip the trigger
+        // engine's 15 s gate (triggers.ts GLOBAL_GATE_EXEMPT note).
         host.offer('penalty', now, 'disqualified', {
+          sim: 'iracing',
           flag: 'dq',
           penaltyType: 'disqualification',
           ...(known(pts) ? { points: rc.incidentLimit > pts ? rc.incidentLimit : pts } : {}),
           ...(rc.incidentLimit > 0 ? { pointsLimit: rc.incidentLimit } : {}),
         });
       } else if (rc.black && !prev.black && !rc.disqualified) {
-        host.offer('penalty', now, 'black flag', { flag: 'black', penaltyType: 'black flag' });
+        host.offer('penalty', now, 'black flag', { sim: 'iracing', flag: 'black', penaltyType: 'black flag' });
       } else if (!rc.black && prev.black && !rc.disqualified && !this.dq) {
         host.offer('penaltyServed', now, 'black flag cleared', { flag: 'black' });
       } else if (rc.furled && !prev.furled && !rc.black && !rc.disqualified) {
-        host.offer('penalty', now, 'black-and-white warning', { flag: 'furled' });
+        host.offer('penalty', now, 'black-and-white warning', { sim: 'iracing', flag: 'furled' });
       }
 
       // ---- the car ---------------------------------------------------------
