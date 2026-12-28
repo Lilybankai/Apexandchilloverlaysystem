@@ -67,6 +67,8 @@ const stallWatch = require('./stall-watch');
 // ordering is the guarantee, so it stays at the top rather than in whenReady.
 stallWatch.installCensus();
 const { createLayerWatch, createLayerDiagnosis } = require('./layer-watch');
+const { createRepeatGuard, keyStateReader } = require('./hotkey-repeat');
+const { createForegroundMemo } = require('./foreground');
 const { createTrainingGate, sessionOfFrame, coachSessionOfFrame } = require('./trainingGate');
 const { createPracticeWatch } = require('./practiceSession');
 const { createTrainingLayer, layerOfSender } = require('./trainingLayer');
@@ -3114,8 +3116,21 @@ function pruneRemovedBindings() {
   saveSettings({ ...s, actionBindings, wheelBindings });
 }
 
+/**
+ * Tells a held key's auto-repeat from a fresh press (applyBindings). The key
+ * reader (koffi) is built on the first press, not at load.
+ */
+let keyIsDown = null;
+const hotkeyRepeat = createRepeatGuard({
+  isDown: (accel) => {
+    if (!keyIsDown) keyIsDown = keyStateReader();
+    return keyIsDown(accel);
+  },
+});
+
 function applyBindings(settings) {
   globalShortcut.unregisterAll();
+  hotkeyRepeat.reset();
   const s = settings || loadSettings();
   const result = { registered: [], failed: [] };
   const seen = new Map(); // accelerator -> first action that claimed it
@@ -3133,8 +3148,14 @@ function applyBindings(settings) {
       });
       continue;
     }
+    // A held key auto-repeats through globalShortcut. A stepping action keeps
+    // that (hold to scroll); a one-shot fires once per press — see
+    // electron/hotkey-repeat.js for what the repeat did to the overlay hotkey.
+    const action = getActions().get(actionId);
+    const oneShot = !action || action.kind !== 'delta';
     try {
       const ok = globalShortcut.register(accel, () => {
+        if (oneShot && !hotkeyRepeat.accept(accel, Date.now())) return;
         void runAction(actionId, 1);
       });
       if (ok) {
@@ -3272,6 +3293,8 @@ function overlaysForUi() {
 let overlayWin = null;
 let ingameEditing = false;
 let ingameInteractive = false;
+/** Who had the keyboard before edit/interact mode gave it to the layer. */
+const layerFocus = createForegroundMemo();
 
 /**
  * Every display's bounds in PHYSICAL screen pixels, and the primary's.
@@ -4095,16 +4118,35 @@ function applyIngameMouse() {
 
 /** Locks/unlocks the layer for on-screen editing and tells both windows. */
 function setIngameEdit(editing) {
+  const was = ingameEditing;
   ingameEditing = !!editing;
   // One layer in edit mode at a time: the two windows overlap, and handles on
   // both would leave the driver dragging whichever happened to be on top.
   if (ingameEditing && trainingLayer.editing()) setTrainingEdit(false);
   if (overlayWin && !overlayWin.isDestroyed()) {
+    // Keyboard handoff, the bargain interact mode has always taken. On the
+    // way in the layer takes the focus, so the overlay hotkey that leaves
+    // edit mode is pressed into OUR window rather than the sim's: whether a
+    // global hotkey reaches us at all while a sim is in front is up to that
+    // sim's own keyboard handling (the 2026-12 iRacing report: "the hotkey
+    // doesn't take me out of edit, I have to click Done"). On the way out
+    // the window that had the foreground gets it back — before this nobody
+    // did, and the sim sat without a keyboard until it was clicked (see
+    // electron/foreground.js).
+    if (ingameEditing && !was) layerFocus.remember(overlayWin);
+    else if (!ingameEditing && was && !ingameInteractive) layerFocus.restore(overlayWin);
     applyIngameMouse();
     // Editing forces the layer on screen even when auto show/hide has it
     // hidden (laying out from the sim's menus must work); leaving edit mode
     // hands the decision back.
     applyIngameVisibility();
+    if (ingameEditing && !was) {
+      try {
+        overlayWin.focus();
+      } catch {
+        /* best-effort focus handoff */
+      }
+    }
     overlayWin.webContents.send('ingame:edit', ingameEditing);
   }
   pushStatus();
@@ -4117,15 +4159,24 @@ function setIngameEdit(editing) {
  * the widgets' own controls receive the clicks (see overlay/js/ingame.js).
  */
 function setIngameInteract(on) {
+  const was = ingameInteractive;
   ingameInteractive = !!on;
   if (overlayWin && !overlayWin.isDestroyed()) {
+    // Note who had the keyboard before the layer takes it, and give it back
+    // on the way out (electron/foreground.js) — blur() alone hands it to no
+    // window at all on Windows.
+    let handedBack = false;
+    if (ingameInteractive && !was && !ingameEditing) layerFocus.remember(overlayWin);
+    else if (!ingameInteractive && was && !ingameEditing) handedBack = layerFocus.restore(overlayWin);
     applyIngameMouse();
     applyIngameVisibility(); // same forcing rule as edit mode
     // Focus the layer so keyboard input (Race min, etc.) works; release on exit
-    // so the sim regains input.
+    // so the sim regains input. blur() only when the hand-back above did not
+    // happen: on a window that is no longer active it would push the
+    // foreground on to whatever sits under the layer instead.
     try {
       if (ingameInteractive) overlayWin.focus();
-      else overlayWin.blur();
+      else if (!ingameEditing && !handedBack) overlayWin.blur();
     } catch (e) {
       /* best-effort focus handoff */
     }
