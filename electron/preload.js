@@ -49,6 +49,16 @@ contextBridge.exposeInMainWorld('apex', {
   /** Open an overlay URL in the default browser (for previewing). */
   openInBrowser: (url) => ipcRenderer.invoke('overlay:openInBrowser', url),
 
+  /* ---- Partner: Pimax (control-panel/partner-pimax.js) ---- */
+
+  partner: {
+    /**
+     * Copy the Pimax stream graphics to <userData>/stream-graphics/Pimax and
+     * open that folder. `{ ok, dir, error? }`.
+     */
+    openGraphics: () => ipcRenderer.invoke('partner:openGraphics'),
+  },
+
   /* ---- Overlays gallery pictures (electron/overlay-gallery.js) ---- */
 
   gallery: {

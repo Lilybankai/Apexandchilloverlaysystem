@@ -67,6 +67,7 @@
         'OBS: copy the widget URL and add it as a Browser Source. It styles itself for capture — transparent background, readable at stream size.',
         'In game: flip the In game switch to see chat inside the sim on the transparent overlay layer — handy on a triple-screen rig.',
         'It reads through your linked accounts, so it works the moment the Accounts pane shows connected.',
+        'Sponsors has ready-made Pimax Dream Air graphics with their OBS sizes — an Image source from the folder, or a Browser Source link — plus the CHILL code for your viewers.',
       ],
     },
     {
