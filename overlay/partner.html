@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apex AIO — Partner graphic</title>
+
+  <!--
+    One partner stream graphic on a transparent page, for an OBS Browser
+    Source. Chosen with ?g=<id>; the picture fills the source box keeping its
+    shape, so size the source to the graphic (the app's Streamers ▸ Sponsors
+    pane shows the size for each).
+
+      /partner.html?g=trackside
+
+    The ids are the GRAPHICS list in electron/control-panel/partner-pimax.js —
+    kept in step by scripts/test-partner-pimax.js. Only those ids load; any
+    other ?g= draws nothing, so this page can never be pointed at an arbitrary
+    path.
+  -->
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  </style>
+</head>
+<body>
+  <img id="g" alt="" hidden />
+  <script>
+    (function () {
+      var FILES = {
+        'trackside': 'trackside.png',
+        'sprint': 'sprint.png',
+        'christmas': 'christmas.png',
+        'grid-badge': 'grid-badge.png',
+        'chill-pit-bar': 'chill-pit-bar.png',
+        'scan-dream-air': 'scan-dream-air.png',
+        'floating': 'floating.png',
+        'apex-and-chill': 'apex-and-chill.png'
+      };
+      var id = new URLSearchParams(location.search).get('g') || '';
+      var file = Object.prototype.hasOwnProperty.call(FILES, id) ? FILES[id] : null;
+      if (!file) return;
+      var img = document.getElementById('g');
+      img.src = 'img/partners/pimax/stream/' + file;
+      img.hidden = false;
+    })();
+  </script>
+</body>
+</html>

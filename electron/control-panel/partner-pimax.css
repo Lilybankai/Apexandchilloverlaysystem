@@ -1,0 +1,180 @@
+/* partner-pimax.css — the Pimax partner block (VR tab, Streamers ▸ Sponsors)
+   and the stream-graphics tiles. Built by partner-pimax.js. Quiet on purpose:
+   one card, the panel's own surfaces and buttons, a hint of Pimax blue. */
+
+/* ------------------------------------------------------- partner block -- */
+
+.pmx {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "brand text code shop"
+    "brand disc disc disc";
+  align-items: center;
+  column-gap: 20px;
+  row-gap: 4px;
+  padding: 14px 18px;
+  background:
+    linear-gradient(100deg, rgba(48, 155, 225, 0.12) 0%, rgba(48, 155, 225, 0) 55%),
+    var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.pmx[data-compact="true"] {
+  background:
+    linear-gradient(100deg, rgba(48, 155, 225, 0.1) 0%, rgba(48, 155, 225, 0) 55%),
+    var(--panel-2);
+}
+
+.pmx__brand {
+  grid-area: brand;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-right: 20px;
+  border-right: 1px solid var(--line-2);
+  align-self: stretch;
+  justify-content: center;
+}
+.pmx__logo { display: block; height: 24px; width: auto; }
+.pmx__tag {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.pmx__text { grid-area: text; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pmx__title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+.pmx__line { font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
+
+.pmx__code { grid-area: code; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.pmx__chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px dashed rgba(38, 187, 244, 0.55);
+  border-radius: var(--radius-sm);
+  background: rgba(38, 187, 244, 0.08);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: filter 120ms ease, background 120ms ease;
+}
+.pmx__chip:hover { filter: brightness(1.2); }
+.pmx__chip .icon { width: 14px; height: 14px; color: var(--cyan); }
+.pmx__chip[data-copied="true"] { border-style: solid; border-color: var(--ok); color: var(--ok); }
+.pmx__chip[data-copied="true"] .icon { color: var(--ok); }
+.pmx__off { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+
+.pmx__shop { grid-area: shop; white-space: nowrap; }
+
+.pmx__disclose {
+  grid-area: disc;
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* Narrow window: stack the brand over the rest. */
+@media (max-width: 860px) {
+  .pmx {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand brand"
+      "text  text"
+      "code  shop"
+      "disc  disc";
+    row-gap: 10px;
+  }
+  .pmx__brand {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    padding-right: 0;
+    border-right: 0;
+  }
+  .pmx__code { align-items: flex-start; }
+}
+
+/* VR tab: sits under the gallery grid, a little apart from it. */
+.pmx-vr { margin-top: 8px; }
+.pmx-vr:empty { display: none; }
+
+/* ---------------------------------------------------- stream graphics -- */
+
+.pmx-ghead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pmx-gact { flex: none; }
+.pmx-folder-note { display: block; margin: -4px 0 10px; }
+.pmx-folder-note:empty { display: none; }
+
+.pmx-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.pmx-tile {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+/* A soft checkerboard behind the picture, so its transparent edges read as
+   transparent — the way an image editor shows them. */
+.pmx-tile__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 150px;
+  padding: 14px;
+  background-color: #0a0f19;
+  background-image:
+    linear-gradient(45deg, #111827 25%, transparent 25%),
+    linear-gradient(-45deg, #111827 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #111827 75%),
+    linear-gradient(-45deg, transparent 75%, #111827 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pmx-tile__img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+
+.pmx-tile__body { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px 14px; flex: 1; }
+.pmx-tile__name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.pmx-tile__use { font-size: 12px; color: var(--text-2); line-height: 1.4; }
+.pmx-tile__size { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); }
+.pmx-tile__use + .pmx-tile__size { margin-top: 4px; }
+.pmx-tile__copy { align-self: flex-start; margin-top: auto; }
+.pmx-tile__body > .pmx-tile__copy { margin-top: 10px; }
+.pmx-tile__copy[data-copied="true"] { color: var(--ok); border-color: var(--ok); }
+
+.pmx-card > .pmx__disclose { margin-top: 14px; }
