@@ -40,6 +40,11 @@
  * (`license`, `iRating`), so an LMU table is exactly the table it always was.
  * `?relative=ir=off` / `lic=off` drop either for one OBS source.
  *
+ * ## iRacing: nationality
+ * An option, OFF by default: a three-letter chip ("GBR") before the name, from
+ * the driver's profile flag (`country`). The relative card's NATIONALITY row,
+ * or `?relative=flag=on` for one OBS source.
+ *
  * ## LMU: virtual energy
  * A VE cell between the name and the gap — the tower's own cell (% over a thin
  * bar, amber at 35 %, red at 15 %, "—" for a class with no budget), from the
@@ -77,11 +82,17 @@
    *   pit   the pit-flag column
    *   num   "#7" before the driver's name
    *
+   * …and one that is OFF unless asked for:
+   *
+   *   flag  iRacing's nationality chip ("GBR") before the name
+   *
    * `?relative=pen=off,ve=off` pins them for one OBS source (and is then deaf
    * to the app, like the tower's `?standings=`); otherwise they follow the
    * relative card via the appearance channel.
    */
   var VIEW_KEYS = ["pen", "ir", "lic", "ve", "gap", "pit", "num"];
+  /** The switches that are off unless the value says on. */
+  var OPT_IN_KEYS = ["flag"];
   var view = allOn();
   var viewPinned = false;
 
@@ -89,7 +100,13 @@
   function allOn() {
     var v = {};
     for (var i = 0; i < VIEW_KEYS.length; i++) v[VIEW_KEYS[i]] = "on";
+    for (var j = 0; j < OPT_IN_KEYS.length; j++) v[OPT_IN_KEYS[j]] = "off";
     return v;
+  }
+
+  /** "off" unless the value says on — the opt-in switches' parse. */
+  function onIfAsked(val) {
+    return val === "on" || val === "1" || val === "yes" ? "on" : "off";
   }
 
   /** "on" unless the value says off — the parse every toggle here shares. */
@@ -108,6 +125,7 @@
         var key = (kv[0] || "").trim();
         var val = (kv[1] || "").trim();
         if (VIEW_KEYS.indexOf(key) >= 0) next[key] = onOff(val);
+        if (OPT_IN_KEYS.indexOf(key) >= 0) next[key] = onIfAsked(val);
         if (key === "alert") alertMode = alertModeOf(val);
       }
       view = next;
@@ -121,6 +139,9 @@
         var v = {};
         for (var i = 0; i < VIEW_KEYS.length; i++) {
           v[VIEW_KEYS[i]] = next[VIEW_KEYS[i]] === "off" ? "off" : "on";
+        }
+        for (var j = 0; j < OPT_IN_KEYS.length; j++) {
+          v[OPT_IN_KEYS[j]] = next[OPT_IN_KEYS[j]] === "on" ? "on" : "off";
         }
         view = v;
         alertMode = alertModeOf(next.alert);
@@ -257,6 +278,11 @@
     var licChip = document.createElement("span");
     licChip.className = "relative__lic";
     licChip.hidden = true;
+    // iRacing nationality chip ("GBR"), straight before the name. Off unless
+    // the `flag` switch is on; hidden until the frame names a country.
+    var flagChip = document.createElement("span");
+    flagChip.className = "relative__flag";
+    flagChip.hidden = true;
     // The ghost lives in its own span before the name, so toggling it never
     // rewrites the name text node (which the reconciler diffs).
     var ghostWrap = document.createElement("span");
@@ -279,6 +305,7 @@
     driverTd.appendChild(srRank);
     driverTd.appendChild(srBadge);
     driverTd.appendChild(ghostWrap);
+    driverTd.appendChild(flagChip);
     driverTd.appendChild(nameSpan);
     // iRating (iRacing), between the identity and the gap. Collapsed on every
     // row while the table has no iRatings to show — see `data-ir` in update().
@@ -329,6 +356,7 @@
       ghostWrap: ghostWrap,
       nameSpan: nameSpan,
       licChip: licChip,
+      flagChip: flagChip,
       penChip: penChip,
       irTd: irTd,
       veTd: veTd,
@@ -526,6 +554,23 @@
     }
   }
 
+  /**
+   * The nationality chip: the three-letter code, the country's name on the
+   * tooltip. While the chip is on, a row with no country keeps an invisible
+   * one (`data-empty`) so its name starts at the same x as every other.
+   */
+  function paintFlag(row, on, e) {
+    var code = on && e.country && e.country.code ? String(e.country.code) : "";
+    var state = !on ? "" : code || "-";
+    if (row.cache.flag === state) return;
+    row.cache.flag = state;
+    row.flagChip.textContent = code;
+    row.flagChip.hidden = !on;
+    if (on && !code) row.flagChip.setAttribute("data-empty", "1");
+    else row.flagChip.removeAttribute("data-empty");
+    row.flagChip.title = code ? String(e.country.name || code) : "";
+  }
+
   /** The IR cell and the licence chip for one row (iRacing only). */
   function renderIRacing(row, e, irOn, licOn) {
     if (row.cache.repBand) {
@@ -672,6 +717,7 @@
     var r3e = !!frame && frame.source === "r3e";
     var irOn = false;
     var licOn = false;
+    var flagOn = false;
     for (var q = 0; q < list.length; q++) {
       if (r3e) {
         if (typeof list[q].r3eRating === "number" && list[q].r3eRating > 0) irOn = true;
@@ -680,8 +726,11 @@
       }
       if (typeof list[q].iRating === "number" && list[q].iRating > 0) irOn = true;
       if (list[q].license && list[q].license.text) licOn = true;
+      if (list[q].country && list[q].country.code) flagOn = true;
     }
     irOn = irOn && view.ir !== "off";
+    // Nationality: off unless switched on, and only on a table that has any.
+    flagOn = flagOn && view.flag === "on";
     licOn = licOn && view.lic !== "off";
     var irAttr = irOn ? "on" : "off";
     if (rootEl && rootEl.getAttribute("data-ir") !== irAttr) rootEl.setAttribute("data-ir", irAttr);
@@ -826,6 +875,9 @@
 
       if (r3e) renderR3e(row, e, irOn, licOn);
       else renderIRacing(row, e, irOn, licOn);
+
+      // Nationality (iRacing; off unless switched on).
+      paintFlag(row, flagOn, e);
 
       if (veOn) renderVe(row, e, fmt);
 

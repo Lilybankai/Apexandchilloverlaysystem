@@ -574,8 +574,9 @@
   line-height: 1;
   text-shadow: none;
 }
-/* The rating's own colour: a sequential ramp from soft grey through blue to
-   violet, ink flipping to white on the darker fills. */
+/* The rating's own colour: the owner's iRating scale, 200-wide bands from
+   orange through lime, cyan, blue, violet and pink to dark red (standings.js
+   IR_TONES), dark ink on the light chips and white on the rest. */
 [data-irpill="on"] .standings__irval[data-tone="on"] {
   background: var(--ir-tone);
   color: var(--ir-ink);
@@ -675,6 +676,41 @@
 /* In the relative panel it sits beside the class tag, so it takes the tag's
    height rather than the tower's tighter chip height. */
 .relative__lic { height: calc(var(--fs-body) * 1.35); }
+/* iRacing nationality chip ("GBR") before the driver's name — an option, off
+   by default (standings `flag`, relative `flag`). A quiet chip in the licence
+   chip's measures: the tower's dark control fill, secondary ink, a hairline
+   edge, and a fixed width so every name after it starts at the same x. Three
+   letters, not an emoji flag: Windows Chromium draws regional-indicator
+   emoji as two bare letters, and the overlay bundles no flag artwork. */
+.standings__flag,
+.relative__flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--fs-label) * 2.7);
+  height: calc(var(--fs-body) * 1.2);
+  margin-right: 6px;
+  box-sizing: border-box;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+  border-radius: 3px;
+  background: var(--bg-control);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 40%, transparent);
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-label);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-shadow: none;
+}
+.relative__flag { height: calc(var(--fs-body) * 1.35); }
+.standings__flag[hidden],
+.relative__flag[hidden] { display: none; }
+/* A row with no country keeps the chip's width, so the names stay aligned. */
+.standings__flag[data-empty],
+.relative__flag[data-empty] { visibility: hidden; }
 /* `display` above outranks the UA `[hidden]` rule — the trap documented at
    .relative__class[hidden]. */
 .standings__lic[hidden],

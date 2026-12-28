@@ -323,6 +323,8 @@ export interface StandingsView {
   irdelta: 'on' | 'off';
   /** iRacing only: the licence chip after the class dot. */
   lic: 'on' | 'off';
+  /** iRacing only: the nationality chip ("GBR") before the name. Off by default. */
+  flag: 'on' | 'off';
   /*
    * Per-element switches (2026-12): every part of a row can be turned off, so
    * an operator who only wants "name and VE" gets a tower that is exactly that
@@ -379,6 +381,8 @@ export interface RelativeView {
   ir: 'on' | 'off';
   /** iRacing only: the licence chip, as StandingsView.lic. */
   lic: 'on' | 'off';
+  /** iRacing only: the nationality chip, as StandingsView.flag. Off by default. */
+  flag: 'on' | 'off';
   /** LMU only: the VE (virtual energy) cell — % and a thin bar, as the tower's. */
   ve: 'on' | 'off';
   /** The signed gap column. */
@@ -397,16 +401,16 @@ export interface RelativeView {
 
 /**
  * The on/off keys of each view, all of which default to `'on'` except the
- * tower's `avg` and `damage`. One list, so {@link setAppearance} can carry every one of them
+ * tower's `avg` and `damage`, and both views' `flag`. One list, so {@link setAppearance} can carry every one of them
  * through — a key missing from its rebuild is a key every OBS source silently
  * ignores (the trap documented there, hit three times before this list).
  */
 const STANDINGS_SWITCHES = [
-  'avg', 'pen', 'ir', 'irdelta', 'lic',
+  'avg', 'pen', 'ir', 'irdelta', 'lic', 'flag',
   'place', 'gained', 'num', 'classdot', 'brand', 'ratings',
   'gapcol', 'last', 'best', 've', 'pit', 'damage',
 ] as const;
-const RELATIVE_SWITCHES = ['pen', 'ir', 'lic', 've', 'gap', 'pit', 'num'] as const;
+const RELATIVE_SWITCHES = ['pen', 'ir', 'lic', 'flag', 've', 'gap', 'pit', 'num'] as const;
 
 /**
  * The `keys` of `from` that are a legal `'on'` / `'off'`, each falling back to
@@ -474,6 +478,7 @@ const appearance: Appearance = {
     ir: 'on',
     irdelta: 'on',
     lic: 'on',
+    flag: 'off',
     place: 'on',
     gained: 'on',
     num: 'on',
@@ -487,7 +492,7 @@ const appearance: Appearance = {
     pit: 'on',
     damage: 'off',
   },
-  relative: { pen: 'on', ir: 'on', lic: 'on', ve: 'on', gap: 'on', pit: 'on', num: 'on', alert: 'down' },
+  relative: { pen: 'on', ir: 'on', lic: 'on', flag: 'off', ve: 'on', gap: 'on', pit: 'on', num: 'on', alert: 'down' },
   trackmap: { sectors: 'practice' },
   speedUnit: 'kph',
   tempUnit: 'c',

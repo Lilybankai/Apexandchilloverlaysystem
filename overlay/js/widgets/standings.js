@@ -35,6 +35,9 @@
  *     does — draws exactly the columns it always has. On an iRacing frame the
  *     VE column (an LMU-only budget) gives its width to them instead. `ir=off`,
  *     `irdelta=off`, `lic=off` on `?standings=` drop any of the three.
+ *   - iRacing nationality: a three-letter chip ("GBR") before the name, from
+ *     the driver's profile flag (`country`). Off unless switched on — the
+ *     card's NATIONALITY row, or `flag=on` on `?standings=`.
  *   - RaceRoom: the same three toggles drive RTG (ranked rating, the IR
  *     cells), R± (projected rating change, one decimal, the IR± chip) and REP
  *     (reputation, its own column, banded; our row adds its projected change).
@@ -310,6 +313,12 @@
     var licChip = document.createElement("span");
     licChip.className = "standings__lic";
     licChip.hidden = true;
+    // iRacing nationality chip ("GBR"), straight before the name: whose
+    // country, from the driver's profile flag. An option, off by default
+    // (`flag`); hidden until the frame names a country.
+    var flagChip = document.createElement("span");
+    flagChip.className = "standings__flag";
+    flagChip.hidden = true;
     var nameSpan = document.createElement("span");
     // Outstanding-penalty badge. FIRST in the cell but floated to its right
     // edge (see .standings__pen): the name's start stays exactly where every
@@ -325,6 +334,7 @@
     driverTd.appendChild(badge);
     driverTd.appendChild(drRank);
     driverTd.appendChild(srBadge);
+    driverTd.appendChild(flagChip);
     driverTd.appendChild(nameSpan);
 
     // Virtual energy: a bar-backed % cell.
@@ -457,6 +467,7 @@
       drRank: drRank,
       nameSpan: nameSpan,
       licChip: licChip,
+      flagChip: flagChip,
       penChip: penChip,
       irTd: irTd,
       irVal: irVal,
@@ -546,6 +557,9 @@
     ir: "on",
     irdelta: "on",
     lic: "on",
+    // iRacing's nationality chip: OFF unless asked for (an option, not a
+    // change to every tower), so a view without it draws no chip.
+    flag: "off",
     // The per-element switches (see ELEMENT_KEYS). All on: a view arriving
     // from a build that has never heard of them draws the tower it always did.
     place: "on",
@@ -644,6 +658,7 @@
         irdelta: "on",
         lic: "on",
         damage: "off",
+        flag: "off",
       };
       for (var k = 0; k < ELEMENT_KEYS.length; k++) next[ELEMENT_KEYS[k]] = "on";
       var parts = raw.split(",");
@@ -676,6 +691,10 @@
           // `pen=off` drops the penalty badges for an OBS source that wants a
           // plain timing tower. Anything else keeps them — they are on by default.
           next.pen = val === "off" || val === "0" || val === "no" ? "off" : "on";
+        } else if (key === "flag") {
+          // `flag=on` adds iRacing's nationality chip for an OBS source; it
+          // is off unless asked for.
+          next.flag = val === "on" || val === "1" || val === "yes" ? "on" : "off";
         } else if (
           key === "ir" || key === "irdelta" || key === "lic" ||
           ELEMENT_KEYS.indexOf(key) >= 0
@@ -1484,6 +1503,7 @@
     var anyIr = false;
     var anyIrd = false;
     var anyLic = false;
+    var anyFlag = false;
     var anyRep = false;
     var anyRepd = false;
     for (var i = 0; i < full.length; i++) {
@@ -1501,6 +1521,7 @@
       if (typeof e.iRating === "number" && e.iRating > 0) anyIr = true;
       if (typeof e.iRatingDelta === "number" && isFinite(e.iRatingDelta)) anyIrd = true;
       if (e.license && e.license.text) anyLic = true;
+      if (e.country && e.country.code) anyFlag = true;
     }
     var repOn = anyRep && !(view && view.lic === "off");
     return {
@@ -1514,6 +1535,8 @@
       // no longer appears at the green flag and squeezes the names.
       irdelta: (r3e ? anyIrd : anyIrd || anyIr) && !(view && view.irdelta === "off"),
       lic: anyLic && !(view && view.lic === "off"),
+      // Off unless the operator asked for it.
+      flag: anyFlag && !!view && view.flag === "on",
       rep: repOn,
       repd: repOn && anyRepd,
       // Body damage is read off LMU's shared memory alone, and is off unless
@@ -1671,39 +1694,47 @@
   }
 
   /**
-   * The value half's colour for an iRating: a sequential ramp, soft grey
-   * for a new driver through blue to violet at the top of the field. One hue
-   * family on purpose, so it never reads as a licence colour two cells left.
-   * Ink flips to white once the fill is dark enough to need it.
+   * The value half's colour for an iRating: the owner's iRating colour scale
+   * (2026-12-28 reference image), fifteen 200-wide bands from orange under
+   * 1000 through amber, lime, cyan and the blues to violet, purple, the pinks
+   * and red, dark red from 3600 up. Each entry is the band's floor.
    *
-   * Stepped in 100s, the same rounding the chip's figure uses (irShort):
-   * every "1.2k" is one colour and "1.3k" the next shade up (owner,
-   * 2026-12-22), never two shades of the same number.
+   * The band is chosen from the rating as the chip WRITES it (rounded to the
+   * 100, irShort), so a figure is always one colour (owner, 2026-12-22): every
+   * "1.2k" is lime, never lime for 1240 and amber for 1160. On the figures the
+   * bands read 1.0k–1.1k amber, 1.2k–1.3k lime, 1.4k–1.5k cyan, and so on.
+   *
+   * Ink: near-black on the five light chips (orange to light blue — 7:1 and
+   * better), white from 1800 up. Set per band rather than by a luminance
+   * cut-off, which flipped the pinks back to black between two whites; every
+   * white band clears 3.6:1, enough for the chip's bold figure.
    */
+  var IR_DARK_INK = "#141821";
   var IR_TONES = [
-    [0, [176, 184, 197]],
-    [1500, [146, 192, 242]],
-    [2500, [104, 162, 250]],
-    [3500, [74, 125, 255]],
-    [5000, [122, 77, 255]],
-    [7000, [192, 60, 240]],
+    [0, "#ff7f00", IR_DARK_INK],
+    [1000, "#ffc800", IR_DARK_INK],
+    [1200, "#b8f000", IR_DARK_INK],
+    [1400, "#00e5f5", IR_DARK_INK],
+    [1600, "#18b4f5", IR_DARK_INK],
+    [1800, "#1a6ff0", "#ffffff"],
+    [2000, "#2a4cf0", "#ffffff"],
+    [2200, "#5a3cf0", "#ffffff"],
+    [2400, "#8a3cf0", "#ffffff"],
+    [2600, "#b03cf0", "#ffffff"],
+    [2800, "#e03cd8", "#ffffff"],
+    [3000, "#f0309a", "#ffffff"],
+    [3200, "#f0204a", "#ffffff"],
+    [3400, "#e81820", "#ffffff"],
+    [3600, "#c0101a", "#ffffff"],
   ];
   function irTone(ir) {
-    var v = Math.round(ir / 100) * 100;
-    var lo = IR_TONES[0];
-    var hi = IR_TONES[IR_TONES.length - 1];
-    for (var i = 1; i < IR_TONES.length; i++) {
-      if (v <= IR_TONES[i][0]) { lo = IR_TONES[i - 1]; hi = IR_TONES[i]; break; }
+    // Under 1000 the chip writes the whole figure ("960"), so that is banded.
+    var v = ir >= 1000 ? Math.round(ir / 100) * 100 : ir;
+    var band = IR_TONES[0];
+    for (var i = 0; i < IR_TONES.length; i++) {
+      if (v >= IR_TONES[i][0]) band = IR_TONES[i];
     }
-    var t = hi[0] === lo[0] ? 1 : Math.max(0, Math.min(1, (v - lo[0]) / (hi[0] - lo[0])));
-    var c = [0, 1, 2].map(function (k) { return Math.round(lo[1][k] + (hi[1][k] - lo[1][k]) * t); });
-    // Relative luminance (sRGB), for the ink.
-    var lum = c.map(function (x) {
-      x /= 255;
-      return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
-    });
-    var L = 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2];
-    return { bg: "rgb(" + c.join(",") + ")", ink: L > 0.36 ? "#141821" : "#ffffff" };
+    return { bg: band[1], ink: band[2] };
   }
 
   /** Show or hide the header's SOF; `sof` null hides it. */
@@ -1837,6 +1868,24 @@
       if (licCls) row.licChip.setAttribute("data-lic", licCls);
       else row.licChip.removeAttribute("data-lic");
     }
+    paintFlag(row, cols.flag, e);
+  }
+
+  /**
+   * The nationality chip: the three-letter code, the country's name on the
+   * tooltip. While the chip is on, a row with no country keeps an invisible
+   * one (`data-empty`) so its name starts at the same x as every other.
+   */
+  function paintFlag(row, on, e) {
+    var code = on && e.country && e.country.code ? String(e.country.code) : "";
+    var state = !on ? "" : code || "-";
+    if (row.cache.flag === state) return;
+    row.cache.flag = state;
+    row.flagChip.textContent = code;
+    row.flagChip.hidden = !on;
+    if (on && !code) row.flagChip.setAttribute("data-empty", "1");
+    else row.flagChip.removeAttribute("data-empty");
+    row.flagChip.title = code ? String(e.country.name || code) : "";
   }
 
   /** "B 1.41" → "b"; "PWC 4.99"/"P 4.99" (Pro) → "p"; anything else → "". */

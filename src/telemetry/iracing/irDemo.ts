@@ -37,6 +37,7 @@ import {
   type TrackLimitsState,
 } from '../types';
 import { iRatingDeltasByClass, type IRatingEntry } from './irating';
+import { countryFromName } from './irCountry';
 
 /** LMU class labels → what iRacing calls the nearest class. */
 const CLASS_MAP: Record<string, string> = {
@@ -97,6 +98,15 @@ function licenceFor(slot: number, cls: string | undefined): { text: string } {
 }
 
 /** Strip the LMU-only extras from a standings or relative row, in place. */
+/** Demo nationalities, a spread a real grid has (the chip is off by default). */
+const DEMO_COUNTRIES = [
+  'United Kingdom', 'Germany', 'United States', 'Netherlands', 'Brazil', 'Italy', 'France', 'Spain',
+  'Australia', 'Belgium', 'Finland', 'Canada', 'Poland', 'Japan', 'England', 'Sweden', 'Austria', 'Portugal',
+].map((n) => countryFromName(n));
+function countryFor(slotId: number): StandingEntry['country'] {
+  return DEMO_COUNTRIES[((slotId % DEMO_COUNTRIES.length) + DEMO_COUNTRIES.length) % DEMO_COUNTRIES.length];
+}
+
 function stripLmu(row: Record<string, unknown>): void {
   delete row.virtualEnergy;
   delete row.manufacturer;
@@ -141,6 +151,8 @@ export function toIracingDemo(frame: TelemetryFrame, clockSec?: number): Telemet
     stripLmu(s as unknown as Record<string, unknown>);
     s.iRating = ratingFor(s.slotId, s.carClass);
     s.license = licenceFor(s.slotId, s.carClass);
+    const c = countryFor(s.slotId);
+    if (c) s.country = c;
     if (s.carClass && !classIds.has(s.carClass)) classIds.set(s.carClass, classIds.size + 1);
   }
   if (frame.session.type === 'race') {
@@ -166,6 +178,7 @@ export function toIracingDemo(frame: TelemetryFrame, clockSec?: number): Telemet
     if (s) {
       if (s.iRating !== undefined) r.iRating = s.iRating;
       if (s.license) r.license = s.license;
+      if (s.country) r.country = s.country;
       if (s.iRatingDelta !== undefined) r.iRatingDelta = s.iRatingDelta;
     }
   }

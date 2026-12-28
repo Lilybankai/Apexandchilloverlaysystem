@@ -1181,6 +1181,9 @@
     wrap.appendChild(irOnOffRow(RANKED_ROWS.lic.label, 'standings-lic', v.lic, 'Shown',
       RANKED_ROWS.lic.standings,
       (val) => void send({ lic: val })));
+    wrap.appendChild(flagRow('standings-flag', v.flag,
+      'Each driver’s nationality (GBR, DEU…) before their name, from their iRacing profile flag. iRacing only',
+      (val) => void send({ flag: val })));
     wrap.appendChild(flHead);
     wrap.appendChild(posHead);
     return wrap;
@@ -1276,6 +1279,9 @@
     wrap.appendChild(irOnOffRow(RANKED_ROWS.lic.label, 'relative-lic', v.lic, 'Shown',
       RANKED_ROWS.lic.relative,
       (val) => void window.apex.updateSettings({ relative: { lic: val } })));
+    wrap.appendChild(flagRow('relative-flag', v.flag,
+      'Each nearby driver’s nationality (GBR, DEU…) before their name, from their iRacing profile flag. iRacing only',
+      (val) => void window.apex.updateSettings({ relative: { flag: val } })));
     return wrap;
   }
 
@@ -1589,6 +1595,36 @@
     const head = document.createElement('div');
     head.className = 'ovcard__view-head';
     head.dataset.sims = 'iracing r3e';
+    head.appendChild(label);
+    head.appendChild(sel);
+    return head;
+  }
+
+  /**
+   * The NATIONALITY row (iRacing only, `data-sims="iracing"`): the same shape
+   * as irOnOffRow's, but OFF unless the setting says on — the chip is an
+   * option a driver turns on, not part of the tower by default. RaceRoom has
+   * no country in its feed, so the row is not offered there.
+   */
+  function flagRow(id, current, title, onChange) {
+    const label = document.createElement('span');
+    label.className = 'ovcard__bg-label';
+    label.textContent = 'NATIONALITY';
+    const sel = document.createElement('select');
+    sel.className = 'field__input field__input--inline';
+    sel.id = id;
+    for (const [value, text] of [['off', 'Hidden'], ['on', 'Shown']]) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = text;
+      sel.appendChild(opt);
+    }
+    sel.value = current === 'on' ? 'on' : 'off';
+    sel.title = title;
+    sel.addEventListener('change', () => onChange(sel.value));
+    const head = document.createElement('div');
+    head.className = 'ovcard__view-head';
+    head.dataset.sims = 'iracing';
     head.appendChild(label);
     head.appendChild(sel);
     return head;
