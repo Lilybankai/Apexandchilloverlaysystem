@@ -569,6 +569,17 @@
     };
   }
 
+  /**
+   * The Delta bar's view settings: `sectors` is 'on' | 'off' (the sector
+   * colour strip under the bar). A getter, re-read by the widget every update.
+   */
+  var deltaView = { sectors: "on" };
+  function applyDelta(next) {
+    if (!next || typeof next !== "object") return;
+    var s = next.sectors;
+    deltaView = { sectors: s === "on" || s === "off" ? s : deltaView.sectors };
+  }
+
   function applyRelative(next) {
     if (!next || typeof next !== "object") return;
     if (relativeView && JSON.stringify(relativeView) === JSON.stringify(next)) return;
@@ -818,6 +829,10 @@
     trackmapView: function () {
       return trackmapView;
     },
+    /** The Delta bar's view settings ({ sectors: 'on' | 'off' }). */
+    deltaView: function () {
+      return deltaView;
+    },
     /** Subscribe to the relative panel's view settings — as onStandings. */
     onRelative: function (cb) {
       relativeListeners.push(cb);
@@ -970,6 +985,7 @@
       applyRelative(appearance.relative);
       applySpeedoClassic(appearance.speedoClassic);
       applyTrackmap(appearance.trackmap);
+      applyDelta(appearance.delta);
       if (!unitPinned) applySpeedUnit(appearance.speedUnit);
       if (!tempPinned) applyTempUnit(appearance.tempUnit);
       applyMfdFade(appearance.mfdAutoFade);
@@ -1001,6 +1017,7 @@
         applyRelative(cfg.relative);
         applySpeedoClassic(cfg.speedoClassic);
         applyTrackmap(cfg.trackmap);
+        applyDelta(cfg.delta);
         if (!unitPinned) applySpeedUnit(cfg.speedUnit);
         if (!tempPinned) applyTempUnit(cfg.tempUnit);
         applyMfdFade(cfg.mfdAutoFade);

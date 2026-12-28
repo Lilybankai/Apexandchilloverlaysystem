@@ -243,7 +243,7 @@ const car = (slotId, d, extra) => ({ slotId, sector: sectorAt(d), lapDistM: d, i
     /function trackmapRow/.test(cp) && /\['off', 'Off'\]/.test(cp) && /\['practice', 'Practice only'\]/.test(cp) && /\['always', 'Always'\]/.test(cp));
   check('panel: it saves through settings.trackmap', /updateSettings\(\{ trackmap: \{ sectors: select\.value \} \}\)/.test(cp));
   check('panel: on the card and handed to the gallery', /if \(o\.trackmapView\) li\.appendChild\(trackmapRow\(o\)\)/.test(cp) &&
-    /speedoClassicRow, trackmapRow \}/.test(cp));
+    /speedoClassicRow, trackmapRow(, \w+)* \}/.test(cp));
   check('gallery: the row sits under What to show', /rows\.trackmapRow\(o\)/.test(read('electron', 'control-panel', 'overlay-gallery.js')));
 
   try {
