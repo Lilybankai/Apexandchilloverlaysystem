@@ -319,6 +319,50 @@ body.ig-editing .ig-screens {
   filter: brightness(1.15);
 }
 
+/* ---------------------------- top-edge bar ------------------------------ */
+/* Slides down from the top of the main screen when the mouse reaches the
+   middle of its top edge (main.js syncEdgeBar). Re-centred on the primary
+   display by placeChrome, like the toolbar. Parked above the screen with
+   visibility:hidden so it costs nothing while away; the transition is the only
+   animation and runs only when it moves. No backdrop blur: the layer repaints
+   over a running sim. */
+.ig-edgebar {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -110%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: #0c0e18;
+  border: 1px solid #313850;
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+  z-index: 11;
+  font-family: var(--font-ui);
+  visibility: hidden;
+  transition: transform 160ms ease-out, visibility 0s linear 160ms;
+}
+
+.ig-edgebar[data-shown="true"] {
+  transform: translate(-50%, 0);
+  visibility: visible;
+  transition: transform 160ms ease-out, visibility 0s;
+}
+
+/* Edit mode has its own toolbar up here. */
+body.ig-editing .ig-edgebar {
+  display: none;
+}
+
+.ig-edgebar__key {
+  font-size: 11px;
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+}
+
 /* --------------------------- interact-mode chrome ---------------------- */
 /* Banner sits bottom-centre so it never clashes with the edit toolbar (top). */
 /* Re-centred on the primary display by placeChrome — see .ig-notices. */

@@ -672,12 +672,17 @@
    * stylesheet already says.
    */
   var noticesEl = null;
+  var edgeBarEl = document.getElementById("ig-edgebar");
 
   function placeChrome() {
     var midX = span.padX + span.primary.width / 2;
     if (toolbar) {
       toolbar.style.left = midX + "px";
       toolbar.style.top = span.padY + 14 + "px";
+    }
+    if (edgeBarEl) {
+      edgeBarEl.style.left = midX + "px";
+      edgeBarEl.style.top = span.padY + "px";
     }
     if (noticesEl) {
       noticesEl.style.left = midX + "px";
@@ -871,6 +876,41 @@
     interactDone.addEventListener("click", function () {
       if (bridge) bridge.interactStop(); // main re-locks + echoes onInteract(false)
       else setInteracting(false);
+    });
+  }
+
+  /* ------------------------------ top-edge bar --------------------------- */
+  // Main slides it down when the mouse reaches the middle of the main screen's
+  // top edge while the layer is locked (main.js syncEdgeBar), and switches on
+  // mouse-move forwarding for as long as it is down so these hover events
+  // arrive. Entering the bar tells main to let the window take the click;
+  // leaving it hands the clicks back to the sim.
+
+  function setEdgeBar(state) {
+    if (!edgeBarEl) return;
+    var shown = !!(state && state.shown);
+    edgeBarEl.setAttribute("data-shown", shown ? "true" : "false");
+    edgeBarEl.setAttribute("aria-hidden", shown ? "false" : "true");
+    var key = document.getElementById("ig-edgebar-key");
+    if (key) {
+      var hotkey = state && typeof state.hotkey === "string" ? state.hotkey : "";
+      key.textContent = hotkey ? "or press " + hotkey : "";
+      key.hidden = !hotkey;
+    }
+  }
+
+  if (edgeBarEl && bridge && bridge.edgeBarHover) {
+    edgeBarEl.addEventListener("mouseenter", function () {
+      bridge.edgeBarHover(true);
+    });
+    edgeBarEl.addEventListener("mouseleave", function () {
+      bridge.edgeBarHover(false);
+    });
+  }
+  var edgeBarEdit = document.getElementById("ig-edgebar-edit");
+  if (edgeBarEdit) {
+    edgeBarEdit.addEventListener("click", function () {
+      if (bridge && bridge.edgeBarEdit) bridge.edgeBarEdit(); // main echoes onEdit(true)
     });
   }
 
@@ -1445,6 +1485,8 @@
         setInteracting(on);
       });
     }
+    // Guarded: the page is served over HTTP and an older preload has no bar.
+    if (bridge.onEdgeBar) bridge.onEdgeBar(setEdgeBar);
     bridge.onLayoutReset(function () {
       resetLayout();
     });
