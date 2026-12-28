@@ -42,6 +42,7 @@ import * as path from 'node:path';
 import type { TelemetryProvider } from '../provider';
 import { SimulatorProvider } from '../simulatorProvider';
 import { cleanSectorFractions } from '../sectorLines';
+import { SectorStatusTracker } from '../sectorStatus';
 import { FuelCalculator } from '../fuelCalculator';
 import { PaceAverageTracker } from '../paceAverage';
 import { predictLapsToFlag } from '../lapsToFlag';
@@ -56,6 +57,7 @@ import {
   type DriverFlagState,
   type FlagState,
   type FuelState,
+  type LapSectorMarks,
   type MotionState,
   type PitPhase,
   type PitState,
@@ -327,6 +329,9 @@ interface CarRow {
   /** Cumulative last-lap sectors (s), -1 when withheld. */
   prevS1: number;
   prevS2: number;
+  /** Cumulative sectors of this car's best lap (s), -1 when none. */
+  bestS1: number;
+  bestS2: number;
   tyreType: number;
   tyreSubtype: number;
   /** Seconds to the car placed in front / behind, -1 = n/a. */
@@ -415,6 +420,8 @@ export class R3eProvider implements TelemetryProvider {
   /* --- per-session state; cleared by resetSession() ------------------------ */
   private readonly gapHistory = new Map<number, { gap: number; at: number; rate: number }>();
   private readonly finishLatch = new Map<number, { pos: number; cls?: number }>();
+  /** Purple / green / yellow sectors for the Delta bar; see updateSectorMarks. */
+  private readonly sectorStatus = new SectorStatusTracker();
   private lapStartSim = NaN;
   private lapStartLaps = -1;
   private incCount = -1;
@@ -515,6 +522,51 @@ export class R3eProvider implements TelemetryProvider {
       this.live = false;
       return this.demo(nowMs, dtMs);
     }
+  }
+
+  /**
+   * Feed the sector tracker and return our lap's marks. RaceRoom times every
+   * sector itself, CUMULATIVE from the lap start (`sector_time_current_self`,
+   * set at each line; `track_sector` 1, 2, then 0 for sector 3). The last
+   * sector of the lap just finished comes from `sector_time_previous_self`,
+   * believed only when it closes on `lap_time_previous_self` (a cut lap leaves
+   * them -1, or the times of an older lap). The purple reference is every car
+   * in our class's best-lap splits — RaceRoom moves those only on a valid lap.
+   */
+  private updateSectorMarks(
+    key: string,
+    p: R3ePlayerView,
+    sectorRaw: number,
+    rows: readonly CarRow[],
+    playerRow: CarRow | undefined,
+  ): LapSectorMarks | undefined {
+    const t = this.sectorStatus;
+    t.session(key);
+    const laps = p.completedLaps;
+    if (!fin(laps) || laps < 0) return undefined;
+    for (const r of rows) {
+      if (r === playerRow || r.view.classId !== p.classId) continue;
+      t.noteFieldCumulative(r.bestS1, r.bestS2, r.view.bestLapMs !== undefined ? r.view.bestLapMs / 1000 : NaN);
+    }
+    if (playerRow) {
+      t.noteOwnBestCumulative(playerRow.bestS1, playerRow.bestS2, p.lapTimeBest);
+    }
+    const sector = sectorRaw === 0 ? 3 : sectorRaw === 1 || sectorRaw === 2 ? sectorRaw : 0;
+    if (p.inPitlane) t.pit(laps, sector - 1);
+    const clock = p.lapTimeCurrent >= 0 ? p.lapTimeCurrent : NaN;
+    if (laps > 0 && t.knows(laps - 1)) {
+      const [, q2, q3] = p.sectorPreviousCum;
+      const lap = p.lapTimePrevious;
+      const closes = lap > 0 && Math.abs(q3 - lap) <= 0.002 && q2 > 0 && lap > q2;
+      t.completeOwn(laps - 1, 2, closes ? lap - q2 : NaN);
+    }
+    const [c1, c2] = p.sectorCurrentCum;
+    // Past its line and not ahead of the lap clock: a value from the lap before
+    // (not yet cleared at the line) fails the second test.
+    const fresh = (c: number): boolean => c > 0 && (!isFinite(clock) || c <= clock + 0.5);
+    if ((sector === 2 || sector === 3) && fresh(c1)) t.completeOwn(laps, 0, c1);
+    if (sector === 3 && fresh(c1) && fresh(c2) && c2 > c1) t.completeOwn(laps, 1, c2 - c1);
+    return t.snapshot(laps, sector - 1, 3, clock);
   }
 
   /* ------------------------------------------------------------------------ */
@@ -647,6 +699,8 @@ export class R3eProvider implements TelemetryProvider {
         sector: r3eDrvNum(buf, b, 'track_sector'),
         prevS1: r3eDrvNum(buf, b, 'sector_time_previous_self', 0),
         prevS2: r3eDrvNum(buf, b, 'sector_time_previous_self', 1),
+        bestS1: r3eDrvNum(buf, b, 'sector_time_best_self', 0),
+        bestS2: r3eDrvNum(buf, b, 'sector_time_best_self', 1),
         tyreType: r3eDrvNum(buf, b, 'tire_type_front'),
         tyreSubtype: r3eDrvNum(buf, b, 'tire_subtype_front'),
         memRating: r3eDrvNum(buf, b, 'driver_info.rating'),
@@ -1066,6 +1120,9 @@ export class R3eProvider implements TelemetryProvider {
         : {}),
     };
 
+    // Delta bar sector colours: our own car, live, only.
+    const sectorMarks = driving ? this.updateSectorMarks(key, playerView, sectorRaw, rows, playerRow) : undefined;
+
     const maxRpm = fin(maxRps) && maxRps > 0 ? Math.round(maxRps * RPS_TO_RPM) : 8000;
     if (driving && fin(steerRangeDeg) && steerRangeDeg > 0) pedals.steerRangeDeg = Math.round(steerRangeDeg);
 
@@ -1113,6 +1170,7 @@ export class R3eProvider implements TelemetryProvider {
           best: timeOrUnknown(lapBest),
           delta: lapDelta,
           sector: sectorNow,
+          ...(sectorMarks ? { sectorMarks } : {}),
         },
         tyres,
         ...(lapOut.paceDeltas ? { paceDeltas: lapOut.paceDeltas } : {}),

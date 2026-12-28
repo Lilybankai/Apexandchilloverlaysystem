@@ -23,6 +23,7 @@ import {
   type FuelState,
   type MfdAid,
   type MotionState,
+  type LapSectorMarks,
   type PaceDeltas,
   type PaceScoreState,
   type PedalInputs,
@@ -48,6 +49,7 @@ import { ChassisTracker } from './chassis';
 import type { RawCorner, RawCornerSet } from './chassis';
 import { decodeDamage } from './damage';
 import { TrackLimitsTracker } from './trackLimits';
+import { SectorCrossingClock, SectorStatusTracker } from './sectorStatus';
 import { penaltyFields, copyPenalties } from './penalties';
 import { getPublishedTrackMap, setPublishedTrackMap, type TrackMapPath } from './trackMap';
 import { shouldWarnTraffic, shouldYield } from './yieldAlert';
@@ -639,6 +641,9 @@ export class SimulatorProvider implements TelemetryProvider {
   private sinceShiftSec = 1;
   /** Time into the current lap, seconds. */
   private lapElapsedSec = 0;
+  /** The Delta bar's sector colours: the demo car timed across its thirds. */
+  private readonly demoSectorClock = new SectorCrossingClock();
+  private readonly demoSectors = new SectorStatusTracker();
   /** Time the current lap is being driven to, seconds — set at the line. */
   private lapTargetSec = BASE_LAP_SEC;
   /** Time the lap's braking zones were reached on the best lap, for the delta. */
@@ -891,6 +896,10 @@ export class SimulatorProvider implements TelemetryProvider {
           best: player.bestLapSec,
           delta: simDelta,
           sector: Math.min(3, Math.floor(player.progress * 3) + 1),
+          ...(() => {
+            const m = this.buildSectorMarks(player);
+            return m ? { sectorMarks: m } : {};
+          })(),
         },
         tyres: this.buildTyres(),
         paceDeltas,
@@ -1691,6 +1700,37 @@ export class SimulatorProvider implements TelemetryProvider {
 
   /** Seconds since the demo booted, capped once the session has gone green. */
   private preSessionClockSec = 0;
+
+  /**
+   * Purple / green / yellow sectors for the demo car, through the real tracker:
+   * its thirds of the lap timed on the demo clock, against the best laps of
+   * the rest of its class split the way the demo's speed profile splits a lap.
+   */
+  private buildSectorMarks(player: SimCar): LapSectorMarks | undefined {
+    const bounds = [1 / 3, 2 / 3];
+    const shares = [0, ...bounds, 1].map((b) => profileTimeAt(b) / PROFILE.lapSec);
+    for (const c of this.cars) {
+      if (c === player || c.carClass !== player.carClass || !(c.bestLapSec > 0)) continue;
+      for (let i = 0; i < 3; i++) {
+        this.demoSectors.noteField(i, c.bestLapSec * ((shares[i + 1] as number) - (shares[i] as number)));
+      }
+    }
+    const clock = this.demoSectorClock;
+    const crossed = clock.update(player.slotId, player.progress, this.clockSec, bounds);
+    let lines = crossed.filter((c) => c.line).length;
+    const lap = clock.lapOf(player.slotId);
+    for (const c of crossed) {
+      this.demoSectors.completeOwn(lap - lines, c.sector, c.sec);
+      if (c.line) lines--;
+    }
+    if (player.inPit) this.demoSectors.pit(lap, Math.min(2, Math.floor(player.progress * 3)));
+    return this.demoSectors.snapshot(
+      lap,
+      Math.min(2, Math.floor(player.progress * 3)),
+      3,
+      clock.lapClock(player.slotId, this.clockSec),
+    );
+  }
 
   /** When the current sector yellow clears (demo clock), or 0 when green. */
   private yellowUntilSec = 0;

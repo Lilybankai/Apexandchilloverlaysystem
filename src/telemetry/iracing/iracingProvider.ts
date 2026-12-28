@@ -50,6 +50,7 @@ import { FuelCalculator } from '../fuelCalculator';
 import { PaceAverageTracker } from '../paceAverage';
 import { PitStopCounter } from '../pitStopCounter';
 import { readDeltaRefs } from './irDeltaRefs';
+import { SectorCrossingClock, SectorStatusTracker, sectorIndexOf } from '../sectorStatus';
 import { predictLapsToFlag } from '../lapsToFlag';
 import { shouldWarnTraffic, shouldYield } from '../yieldAlert';
 import { assignClassPositions, copyClassPositions, normalizeClassFor } from '../carClass';
@@ -59,6 +60,7 @@ import {
   UNKNOWN_VALUE,
   isPreGreen,
   type FlagState,
+  type LapSectorMarks,
   type FuelState,
   type MotionState,
   type PitState,
@@ -439,6 +441,15 @@ export class IRacingProvider implements TelemetryProvider {
   private readonly persistRefs: boolean;
   /** Lap traces, the pace-delta lap clock and sector splits; see irLapTrace.ts. */
   private readonly capture = new IracingLapCapture();
+  /**
+   * Purple / green / yellow sectors for the Delta bar. iRacing publishes no
+   * sector times, so they are timed here off each car's lap fraction and the
+   * session clock: the field's for the purple reference, ours (on its own clock,
+   * which a pit visit does not break) for our marks. See updateSectorMarks.
+   */
+  private readonly sectorStatus = new SectorStatusTracker();
+  private readonly fieldSectorClock = new SectorCrossingClock();
+  private readonly ownSectorClock = new SectorCrossingClock();
   /** The race log's results copy (raceResults.ts). */
   public readonly raceResults: IrRaceResultsRecorder;
   private readonly verbose: boolean;
@@ -788,6 +799,8 @@ export class IRacingProvider implements TelemetryProvider {
   private resetSession(key: string): void {
     this.sessionKey = key;
     this.capture.resetSession();
+    this.fieldSectorClock.reset();
+    this.ownSectorClock.reset();
     this.integrator.reset();
     this.integratorRev = -1;
     this.prevSessionTime = NaN;
@@ -817,6 +830,68 @@ export class IRacingProvider implements TelemetryProvider {
     this.irPit.reset();
     this.damagePace.reset();
     this.damageGate = new LapGate();
+  }
+
+  /**
+   * Time this frame's sector crossings and return our lap's marks.
+   *
+   * Every car is tracked across iRacing's own sector lines (SplitTimeInfo,
+   * however many) by `SectorCrossingClock`; a car in our class that drives a
+   * whole sector off pit road gives a purple reference. Ours runs on a clock of
+   * its own that pit road does not break, so the lap count stays true through a
+   * stop — the pit lane is marked on the tracker instead, and those sectors
+   * read as untimed. The sector in progress is coloured from iRacing's own
+   * optimal-lap deltas (ours, and the session's) while both are valid.
+   */
+  private updateSectorMarks(
+    f: IrsdkFrame,
+    info: IrSessionInfo,
+    key: string,
+    ownIdx: number,
+    byIdx: ReadonlyMap<number, IrDriver>,
+    ownPct: number,
+    ownInPit: boolean,
+    refs: ReturnType<typeof readDeltaRefs>,
+  ): LapSectorMarks | undefined {
+    const bounds = sectorBoundaries(info.sectorStartPcts);
+    const now = f.num('SessionTime');
+    if (bounds.length < 1 || !fin(now)) return undefined;
+    const t = this.sectorStatus;
+    t.session(key);
+    const ownClass = byIdx.get(ownIdx)?.carClassId;
+    for (const [idx, d] of byIdx) {
+      if (idx === ownIdx) continue;
+      const crossed = this.fieldSectorClock.update(
+        idx,
+        or(f.num('CarIdxLapDistPct', idx), -1),
+        now,
+        bounds,
+        f.bool('CarIdxOnPitRoad', idx),
+      );
+      if (d.carClassId !== ownClass) continue;
+      for (const c of crossed) t.noteField(c.sector, c.sec);
+    }
+    const pct = or(ownPct, -1);
+    const crossed = this.ownSectorClock.update(ownIdx, pct, now, bounds);
+    // A crossing of the line ends the lap BEFORE the count moves on.
+    let lap = this.ownSectorClock.lapOf(ownIdx);
+    let linesAfter = crossed.filter((c) => c.line).length;
+    for (const c of crossed) {
+      t.completeOwn(lap - linesAfter, c.sector, c.sec);
+      if (c.line) linesAfter--;
+    }
+    lap = this.ownSectorClock.lapOf(ownIdx);
+    const idx = sectorIndexOf(pct, bounds);
+    if (ownInPit) t.pit(lap, idx);
+    const live = (v: number): number => (fin(v) && v !== UNKNOWN_VALUE ? v : NaN);
+    return t.snapshot(
+      lap,
+      idx,
+      bounds.length + 1,
+      this.ownSectorClock.lapClock(ownIdx, now),
+      live(refs.optimal),
+      live(refs.sessionOptimal),
+    );
   }
 
   /** Builds the frame. Public for the replay test; may throw (poll catches). */
@@ -1302,6 +1377,12 @@ export class IRacingProvider implements TelemetryProvider {
         ? sectorOf(or(ownPct, -1), info.sectorStartPcts)
         : UNKNOWN_VALUE;
 
+    // Delta bar sector colours: fed every live frame, shown for our own car.
+    const deltaRefs = readDeltaRefs(f);
+    const sectorMarks = replay
+      ? undefined
+      : this.updateSectorMarks(f, info, key, ownIdx, byIdx, ownPct, onPitRoad || inStall, deltaRefs);
+
     /* --- lap log --------------------------------------------------------- */
     if (ownIsFocus && isOnTrack && !replay && ownDriver) {
       this.recordLap(f, info, ownDriver, sessionType, trackName, fuelLevel, capacity, tyres, wetness, precip, trackTemp, airTemp, onPitRoad, inStall, playerSurface, nowMs);
@@ -1405,7 +1486,8 @@ export class IRacingProvider implements TelemetryProvider {
               sector: sectorNow,
               // Every reference iRacing deltas against, for the Delta bar's
               // reference picker (irDeltaRefs.ts).
-              deltaRefs: readDeltaRefs(f),
+              deltaRefs,
+              ...(sectorMarks ? { sectorMarks } : {}),
             }
           : {
               current: UNKNOWN_VALUE,
