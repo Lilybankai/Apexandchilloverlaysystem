@@ -274,6 +274,20 @@ console.log('\n4) the same questions against a v5 summary with the class timing 
   check('isNoRead: an answer does not', !G.isNoRead('Last lap 1:46.4.') && !G.isNoRead('No damage, tyres in the window.'));
 }
 
+console.log('\n8) iRacing ratings on ahead / behind (v17)');
+{
+  const s = G.clockify({
+    classPosition: 5,
+    ahead: { name: 'Verstappen', gapSec: 0.9, iRating: 10480, iRatingK: 10.5, licence: 'P 4.99' },
+    behind: { name: 'Norris', gapSec: 0.8, iRating: 2345, iRatingK: 2.3, licence: 'A 3.45' },
+  });
+  const ok = (q, a) => G.guardAnswer({ question: q, answer: a, summary: s, previous: null }).ok;
+  check('"a 2.3k, A-licence" passes (iRatingK is in the data)', ok('is the car behind any good', 'Norris behind is a 2.3k, A-licence.'));
+  check('the full iRating passes too', ok("what's norris's irating", 'Norris is on 2345, A-licence.'));
+  check('the safety rating off the licence string passes', ok("norris's licence", 'Norris is A-licence, 3.45.'));
+  check("the other car's rating for a named car does not", !ok("what's norris's irating", 'Norris is a 10.5k.'));
+}
+
 if (fail) {
   console.log(`\n${fail} failed, ${pass} passed`);
   process.exit(1);

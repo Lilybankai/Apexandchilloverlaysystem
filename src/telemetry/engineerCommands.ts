@@ -55,6 +55,7 @@ import {
 import type { ReferencePaceTargetId } from './paceTargets';
 import { FuelTargetTracker, parseFuelTargetAsk } from './fuelTarget';
 import { iracingAnswer } from './irEngineerAnswers';
+import { rivalBrief } from './irRivalBrief';
 import { r3eAnswer } from './r3eEngineerAnswers';
 
 /* -------------------------------------------------------------------------- */
@@ -830,7 +831,9 @@ export class EngineerCommands {
           pace.push(`averaging ${speakableLapTime(avg.avg)} over ${avg.count}`);
         }
         const paceText = pace.length ? ` ${pace.join(', ')}.` : ' No lap time on him yet.';
-        return yes(`${where} ${radioName(other)}${gap}.${paceText}`);
+        // iRacing: who they are on paper — "2.3k, A-licence" (irRivalBrief.ts).
+        const brief = frame.source === 'iracing' ? rivalBrief(other) : null;
+        return yes(`${where} ${radioName(other)}${gap}${brief ? ` — ${brief}` : ''}.${paceText}`);
       }
 
       case 'traffic': {

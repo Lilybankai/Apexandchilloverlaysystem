@@ -171,6 +171,11 @@ export type EngineerTriggerKind =
   /** Under an iRacing caution: pits open / closed, one lap to green. */
   | 'irCaution'
   /**
+   * iRacing: a NEW class car settled within a second or so ahead or behind —
+   * named once with its iRating and licence (irRivalBrief.ts).
+   */
+  | 'irRival'
+  /**
    * RaceRoom incident points / cut warnings (r3eEngineerCalls.ts): the
    * settled step, whether it was a cut, and the count against the limit.
    */
@@ -221,6 +226,9 @@ export const TRIGGER_PRIORITY: Readonly<Record<EngineerTriggerKind, number>> = {
   fastestLapSelf: 30,
   fastestLapField: 28,
   rivalStop: 26, // above positionChange: it is the reason the order moved
+  // Who the new rival is (iRacing): below the overtake that made them the
+  // rival, which leads a cue they share — the watch waits for a clear gate.
+  irRival: 24,
   positionChange: 25,
   rivalPitted: 22,
   rivalRejoin: 21,
@@ -273,6 +281,7 @@ const RACE_ONLY: ReadonlySet<EngineerTriggerKind> = new Set<EngineerTriggerKind>
   'pitWindowOpen',
   'trackLimits',
   'irCaution',
+  'irRival',
   'catchPace',
 ]);
 
@@ -349,6 +358,9 @@ const COOLDOWN_MS: Readonly<Partial<Record<EngineerTriggerKind, number>>> = {
   irIncident: 8_000,
   irRepair: 5_000, // the meatball and the tow were 9 s apart and both are news
   irCaution: 20_000,
+  // Once per CAR is irRivalBrief.ts's job; this only stops a pack arriving
+  // together from becoming a roll call.
+  irRival: 45_000,
   // A cut call is already rate-limited in r3eEngineerCalls.ts (45 s); this
   // only stops a contact and a cut landing back to back.
   r3eIncident: 8_000,
@@ -1060,6 +1072,9 @@ export class EngineerTriggers {
   private readonly irHost: IrCallHost = {
     offer: (kind, atMs, detail, facts) => this.offer(kind, atMs, detail, facts),
     cooling: (kind, atMs) => this.cooling(kind, atMs),
+    gateOpenSoon: (atMs) =>
+      this.lastCueAt === 0 || atMs - this.lastCueAt >= this.globalMinIntervalMs - this.coalesceMs,
+    busy: () => this.pending.length > 0,
   };
   /** RaceRoom's incident, penalty, flag and last-lap calls (r3eEngineerCalls.ts). */
   private readonly r3eCalls = new R3eEngineerCalls();
@@ -1092,6 +1107,15 @@ export class EngineerTriggers {
   /** Change the catch-pace call's settings live, keeping the session's history. */
   public setCatchPace(settings: Partial<CatchPaceSettings>): void {
     this.catchPace.setSettings(settings);
+  }
+
+  /**
+   * The iRacing new-rival call (irRivalBrief.ts) on or off — the Engineer
+   * tab's "Rival ratings" switch. Live; the session's memory of who has been
+   * named is kept either way.
+   */
+  public setIrRivalCalls(on: boolean): void {
+    this.irCalls.setRivalCalls(on);
   }
 
   /** Everything counted since the last {@link resetStats}. */

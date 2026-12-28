@@ -148,6 +148,22 @@
 //         pace and tyres a plain line built from the fields (fieldRead).
 //         Logged in engineer_calls.guard as verdict noread-retried /
 //         noread-built / noread-kept.
+//
+// v17 (2026-12-28, two driver requests):
+//   - THE DRIVER'S NAME. The app's Engineer tab now has "What should your
+//     engineer call you?". An optional `driverName` rides the request (always,
+//     once set — "what's my name?" has an answer) with `nameOk`: whether THIS
+//     reply may address the driver by it. The app rate-limits the name across
+//     its own phrase-list replies and proactive calls (a few minutes apart)
+//     and sends nameOk false inside that window, so the model cannot turn it
+//     into a tic. Cleaned again here (letters, spaces, ' - . only; 24 chars).
+//     Absent = the prompt exactly as before.
+//   - iRACING RATINGS. On iRacing the ahead / behind blocks
+//     carry iRating, iRatingK (thousands to 0.1) and licence ("A 3.45"), so
+//     "is the car behind any good?" / "what's his iRating?" has an answer.
+//     Spoken as "2.3k" (iRatingK — the guard finds 2.3 in the data) and the
+//     licence class as "A-licence" (hyphenated: Piper reads a bare "A" as the
+//     article).
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import {
@@ -215,6 +231,7 @@ QUESTION MAP — what drivers ask, and the fields that answer it. A no-read is W
 - "weather", "rain", "track temp", "grip" → weather, rain, trackTempC, airTempC.
 - "damage", "repairs" → damage, repairSec.
 - "leader", "P1" → classLeader (or the pos 1 row of classStandings).
+- "iRating", "rating", "licence", "is he any good", "what's he like" about the car ahead / behind → that block's iRatingK and licence (iRacing only; absent = no read on it).
 
 Summary field legend (gaps and deltas in seconds; lap times as "m:ss.s" strings, or plain seconds when under a minute; fuel in litres; energy = the car's virtual-energy allowance in percentage points):
 - track/session/phase/flag: where and what. currentLap, lapsToFinish (laps still required to reach the finish), timeRemainingMin. connected: whether the app is reading live telemetry — false means every other field is stale, so say you have no live read rather than quoting one.
@@ -223,7 +240,7 @@ Summary field legend (gaps and deltas in seconds; lap times as "m:ss.s" strings,
 - classLeader (absent when the driver leads the class): name; gapSec = the DRIVER's gap to the leader (lapsDown instead when lapped); lastLapSec / bestLapSec / avgLapSec; sectorsSec = the leader's last-lap S1/S2/S3; pitStops; inPit.
 - lastSectorsSec: the driver's last-lap S1/S2/S3 split times. lastSectorsVsLeaderSec: the driver's splits minus the leader's, per sector — positive = the driver was SLOWER there. classBestLastSectorsSec: quickest of each split across the class cars' most recent laps (not session-best sectors). There are no best-sector or sector-history figures — those are a no-read.
 - paceBestLapSec / pacePercent / paceBand: the best lap scored against the resolved reference. paceAlienRaceSec is the 100% alien RACE-PACE benchmark; paceAlienHotlapSec is the separate qualifying/hotlap benchmark. paceCompetitiveSec and paceMidpackSec are the slowest laps still inside those bands. paceDeltaToAlienSec / paceDeltaToCompetitiveSec / paceDeltaToMidpackSec are best-minus-target, so positive means time still to find and zero/negative means the target is met. paceLayout / paceClass identify the matched source row; paceReferenceAssumed means the match was partly assumed and must be described as approximate; paceReferenceSource names the data source.
-- ahead / behind: the class rival either side. gapSec is the gap to them; lastLapSec / bestLapSec / avgLapSec their pace, avgLaps how many laps that average covers; inPit true while they are in the pit lane; pitStops their completed stops.
+- ahead / behind: the class rival either side. gapSec is the gap to them; lastLapSec / bestLapSec / avgLapSec their pace, avgLaps how many laps that average covers; inPit true while they are in the pit lane; pitStops their completed stops. iRacing only: iRating (their iRating), iRatingK (the same in thousands) and licence (licence class and safety rating, "A 3.45"). Say a rating as iRatingK with a k ("a 2.3k") and the licence as its class letter hyphenated ("A-licence", "B-licence"; "R" is "rookie", "P" or "WC" is "pro licence"); give the safety-rating number only when asked for it.
 - myAvgLapSec / myAvgLaps: the driver's own rolling average. myPitStops: the driver's completed stops.
 - classAheadInPitNow: class cars ahead in the pit lane right now. classAheadNoStopYet: class cars ahead that have not pitted yet.
 - carsAheadPittingFirst (of carsAheadCompared): cars ahead projected to be forced into the pits before the driver, on energy.
@@ -271,7 +288,15 @@ Deno.serve(async (req) => {
     return json({ error: 'Not entitled.', code: 'entitled' }, 403);
   }
 
-  let body: { question?: unknown; summary?: unknown; sttMs?: unknown; previous?: unknown; tone?: unknown };
+  let body: {
+    question?: unknown;
+    summary?: unknown;
+    sttMs?: unknown;
+    previous?: unknown;
+    tone?: unknown;
+    driverName?: unknown;
+    nameOk?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -302,6 +327,7 @@ Deno.serve(async (req) => {
   }
   const sttMs = Number.isFinite(Number(body.sttMs)) ? Math.round(Number(body.sttMs)) : null;
   const toneAddendum = body.tone === 'banter' || body.tone === 'savage' ? TONE_ADDENDUM[body.tone] : '';
+  const nameAddendum = driverNameAddendum(body.driverName, body.nameOk === true);
 
   const db = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
@@ -346,7 +372,7 @@ Deno.serve(async (req) => {
   // the answer against this same view; the row logs the app's raw summary.
   const modelSummary = clockify(summary);
   const messages: { role: string; content: string }[] = [
-    { role: 'system', content: SYSTEM + toneAddendum },
+    { role: 'system', content: SYSTEM + toneAddendum + nameAddendum },
     {
       role: 'user',
       content:
@@ -543,6 +569,44 @@ Deno.serve(async (req) => {
     ...(guardLog ? { guard: guardLog.verdict } : {}),
   });
 });
+
+/**
+ * The name the app sent, as the radio may say it — the app's own rules again
+ * (electron/engineer-settings.js cleanDriverName): letters, spaces and ' - .
+ * only, three words, 24 characters. '' when nothing usable is left.
+ */
+function cleanDriverName(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  let s = raw.normalize('NFKC').replace(/[’‘`´]/g, "'");
+  s = s.replace(/[^\p{L}\p{M}' .-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^[' .-]+|[' -]+$/g, '').trim();
+  if (!/\p{L}/u.test(s)) return '';
+  const words = s.split(' ').filter((w) => /\p{L}/u.test(w)).slice(0, 3);
+  let out = '';
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w;
+    if (next.length > 24) break;
+    out = next;
+  }
+  if (!out) out = words[0].slice(0, 24);
+  return out.replace(/[' -]+$/g, '');
+}
+
+/**
+ * The v17 name addendum: who the driver is, and whether this reply may use
+ * the name. '' (the prompt as before) when no usable name was sent.
+ */
+function driverNameAddendum(raw: unknown, ok: boolean): string {
+  const name = cleanDriverName(raw);
+  if (!name) return '';
+  return ok
+    ? `
+
+THE DRIVER'S NAME is ${name}. You may address them by it once in this reply, where a pit-wall engineer naturally would ("Copy, ${name}."). Never on a safety fact, never twice, and never instead of the answer. Every rule above still applies.`
+    : `
+
+THE DRIVER'S NAME is ${name}. Do NOT use it in this reply — you used it recently. Only say it if they ask what their name is. Every rule above still applies.`;
+}
 
 /**
  * The retry's instruction: which figures had no source, and for which car.
