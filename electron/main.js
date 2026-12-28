@@ -8491,28 +8491,6 @@ function registerIpc() {
     }
     return true;
   });
-
-  // Streamers ▸ Sponsors ▸ Open folder: the Pimax stream graphics, copied out
-  // to <userData>/stream-graphics/Pimax and opened in Explorer. Copied because
-  // the shipped PNGs sit inside app.asar, which neither Explorer nor OBS's
-  // Image source can open; and under userData so the paths an OBS scene points
-  // at survive an app update. Fixed source folder, no renderer-chosen paths.
-  ipcMain.handle('partner:openGraphics', async () => {
-    try {
-      const src = path.join(overlayDir(), 'img', 'partners', 'pimax', 'stream');
-      const dir = path.join(app.getPath('userData'), 'stream-graphics', 'Pimax');
-      fs.mkdirSync(dir, { recursive: true });
-      for (const name of fs.readdirSync(src)) {
-        if (!/^[a-z0-9-]+\.png$/.test(name)) continue;
-        // read + write rather than copyFile: plain reads are the asar-safe path.
-        fs.writeFileSync(path.join(dir, name), fs.readFileSync(path.join(src, name)));
-      }
-      const err = await shell.openPath(dir);
-      return err ? { ok: false, dir, error: err } : { ok: true, dir };
-    } catch (e) {
-      return { ok: false, error: (e && e.message) || String(e) };
-    }
-  });
 }
 
 /** An overlay page served by our own server — the original reason this exists. */
@@ -8546,8 +8524,7 @@ const EXTERNAL_HOSTS = new Set([
   // Schedule tab — championship signup / results pages on SimGrid.
   'www.thesimgrid.com',
   'thesimgrid.com',
-  // VR tab + Streamers ▸ Sponsors — the Pimax affiliate links
-  // (control-panel/partner-pimax.js).
+  // VR tab — the links on the Pimax partner card (control-panel/partner-pimax.js).
   'store.pimax.com',
   'pimaxcom.myshopify.com',
 ]);
