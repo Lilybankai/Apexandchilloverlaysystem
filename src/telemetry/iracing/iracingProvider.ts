@@ -257,6 +257,27 @@ export function shownLapTimes(
 const DEG = 180 / Math.PI;
 
 /**
+ * True when a person is watching a REPLAY (scrubbed back, paused, slow or
+ * fast) rather than iRacing's own out-of-car live tail — see
+ * {@link REPLAY_BEHIND_FRAMES}. The per-car telemetry (`CarIdxPosition`,
+ * `CarIdxLapCompleted`, `CarIdxLapDistPct`, `CarIdxF2Time`…) then follows the
+ * replayed moment, while the session YAML's results stay the live session's.
+ */
+export function isWatchedReplay(f: IrsdkFrame): boolean {
+  const replayEnd = f.num('ReplayFrameNumEnd');
+  const replaySpeed = f.num('ReplayPlaySpeed');
+  return (
+    f.bool('IsReplayPlaying') &&
+    fin(replayEnd) &&
+    (replayEnd > REPLAY_BEHIND_FRAMES ||
+      // Paused, slow-motion or fast-forward is a person driving the replay,
+      // even close to live — but never iRacing's own parked tail.
+      (replayEnd > 60 && replayEnd !== LIVE_TAIL_FRAMES && fin(replaySpeed) && replaySpeed !== 1) ||
+      f.bool('ReplayPlaySlowMotion'))
+  );
+}
+
+/**
  * Holds a car's completed-lap count back until its lap TIME has caught up.
  *
  * iRacing increments the lap counter at the line and publishes the lap time a
@@ -494,6 +515,8 @@ export class IRacingProvider implements TelemetryProvider {
   private readonly gapHistory = new Map<number, { gap: number; at: number; rate: number }>();
   /** Live race order and gaps between line crossings (liveOrder.ts). */
   private readonly liveOrder = new LiveRaceOrder();
+  /** Whether the last frame was a watched replay (the live order restarts on a change). */
+  private wasReplay = false;
   private offTrackCount = 0;
   private wasOffTrack = false;
   private pitVisitStopped = false;
@@ -849,6 +872,7 @@ export class IRacingProvider implements TelemetryProvider {
     const focusIdx = fin(camIdx) && byIdx.has(camIdx) ? camIdx : ownIdx;
     const ownIsFocus = focusIdx === ownIdx;
     const isOnTrack = f.bool('IsOnTrack');
+    const replay = isWatchedReplay(f);
     // Ours and who drives it (team events: teamIdentity.ts, untested live).
     const stint = irTeamStint(info, ownIdx, isOnTrack);
     const trackLengthM = info.trackLengthM;
@@ -903,12 +927,17 @@ export class IRacingProvider implements TelemetryProvider {
     const grid = isRace ? irGridSlots(info, sessionNum) : null;
     const preGreen = isRace && state < SS.Racing;
     const gridOf = (r: CarRow): number => (preGreen && grid?.get(r.idx)) || Infinity;
+    // In a replay the YAML results are the LIVE session's (the finishing order
+    // once the race is over), not the replayed moment's — so they are no
+    // fallback there; the replayed track progress is.
+    const resultPos = (r: CarRow): number =>
+      !replay && r.result && r.result.position > 0 ? r.result.position : Infinity;
     rows.sort((a, b) => {
       const pa = a.telemPos > 0 ? a.telemPos : Infinity;
       const pb = b.telemPos > 0 ? b.telemPos : Infinity;
       if (pa !== pb) return pa - pb;
-      const ra = a.result && a.result.position > 0 ? a.result.position : Infinity;
-      const rb = b.result && b.result.position > 0 ? b.result.position : Infinity;
+      const ra = resultPos(a);
+      const rb = resultPos(b);
       if (ra !== rb) return ra - rb;
       const ga = gridOf(a);
       const gb = gridOf(b);
@@ -920,8 +949,26 @@ export class IRacingProvider implements TelemetryProvider {
     // …but the official order is only rescored at the line. In a race under
     // green (and through the chequered lap), order and gaps come from the road
     // instead — see liveOrder.ts for the calculation and where it stands down.
+    //
+    // Not in a replay. The live order is stateful — the cars that have taken
+    // the chequered flag are held at their FINISHING lap count, a lap-counter
+    // step without a line crossing is cancelled as a phantom lap, and the order
+    // only swaps on a real pass from the previous answer. A replay breaks every
+    // one of those: watched after the race, every car that had taken the flag
+    // stayed pinned at its finishing lap count and floated above the cars that
+    // had not, whatever frame was on screen (`finished` is never cleared, and
+    // the replayed SessionState reads Racing, so the order stayed "live"); scrubbed
+    // back across the line, a car read as having gained a lap. So a replay
+    // shows iRacing's own replayed order (CarIdxPosition, what iRacing's
+    // replay leaderboard shows), the live order is left untouched while it
+    // plays, and is rebuilt from scratch when live data returns (the
+    // chequered-flag lap counts, `lapsAtFlag`, are live state and are kept).
+    if (replay !== this.wasReplay) {
+      this.wasReplay = replay;
+      this.liveOrder.reset();
+    }
     const caution = (flags & (FLAG.caution | FLAG.cautionWaving)) !== 0;
-    const live = this.liveOrder.update(
+    const live = replay ? null : this.liveOrder.update(
       rows.map((r) => ({
         idx: r.idx,
         lapsRaw: r.lapsRaw,
@@ -1004,7 +1051,8 @@ export class IRacingProvider implements TelemetryProvider {
         ...(r.pct >= 0 && r.pct <= 1 ? { lapFraction: Math.round(r.pct * 10000) / 10000 } : {}),
         inPit:
           r.onPitRoad || r.surface === TRK.InPitStall || r.surface === TRK.NotInWorld,
-        ...(isRace && r.result && r.result.reasonOutId !== 0 ? { retired: true } : {}),
+        // Not in a replay: the YAML's reason-out is the live session's end state.
+        ...(isRace && !replay && r.result && r.result.reasonOutId !== 0 ? { retired: true } : {}),
         pitStops: stops.get(r.idx) ?? 0,
         ...(tyre ? { tyreCompound: tyre } : {}),
         isPlayer: r.idx === focusIdx,
@@ -1058,10 +1106,12 @@ export class IRacingProvider implements TelemetryProvider {
     }
 
     /* --- finish latch ---------------------------------------------------- */
-    if (state >= SS.Checkered && this.lapsAtFlag === null) {
+    // Live frames only: a replayed chequered flag, or a replayed lap count
+    // against the live one, says nothing about who has finished.
+    if (!replay && state >= SS.Checkered && this.lapsAtFlag === null) {
       this.lapsAtFlag = new Map(rows.map((r) => [r.idx, lapsOf(r)]));
     }
-    if (this.lapsAtFlag) {
+    if (this.lapsAtFlag && !replay) {
       for (const s of standings) {
         const at = this.lapsAtFlag.get(s.slotId);
         if (!this.finishLatch.has(s.slotId) && at !== undefined && s.lapsCompleted > at) {
@@ -1102,16 +1152,6 @@ export class IRacingProvider implements TelemetryProvider {
       leaderPaceSec: or(paceOf(standings[0]) > 0 ? paceOf(standings[0]) : NaN, classEst),
       paceSec: paceOf(focusStanding) > 0 ? paceOf(focusStanding) : paceOf(classLeader) > 0 ? paceOf(classLeader) : classEst,
     });
-    const replayEnd = f.num('ReplayFrameNumEnd');
-    const replaySpeed = f.num('ReplayPlaySpeed');
-    const replay =
-      f.bool('IsReplayPlaying') &&
-      fin(replayEnd) &&
-      (replayEnd > REPLAY_BEHIND_FRAMES ||
-        // Paused, slow-motion or fast-forward is a person driving the replay,
-        // even close to live — but never iRacing's own parked tail.
-        (replayEnd > 60 && replayEnd !== LIVE_TAIL_FRAMES && fin(replaySpeed) && replaySpeed !== 1) ||
-        f.bool('ReplayPlaySlowMotion'));
     const startLights =
       flags & (FLAG.startReady | FLAG.startSet | FLAG.startGo)
         ? { frame: flags & FLAG.startGo ? 2 : flags & FLAG.startSet ? 1 : 0, total: 1 }
