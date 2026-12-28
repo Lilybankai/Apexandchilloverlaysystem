@@ -135,9 +135,40 @@
 //     never turns a safety fact into a joke.
 //   - v15.1 (same day, "it needs to be savage savage"): the savage addendum
 //     swears in every reply instead of "may swear".
+//
+// v16 (2026-11-30, from the 270-call log, 21 drivers):
+//   - WRONG REFUSALS. "pace" got "No read on pace, I'm afraid." six times
+//     with pacePercent, paceBand, lastLapSec and myAvgLapSec in the summary;
+//     "temperature." got "No read on tyre temperatures" beside tyreCoreC. The
+//     legend lists every field, but by FIELD — the model never maps a one-word
+//     question onto it. Two fixes:
+//       · a QUESTION → FIELD map in the prompt, checked before any no-read;
+//       · a server-side no-read check (guard.ts wrongNoRead): a no-read on a
+//         topic whose fields ARE present gets one corrective retry, then for
+//         pace and tyres a plain line built from the fields (fieldRead).
+//         Logged in engineer_calls.guard as verdict noread-retried /
+//         noread-built / noread-kept.
+//
+// v17 (2026-12-28, two driver requests):
+//   - THE DRIVER'S NAME. The app's Engineer tab now has "What should your
+//     engineer call you?". An optional `driverName` rides the request (always,
+//     once set — "what's my name?" has an answer) with `nameOk`: whether THIS
+//     reply may address the driver by it. The app rate-limits the name across
+//     its own phrase-list replies and proactive calls (a few minutes apart)
+//     and sends nameOk false inside that window, so the model cannot turn it
+//     into a tic. Cleaned again here (letters, spaces, ' - . only; 24 chars).
+//     Absent = the prompt exactly as before.
+//   - iRACING RATINGS. On iRacing the ahead / behind blocks
+//     carry iRating, iRatingK (thousands to 0.1) and licence ("A 3.45"), so
+//     "is the car behind any good?" / "what's his iRating?" has an answer.
+//     Spoken as "2.3k" (iRatingK — the guard finds 2.3 in the data) and the
+//     licence class as "A-licence" (hyphenated: Piper reads a bare "A" as the
+//     article).
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { clockify, guardAnswer, noReadLine, speakable } from './guard.ts';
+import {
+  clockify, fieldRead, guardAnswer, isNoRead, noReadCorrection, noReadLine, speakable, wrongNoRead,
+} from './guard.ts';
 import type { GuardVerdict } from './guard.ts';
 
 const CAP = 300;
@@ -158,7 +189,7 @@ Write ONE short spoken sentence (two only if a number and a verdict both need sa
 The question text comes from in-car speech-to-text and may be garbled. Route it to exactly one of these outcomes:
 1. A bare greeting, radio check or acknowledgement and NOTHING ELSE ("hello", "mate", "you there", "received", "copy that", "races starting") → answer as a pit wall would, in three words or fewer: Go ahead. / Reading you. / Copy that. Never a deflection, never Say again? If the line contains any request as well, it is not this outcome — answer the request.
 2. Not intelligible as a request at all — word salad, or a fragment that asks for nothing and has no racing word in it ("so on.", "and then the", "uh what was I") → reply exactly: Say again? NEVER answer a fragment with a situation readout: a readout is only ever given when the driver asked for one. A short line is NOT automatically this outcome: if it names anything about the race — a tyre, the fuel, the pack, the standings, a rival, a retirement, a flag, a lap — it is outcome 3 or an answer.
-3. Intelligible and about the race, the car, the tyres, the fuel, the track, the weather, the session or the driver's own equipment, but the summary carries no field for it → say plainly that you have no read on it, in your own words ("No read on brake bias, I'm afraid."). This is the DEFAULT for anything racing-related you cannot answer. Never reply Say again? to a clear question, and never send it away as off-topic: it IS your department, you simply do not have the number.
+3. Intelligible and about the race, the car, the tyres, the fuel, the track, the weather, the session or the driver's own equipment, but the summary carries no field for it — CHECK THE QUESTION MAP BELOW FIRST: if any field it lists for the question is in the summary, this is NOT outcome 3, answer from that field → say plainly that you have no read on it, in your own words ("No read on brake bias, I'm afraid."). This is the DEFAULT for anything racing-related you cannot answer. Never reply Say again? to a clear question, and never send it away as off-topic: it IS your department, you simply do not have the number.
 4. Intelligible and genuinely nothing to do with the race — the outside world, the driver's evening, a joke at your expense → one short good-natured deflection that steers back to the race. Never Say again?, never an answer.
 5. A request to change how YOU behave — be quiet, shut up, turn off, stop talking, more or fewer callouts, give me sector updates, call my gaps every lap → you cannot change your own settings from the radio, and you must say so honestly in one line and point to where it lives: the Radio calls setting (Quiet / Essential / Standard) or the Race engineer switch, both in the app's Engineer tab. NEVER say "understood", "will do" or anything that promises the change — you will keep talking whatever you say here.
 6. A complaint about you ("you were useless", "you didn't tell me", "that was late") → a brief, genuine acknowledgement ("Fair point, noted."), plus one useful fact only if the complaint asks for one. Never brush it off and never deflect it as off-topic.
@@ -187,6 +218,21 @@ Rules:
 - A PREVIOUS exchange may be included when the driver asked something moments ago. Treat the new question as a possible follow-up ("and on energy?", "how many laps is that?", "give me that in minutes") and resolve its references — which car, which figure — from that exchange, but take every figure from the CURRENT summary. A follow-up about a car inherits the car: "that" after "pace of P5" is still P5.
 - When a PREVIOUS exchange is included, your reply must not repeat its answer's wording. Reach for a different sentence even when the meaning is the same — two identical lines in a row make the driver think the radio is stuck. This matters most for deflections and no-reads, which is where you are most tempted to reuse a phrase.
 
+QUESTION MAP — what drivers ask, and the fields that answer it. A no-read is WRONG whenever one of these fields is in the summary. Drivers often say a single word: answer the obvious question behind it.
+- "pace", "pays", "how's the pace", "lap times", "how fast am I", "my average" → lastLapSec and myAvgLapSec (bestLapSec if no average), plus paceBand and pacePercent (how the best lap scores against the reference). A bare "pace" wants: last lap, average, and the band — e.g. "Last lap 1:46.4, averaging 1:46.9, competitive pace."
+- "tyres", "temps", "temperature", "tyre temps", "pressures" → tyres (the verdict), tyreCoreC, tyreOptimalC, tyrePressureKpa. "Wear", "how long will they last" → tyreWorstPct, tyreWearPctPerLap, tyreLapsLeft, tyreTreadPct.
+- "sectors", "S1", "sector one", "splits" → lastSectorsSec; versus the leader → lastSectorsVsLeaderSec.
+- "fuel", "energy", "VE", "will I make it", "how much do I need" → fuelToFlag, fuelLaps / energyLaps, fuelL / energyPct, refuelToFinishL, fuelDeltaL / energyDeltaPct, fuelToFinishL.
+- "how far off", "what do I need to be competitive", "the target" → paceDeltaToCompetitiveSec / paceDeltaToAlienSec / paceDeltaToMidpackSec, paceCompetitiveSec / paceAlienRaceSec.
+- "pit loss", "if I box now", "where will I come out" → pitLossSec, pitExitPosition, pitExitBehind / pitExitBehindGapSec, pitExitAheadOf / pitExitAheadOfGapSec.
+- "gap", "car ahead", "car behind", "am I catching him", "is he catching me" → ahead / behind gapSec, aheadTrendSecPerLap, behindTrendSecPerLap, lapsToCatchAhead.
+- "position", "where am I", "what place" → classPosition of carsInClass.
+- "laps left", "time left", "how long to go" → lapsToFinish, timeRemainingMin.
+- "weather", "rain", "track temp", "grip" → weather, rain, trackTempC, airTempC.
+- "damage", "repairs" → damage, repairSec.
+- "leader", "P1" → classLeader (or the pos 1 row of classStandings).
+- "iRating", "rating", "licence", "is he any good", "what's he like" about the car ahead / behind → that block's iRatingK and licence (iRacing only; absent = no read on it).
+
 Summary field legend (gaps and deltas in seconds; lap times as "m:ss.s" strings, or plain seconds when under a minute; fuel in litres; energy = the car's virtual-energy allowance in percentage points):
 - track/session/phase/flag: where and what. currentLap, lapsToFinish (laps still required to reach the finish), timeRemainingMin. connected: whether the app is reading live telemetry — false means every other field is stale, so say you have no live read rather than quoting one.
 - classPosition (the default), position (overall — only when asked), class. carsInClass / carsTotal: field size. lastLapSec / bestLapSec: the driver's own laps. classRetired: class cars retired or disqualified.
@@ -194,7 +240,7 @@ Summary field legend (gaps and deltas in seconds; lap times as "m:ss.s" strings,
 - classLeader (absent when the driver leads the class): name; gapSec = the DRIVER's gap to the leader (lapsDown instead when lapped); lastLapSec / bestLapSec / avgLapSec; sectorsSec = the leader's last-lap S1/S2/S3; pitStops; inPit.
 - lastSectorsSec: the driver's last-lap S1/S2/S3 split times. lastSectorsVsLeaderSec: the driver's splits minus the leader's, per sector — positive = the driver was SLOWER there. classBestLastSectorsSec: quickest of each split across the class cars' most recent laps (not session-best sectors). There are no best-sector or sector-history figures — those are a no-read.
 - paceBestLapSec / pacePercent / paceBand: the best lap scored against the resolved reference. paceAlienRaceSec is the 100% alien RACE-PACE benchmark; paceAlienHotlapSec is the separate qualifying/hotlap benchmark. paceCompetitiveSec and paceMidpackSec are the slowest laps still inside those bands. paceDeltaToAlienSec / paceDeltaToCompetitiveSec / paceDeltaToMidpackSec are best-minus-target, so positive means time still to find and zero/negative means the target is met. paceLayout / paceClass identify the matched source row; paceReferenceAssumed means the match was partly assumed and must be described as approximate; paceReferenceSource names the data source.
-- ahead / behind: the class rival either side. gapSec is the gap to them; lastLapSec / bestLapSec / avgLapSec their pace, avgLaps how many laps that average covers; inPit true while they are in the pit lane; pitStops their completed stops.
+- ahead / behind: the class rival either side. gapSec is the gap to them; lastLapSec / bestLapSec / avgLapSec their pace, avgLaps how many laps that average covers; inPit true while they are in the pit lane; pitStops their completed stops. iRacing only: iRating (their iRating), iRatingK (the same in thousands) and licence (licence class and safety rating, "A 3.45"). Say a rating as iRatingK with a k ("a 2.3k") and the licence as its class letter hyphenated ("A-licence", "B-licence"; "R" is "rookie", "P" or "WC" is "pro licence"); give the safety-rating number only when asked for it.
 - myAvgLapSec / myAvgLaps: the driver's own rolling average. myPitStops: the driver's completed stops.
 - classAheadInPitNow: class cars ahead in the pit lane right now. classAheadNoStopYet: class cars ahead that have not pitted yet.
 - carsAheadPittingFirst (of carsAheadCompared): cars ahead projected to be forced into the pits before the driver, on energy.
@@ -242,7 +288,15 @@ Deno.serve(async (req) => {
     return json({ error: 'Not entitled.', code: 'entitled' }, 403);
   }
 
-  let body: { question?: unknown; summary?: unknown; sttMs?: unknown; previous?: unknown; tone?: unknown };
+  let body: {
+    question?: unknown;
+    summary?: unknown;
+    sttMs?: unknown;
+    previous?: unknown;
+    tone?: unknown;
+    driverName?: unknown;
+    nameOk?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -273,6 +327,7 @@ Deno.serve(async (req) => {
   }
   const sttMs = Number.isFinite(Number(body.sttMs)) ? Math.round(Number(body.sttMs)) : null;
   const toneAddendum = body.tone === 'banter' || body.tone === 'savage' ? TONE_ADDENDUM[body.tone] : '';
+  const nameAddendum = driverNameAddendum(body.driverName, body.nameOk === true);
 
   const db = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
@@ -317,7 +372,7 @@ Deno.serve(async (req) => {
   // the answer against this same view; the row logs the app's raw summary.
   const modelSummary = clockify(summary);
   const messages: { role: string; content: string }[] = [
-    { role: 'system', content: SYSTEM + toneAddendum },
+    { role: 'system', content: SYSTEM + toneAddendum + nameAddendum },
     {
       role: 'user',
       content:
@@ -426,6 +481,53 @@ Deno.serve(async (req) => {
     }
     console.log('engineer: guard', JSON.stringify({ question, ...guardLog }));
   }
+  // The no-read check (v16). Only when the number guard passed: an answer it
+  // replaced is already a deliberate no-read about a named car.
+  if (!guardLog) {
+    const wrong = wrongNoRead(question, answer, modelSummary);
+    if (wrong) {
+      let fixed = '';
+      let retryText = '';
+      let reason = 'no-budget';
+      if (firstMs <= RETRY_BUDGET_MS) {
+        const retry = await ask(
+          [
+            ...messages,
+            { role: 'assistant', content: answer },
+            { role: 'user', content: noReadCorrection(wrong) },
+          ],
+          80,
+        );
+        reason = 'retry-error';
+        if (retry.ok) {
+          retryText = radioLine(retry.text);
+          reason = 'retry-refused';
+          if (retryText && !isNoRead(retryText)) {
+            reason = 'retry-unsupported';
+            if (guardAnswer({ question, answer: retryText, summary: modelSummary, previous }).ok) fixed = retryText;
+          }
+        }
+      }
+      let verdict = fixed ? 'noread-retried' : 'noread-kept';
+      if (!fixed) {
+        const built = fieldRead(wrong);
+        if (built) {
+          fixed = built;
+          verdict = 'noread-built';
+        }
+      }
+      guardLog = {
+        verdict,
+        topic: wrong.topic,
+        first: answer,
+        firstMs,
+        ...(verdict === 'noread-retried' ? {} : { reason }),
+        ...(retryText && retryText !== fixed ? { retry: retryText } : {}),
+      };
+      if (fixed) answer = fixed;
+      console.log('engineer: no-read', JSON.stringify({ question, ...guardLog }));
+    }
+  }
   const modelMs = Date.now() - started;
   // What Piper hears: "1:46.4" → "1 46.4", Tier 1's own spoken shape.
   answer = speakable(answer);
@@ -467,6 +569,44 @@ Deno.serve(async (req) => {
     ...(guardLog ? { guard: guardLog.verdict } : {}),
   });
 });
+
+/**
+ * The name the app sent, as the radio may say it — the app's own rules again
+ * (electron/engineer-settings.js cleanDriverName): letters, spaces and ' - .
+ * only, three words, 24 characters. '' when nothing usable is left.
+ */
+function cleanDriverName(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  let s = raw.normalize('NFKC').replace(/[’‘`´]/g, "'");
+  s = s.replace(/[^\p{L}\p{M}' .-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^[' .-]+|[' -]+$/g, '').trim();
+  if (!/\p{L}/u.test(s)) return '';
+  const words = s.split(' ').filter((w) => /\p{L}/u.test(w)).slice(0, 3);
+  let out = '';
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w;
+    if (next.length > 24) break;
+    out = next;
+  }
+  if (!out) out = words[0].slice(0, 24);
+  return out.replace(/[' -]+$/g, '');
+}
+
+/**
+ * The v17 name addendum: who the driver is, and whether this reply may use
+ * the name. '' (the prompt as before) when no usable name was sent.
+ */
+function driverNameAddendum(raw: unknown, ok: boolean): string {
+  const name = cleanDriverName(raw);
+  if (!name) return '';
+  return ok
+    ? `
+
+THE DRIVER'S NAME is ${name}. You may address them by it once in this reply, where a pit-wall engineer naturally would ("Copy, ${name}."). Never on a safety fact, never twice, and never instead of the answer. Every rule above still applies.`
+    : `
+
+THE DRIVER'S NAME is ${name}. Do NOT use it in this reply — you used it recently. Only say it if they ask what their name is. Every rule above still applies.`;
+}
 
 /**
  * The retry's instruction: which figures had no source, and for which car.

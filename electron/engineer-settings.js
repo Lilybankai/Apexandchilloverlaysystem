@@ -59,7 +59,41 @@ const DEFAULT_ENGINEER_SETTINGS = Object.freeze({
   // whose headset is unplugged can still be NAMED ("HyperX isn't connected").
   micId: '',
   micName: '',
+  // What the engineer calls the driver (2026-12-28, driverAddress.ts): used
+  // now and then — the start, places, PBs, the flag, the odd reply. '' = never.
+  driverName: '',
+  // iRacing: name a new class rival close by once, with its iRating and
+  // licence (irRivalBrief.ts). On by default; asked-for answers always say it.
+  rivalRatings: true,
 });
+
+/** Longest saved name: characters and words (driverAddress.ts NAME_MAX_*). */
+const DRIVER_NAME_MAX_CHARS = 24;
+const DRIVER_NAME_MAX_WORDS = 3;
+
+/**
+ * The name as the radio may say it — the same rules as driverAddress.ts
+ * cleanDriverName (keep the two in step; scripts/test-engineer-name.js checks
+ * they agree): letters in any script, spaces, apostrophes, hyphens and full
+ * stops; at most three words and 24 characters, cut at a word; '' otherwise.
+ */
+function cleanDriverName(raw) {
+  if (typeof raw !== 'string') return '';
+  let s = raw.normalize('NFKC').replace(/[’‘`´]/g, "'");
+  s = s.replace(/[^\p{L}\p{M}' .-]+/gu, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  s = s.replace(/^[' .-]+|[' -]+$/g, '').trim();
+  if (!/\p{L}/u.test(s)) return '';
+  const words = s.split(' ').filter((w) => /\p{L}/u.test(w)).slice(0, DRIVER_NAME_MAX_WORDS);
+  let out = '';
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w;
+    if (next.length > DRIVER_NAME_MAX_CHARS) break;
+    out = next;
+  }
+  if (!out) out = words[0].slice(0, DRIVER_NAME_MAX_CHARS);
+  return out.replace(/[' -]+$/g, '');
+}
 
 function normalizePracticePaceReminderLaps(value, fallback = 4) {
   const laps = Number(value);
@@ -188,6 +222,17 @@ function sanitizeEngineer(stored, defaults = DEFAULT_ENGINEER_SETTINGS) {
         : DEFAULT_ENGINEER_SETTINGS.radioTone,
     ...sanitizeCatchPace(s, base),
     ...sanitizeMic(s, base),
+    // '' is a real choice (clear the name): only a non-string keeps the old one.
+    driverName: typeof s.driverName === 'string'
+      ? cleanDriverName(s.driverName)
+      : typeof base.driverName === 'string'
+        ? cleanDriverName(base.driverName)
+        : DEFAULT_ENGINEER_SETTINGS.driverName,
+    rivalRatings: typeof s.rivalRatings === 'boolean'
+      ? s.rivalRatings
+      : typeof base.rivalRatings === 'boolean'
+        ? base.rivalRatings
+        : DEFAULT_ENGINEER_SETTINGS.rivalRatings,
   };
 }
 
@@ -202,6 +247,7 @@ module.exports = {
   RADIO_TONES,
   READOUT_PRESETS,
   catchPaceSettingsOf,
+  cleanDriverName,
   normalizePracticePaceReminderLaps,
   sanitizeEngineer,
 };

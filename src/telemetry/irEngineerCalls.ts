@@ -23,6 +23,7 @@
  * | pits / restart  | `irCaution`   | under caution: pits open/closed, one lap to green       |
  * | local yellow    | `sectorYellow`| a yellow at the player's station, no caution            |
  * | out lap         | `qualiTimeLeft` | a lap-limited qualifying run leaves the pits          |
+ * | rival           | `irRival`     | a NEW class car settles within 1.2 s: "Smith is right behind — 2.3k, A-licence" (irRivalBrief.ts) |
  *
  * ## Incidents: one call per incident, not one per point
  * A spin is 2x and the car leaving the track a moment later is another 1x
@@ -41,6 +42,7 @@
 
 import { UNKNOWN_VALUE, isPreGreen } from './types';
 import type { IracingRaceControl, TelemetryFrame } from './types';
+import { IrRivalWatch } from './irRivalBrief';
 
 /** How long the incident count must hold still before a rise is called, ms. */
 export const INCIDENT_SETTLE_MS = 2500;
@@ -52,12 +54,24 @@ const NON_RACE_MIN_STEP = 4;
 export const INCIDENT_WARN_LEFT = 4;
 
 /** What this module offers — the trigger layer's own kinds. */
-export type IrCallKind = 'irIncident' | 'irRepair' | 'irCaution' | 'penalty' | 'penaltyServed' | 'sectorYellow' | 'qualiTimeLeft';
+export type IrCallKind =
+  | 'irIncident'
+  | 'irRepair'
+  | 'irCaution'
+  | 'irRival'
+  | 'penalty'
+  | 'penaltyServed'
+  | 'sectorYellow'
+  | 'qualiTimeLeft';
 
 /** The gates `EngineerTriggers` lends (same shape as the session calls' host). */
 export interface IrCallHost {
   offer(kind: IrCallKind, atMs: number, detail: string, facts: Record<string, string | number | boolean>): boolean;
   cooling(kind: IrCallKind, atMs: number): boolean;
+  /** True when the global gate opens within the coalesce window (the rival call offers only then). */
+  gateOpenSoon?(atMs: number): boolean;
+  /** True while another candidate is already pending. */
+  busy?(): boolean;
 }
 
 function known(n: number | undefined): n is number {
@@ -84,8 +98,16 @@ export class IrEngineerCalls {
   private greenAt = 0;
   private startPos: number = UNKNOWN_VALUE;
   private startClassPos: number = UNKNOWN_VALUE;
+  /** The new-rival call: iRating and licence of a car that settles close (irRivalBrief.ts). */
+  private readonly rivals = new IrRivalWatch();
+
+  /** The Engineer tab's "Rival ratings" switch (iRacing). */
+  public setRivalCalls(on: boolean): void {
+    this.rivals.setEnabled(on);
+  }
 
   public reset(): void {
+    this.rivals.reset();
     this.primed = false;
     this.prev = null;
     this.prevInPit = true;
@@ -139,6 +161,7 @@ export class IrEngineerCalls {
 
     this.watchStart(frame, now);
     this.detectIncidents(frame, rc, now, host, race);
+    if (!this.dq) this.rivals.detect(frame, now, host);
 
     if (prev) {
       // ---- the stewards ----------------------------------------------------

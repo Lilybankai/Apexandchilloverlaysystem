@@ -82,9 +82,15 @@ const GRAMMAR = [
   {
     intent: 'carAhead',
     group: 'Gaps & rivals',
-    phrases: ["who's ahead", "who's in front", 'car ahead', 'car in front', "who am i chasing"],
+    // On iRacing the answer carries their iRating and licence (irRivalBrief.ts),
+    // so "irating ahead" must beat the bare 'irating' that is OUR rating.
+    phrases: ["who's ahead", "who's in front", 'car ahead', 'car in front', "who am i chasing", 'irating ahead', 'licence ahead'],
   },
-  { intent: 'carBehind', group: 'Gaps & rivals', phrases: ["who's behind", 'car behind', "who's chasing me"] },
+  {
+    intent: 'carBehind',
+    group: 'Gaps & rivals',
+    phrases: ["who's behind", 'car behind', "who's chasing me", 'irating behind', 'licence behind'],
+  },
   {
     intent: 'avgAhead',
     group: 'Gaps & rivals',
@@ -546,6 +552,10 @@ const TRIGGER_TIERS = {
   // the default preset and not know why. One line a crossing at most, races
   // only; the radio gate holds it for a straight and "keep quiet" mutes it.
   catchPace: 'essential',
+  // iRacing: a new class rival close by, named once with its iRating and
+  // licence (irRivalBrief.ts). Essential for the same reason as catchPace —
+  // it has its own switch on the Engineer tab ("Rival ratings", on by default).
+  irRival: 'essential',
   // Not a trigger-layer kind: the per-lap report of a saving target the
   // driver ASKED for (fuelTarget.ts, via pumpFuelTarget). Asked-for, so it
   // speaks in every preset but Off — still through the busy/hold gate.
@@ -767,6 +777,7 @@ function matchGrammarText(text) {
       .replace(/\b(10|\d)\b/g, (d) => DIGIT_WORDS[d] || d)
       .replace(/\btire\b/g, 'tyre')
       .replace(/\btires\b/g, 'tyres')
+      .replace(/\blicense\b/g, 'licence')
       // Whisper hears "pace" as "pays" ("current pays", "alien pays" — four
       // times in the 2026-10-29 log). Nothing a driver asks is about paying.
       .replace(/\bpays\b/g, 'pace')
@@ -1312,6 +1323,10 @@ class EngineerService {
     this.triggersMod = tryRequire('telemetry/triggers.js');
     this.phrasesMod = tryRequire('telemetry/engineerPhrases.js');
     this.summaryMod = tryRequire('telemetry/engineerSummary.js');
+    // The driver's name, said now and then (driverAddress.ts): the start, a
+    // place, a PB, the flag, the odd reply. No name saved = the radio as before.
+    this.addressMod = tryRequire('telemetry/driverAddress.js');
+    this.address = this.addressMod ? new this.addressMod.DriverAddress() : null;
     // The live practice coach's questions (liveCoachVoice.ts). The snapshot
     // comes from the live-coach service via setLiveCoachSnapshot(); none →
     // the coach is not live and its questions say so.
@@ -1358,6 +1373,7 @@ class EngineerService {
         })
       : null;
     if (this.triggers?.setTrafficForecast) this.triggers.setTrafficForecast(this.trafficForecastOptions());
+    if (this.triggers?.setIrRivalCalls) this.triggers.setIrRivalCalls(this.rivalRatings());
     this.asking = false;
     this.wavDir = null;
     this.grammarPath = null;
@@ -1591,6 +1607,42 @@ class EngineerService {
     return tone === 'banter' || tone === 'savage' ? tone : 'clean';
   }
 
+  /** What the engineer calls the driver ('' = never) — driverAddress.ts. */
+  driverName() {
+    const e = this.loadSettings().engineer || {};
+    return this.addressMod ? this.addressMod.cleanDriverName(e.driverName) : '';
+  }
+
+  /** iRacing's new-rival call (irRivalBrief.ts): on unless switched off. */
+  rivalRatings() {
+    const e = this.loadSettings().engineer || {};
+    return e.rivalRatings !== false;
+  }
+
+  /**
+   * The addresser with the saved name loaded — or null with no name (or no
+   * dist), so every caller's "no name" path is the line unchanged.
+   */
+  addresser() {
+    if (!this.address) return null;
+    this.address.setName(this.driverName());
+    return this.address.name() ? this.address : null;
+  }
+
+  /**
+   * A phrase-list reply, spoken — with the driver's name on the end now and
+   * then (a real answer only, rate-limited with the proactive calls).
+   * Returns the line as spoken.
+   */
+  speakAnswer(answer) {
+    const text = answer && answer.text ? String(answer.text) : '';
+    if (!text) return text;
+    const a = this.addresser();
+    const said = a ? a.answer(text, Date.now(), answer.ok !== false) : text;
+    this.speak(said);
+    return said;
+  }
+
   /**
    * The lap's traffic forecast (trafficForecast.ts): on unless switched off,
    * and "clear lap" announced unless that is switched off.
@@ -1625,6 +1677,7 @@ class EngineerService {
     }
     if (this.triggers?.setCatchPace) this.triggers.setCatchPace(this.catchPaceSettings());
     if (this.triggers?.setTrafficForecast) this.triggers.setTrafficForecast(this.trafficForecastOptions());
+    if (this.triggers?.setIrRivalCalls) this.triggers.setIrRivalCalls(this.rivalRatings());
     // A new microphone needs only the listener restarted, not the voice.
     if (this.running && this.micChoice().id !== this.listenerMicId) this.restartListener();
   }
@@ -1677,6 +1730,10 @@ class EngineerService {
       liveCoachApproach: !(settings.engineer && settings.engineer.liveCoachApproach === false),
       liveCoachCorners: liveCoachCornersOf(settings.engineer),
       radioTone: this.radioTone(),
+      // What the engineer calls the driver ('' = never), and iRacing's
+      // new-rival call switch.
+      driverName: this.driverName(),
+      rivalRatings: this.rivalRatings(),
       // Catch-pace calls: { mode, minGapSec, maxGapSec, style, everyLaps }.
       catchPace: this.catchPaceSettings(),
       radioQuiet: this.radioQuiet,
@@ -2361,9 +2418,16 @@ class EngineerService {
     // A driver who asked for quiet gets the plain line on whatever still
     // breaks through it (a penalty): they asked for less radio, not more.
     const tone = this.radioQuiet ? 'clean' : this.radioTone();
-    const text = this.phrasesMod.phraseForCue(cue, frame, undefined, tone);
+    let text = this.phrasesMod.phraseForCue(cue, frame, undefined, tone);
     const lead = cue.triggers && cue.triggers[0];
-    if (text) this.sayReadout(text, { kind: cue.kind, priority: lead ? lead.priority : 0 });
+    if (!text) return;
+    // The driver's name on the odd line that suits it (driverAddress.ts
+    // NAMED_KINDS — never a flag, a penalty or anything to act on now). The
+    // radio gate decides "keep quiet" afterwards, so a muted line can cost a
+    // named slot; that only makes the name rarer.
+    const a = this.addresser();
+    if (a && !this.radioQuiet) text = a.cue(text, cue.kind, Date.now());
+    this.sayReadout(text, { kind: cue.kind, priority: lead ? lead.priority : 0 });
   }
 
   /** The urgency tier of a trigger kind (radioGate.urgencyOf); 'normal' without the gate. */
@@ -2825,18 +2889,18 @@ class EngineerService {
         const fallback = COACH_FALLBACK[heard.intent];
         if (fallback && this.commands) {
           const answer = this.commands.answer(fallback);
-          this.speak(answer.text);
-          this.lastExchange = { question: said || fallback, answer: answer.text, atMs: Date.now() };
+          const spoken = this.speakAnswer(answer);
+          this.lastExchange = { question: said || fallback, answer: spoken, atMs: Date.now() };
           return { ok: true, outcome: this.noteOutcome('tier1') };
         }
       }
       if (heard.kind === 'HEARD' && !heard.wrapped && heard.confidence >= MIN_CONFIDENCE && this.commands && !COACH_INTENTS.has(heard.intent)) {
         const answer = this.commands.answer(heard.intent);
-        this.speak(answer.text);
+        const spoken = this.speakAnswer(answer);
         const g = GRAMMAR.find((x) => x.intent === heard.intent);
         this.lastExchange = {
           question: (g && g.phrases[0]) || heard.intent,
-          answer: answer.text,
+          answer: spoken,
           atMs: Date.now(),
         };
         return { ok: true, outcome: this.noteOutcome('tier1') };
@@ -2895,8 +2959,8 @@ class EngineerService {
         const pq = matchPositionQuery(text);
         if (pq && this.commands && typeof this.commands.answerPosition === 'function') {
           const answer = this.commands.answerPosition(pq);
-          this.speak(answer.text);
-          this.lastExchange = { question: text, answer: answer.text, atMs: Date.now() };
+          const spoken = this.speakAnswer(answer);
+          this.lastExchange = { question: text, answer: spoken, atMs: Date.now() };
           return { ok: true, outcome: this.noteOutcome('position') };
         }
         // The phrase list wins wherever it can answer — checked against the
@@ -2911,8 +2975,8 @@ class EngineerService {
         }
         if (intent && this.commands) {
           const answer = this.commands.answer(intent);
-          this.speak(answer.text);
-          this.lastExchange = { question: text, answer: answer.text, atMs: Date.now() };
+          const spoken = this.speakAnswer(answer);
+          this.lastExchange = { question: text, answer: spoken, atMs: Date.now() };
           return { ok: true, outcome: this.noteOutcome('tier1') };
         }
         const outcome = await this.askTier2(text, sttMs);
@@ -3001,7 +3065,17 @@ class EngineerService {
       // Mature radio reaches the free-form answers too (engineer function v15);
       // a clean driver's request is byte-for-byte what it was before.
       const tone = this.radioTone();
-      res = await this.cloudAsk(tone === 'clean' ? request : { ...request, tone });
+      if (tone !== 'clean') request.tone = tone;
+      // The driver's name (engineer function v17): always as context, and
+      // `nameOk` says whether this reply may use it — the same rate limit as
+      // the phrase-list replies, so the cloud cannot turn it into a tic.
+      // No name saved = the request exactly as before.
+      const named = this.addresser();
+      if (named) {
+        request.driverName = named.name();
+        request.nameOk = named.mayUse(Date.now());
+      }
+      res = await this.cloudAsk(request);
     } catch {
       this.speak('No answer from the pit wall.');
       return this.noteOutcome('cloud-fail');
@@ -3038,6 +3112,9 @@ class EngineerService {
       return this.noteOutcome('cloud-fail');
     }
     this.speak(body.answer);
+    // A reply that used the name spends the name's slot, like a local one.
+    const named = this.addresser();
+    if (named && this.addressMod.mentionsName(body.answer, named.name())) named.noteUsed(Date.now());
     this.lastExchange = { question, answer: body.answer, atMs: Date.now() };
     this.lastCall = { id: body.callId, question, answer: body.answer, rating: null };
     if (typeof body.remaining === 'number') {
