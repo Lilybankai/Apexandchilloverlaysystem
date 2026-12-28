@@ -36,6 +36,7 @@ import type { LiveRace } from '../raceLogRecorder';
 import { provisionalLog, sameTrack } from '../raceLogMerge';
 import { racelogDir, readLiveRaces } from '../raceLog';
 import { irRaceResultsDir, type IrRaceCar, type IrRaceSnapshot } from './raceResults';
+import { repairMojibake } from './irText';
 
 /** A live race and a results copy whose session starts lie this close are one race, ms. */
 export const PAIR_START_MS = 120_000;
@@ -279,6 +280,26 @@ function isSnapshot(v: unknown): v is IrRaceSnapshot {
   return !!s && s.v === 1 && s.sim === 'iracing' && typeof s.id === 'string' && Array.isArray(s.cars);
 }
 
+/**
+ * Copies written before 2026-12-28 hold names read as cp1252 when iRacing
+ * wrote UTF-8 ("Hockenheimring Baden-WÃ¼rttemberg"): mended on read.
+ */
+function mendSnapshot(s: IrRaceSnapshot): IrRaceSnapshot {
+  const m = repairMojibake;
+  return {
+    ...s,
+    track: m(s.track),
+    cars: s.cars.map((c) => ({
+      ...c,
+      driver: m(c.driver),
+      drivers: Array.isArray(c.drivers) ? c.drivers.map(m) : [],
+      team: m(c.team),
+      car: m(c.car),
+      carClass: m(c.carClass),
+    })),
+  };
+}
+
 /** Every results copy in the folder. Unreadable files are skipped. */
 export function readSnapshots(dir: string = irRaceResultsDir()): IrRaceSnapshot[] {
   let names: string[];
@@ -291,7 +312,7 @@ export function readSnapshots(dir: string = irRaceResultsDir()): IrRaceSnapshot[
   for (const n of names) {
     try {
       const v = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'));
-      if (isSnapshot(v)) out.push(v);
+      if (isSnapshot(v)) out.push(mendSnapshot(v));
     } catch {
       /* torn or foreign: skipped */
     }
@@ -300,7 +321,13 @@ export function readSnapshots(dir: string = irRaceResultsDir()): IrRaceSnapshot[
 }
 
 function liveIracing(opts: IrRaceLogOptions): LiveRace[] {
-  return readLiveRaces(opts.liveDir ?? racelogDir(), opts.now ?? Date.now()).filter((r) => r.header.source === 'iracing');
+  return readLiveRaces(opts.liveDir ?? racelogDir(), opts.now ?? Date.now())
+    .filter((r) => r.header.source === 'iracing')
+    .map((r) => {
+      // The same cp1252 mending as the copies, so the two still pair by track.
+      const track = repairMojibake(r.header.track);
+      return track === r.header.track ? r : { ...r, header: { ...r.header, track } };
+    });
 }
 
 /** Every iRacing race on this PC, newest first. Never throws. */
