@@ -35,6 +35,19 @@
  * header's "vs BEST" names the lap it is really measuring against ("vs SESS
  * BEST"), amber when that is a stand-in for the one picked. LMU sends no
  * `deltaRefs`, so there the bar and its "vs BEST" are exactly as before.
+ *
+ * ## Sector colours (2026-12-28)
+ *
+ * A strip of one segment per timing sector under the bar, lit as each sector
+ * of the lap is finished: purple for the class's best this session, green for
+ * your own best, yellow for slower, grey for a sector that was not timed.
+ * The sector being driven is outlined, and in iRacing filled faintly with the
+ * colour it is heading for (from the sim's own optimal-lap deltas). The lap
+ * just finished stays up for a few seconds into the next, then the strip
+ * clears. Data: `frame.player.lap.sectorMarks` (telemetry/sectorStatus.ts) -
+ * three sectors in LMU and RaceRoom, the circuit's own count in iRacing.
+ * On by default; the card's SECTORS row (settings.delta.sectors) turns it
+ * off, and `?sectors=on|off` pins it for an OBS source.
  */
 (function () {
   "use strict";
@@ -45,7 +58,7 @@
   var CHEV_SLOW_S = 1.4;
   var CHEV_FAST_S = 0.28;
 
-  var mount, fillEl, valueEl, predEl, refEl, root;
+  var mount, fillEl, valueEl, predEl, refEl, root, secEl;
   var chevDur = "";
 
   /** Tag text per reference, in the overlay's micro-caps voice. */
@@ -105,6 +118,13 @@
     track.appendChild(value);
     wrap.appendChild(track);
 
+    // Sector colours, under the bar: segments made when the count is known.
+    var sec = document.createElement("div");
+    sec.className = "delta__sectors";
+    sec.setAttribute("aria-hidden", "true");
+    wrap.appendChild(sec);
+    secEl = sec;
+
     var pred = document.createElement("div");
     pred.className = "delta__pred";
     var label = document.createElement("span");
@@ -126,7 +146,10 @@
     refEl = rootEl.querySelector('[data-role="ref"]');
     setState("none");
 
-    var pin = (new URLSearchParams(window.location.search).get("ref") || "").toLowerCase();
+    var params = new URLSearchParams(window.location.search);
+    var secPin = (params.get("sectors") || "").toLowerCase();
+    if (secPin === "on" || secPin === "off") sectorsPinned = secPin;
+    var pin = (params.get("ref") || "").toLowerCase();
     if (CHAINS[pin]) {
       refMode = pin;
       refPinned = true;
@@ -179,6 +202,62 @@
     return { d: UNK, tag: REF_TAG[refMode] || "", fallback: false };
   }
 
+  /* ----------------------------- sector colours ---------------------------- */
+
+  /** `?sectors=on|off` pinned the setting for this source, or null. */
+  var sectorsPinned = null;
+  /** What the strip last drew, so an unchanged frame touches no DOM. */
+  var secSig = null;
+  var secSegs = [];
+  var MARKS = { purple: 1, green: 1, yellow: 1, none: 1 };
+
+  /** The card's SECTORS choice: on unless switched off (or pinned). */
+  function sectorsOn() {
+    if (sectorsPinned) return sectorsPinned === "on";
+    var A = window.ApexAppearance;
+    var v = A && typeof A.deltaView === "function" ? A.deltaView() : null;
+    return !(v && v.sectors === "off");
+  }
+
+  /**
+   * One segment per sector: a finished one in its colour, the one being driven
+   * outlined (and faintly filled in its heading-for colour where the sim says),
+   * the rest of the lap empty.
+   */
+  function drawSectors(frame) {
+    var m = frame.player && frame.player.lap ? frame.player.lap.sectorMarks : null;
+    var count = m && typeof m.count === "number" ? Math.min(24, Math.max(0, Math.floor(m.count))) : 0;
+    var show = sectorsOn() && count >= 2;
+    var done = show && Array.isArray(m.done) ? m.done : [];
+    var cur = show && typeof m.current === "number" ? m.current : -1;
+    var live = show && MARKS[m.live] ? m.live : "";
+    var sig = show ? count + "|" + done.join(",") + "|" + cur + "|" + live : "off";
+    if (sig === secSig) return;
+    secSig = sig;
+    root.setAttribute("data-sectors", show ? "on" : "off");
+    if (!show) return;
+    if (secSegs.length !== count) {
+      secEl.innerHTML = "";
+      secSegs = [];
+      for (var k = 0; k < count; k++) {
+        var seg = document.createElement("span");
+        seg.className = "delta__sec";
+        secEl.appendChild(seg);
+        secSegs.push(seg);
+      }
+    }
+    for (var i = 0; i < count; i++) {
+      var mark = i < done.length && MARKS[done[i]] ? done[i] : i === cur ? "live" : "todo";
+      var el = secSegs[i];
+      if (el.getAttribute("data-mark") !== mark) el.setAttribute("data-mark", mark);
+      var heading = mark === "live" ? live : "";
+      if ((el.getAttribute("data-live") || "") !== heading) {
+        if (heading) el.setAttribute("data-live", heading);
+        else el.removeAttribute("data-live");
+      }
+    }
+  }
+
   var refFallback = null;
   function setRef(tag, fallback) {
     if (!refEl) return;
@@ -229,6 +308,7 @@
 
   function update(frame, ctx) {
     var fmt = ctx.fmt;
+    drawSectors(frame);
     var pick = pickDelta(frame);
     var d = pick.d;
     setRef(pick.tag, pick.fallback);

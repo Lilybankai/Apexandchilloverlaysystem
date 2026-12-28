@@ -1088,6 +1088,40 @@
    stand-in because the picked reference has no valid lap yet. */
 #widget-delta .panel__meta[data-fallback="1"] { color: var(--warn); }
 
+/* Sector colours under the bar (widgets/delta.js, 2026-12-28): one segment per
+   timing sector, lit as each is finished — purple the class's best, green your
+   own best, yellow slower, grey not timed. The sector being driven is an
+   outline (faintly filled in iRacing with the colour it is heading for); the
+   rest of the lap is the empty track colour. Thin on purpose: a glance cue
+   beside the number, not a second number. Hidden while off or without data. */
+#widget-delta {
+  --sector-purple: var(--purple-fastest);
+  --sector-green: var(--pos-gain);
+  --sector-yellow: #ffd23f;
+}
+.delta__sectors {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+  height: 5px;
+}
+#widget-delta:not([data-sectors="on"]) .delta__sectors { display: none; }
+.delta__sec {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 2px;
+  background: var(--bg-panel-2);
+  transition: background-color 0.2s linear;
+}
+.delta__sec[data-mark="purple"] { background: var(--sector-purple); }
+.delta__sec[data-mark="green"] { background: var(--sector-green); }
+.delta__sec[data-mark="yellow"] { background: var(--sector-yellow); }
+.delta__sec[data-mark="none"] { background: var(--text-muted); opacity: 0.45; }
+.delta__sec[data-mark="live"] { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
+.delta__sec[data-mark="live"][data-live="purple"] { background: color-mix(in srgb, var(--sector-purple) 40%, transparent); }
+.delta__sec[data-mark="live"][data-live="green"] { background: color-mix(in srgb, var(--sector-green) 40%, transparent); }
+.delta__sec[data-mark="live"][data-live="yellow"] { background: color-mix(in srgb, var(--sector-yellow) 40%, transparent); }
+
 /* =========================================================================
  * PACE DELTA WIDGET — Pacelogic-style Δt + Δv vs session/all-time/last.
  * A 2×3 grid: rows are the two delta flavours, columns the three references.

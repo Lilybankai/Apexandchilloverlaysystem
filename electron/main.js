@@ -822,6 +822,10 @@ function defaultSettings() {
     // default, so a race map stays clean) or 'always'. The start/finish line
     // is always drawn. Asked for by a tester, 2026-12-20.
     trackmap: { sectors: 'practice' },
+    // The Delta bar's view settings. `sectors` is the purple / green / yellow
+    // strip of sector colours under the bar: 'on' (the default) or 'off'.
+    // Carl's list, 2026-12-28.
+    delta: { sectors: 'on' },
     // iRacing pit commands (beta): lets the iRacing Pit panel and the pit
     // bindings send iRacing's own pit commands (server/irPitControl.ts). OFF by
     // default — a command sent at the wrong moment costs a real pit stop.
@@ -1372,6 +1376,7 @@ function normalizeSimState(stored, defaults) {
       typeof stored.mfdAutoFade === 'boolean' ? stored.mfdAutoFade : defaults.mfdAutoFade,
     speedoClassic: normalizeSpeedoClassic(stored.speedoClassic),
     radarIconScale: clamp(stored.radarIconScale, 30, 150, defaults.radarIconScale),
+    delta: normalizeDeltaView(stored.delta),
   };
 }
 
@@ -1432,6 +1437,11 @@ function normalizeStandings(stored) {
     // Off unless stored on, like AVG.
     damage: from.damage === 'on' ? 'on' : d.damage,
   };
+}
+
+/** Validate the Delta bar's view settings — see `delta` in the defaults. */
+function normalizeDeltaView(v) {
+  return { sectors: v && typeof v === 'object' && v.sectors === 'off' ? 'off' : 'on' };
 }
 
 /** Validate the track map's view settings — see `trackmap` in the defaults. */
@@ -2661,6 +2671,7 @@ function appearancePayload(s) {
     standings: s.standings || defaultSettings().standings,
     relative: s.relative || defaultSettings().relative,
     trackmap: normalizeTrackmap(s.trackmap),
+    delta: normalizeDeltaView(s.delta),
     speedUnit: s.speedUnit === 'mph' ? 'mph' : 'kph',
     tempUnit: s.tempUnit === 'f' ? 'f' : 'c',
     skin: overlaySkinPayload(s),
@@ -3266,6 +3277,8 @@ function overlaysForUi() {
     speedoClassic: o.id === 'speedo' ? settings.speedoClassic : undefined,
     // The track map's view settings, for its card's Sector lines dropdown.
     trackmapView: o.id === 'trackmap' ? normalizeTrackmap(settings.trackmap) : undefined,
+    // The Delta bar's view settings, for its card's Sectors switch.
+    deltaView: o.id === 'delta' ? normalizeDeltaView(settings.delta) : undefined,
     // The selected design for widgets that declare `designs` in the catalog —
     // absent from settings means the first (default) entry.
     design: o.designs ? settings.widgetModes[o.id] || o.designs[0].id : undefined,
@@ -5180,6 +5193,9 @@ function registerIpc() {
       }
       if (partial.trackmap && typeof partial.trackmap === 'object') {
         next.trackmap = normalizeTrackmap({ ...current.trackmap, ...partial.trackmap });
+      }
+      if (partial.delta && typeof partial.delta === 'object') {
+        next.delta = normalizeDeltaView({ ...current.delta, ...partial.delta });
       }
       if (partial.speedoClassic && typeof partial.speedoClassic === 'object') {
         next.speedoClassic = normalizeSpeedoClassic({ ...current.speedoClassic, ...partial.speedoClassic });

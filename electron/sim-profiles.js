@@ -78,6 +78,7 @@ const PER_SIM_KEYS = Object.freeze([
   'mfdAutoFade',
   'speedoClassic',
   'radarIconScale',
+  'delta',
 ]);
 
 /** A plain key/value object — not null, not an array. */
