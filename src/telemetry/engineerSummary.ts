@@ -23,6 +23,7 @@
 import { UNKNOWN_VALUE } from './types';
 import type { StandingEntry, TelemetryFrame } from './types';
 import { overallGrade } from './damage';
+import { iRatingThousands } from './irRivalBrief';
 import type { DamageGrade } from './raceLogTypes';
 import {
   deltaToReferencePaceTarget,
@@ -54,6 +55,11 @@ export interface EngineerCar {
   inPit?: boolean;
   /** Completed pit stops, when the sim tracks it. */
   pitStops?: number;
+  /** iRacing only: their iRating, and the same in thousands to 0.1 ("2.3k" on the radio). */
+  iRating?: number;
+  iRatingK?: number;
+  /** iRacing only: licence class and safety rating as iRacing shows it ("A 3.45"). */
+  licence?: string;
 }
 
 /**
@@ -362,6 +368,14 @@ function enrichCar(car: EngineerCar, entry: StandingEntry, avgOf?: LapAverageOf)
   }
   if (entry.inPit) car.inPit = true;
   if (known(entry.pitStops)) car.pitStops = entry.pitStops;
+  // iRacing: who they are on paper (irRivalBrief.ts). Absent on every other sim.
+  if (known(entry.iRating) && entry.iRating! > 0) {
+    car.iRating = Math.round(entry.iRating!);
+    const k = iRatingThousands(entry.iRating);
+    if (k !== null) car.iRatingK = k;
+  }
+  const lic = entry.license?.text?.trim();
+  if (lic) car.licence = lic.slice(0, 12);
   return car;
 }
 

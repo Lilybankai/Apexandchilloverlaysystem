@@ -732,6 +732,11 @@ const LINE_FACTS = {
   ],
   irRepair: [{ what: 'meatball' }, { what: 'tow', towSec: 127 }, { what: 'tow', towSec: 35 }],
   irCaution: [{ what: 'oneToGreen' }, { what: 'pitsOpen' }, { what: 'pitsClosed' }],
+  // iRacing's new-rival call (irRivalBrief.ts): the longest brief there is.
+  irRival: [
+    { where: 'ahead', name: 'Verstappen', brief: '10.5k, pro licence' },
+    { where: 'behind', name: 'Norris', brief: '850 iRating, rookie' },
+  ],
   'fullCourseYellow@iracing': [{ sim: 'iracing', pitsOpen: false }, { sim: 'iracing', pitsOpen: true }],
   'finalLap@iracing': [{ sim: 'iracing' }],
   'checkered@iracing': [{ sim: 'iracing', position: 5, startPosition: 8 }, { sim: 'iracing', classPosition: 12, startClassPosition: 12 }],

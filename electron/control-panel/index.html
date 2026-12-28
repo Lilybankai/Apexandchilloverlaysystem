@@ -2605,6 +2605,36 @@
                   <span class="field__hint" id="eng-tone-hint"></span>
                 </label>
 
+                <!-- The driver's name (src/telemetry/driverAddress.ts): said now
+                     and then, never on a flag or anything to act on. -->
+                <label class="field">
+                  <span class="field__label">What should your engineer call you?</span>
+                  <input class="field__input" id="eng-driver-name" type="text" maxlength="24"
+                         autocomplete="off" spellcheck="false" placeholder="Optional · e.g. Carl" />
+                  <span class="field__hint">
+                    Used now and then — at the start, when you gain or lose a place,
+                    on a personal best, at the flag and in the odd reply. Never on flags,
+                    penalties or "box this lap". Letters only, up to three words. Leave
+                    it empty and the engineer never uses a name.
+                  </span>
+                </label>
+
+                <!-- iRacing's new-rival call (src/telemetry/irRivalBrief.ts). -->
+                <label class="field field--toggle" data-sims="iracing">
+                  <span class="field__label">Rival ratings</span>
+                  <span class="switch">
+                    <input type="checkbox" id="eng-rival-ratings" />
+                    <span class="switch__track"><span class="switch__thumb"></span></span>
+                  </span>
+                  <span class="field__hint">
+                    In an iRacing race, the first time a car in your class closes up
+                    within about a second, ahead or behind, the engineer says who it is —
+                    "Car behind is Smith, 2.3k, A-licence." Once per car. Ask
+                    <strong>"car ahead"</strong> or <strong>"car behind"</strong> any time
+                    for the same.
+                  </span>
+                </label>
+
                 <!-- Catch-pace calls (src/telemetry/catchPace.ts): at the line
                      in a race, the pace needed to catch the car ahead in class
                      and, optionally, the class leader. Every sim. -->

@@ -66,6 +66,8 @@
   const liveCoachCorners = $('#eng-live-coach-corners'); // as above
   const toneSelect = $('#eng-tone'); // not `tone`: render() has its own
   const toneHint = $('#eng-tone-hint');
+  const driverName = $('#eng-driver-name');
+  const rivalRatings = $('#eng-rival-ratings');
   // Catch-pace calls (catchPace.ts): the mode, the gap window, how often, wording.
   const catchMode = $('#eng-catch-pace');
   const catchMin = $('#eng-catch-min');
@@ -579,6 +581,11 @@
     }
     if (toneSelect && s.radioTone && toneSelect.value !== s.radioTone) toneSelect.value = s.radioTone;
     renderToneHint();
+    // The saved (cleaned) name — left alone while it is being typed in.
+    if (driverName && typeof s.driverName === 'string' && document.activeElement !== driverName && driverName.value !== s.driverName) {
+      driverName.value = s.driverName;
+    }
+    if (rivalRatings && typeof s.rivalRatings === 'boolean') rivalRatings.checked = s.rivalRatings;
     renderCatchPace(s);
     if (
       typeof s.practicePaceReminderLaps === 'number' &&
@@ -867,6 +874,18 @@
     toneSelect.addEventListener('change', () => {
       renderToneHint();
       void api.updateSettings({ engineer: { radioTone: toneSelect.value } });
+    });
+  }
+  // Saved when the field is left (or Enter): main cleans it, and the status
+  // push shows what was kept ("Carl!!" → "Carl").
+  if (driverName) {
+    driverName.addEventListener('change', () => {
+      void api.updateSettings({ engineer: { driverName: driverName.value } });
+    });
+  }
+  if (rivalRatings) {
+    rivalRatings.addEventListener('change', () => {
+      void api.updateSettings({ engineer: { rivalRatings: rivalRatings.checked } });
     });
   }
   if (catchMode) {

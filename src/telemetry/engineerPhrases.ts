@@ -43,6 +43,7 @@ import { sessionCallSentence } from './sessionPhrases';
 import { trafficSentence, yieldWhereSuffix } from './trafficCalls';
 import { catchPaceSentence } from './catchPace';
 import { forecastSentence } from './trafficForecast';
+import { irRivalSentence } from './irRivalBrief';
 
 /** Surname-ish token for radio brevity, mirroring engineerCommands' habit. */
 function surname(name: unknown): string {
@@ -666,6 +667,10 @@ function leadSentence(
 
     case 'rivalStop':
       return rivalStopSentence(f, v);
+
+    // iRacing: a new rival close by, with its iRating and licence (irRivalBrief.ts).
+    case 'irRival':
+      return irRivalSentence(f, v);
 
     case 'rivalRejoin': {
       const g = num(f.gapSec);

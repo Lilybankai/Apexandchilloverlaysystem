@@ -134,6 +134,9 @@ export const KIND_URGENCY: Readonly<Record<string, RadioUrgency>> = {
   // Pace needed to catch the car ahead (catchPace.ts): strategy for the next
   // twenty laps, not this corner — waits for a straight, held by "keep quiet".
   catchPace: 'normal',
+  // iRacing's new-rival call (irRivalBrief.ts): who the close car is — no
+  // gap figure in the words, so it can wait for a straight like the story.
+  irRival: 'normal',
 
   // The live practice coach (electron/live-coach.js, liveCoachContract.ts):
   // one corner to work on, "better, two tenths back", the odd consistency
