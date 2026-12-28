@@ -381,6 +381,37 @@ export interface LapTiming {
    * {@link UNKNOWN_VALUE} while the sim flags it invalid or does not publish it.
    */
   deltaRefs?: LapDeltaRefs;
+  /**
+   * Purple / green / yellow for each sector of the lap in progress, for the
+   * Delta bar (telemetry/sectorStatus.ts). Omitted when the sim gives no
+   * sectors, or for a car that is not the one driven on this PC.
+   */
+  sectorMarks?: LapSectorMarks;
+}
+
+/**
+ * A finished sector's colour: `purple` the class's best this session (as far
+ * as the app knows), `green` our own best, `yellow` slower than our best,
+ * `none` a sector that was not timed (voided lap, pit lane, a reset).
+ */
+export type SectorMark = 'purple' | 'green' | 'yellow' | 'none';
+
+/** @see LapTiming.sectorMarks */
+export interface LapSectorMarks {
+  /** Sectors on this circuit: 3 in LMU and RaceRoom, the circuit's own count in iRacing. */
+  count: number;
+  /** One mark per sector finished on the lap shown, in order. */
+  done: SectorMark[];
+  /**
+   * The sector being driven, 0-based; `-1` while the lap just finished is
+   * still on show (the first few seconds of a new lap) or when unknown.
+   */
+  current: number;
+  /**
+   * The sector being driven, coloured from the sim's own live sector delta —
+   * iRacing only (its optimal-lap deltas). Omitted where there is none.
+   */
+  live?: SectorMark;
 }
 
 /**

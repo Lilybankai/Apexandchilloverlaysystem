@@ -246,6 +246,11 @@ export interface Appearance {
    */
   trackmap?: TrackmapView;
   /**
+   * The Delta bar's view settings — see {@link DeltaView}. Optional so an
+   * older app's payload leaves it alone.
+   */
+  delta?: DeltaView;
+  /**
    * Unit for every speed readout: `'kph'` (the sim's own) or `'mph'`.
    *
    * App-wide rather than per widget. Three widgets show speed — both inputs
@@ -373,6 +378,12 @@ export interface TrackmapView {
 }
 const TRACKMAP_SECTORS = ['off', 'practice', 'always'] as const;
 
+/** @see Appearance.delta */
+export interface DeltaView {
+  /** The purple / green / yellow sector strip under the bar; on by default. */
+  sectors: 'on' | 'off';
+}
+
 /** @see Appearance.relative */
 export interface RelativeView {
   /** The outstanding-penalty badge, as the tower's {@link StandingsView.pen}. */
@@ -494,6 +505,7 @@ const appearance: Appearance = {
   },
   relative: { pen: 'on', ir: 'on', lic: 'on', flag: 'off', ve: 'on', gap: 'on', pit: 'on', num: 'on', alert: 'down' },
   trackmap: { sectors: 'practice' },
+  delta: { sectors: 'on' },
   speedUnit: 'kph',
   tempUnit: 'c',
   skin: null,
@@ -509,6 +521,7 @@ export function getAppearance(): Appearance {
     standings: { ...appearance.standings },
     relative: { ...appearance.relative },
     ...(appearance.trackmap ? { trackmap: { ...appearance.trackmap } } : {}),
+    ...(appearance.delta ? { delta: { ...appearance.delta } } : {}),
     ...(appearance.speedoClassic ? { speedoClassic: { ...appearance.speedoClassic } } : {}),
     ...(appearance.mfdScreens
       ? { mfdScreens: { ...appearance.mfdScreens, screens: [...appearance.mfdScreens.screens] } }
@@ -670,6 +683,12 @@ export function setAppearance(next: Partial<Appearance>): Appearance {
       sectors: (TRACKMAP_SECTORS as readonly unknown[]).includes(s)
         ? (s as TrackmapView['sectors'])
         : appearance.trackmap?.sectors ?? 'practice',
+    };
+  }
+  if (next?.delta && typeof next.delta === 'object') {
+    const s = (next.delta as { sectors?: unknown }).sectors;
+    appearance.delta = {
+      sectors: s === 'on' || s === 'off' ? s : appearance.delta?.sectors ?? 'on',
     };
   }
   // The same trap as every key above: a key not copied here is a key every OBS

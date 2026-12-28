@@ -127,7 +127,7 @@
       search, // #ov-search
       chips, // #ov-cats
       none, // #ov-none
-      rows, // { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow, speedoClassicRow, trackmapRow }
+      rows, // { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow, speedoClassicRow, trackmapRow, deltaRow }
       icon, // (name) => svg markup
       setObs, // async (id, on)
       setIngame, // async (id, on)
@@ -515,12 +515,15 @@
         secs.appendChild(s.d);
       }
       const mapView = !!(o.trackmapView && rows.trackmapRow);
-      if (o.view || o.relativeView || mapView) {
+      const deltaView = !!(o.deltaView && rows.deltaRow);
+      if (o.view || o.relativeView || mapView || deltaView) {
         const s = section('What to show', true);
         if (o.view) s.body.appendChild(rows.standingsRow(o));
         if (o.relativeView) s.body.appendChild(rows.relativeRow(o));
         // The track map's Sector lines choice (Off / Practice only / Always).
         if (mapView) s.body.appendChild(rows.trackmapRow(o));
+        // The Delta bar's sector colours (On / Off).
+        if (deltaView) s.body.appendChild(rows.deltaRow(o));
         secs.appendChild(s.d);
       }
       {

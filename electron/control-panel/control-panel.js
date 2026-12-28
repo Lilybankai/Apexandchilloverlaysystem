@@ -201,7 +201,7 @@
       search: $('#ov-search'),
       chips: $('#ov-cats'),
       none: $('#ov-none'),
-      rows: { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow, speedoClassicRow, trackmapRow },
+      rows: { opacityRow, textRow, designRow, standingsRow, relativeRow, mfdScreensRow, speedoClassicRow, trackmapRow, deltaRow },
       icon: (name) => (window.apexIcon ? window.apexIcon(name) : ''),
       setObs: (id, on) => toggleOverlay(id, on),
       setIngame: async (id, on) => {
@@ -1480,6 +1480,43 @@
   }
 
   /**
+   * The Delta bar's Sectors switch: the purple / green / yellow strip of
+   * sector colours under the bar, on (the default) or off. Persisted on
+   * `settings.delta`; an OBS source can pin it with `?sectors=on|off`.
+   */
+  function deltaRow(o) {
+    const CHOICES = [
+      ['on', 'On'],
+      ['off', 'Off'],
+    ];
+    const row = document.createElement('div');
+    row.className = 'ovcard__bg';
+    const label = document.createElement('span');
+    label.className = 'ovcard__bg-label';
+    label.textContent = 'SECTORS';
+    const select = document.createElement('select');
+    select.className = 'field__input field__input--inline';
+    select.id = `delta-sectors-${o.id}`;
+    for (const [value, text] of CHOICES) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = text;
+      select.appendChild(opt);
+    }
+    select.value = o.deltaView && o.deltaView.sectors === 'off' ? 'off' : 'on';
+    select.title =
+      'A strip under the bar with a block for each sector of your lap. Purple is the ' +
+      'fastest anyone in your class has done it, green is your own best, yellow is slower';
+    select.setAttribute('aria-label', `${o.label} sector colours`);
+    select.addEventListener('change', () => {
+      void window.apex.updateSettings({ delta: { sectors: select.value } });
+    });
+    row.appendChild(label);
+    row.appendChild(select);
+    return row;
+  }
+
+  /**
    * The track map's Sector lines choice: a hairline across the road at each
    * timing-sector line — off, in every session that is not a race (the
    * default), or always. Persisted on `settings.trackmap`; an OBS source can
@@ -2128,6 +2165,7 @@
     if (o.mfdScreens) li.appendChild(mfdScreensRow(o));
     if (o.speedoClassic) li.appendChild(speedoClassicRow(o));
     if (o.trackmapView) li.appendChild(trackmapRow(o));
+    if (o.deltaView) li.appendChild(deltaRow(o));
     li.appendChild(foot);
     li.appendChild(resetBtn);
     return li;

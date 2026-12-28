@@ -54,6 +54,7 @@ import { resolveTimeRemaining } from './sessionClock';
 import { buildRadar, type RadarCar } from './radar';
 import { TrackMapBuilder, trackKey as mapKeyOf } from './trackMap';
 import { SectorLineLearner } from './sectorLines';
+import { SectorStatusTracker } from './sectorStatus';
 import { FocusLapClock, roadClockGap } from './roadClockGap';
 import {
   TELEMETRY_SCHEMA_VERSION,
@@ -82,6 +83,7 @@ import {
   type TrackMapCar,
   type TrackMapState,
   type GhostState,
+  type LapSectorMarks,
 } from './types';
 import { decodeDamage, type RawRepairPayload } from './damage';
 import { bodyDamageFields, bodyDamageKey, bodyDamageMap, type CarBodyDamage } from './fieldDamage';
@@ -294,6 +296,17 @@ interface RestStanding {
    */
   lastSectorTime1?: number;
   lastSectorTime2?: number;
+  /**
+   * The same cumulative clocks for the lap in progress (`currentSectorTime1` is
+   * set at the S1 line, `currentSectorTime2` at S2) and for the car's best lap
+   * (`bestLapSectorTime1/2`). `-1` when withheld. Read for the Delta bar's
+   * sector colours (telemetry/sectorStatus.ts). (`bestSectorTime1/2` are not
+   * used: whether LMU counts a voided lap's sector there is unprobed.)
+   */
+  currentSectorTime1?: number;
+  currentSectorTime2?: number;
+  bestLapSectorTime1?: number;
+  bestLapSectorTime2?: number;
   timeBehindLeader: number;
   timeBehindNext: number;
   lapsBehindLeader: number;
@@ -836,6 +849,11 @@ export class LmuRestProvider implements TelemetryProvider {
   private readonly trackMap = new TrackMapBuilder();
   /** Where the sector lines are, bracketed from the field's crossings. */
   private readonly sectorLines = new SectorLineLearner();
+  /** Purple / green / yellow sectors for the Delta bar; see updateSectorMarks. */
+  private readonly sectorStatus = new SectorStatusTracker();
+  /** Our laps at the last frame, and a count of restarts (laps going backwards). */
+  private sectorLaps = -1;
+  private sectorEpoch = 0;
   /**
    * The focus car's own lap as time against position, for the relative's gap
    * to cars the sim is not timing (see roadClockGap.ts). Fed once a frame from
@@ -2457,6 +2475,11 @@ export class LmuRestProvider implements TelemetryProvider {
         player.lap.sector = m.sectorNum;
       }
     }
+    // Sector colours for the Delta bar: our own car, driven on this PC, only.
+    if (playerCar && !replay) {
+      const marks = this.updateSectorMarks(cars, playerCar, frameSessionKey, player.lap.current);
+      if (marks && focus && focus.slotID === playerCar.slotID) player.lap.sectorMarks = marks;
+    }
     // The driving aids as the car holds them, from shared memory (the driven car
     // only — every other record publishes zeros there). The class rides along so
     // the projection can veto controls this class has no cockpit adjustment for,
@@ -4022,6 +4045,64 @@ export class LmuRestProvider implements TelemetryProvider {
     );
   }
 
+  /**
+   * Feed the sector tracker one REST snapshot and return our lap's marks.
+   *
+   * The sim times every sector itself: `currentSectorTime1/2` are the clock at
+   * the S1 / S2 line on the lap in progress, and the lap just finished leaves
+   * its S3 as `lastLapTime − lastSectorTime2` on the poll the lap count goes up
+   * (those update together — lap-trace-capture probe, 2026-08-06). The purple
+   * reference is every car in our class: their last laps and best laps (both
+   * cumulative). A lap LMU voids reads `-1` and is skipped.
+   */
+  private updateSectorMarks(
+    cars: readonly RestStanding[],
+    me: RestStanding,
+    sessionKey: string,
+    lapClock: number,
+  ): LapSectorMarks | undefined {
+    const t = this.sectorStatus;
+    const laps = me.lapsCompleted | 0;
+    if (this.sectorLaps >= 0 && laps < this.sectorLaps) this.sectorEpoch++;
+    this.sectorLaps = laps;
+    t.session(`${sessionKey}#${this.sectorEpoch}`);
+    const n = (v: number | undefined): number => (typeof v === 'number' ? v : NaN);
+
+    const cls = normalizeClass(me.carClass);
+    for (const c of cars) {
+      // Our own times reach the reference through our own sectors (judged
+      // first): folding our lap in here would make every sector purple.
+      if (c.slotID === me.slotID || normalizeClass(c.carClass) !== cls) continue;
+      t.noteFieldCumulative(n(c.lastSectorTime1), n(c.lastSectorTime2), n(c.lastLapTime));
+      t.noteFieldCumulative(n(c.bestLapSectorTime1), n(c.bestLapSectorTime2), n(c.bestLapTime));
+    }
+    // Our best lap's splits bound our own bests — laps driven before Apex was
+    // opened count.
+    t.noteOwnBestCumulative(n(me.bestLapSectorTime1), n(me.bestLapSectorTime2), n(me.bestLapTime));
+
+    const sector = speedAndSectorOf(me).sector ?? 0; // 1..3, 0 unknown
+    if (isInPit(me)) t.pit(laps, sector - 1);
+    const clock = lapClock >= 0 ? lapClock : NaN;
+    // The lap just finished: its last sector (only a lap we saw being driven).
+    if (laps > 0 && t.knows(laps - 1)) {
+      const last = n(me.lastLapTime);
+      const l2 = n(me.lastSectorTime2);
+      t.completeOwn(laps - 1, 2, last > 0 && l2 > 0 && last > l2 ? last - l2 : NaN);
+    }
+    // The lap in progress. A boundary clock is believed only once the car is
+    // past that line, never ahead of the lap clock, and never equal to the
+    // last lap's (a value not yet reset at the line).
+    const c1 = n(me.currentSectorTime1);
+    const c2 = n(me.currentSectorTime2);
+    const fresh = (c: number, prevLap: number): boolean =>
+      c > 0 && c !== prevLap && (!isFinite(clock) || clock + 3 >= c);
+    if (sector >= 2 && fresh(c1, n(me.lastSectorTime1))) t.completeOwn(laps, 0, c1);
+    if (sector === 3 && fresh(c1, n(me.lastSectorTime1)) && fresh(c2, n(me.lastSectorTime2)) && c2 > c1) {
+      t.completeOwn(laps, 1, c2 - c1);
+    }
+    return t.snapshot(laps, sector - 1, 3, clock);
+  }
+
   private buildPlayer(
     focus: RestStanding | undefined,
     standings: StandingEntry[],
@@ -4034,7 +4115,7 @@ export class LmuRestProvider implements TelemetryProvider {
     atWheel: boolean,
     finish: { finished: boolean; position?: number; classPosition?: number },
     replay = false,
-  ) {
+  ): TelemetryFrame['player'] {
     const row = focus ? standings.find((s) => s.slotId === focus.slotID) : undefined;
     // Inputs, gear, RPM and speed come from the locally-driven car's shared
     // memory when available (real pedal trace); otherwise REST gives speed only.
