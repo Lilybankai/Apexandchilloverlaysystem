@@ -2640,6 +2640,9 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
 .ovg__none { margin: 4px 0; color: var(--text-2); font-size: 13.5px; text-align: center; }
 
 /* The all-in-one OBS page: a footnote under the grid. */
+/* The Training gallery's one tab-wide setting, under its widgets. */
+.tr-chase { margin-top: 6px; }
+
 .ovg__foot {
   display: flex;
   flex-wrap: wrap;
