@@ -54,6 +54,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { UNKNOWN_VALUE } from './types';
 import { trackKeyOf } from './paceDelta';
+import { repairMojibake } from './iracing/irText';
 
 /* -------------------------------------------------------------------------- */
 /*  Record shape                                                              */
@@ -937,6 +938,27 @@ export function appendLap(record: LapRecord, dir = lapDir()): void {
 }
 
 /**
+ * iRacing laps logged before 2026-12-28 carry track names read as cp1252 when
+ * the sim wrote UTF-8 ("Hockenheimring Baden-WÃ¼rttemberg"). Mended on read so
+ * Review, the boards and the uploads all see the real name; a mended lap and a
+ * new one group into the same session. ASCII costs one regex test.
+ */
+function mendIrText(rec: LapRecord): LapRecord {
+  const r = rec as LapRecord & Record<string, unknown>;
+  let out: (LapRecord & Record<string, unknown>) | null = null;
+  for (const k of ['track', 'simTrackName', 'car', 'carClass', 'trackConfig'] as const) {
+    const v = r[k];
+    if (typeof v !== 'string') continue;
+    const fixed = repairMojibake(v);
+    if (fixed !== v) {
+      if (!out) out = { ...r };
+      (out as Record<string, unknown>)[k] = fixed;
+    }
+  }
+  return out ?? rec;
+}
+
+/**
  * Read the laps for one UTC day.
  *
  * A malformed line is skipped rather than failing the day: the file is appended
@@ -956,7 +978,7 @@ export function readDay(day: string, dir = lapDir()): LapRecord[] {
     if (!line.trim()) continue;
     try {
       const rec = JSON.parse(line) as LapRecord;
-      if (rec && typeof rec.lapMs === 'number') out.push(rec);
+      if (rec && typeof rec.lapMs === 'number') out.push(rec.sim === 'iracing' ? mendIrText(rec) : rec);
     } catch {
       /* torn final line, or hand-edited */
     }

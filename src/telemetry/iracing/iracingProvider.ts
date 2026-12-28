@@ -555,6 +555,10 @@ export class IRacingProvider implements TelemetryProvider {
       const connected = f !== null && this.source.connected();
       if (!connected) {
         if (this.wasConnected) {
+          // The race copy is written at most every 15 s; the sim closing right
+          // after the flag (the usual exit) must not leave the last of it in
+          // memory until the app quits — the Discord upload reads the file.
+          void this.raceResults.flush();
           // iRacing exited / relaunched / left the session (the header can go to
           // all zeros with the mapping still open). A new run restarts the
           // revision counter and may move every offset, so everything derived

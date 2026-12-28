@@ -31,6 +31,7 @@
  * and typed locally for that reason.
  */
 
+import { decodeIrText } from './irText';
 import type { IrsdkSource } from './irsdk';
 
 /* -------------------------------------------------------------------------- */
@@ -164,23 +165,16 @@ export interface IrSessionInfo {
 /*  Decode + repair                                                           */
 /* -------------------------------------------------------------------------- */
 
-let decoder: { decode(b: Uint8Array): string } | null | undefined;
-
 /**
- * Decode the raw YAML bytes. The YAML says `ISO_8859_1`, but the bytes are
- * Windows-1252 in practice (pyirsdk decodes cp1252). The five bytes cp1252
- * leaves undefined become spaces, and control characters other than tab/CR/LF
- * are stripped, as pyirsdk does.
+ * Decode the raw YAML bytes. The YAML says `ISO_8859_1` and pyirsdk decodes
+ * cp1252, but current iRacing builds write UTF-8 track names: read as cp1252,
+ * Interlagos came out "AutÃ³dromo JosÃ© Carlos Pace" (2026-12-28). So UTF-8
+ * where the bytes are UTF-8, cp1252 where they are not (irText.ts). The five
+ * bytes cp1252 leaves undefined become spaces, and control characters other
+ * than tab/CR/LF are stripped, as pyirsdk does.
  */
 export function decodeSessionInfo(bytes: Uint8Array): string {
-  if (decoder === undefined) {
-    try {
-      decoder = new TextDecoder('windows-1252');
-    } catch {
-      decoder = null;
-    }
-  }
-  const text = decoder ? decoder.decode(bytes) : Buffer.from(bytes).toString('latin1');
+  const text = decodeIrText(bytes);
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\u0081\u008d\u008f\u0090\u009d]/g, ' ').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
 }
