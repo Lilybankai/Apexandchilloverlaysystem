@@ -128,7 +128,12 @@ export function raceTeleOf(f: IrsdkFrame, info: IrSessionInfo, frame: TelemetryF
     sessionState: n(f.num('SessionState'), 0),
     track: frame.session.track,
     ourIncidents: Number.isFinite(team) && team >= 0 ? team : mine,
-    replay: frame.session.replay === true || f.bool('IsReplayPlaying'),
+    // The provider's own replay test, NOT raw `IsReplayPlaying`: that is true
+    // all the while the driver is out of the car (iRacing shows the session
+    // off its replay tail), which in capture ir-cap4 was from 33 s after our
+    // flag onwards — so the rest of the field's finish and the official result
+    // (everyone's incidents) were never copied. Fixed 2026-12-28.
+    replay: frame.session.replay === true,
   };
 }
 
