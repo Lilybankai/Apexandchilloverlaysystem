@@ -428,18 +428,27 @@ const DAMAGE_WORSENED_STEP = 0.15;
 // iRacing's crash calls are the same story: the incident points settle a
 // couple of seconds after the hit and the meatball ~11 s after it, exactly
 // when the place lost has just taken the gate (2026-11-10 race capture).
+// The green flag too, at the start and the restart: once a race, worthless
+// four seconds late, and an iRacing formation lap is where the incident points
+// land — Carl's Red Bull Ring race (2026-12-28) went "Plus one, off track" 3 s
+// before the green, the gate shut, and the start call went stale unsaid.
 const GLOBAL_GATE_EXEMPT: ReadonlySet<EngineerTriggerKind> = new Set<EngineerTriggerKind>([
   'incident',
   'irIncident',
   'irRepair',
   'r3eIncident',
+  'raceStart',
+  'restart',
 ]);
 
 /**
  * A RaceRoom penalty skips the gate too: each one carries an instruction with a
  * clock on it (lift and give a second back, serve the drive-through), and in
  * the 2026-12-08 race the second slow-down landed 8 s after a contact call
- * and was dropped stale behind it. LMU and iRacing penalties are unchanged.
+ * and was dropped stale behind it. iRacing's stewards the same (2026-12-28,
+ * Carl's Red Bull Ring race): an off-track incident call took the gate and the
+ * black-and-white warning 3 s later went stale unsaid — on iRacing the warning
+ * all but always follows an incident call. LMU penalties are unchanged.
  */
 /**
  * The lap's traffic forecast ("Two Hypercars will come through this lap") must
@@ -454,7 +463,7 @@ const NOT_GATED_BY_FORECAST: ReadonlySet<EngineerTriggerKind> = new Set<Engineer
 ]);
 
 function gateExempt(t: EngineerTrigger): boolean {
-  return GLOBAL_GATE_EXEMPT.has(t.kind) || (t.kind === 'penalty' && t.facts.sim === 'r3e');
+  return GLOBAL_GATE_EXEMPT.has(t.kind) || (t.kind === 'penalty' && (t.facts.sim === 'r3e' || t.facts.sim === 'iracing'));
 }
 
 /** The whole car's damage as one number: aero plus the four corners. */
@@ -597,13 +606,22 @@ export interface TriggerStats {
  * cannot stay the same across a session boundary in practice, and none of them
  * flickers within one. Deliberately not the lap or the clock — both move
  * constantly, and a key that changes mid-session would reset the detector every
- * tick and therefore never fire anything.
+ * tick and therefore never fire anything. On iRacing the car count DOES move
+ * within a session, so the sim's own session id stands in for it.
  */
 /** The session key held while frames come from a replay; no live key can equal it. */
 const REPLAY_SESSION_KEY = '\u0000replay';
 
 export function sessionKeyOf(frame: TelemetryFrame): string {
-  return `${frame.source}|${frame.session.track}|${frame.session.type}|${frame.session.numCars}`;
+  const s = frame.session;
+  // iRacing names its sessions (`ir-<SubSessionID>-<SessionNum>`), and its car
+  // count is NOT steady within one: the entry list grows every time a driver
+  // joins an open practice (iracing-cap1: 29 → 38 in eight minutes; Carl's
+  // Red Bull Ring practice 2026-12-28: 44 → 52, eleven "new sessions" in six
+  // minutes). Each of those wiped the engineer's memory, its pending calls and
+  // the radio's held line. The sim's own id is the session; LMU keeps the count.
+  if (frame.source === 'iracing' && s.sessionId) return `${frame.source}|${s.track}|${s.type}|${s.sessionId}`;
+  return `${frame.source}|${s.track}|${s.type}|${s.numCars}`;
 }
 
 /* -------------------------------------------------------------------------- */
