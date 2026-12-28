@@ -164,6 +164,14 @@ function parseBlocks(lines) {
       continue;
     }
 
+    // A sims marker (SIM_MARK below) is its own block, never part of the
+    // paragraph above it, so tagSims can find it and take it out.
+    if (SIM_MARK.test(trimmed)) {
+      flushParagraph();
+      blocks.push({ type: 'para', spans: [{ t: 'text', s: trimmed }] });
+      continue;
+    }
+
     if (/^#{3,6}\s+/.test(trimmed)) {
       flushParagraph();
       blocks.push({ type: 'heading', text: trimmed.replace(/^#{3,6}\s+/, '') });
@@ -241,7 +249,7 @@ function parseChangelog(text) {
       // metadata about the entry, and a renderer that met it as a block would
       // have to know to drop it.
       current.internal = buffer.some((l) => INTERNAL_MARK.test(l.trim()));
-      current.blocks = parseBlocks(buffer.filter((l) => !INTERNAL_MARK.test(l.trim())));
+      current.blocks = tagSims(parseBlocks(buffer.filter((l) => !INTERNAL_MARK.test(l.trim()))));
       entries.push(current);
     }
     buffer = [];
@@ -258,6 +266,108 @@ function parseChangelog(text) {
   }
   flush();
   return entries;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Which sim a change is for                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The notes cover three sims now, and a driver who only races Le Mans Ultimate
+ * should not have to read past a run of iRacing changes to find theirs (a
+ * tester, 2026-12-28: "people only using LMU not having to look through
+ * iRacing ones"). So each top-level bullet may carry `sims`: the sims it is
+ * about. The What's New sheet folds away bullets for other sims behind a
+ * "Show" line, and the launch popup does not open at all for an update that
+ * has nothing for the sim being driven.
+ *
+ * Two ways a bullet gets `sims`:
+ *
+ *   1. A marker line inside the bullet — the explicit, authoritative way:
+ *
+ *        - **The iRacing Pit panel …** text …
+ *          <!-- sims: iracing -->
+ *
+ *      Any of lmu / iracing / r3e, space- or comma-separated; `all` marks a
+ *      bullet as for everyone, whatever its title says.
+ *
+ *   2. Otherwise, its bold title names exactly one sim ("**Damage on
+ *      iRacing.**", "**Buttons for the iRacing pit menu.**"). The title, not
+ *      the body: an iRacing note often says how it compares with LMU ("the
+ *      buttons you bind for Le Mans Ultimate now work the iRacing Pit panel
+ *      too") and is still an iRacing note. A title naming two sims, or listing
+ *      several things ("Radar zoom, MFD auto-fade, iRacing pit commands and the
+ *      sponsor strip"), is not read as one sim's. Anything unsure is left for
+ *      everyone: a note shown to a driver it does not concern costs one line
+ *      of reading, a note hidden from the driver it does concern costs them
+ *      the change — and a hidden one is still one click away.
+ */
+const SIM_MARK = /^<!--\s*sims?\s*:\s*([a-z0-9 ,]+?)\s*-->$/i;
+const SIM_KEYS = ['lmu', 'iracing', 'r3e'];
+const SIM_NAMES = {
+  lmu: /Le Mans Ultimate|\bLMU\b/,
+  iracing: /\biRacing\b/,
+  r3e: /\bRaceRoom\b|\bR3E\b/,
+};
+
+/** The sims a piece of text names, in SIM_KEYS order. */
+function simsNamed(text) {
+  return SIM_KEYS.filter((k) => SIM_NAMES[k].test(text));
+}
+
+/** A para block that is nothing but a sims marker → its list ('all' → []), else null. */
+function markerOf(block) {
+  if (!block || block.type !== 'para') return null;
+  const m = SIM_MARK.exec(block.spans.map((sp) => sp.s).join('').trim());
+  if (!m) return null;
+  const words = m[1].toLowerCase().split(/[\s,]+/).filter(Boolean);
+  if (words.includes('all')) return [];
+  return SIM_KEYS.filter((k) => words.includes(k));
+}
+
+/**
+ * Put `sims` on each top-level bullet that is for particular sims (see
+ * above), consuming any marker line. Blocks are returned, the array rebuilt.
+ */
+function tagSims(blocks) {
+  return (blocks || []).map((b) => {
+    if (b.type !== 'item') return b;
+    let explicit = null;
+    const body = b.body.filter((x) => {
+      const m = markerOf(x);
+      if (m === null) return true;
+      explicit = m;
+      return false;
+    });
+    const item = { ...b, body };
+    if (explicit !== null) {
+      if (explicit.length) item.sims = explicit;
+      return item;
+    }
+    const first = body[0];
+    const title = first && first.type === 'para' ? first.spans.find((sp) => sp.t === 'b') : null;
+    if (!title) return item;
+    const inTitle = simsNamed(title.s);
+    if (inTitle.length !== 1 || /,.*\band\b/.test(title.s)) return item;
+    item.sims = inTitle;
+    return item;
+  });
+}
+
+/** Whether a bullet is shown to a driver in `sim` (untagged = everyone's). */
+function itemIsFor(item, sim) {
+  return !item || !Array.isArray(item.sims) || !item.sims.length || item.sims.includes(sim);
+}
+
+/**
+ * Whether a release says anything to a driver in `sim`: a bullet for them or
+ * for everyone, or prose that is not a bullet at all (an intro paragraph).
+ */
+function entryHasNewsFor(entry, sim) {
+  const blocks = (entry && entry.blocks) || [];
+  const items = blocks.filter((b) => b.type === 'item');
+  if (!items.length) return blocks.some((b) => b.type === 'para');
+  return items.some((b) => itemIsFor(b, sim)) || blocks.some((b) => b.type === 'para');
 }
 
 /** The entry for one exact version, or null. */
@@ -330,9 +440,12 @@ function reset() {
 module.exports = {
   compareVersions,
   entriesSince,
+  entryHasNewsFor,
+  itemIsFor,
   findEntry,
   loadEntries,
   parseChangelog,
   parseInline,
   reset,
+  tagSims,
 };

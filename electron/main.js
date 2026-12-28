@@ -8321,7 +8321,12 @@ function setupChangelogIpc() {
     //
     // Filtered AFTER entriesSince rather than inside it, so the parser stays a
     // plain reader of the file. See INTERNAL_MARK in electron/changelog.js.
-    const missed = changelog.entriesSince(entries(), seen, current).filter((e) => !e.internal);
+    // And a release with nothing for the sim being driven (every bullet tagged
+    // for another sim, see SIM_MARK in changelog.js) does not open the popup by
+    // itself; it is still in the footer's history, folded.
+    const missed = changelog
+      .entriesSince(entries(), seen, current)
+      .filter((e) => !e.internal && changelog.entryHasNewsFor(e, getActiveSim()));
     // An update whose notes we cannot read (older CHANGELOG, hand-edited file),
     // or one that was internal-only, shows nothing rather than an empty box;
     // the version is recorded anyway so it does not ask again on every launch.

@@ -2226,6 +2226,24 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
   color: var(--text-2);
 }
 
+/* Bullets for another sim, folded (control-panel.js foldOtherSims). */
+.release__fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 4px;
+  padding: 5px 10px;
+  border: 1px dashed var(--line-2);
+  border-radius: 999px;
+  background: none;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.release__fold:hover { color: var(--text); border-color: var(--cyan); }
+.release__fold:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
 .release__empty {
   margin: 22px 0;
   font-size: 13px;

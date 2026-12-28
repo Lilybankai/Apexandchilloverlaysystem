@@ -9630,7 +9630,65 @@
     wrap.appendChild(head);
 
     appendBlocks(wrap, entry.blocks);
+    foldOtherSims(wrap, entry.blocks);
     parent.appendChild(wrap);
+  }
+
+  /**
+   * Bullets for another sim, folded behind one "Show" line per release. The
+   * parser tags them (`sims` on a top-level bullet, electron/changelog.js
+   * SIM_MARK); untagged bullets are everyone's and always shown. A section
+   * heading left with nothing visible under it folds with them, so an LMU
+   * driver does not meet a bare "Fixed" over three hidden iRacing fixes.
+   */
+  function foldOtherSims(wrap, blocks) {
+    const sim = document.documentElement.dataset.sim || 'lmu';
+    const els = Array.from(wrap.children).filter((el) => el.tagName !== 'HEADER');
+    const folded = [];
+    const others = new Set();
+    let heading = null;
+    let headingShown = false;
+    const closeHeading = () => {
+      if (heading && !headingShown) folded.push(heading);
+    };
+    (blocks || []).forEach((block, i) => {
+      const el = els[i];
+      if (!el) return;
+      if (block.type === 'heading') {
+        closeHeading();
+        heading = el;
+        headingShown = false;
+        return;
+      }
+      const forOther =
+        block.type === 'item' && Array.isArray(block.sims) && block.sims.length && !block.sims.includes(sim);
+      if (forOther) {
+        el.dataset.sims = block.sims.join(' ');
+        folded.push(el);
+        for (const s of block.sims) others.add(s);
+      } else {
+        headingShown = true;
+      }
+    });
+    closeHeading();
+    const count = folded.filter((el) => el.classList.contains('release__item')).length;
+    if (!count) return;
+    for (const el of folded) el.hidden = true;
+    const label = (s) => (window.APEX_SIMS ? window.APEX_SIMS.label(s) : s);
+    const names = Array.from(others).map(label).join(' and ');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'release__fold';
+    const showText = `Show ${count} ${count === 1 ? 'change' : 'changes'} for ${names}`;
+    btn.textContent = showText;
+    btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(open));
+      for (const el of folded) el.hidden = !open;
+      btn.textContent = open ? `Hide the changes for ${names}` : showText;
+    });
+    wrap.appendChild(btn);
   }
 
   /**
