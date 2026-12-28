@@ -1273,30 +1273,49 @@ console.log('\niRacing — iRating, its projected change, the licence chip');
     chipOf(1).textContent);
   check('no change reads "–" (unchanged), muted',
     chipOf(2).textContent === '\u2013' && chipOf(2).getAttribute('data-state') === 'flat', chipOf(2).textContent);
-  // The value half is coloured by the rating, darker (and white-inked) up the field.
+  // The value half is coloured by the rating (the owner's iRating scale).
   const vals = ir.withClass('standings__irval');
   const toneOf = (c) => c.style.getPropertyValue('--ir-tone');
-  const lumOf = (c) => toneOf(c).match(/\d+/g).reduce((a, x) => a + Number(x), 0);
-  const ranked = irField(true).map((e, i) => ({ e, c: vals[i] })).filter((x) => x.e.iRating > 0)
-    .sort((a, b) => a.e.iRating - b.e.iRating);
+  const ranked = irField(true).map((e, i) => ({ e, c: vals[i] })).filter((x) => x.e.iRating > 0);
   check('every rated pill carries a colour', ranked.every((x) => x.c.getAttribute('data-tone') === 'on' && toneOf(x.c)));
   {
-    // One colour per 100, matching the figure: every "1.2k" alike, "1.3k" the
-    // next step (owner, 2026-12-22).
+    // The owner's iRating colour scale (2026-12-28): 200-wide bands, chosen
+    // from the figure the chip writes, so a figure is always one colour —
+    // every "1.2k" alike (owner, 2026-12-22) — and "1.2k"/"1.3k" share the
+    // 1200–1399 band.
     const tm = mount();
-    const f = irField(true).slice(0, 4).map((e, i) => ({ ...e, iRating: [1160, 1240, 1260, 1349][i] }));
+    const rs = [1160, 1240, 1260, 1349, 1100, 1450];
+    const f = irField(true).slice(0, rs.length).map((e, i) => ({ ...e, iRating: rs[i] }));
     tm.update(f, { source: 'iracing' });
     const tv = tm.withClass('standings__irval');
     const tt = tv.map((c) => c.textContent + '=' + c.style.getPropertyValue('--ir-tone'));
     check('two ratings that both read "1.2k" are one colour',
       tv[0].textContent === '1.2k' && tv[1].textContent === '1.2k' && toneOf(tv[0]) === toneOf(tv[1]), tt.join(' '));
-    check('…"1.3k" is a different colour from "1.2k"',
-      tv[2].textContent === '1.3k' && toneOf(tv[2]) !== toneOf(tv[1]), tt.join(' '));
-    check('…and every "1.3k" matches', tv[3].textContent === '1.3k' && toneOf(tv[3]) === toneOf(tv[2]), tt.join(' '));
+    check('…"1.3k" is the same 1200–1399 band (lime)',
+      tv[2].textContent === '1.3k' && toneOf(tv[2]) === toneOf(tv[1]) && toneOf(tv[3]) === toneOf(tv[1]) &&
+        toneOf(tv[1]) === '#b8f000', tt.join(' '));
+    check('…"1.1k" is the band below (amber), "1.5k" the band above (cyan)',
+      toneOf(tv[4]) === '#ffc800' && tv[5].textContent === '1.5k' && toneOf(tv[5]) === '#00e5f5', tt.join(' '));
   }
-  check('…a stronger rating is a deeper colour',
-    lumOf(ranked[ranked.length - 1].c) < lumOf(ranked[0].c),
-    toneOf(ranked[0].c) + ' → ' + toneOf(ranked[ranked.length - 1].c));
+  {
+    // One rating from each band, and dark ink on the light chips only.
+    const scale = [
+      [850, '#ff7f00', 'dark'], [960, '#ff7f00', 'dark'], [1050, '#ffc800', 'dark'], [1300, '#b8f000', 'dark'],
+      [1500, '#00e5f5', 'dark'], [1700, '#18b4f5', 'dark'], [1900, '#1a6ff0', 'white'], [2100, '#2a4cf0', 'white'],
+      [2300, '#5a3cf0', 'white'], [2500, '#8a3cf0', 'white'], [2700, '#b03cf0', 'white'], [2900, '#e03cd8', 'white'],
+      [3100, '#f0309a', 'white'], [3300, '#f0204a', 'white'], [3500, '#e81820', 'white'], [3600, '#c0101a', 'white'],
+      [5200, '#c0101a', 'white'],
+    ];
+    const bad = [];
+    for (const [r, bg, ink] of scale) {
+      const tm = mount();
+      tm.update(irField(true).slice(0, 2).map((e, i) => ({ ...e, iRating: i === 0 ? r : 1500 })), { source: 'iracing' });
+      const c = tm.withClass('standings__irval')[0];
+      const gotInk = c.style.getPropertyValue('--ir-ink') === '#ffffff' ? 'white' : 'dark';
+      if (toneOf(c) !== bg || gotInk !== ink) bad.push(`${r}: ${toneOf(c)}/${gotInk}`);
+    }
+    check('each band of the scale is its colour, dark ink below 1800 and white above', bad.length === 0, bad.join(' '));
+  }
   check('every row shows its licence', licShown(ir).length === 12 && licShown(ir)[0] === '1.41 B', licShown(ir)[0]);
 
   // Strength of field in the header, iRacing's formula: equal ratings give

@@ -574,8 +574,9 @@
   line-height: 1;
   text-shadow: none;
 }
-/* The rating's own colour: a sequential ramp from soft grey through blue to
-   violet, ink flipping to white on the darker fills. */
+/* The rating's own colour: the owner's iRating scale, 200-wide bands from
+   orange through lime, cyan, blue, violet and pink to dark red (standings.js
+   IR_TONES), dark ink on the light chips and white on the rest. */
 [data-irpill="on"] .standings__irval[data-tone="on"] {
   background: var(--ir-tone);
   color: var(--ir-ink);

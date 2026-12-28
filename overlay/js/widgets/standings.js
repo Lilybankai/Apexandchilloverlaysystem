@@ -1632,39 +1632,47 @@
   }
 
   /**
-   * The value half's colour for an iRating: a sequential ramp, soft grey
-   * for a new driver through blue to violet at the top of the field. One hue
-   * family on purpose, so it never reads as a licence colour two cells left.
-   * Ink flips to white once the fill is dark enough to need it.
+   * The value half's colour for an iRating: the owner's iRating colour scale
+   * (2026-12-28 reference image), fifteen 200-wide bands from orange under
+   * 1000 through amber, lime, cyan and the blues to violet, purple, the pinks
+   * and red, dark red from 3600 up. Each entry is the band's floor.
    *
-   * Stepped in 100s, the same rounding the chip's figure uses (irShort):
-   * every "1.2k" is one colour and "1.3k" the next shade up (owner,
-   * 2026-12-22), never two shades of the same number.
+   * The band is chosen from the rating as the chip WRITES it (rounded to the
+   * 100, irShort), so a figure is always one colour (owner, 2026-12-22): every
+   * "1.2k" is lime, never lime for 1240 and amber for 1160. On the figures the
+   * bands read 1.0k–1.1k amber, 1.2k–1.3k lime, 1.4k–1.5k cyan, and so on.
+   *
+   * Ink: near-black on the five light chips (orange to light blue — 7:1 and
+   * better), white from 1800 up. Set per band rather than by a luminance
+   * cut-off, which flipped the pinks back to black between two whites; every
+   * white band clears 3.6:1, enough for the chip's bold figure.
    */
+  var IR_DARK_INK = "#141821";
   var IR_TONES = [
-    [0, [176, 184, 197]],
-    [1500, [146, 192, 242]],
-    [2500, [104, 162, 250]],
-    [3500, [74, 125, 255]],
-    [5000, [122, 77, 255]],
-    [7000, [192, 60, 240]],
+    [0, "#ff7f00", IR_DARK_INK],
+    [1000, "#ffc800", IR_DARK_INK],
+    [1200, "#b8f000", IR_DARK_INK],
+    [1400, "#00e5f5", IR_DARK_INK],
+    [1600, "#18b4f5", IR_DARK_INK],
+    [1800, "#1a6ff0", "#ffffff"],
+    [2000, "#2a4cf0", "#ffffff"],
+    [2200, "#5a3cf0", "#ffffff"],
+    [2400, "#8a3cf0", "#ffffff"],
+    [2600, "#b03cf0", "#ffffff"],
+    [2800, "#e03cd8", "#ffffff"],
+    [3000, "#f0309a", "#ffffff"],
+    [3200, "#f0204a", "#ffffff"],
+    [3400, "#e81820", "#ffffff"],
+    [3600, "#c0101a", "#ffffff"],
   ];
   function irTone(ir) {
-    var v = Math.round(ir / 100) * 100;
-    var lo = IR_TONES[0];
-    var hi = IR_TONES[IR_TONES.length - 1];
-    for (var i = 1; i < IR_TONES.length; i++) {
-      if (v <= IR_TONES[i][0]) { lo = IR_TONES[i - 1]; hi = IR_TONES[i]; break; }
+    // Under 1000 the chip writes the whole figure ("960"), so that is banded.
+    var v = ir >= 1000 ? Math.round(ir / 100) * 100 : ir;
+    var band = IR_TONES[0];
+    for (var i = 0; i < IR_TONES.length; i++) {
+      if (v >= IR_TONES[i][0]) band = IR_TONES[i];
     }
-    var t = hi[0] === lo[0] ? 1 : Math.max(0, Math.min(1, (v - lo[0]) / (hi[0] - lo[0])));
-    var c = [0, 1, 2].map(function (k) { return Math.round(lo[1][k] + (hi[1][k] - lo[1][k]) * t); });
-    // Relative luminance (sRGB), for the ink.
-    var lum = c.map(function (x) {
-      x /= 255;
-      return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
-    });
-    var L = 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2];
-    return { bg: "rgb(" + c.join(",") + ")", ink: L > 0.36 ? "#141821" : "#ffffff" };
+    return { bg: band[1], ink: band[2] };
   }
 
   /** Show or hide the header's SOF; `sof` null hides it. */
