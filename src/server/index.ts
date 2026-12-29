@@ -43,6 +43,8 @@ import { handleIrPitCommand, stampIrPit } from './irPitControl';
 import { setIrPitPanelMode, stampIrPitCursor } from './irPitCursor';
 // The iRacing pit-commands switch (default OFF), set by the desktop app.
 export { setIracingPitCommands } from './irPitControl';
+// The "Every tyre on its own row" switch for the pit-menu cursor (default off).
+export { setIrPitPerTyreRows } from './irPitCursor';
 import { handleSetupCommand } from './setupRoutes';
 import { SetupController } from '../telemetry/setupControl';
 import { setAidRows, setRaceControlRows } from './pitCursor';

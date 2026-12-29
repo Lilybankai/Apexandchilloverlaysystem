@@ -1215,13 +1215,19 @@ export interface PitServiceState {
   };
   /**
    * iRacing: where the bindable pit-menu buttons (▲ ▼ + −) are aimed
-   * (server/irPitCursor.ts). `row` is the row's id (`fuel`, `lf` = that tyre's
-   * change, `lf.p` = its pressure, …); `reveal` holds the panel up after a
+   * (server/irPitCursor.ts). `row` is the row's id (`fuel`, `tyres`, `pressure`, …;
+   * with per-tyre rows `lf` = that tyre's change, `lf.p` = its pressure); `reveal` holds the panel up after a
    * press while it would otherwise be hidden; `rejected` is set for a few
    * seconds when the sim's read-back did not move after a press. Stamped by
    * the server, not the provider.
    */
   bindCursor?: { row: string; reveal: boolean; rejected?: boolean };
+  /**
+   * iRacing: the "Every tyre on its own row" setting — `true` draws a row per
+   * tyre (change + pressure) and CLEAR ALL; otherwise one TYRES and one
+   * PRESSURE row (server/irPitCursor.ts). Stamped by the server.
+   */
+  perTyreRows?: boolean;
   /** `PlayerCarPitSvStatus`, named. */
   status:
     | 'none'

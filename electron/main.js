@@ -864,6 +864,11 @@ function defaultSettings() {
     // bindings send iRacing's own pit commands (server/irPitControl.ts). OFF by
     // default — a command sent at the wrong moment costs a real pit stop.
     iracingPitCommands: false,
+    // "Every tyre on its own row" on the iRacing Pit widget: the pit-menu
+    // buttons walk a change row and a pressure row per tyre plus CLEAR ALL,
+    // instead of one TYRES and one PRESSURE row. Off by default (2026-12-29:
+    // fifteen rows were finicky, and CLEAR ALL got hit by accident).
+    iracingPitPerTyre: false,
     // Radar car-icon size, 30..150 (percent). This is the radar's ZOOM: it sets
     // the display range (100% = the classic 18 m, 50% = 36 m and therefore
     // half-size cars), because the icons are drawn at the cars' real footprint
@@ -1334,6 +1339,7 @@ function loadSettings() {
     changeGlow:
       typeof stored.changeGlow === 'boolean' ? stored.changeGlow : defaults.changeGlow,
     iracingPitCommands: stored.iracingPitCommands === true,
+    iracingPitPerTyre: stored.iracingPitPerTyre === true,
     audioCues: typeof stored.audioCues === 'boolean' ? stored.audioCues : defaults.audioCues,
     audioVolume: clamp(stored.audioVolume, 0, 100, defaults.audioVolume),
     actionBindings: normalizeBindings(stored, defaults),
@@ -1799,6 +1805,15 @@ function applyIracingPitCommands(settings) {
     }
   } catch {
     /* a missing switch leaves commands off, which is the safe side */
+  }
+  try {
+    // The pit-menu buttons' row layout: one TYRES + one PRESSURE row, or
+    // every tyre on its own row (server/irPitCursor.ts).
+    if (serverModule && typeof serverModule.setIrPitPerTyreRows === 'function') {
+      serverModule.setIrPitPerTyreRows(settings.iracingPitPerTyre === true);
+    }
+  } catch {
+    /* the default seven rows */
   }
 }
 
@@ -5404,6 +5419,9 @@ function registerIpc() {
       if (typeof partial.iracingPitCommands === 'boolean') {
         next.iracingPitCommands = partial.iracingPitCommands;
       }
+      if (typeof partial.iracingPitPerTyre === 'boolean') {
+        next.iracingPitPerTyre = partial.iracingPitPerTyre;
+      }
       // Per-widget background overrides, merged key by key so a card can send
       // just its own widget. `null` is the documented "hand this one back to the
       // global slider" value — an override has to be removable, and a merge
@@ -5527,7 +5545,12 @@ function registerIpc() {
     // The relay source picker acts at once: Off stops the overlay read, a pin
     // re-words the status line before the next frame.
     if (next.relaySource !== current.relaySource) teamCloud.relaySourceChanged();
-    if (next.iracingPitCommands !== current.iracingPitCommands) applyIracingPitCommands(next);
+    if (
+      next.iracingPitCommands !== current.iracingPitCommands ||
+      next.iracingPitPerTyre !== current.iracingPitPerTyre
+    ) {
+      applyIracingPitCommands(next);
+    }
 
     // Look-and-feel only: applied live to the server and the in-game layer, so
     // these are deliberately NOT part of the restart check below.

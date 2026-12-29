@@ -5,6 +5,27 @@
      app until it is renamed.
 -->
 
+## Unreleased
+
+### Changed
+
+- **Fewer rows on the iRacing pit buttons.** Seven rows instead of fifteen,
+  in the same order as iRacing's own pit box: fuel, add to finish, fast
+  repair, then tyres, pressure and compound, then tear-off. Tyres are one row
+  now: + and − step through none, all four, fronts, rears, lefts and rights.
+  Pressure is one row that moves all four tyres together. **Clear all** is
+  gone from the list, because it was too easy to hit by accident. To get a
+  row for each tyre and Clear all back, turn on **Every tyre on its own row**
+  on the iRacing Pit card.
+  <!-- sims: iracing -->
+- **The iRacing pit buttons count every press.** Pressing + or − at a steady
+  pace no longer loses a step while iRacing catches up, and + then − in quick
+  succession on fast repair or tear-off ends on the last press. If iRacing is
+  set to show gallons, fuel moves half a gallon at a time and the panel shows
+  gallons and psi. With no fast repairs left, the row says **None left**
+  instead of sending a request iRacing would ignore.
+  <!-- sims: iracing -->
+
 ## 1.3.38-beta.1 — 2026-12-29
 
 Everything in 1.3.37-beta.1, plus a calmer, tidier look across the app, no class squares in the standings, and incident points in the iRacing standings.

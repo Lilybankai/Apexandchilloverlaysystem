@@ -107,6 +107,7 @@
   const glowToggle = $('#glow-toggle');
   const mfdFadeToggle = $('#mfd-fade-toggle');
   const irPitToggle = $('#irpit-commands-toggle');
+  const irPitPerTyreToggle = $('#irpit-pertyre-toggle');
   const startupToggle = $('#startup-toggle');
   const webRelayToggle = $('#webrelay-toggle');
   const companionToggle = $('#companion-toggle');
@@ -726,6 +727,7 @@
     // Ships OFF, so plain truthiness rather than the !== false idiom.
     mfdFadeToggle.checked = !!settings.mfdAutoFade;
     if (irPitToggle) irPitToggle.checked = settings.iracingPitCommands === true;
+    if (irPitPerTyreToggle) irPitPerTyreToggle.checked = settings.iracingPitPerTyre === true;
     if (startupToggle) startupToggle.checked = !!settings.launchOnStartup;
     // Ships ON, so the !== false idiom: an old config with no key means on.
     if (webRelayToggle) webRelayToggle.checked = settings.webRelay !== false;
@@ -4207,6 +4209,11 @@
   if (irPitToggle) {
     irPitToggle.addEventListener('change', async () => {
       await window.apex.updateSettings({ iracingPitCommands: irPitToggle.checked });
+    });
+  }
+  if (irPitPerTyreToggle) {
+    irPitPerTyreToggle.addEventListener('change', async () => {
+      await window.apex.updateSettings({ iracingPitPerTyre: irPitPerTyreToggle.checked });
     });
   }
   mfdFadeToggle.addEventListener('change', async () => {

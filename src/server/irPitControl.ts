@@ -60,10 +60,21 @@ export type PitIntent =
   | { kind: 'pressure'; corner: Corner | 'all'; deltaKpa: number }
   /** An absolute cold pressure for one corner (the pit-menu cursor's ±). */
   | { kind: 'pressureSet'; corner: Corner; kpa: number }
+  /**
+   * Absolute cold pressures for all four corners at once, LF RF LR RR (the
+   * pit-menu cursor's one PRESSURE row). A corner given as 0 or less is left
+   * alone (a pressure the sim does not publish).
+   */
+  | { kind: 'pressuresSet'; kpa: number[] }
   /** The next (+1) or previous (−1) tyre compound the car has, wrapping. */
   | { kind: 'compound'; delta: number }
-  | { kind: 'fastRepair'; on?: boolean }
-  | { kind: 'tearoff'; on?: boolean };
+  /**
+   * `force` sends the command even when the read-back already shows `on`: the
+   * pit-menu cursor uses it to undo a press the sim has not answered yet (+
+   * then − inside one read-back), which the read-back alone would call a no-op.
+   */
+  | { kind: 'fastRepair'; on?: boolean; force?: boolean }
+  | { kind: 'tearoff'; on?: boolean; force?: boolean };
 
 /** One planned message. */
 export interface PitStep {
@@ -143,6 +154,16 @@ export function planPitIntent(intent: PitIntent, ctx: PlanContext): PitStep[] {
       if (!known(intent.kpa) || intent.kpa <= 0) throw new Error('no pressure to set');
       return [{ cmd: CORNER_CMD[intent.corner], param: Math.max(1, Math.round(intent.kpa)) }];
     }
+    case 'pressuresSet': {
+      const kpa = Array.isArray(intent.kpa) ? intent.kpa : [];
+      const out: PitStep[] = [];
+      CORNERS.forEach((c, i) => {
+        const v = kpa[i];
+        if (known(v) && v > 0) out.push({ cmd: CORNER_CMD[c], param: Math.max(1, Math.round(v)) });
+      });
+      if (!out.length) throw new Error('no pressure to set');
+      return out;
+    }
     case 'compound': {
       // Indexed by TireIndex; a hole in the list is '' and is not a choice.
       const list = s.compounds ?? [];
@@ -159,12 +180,12 @@ export function planPitIntent(intent: PitIntent, ctx: PlanContext): PitStep[] {
     case 'fastRepair': {
       const now = isOn(s, 'fastRepair');
       const on = intent.on ?? !now;
-      return on === now ? [] : [{ cmd: on ? IR_PIT.FR : IR_PIT.ClearFR, param: 0 }];
+      return on === now && !(intent.force && intent.on !== undefined) ? [] : [{ cmd: on ? IR_PIT.FR : IR_PIT.ClearFR, param: 0 }];
     }
     case 'tearoff': {
       const now = isOn(s, 'tearoff');
       const on = intent.on ?? !now;
-      return on === now ? [] : [{ cmd: on ? IR_PIT.WS : IR_PIT.ClearWS, param: 0 }];
+      return on === now && !(intent.force && intent.on !== undefined) ? [] : [{ cmd: on ? IR_PIT.WS : IR_PIT.ClearWS, param: 0 }];
     }
     default:
       throw new Error('unknown pit intent');
