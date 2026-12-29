@@ -5,7 +5,9 @@
      app until it is renamed.
 -->
 
-## Unreleased
+## 1.3.38-beta.1 — 2026-12-29
+
+Everything in 1.3.37-beta.1, plus a calmer, tidier look across the app, no class squares in the standings, and incident points in the iRacing standings.
 
 ### Added
 
