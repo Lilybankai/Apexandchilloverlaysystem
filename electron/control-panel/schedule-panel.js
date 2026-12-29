@@ -31,6 +31,18 @@ window.apexSchedule = (function () {
     const remind = $('.sk-remind');
     if (remind) remind.hidden = true;
   }
+  /* The reminder channels sit in a small menu behind one bell. A <details>
+     opens and shuts by itself; it only needs telling to shut when the driver
+     clicks elsewhere or presses Escape, as any menu does. */
+  document.addEventListener('click', (ev) => {
+    const open = $('.sk-remind[open]');
+    if (open && !open.contains(ev.target)) open.open = false;
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    const open = $('.sk-remind[open]');
+    if (open) open.open = false;
+  });
 
   // --- Schedule (SimGrid championships) ------------------------------------
   /*
@@ -115,10 +127,10 @@ window.apexSchedule = (function () {
     return 'Upcoming';
   }
 
+  /* Only the round that is next gets a colour; the rest are muted. */
   function skStatusTone(status) {
     if (status === 'next') return 'cyan';
-    if (status === 'done') return 'muted';
-    return 'purple';
+    return 'muted';
   }
 
   function renderScheduleLeague(league) {
@@ -130,14 +142,19 @@ window.apexSchedule = (function () {
 
     const meta = document.createElement('div');
     meta.className = 'sk-league__meta';
-    meta.append(skChip(league.label || league.day || 'League', 'cyan'));
-    if (league.hint) meta.append(skChip(league.hint, 'muted'));
-    meta.append(
-      skChip(
-        league.accepting ? 'Registration open' : 'Registration closed',
-        league.accepting ? 'purple' : 'muted',
-      ),
-    );
+    /* One line of words, not three coloured chips: which night, what runs,
+       and whether entries are open (a dot, green when they are). */
+    const tag = (text, cls) => {
+      const t = document.createElement('span');
+      t.className = cls ? `sk-league__tag ${cls}` : 'sk-league__tag';
+      t.textContent = text;
+      return t;
+    };
+    meta.append(tag(league.label || league.day || 'League'));
+    if (league.hint) meta.append(tag(league.hint));
+    const reg = tag(league.accepting ? 'Registration open' : 'Registration closed', 'sk-league__reg');
+    reg.dataset.state = league.accepting ? 'open' : 'closed';
+    meta.append(reg);
 
     const title = document.createElement('h2');
     title.className = 'sk-league__name';
@@ -406,7 +423,7 @@ window.apexSchedule = (function () {
   }
 
   /**
-   * The local zone in words a driver uses: "your local time (GMT)", not the
+   * The local zone in words a driver uses: "Local time (GMT)", not the
    * IANA id "Europe/London". The short name comes from Intl, so it follows
    * summer time (BST) by itself.
    */
@@ -415,9 +432,9 @@ window.apexSchedule = (function () {
       const part = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
         .formatToParts(new Date())
         .find((p) => p.type === 'timeZoneName');
-      return part && part.value ? `your local time (${part.value})` : 'your local time';
+      return part && part.value ? `Local time (${part.value})` : 'Local time';
     } catch {
-      return 'your local time';
+      return 'Local time';
     }
   }
 
@@ -610,7 +627,7 @@ window.apexSchedule = (function () {
     const badge = dlEl('span', 'sk-sr', tier.badge);
     badge.dataset.sr = tier.badge;
     head.append(badge);
-    if (tier.cadenceMin) head.append(dlEl('span', 'sk-tier__freq', `every ${tier.cadenceMin}m`));
+    if (tier.cadenceMin) head.append(dlEl('span', 'sk-tier__freq', `every ${tier.cadenceMin} min`));
     card.append(head);
 
     if (!tier.next) {
@@ -643,7 +660,9 @@ window.apexSchedule = (function () {
       startsAt: next.startsAt,
       registrationOpens: next.registrationOpens,
     });
-    if (bell) when.append(bell);
+    /* One bell per card, at the end of its header, so the clock line keeps
+       its width at the panel's content measure. */
+    if (bell) head.append(bell);
     text.append(when);
     text.append(dlEl('h3', 'sk-now__title', next.title));
     text.append(dlEl('p', 'sk-now__track', next.track));
@@ -659,7 +678,7 @@ window.apexSchedule = (function () {
       const reg = dlEl('p', 'sk-reg');
       reg.dataset.state = open ? 'open' : 'soon';
       reg.textContent = open
-        ? 'Entries open now'
+        ? 'Entries open'
         : `Entries open ${dlTime(next.registrationOpens)}`;
       text.append(reg);
     }
@@ -698,8 +717,10 @@ window.apexSchedule = (function () {
 
     const head = dlEl('div', 'sk-series__head');
     head.append(dlEl('h2', 'sk-series__name', series.title));
-    const type = dlEl('span', 'chip', series.teamEvent ? 'Team event' : series.typeLabel);
-    type.setAttribute('data-tone', series.teamEvent ? 'purple' : 'cyan');
+    /* What kind of event and the rating it asks for are words, not badges: the
+       class chips below are the one set of colours on this card that means
+       something, and "You are entered" the one chip that is about you. */
+    const type = dlEl('span', 'sk-series__type', series.teamEvent ? 'Team event' : series.typeLabel);
     head.append(type);
     /* Bronze 0 is the bottom of the ladder — every account clears it — so it is
        not a requirement, it is the absence of one, and a chip saying so is
@@ -814,8 +835,8 @@ window.apexSchedule = (function () {
     if (zone) {
       zone.textContent =
         dlZone === 'utc'
-          ? 'Times shown in UTC'
-          : `Times shown in ${dlZoneName()}`;
+          ? 'UTC'
+          : dlZoneName();
     }
     const toggle = $('#dl-zone-toggle');
     if (toggle) toggle.textContent = dlZone === 'utc' ? 'Show local time' : 'Show UTC';
@@ -1199,7 +1220,7 @@ window.apexSchedule = (function () {
     const badge = dlEl('span', 'sk-sr', tier.badge);
     badge.dataset.sr = tier.badge;
     head.append(badge);
-    if (tier.cadenceMin) head.append(dlEl('span', 'sk-tier__freq', `every ${tier.cadenceMin}m`));
+    if (tier.cadenceMin) head.append(dlEl('span', 'sk-tier__freq', `every ${tier.cadenceMin} min`));
     card.append(head);
 
     /* Group the day's starts by the event they belong to, keeping the order the

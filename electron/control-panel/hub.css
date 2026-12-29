@@ -470,21 +470,38 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 13px;
-  border: none;
+  padding: 4px 12px;
+  border: 1px solid transparent;
   background: none;
   border-radius: 999px;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 12.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.seg button:hover:not([data-active="true"]):not(:disabled) { color: var(--text); }
+
+/* Selected is the gallery chip's cyan tint, not the brand gradient: a page's
+   section switch is not its main action. */
+.seg button[data-active="true"] { background: var(--sel-bg); border-color: var(--sel-line); color: #fff; }
+
+/* The Race / Training switch in the top strip keeps its original dress: it is
+   app chrome beside Start, not a control inside a page. */
+.topbar > .seg button {
+  padding: 5px 13px;
+  border: none;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-3);
-  cursor: pointer;
-  white-space: nowrap;
 }
-
-.seg button[data-active="true"] { background: var(--grad); color: #fff; }
+.topbar > .seg button[data-active="true"] { background: var(--grad); color: #fff; }
 .seg button:disabled { cursor: not-allowed; opacity: 0.5; }
 .seg button .icon { width: 14px; height: 14px; }
 
@@ -505,7 +522,7 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
 .view[data-active="true"] { display: block; }
 
 .wrap {
-  max-width: 1120px;
+  max-width: var(--page-w, 1120px);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -629,15 +646,10 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
 
 .stat__row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
-/* The kit's 3px gradient rail — the same signature the overlays and the account
- * screens already carry. */
-.stat::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: linear-gradient(180deg, var(--cyan), var(--purple));
-}
+/* A number and its label, nothing else. The 3px gradient rail and the icon
+ * square that used to sit here were the most template-looking thing in the
+ * panel; the Stats tab's plain totals strip was the better model. */
+.stat::before { content: none; }
 
 .stat__icon {
   width: 36px;
@@ -647,7 +659,7 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
   background: var(--panel-2);
   border: 1px solid var(--line);
   color: var(--cyan);
-  display: inline-flex;
+  display: none; /* see .stat::before */
   align-items: center;
   justify-content: center;
 }
@@ -657,22 +669,25 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
 
 /* Label over number, always: as inline spans a short label put the number
    beside it ("ACTIVE TODAY —") and a long one pushed it underneath. */
-.stat__body { min-width: 0; display: flex; flex-direction: column; }
+/* The number first, then what it counts: in the markup the label comes first
+ * (the vm tests read it there), so the column is reversed here. */
+.stat__body { min-width: 0; display: flex; flex-direction: column-reverse; }
 
 .stat__label {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-3);
+  margin-top: 2px;
+  font-family: var(--font-ui);
+  font-weight: 400;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-2);
 }
 
 .stat__value {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 22px;
-  margin-top: 2px;
+  margin-top: 0;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1168,6 +1183,9 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
   height: 15px;
   color: var(--cyan);
 }
+/* The redesigned pages title a section with words alone; the icon in front
+ * of every card title read as a template. Kept in the markup, not drawn. */
+.card__title > .icon { display: none; }
 
 
 /* ------------------------------- this week ------------------------------ */
@@ -1602,8 +1620,8 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
 }
 .clschip:hover { color: var(--text); border-color: var(--text-3); }
 .clschip[data-active="true"] {
-  background: var(--grad);
-  border-color: transparent;
+  background: var(--sel-bg);
+  border-color: var(--sel-line);
   color: #fff;
   font-weight: 600;
 }
@@ -1625,8 +1643,9 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
 .lbmain { min-width: 0; }
 
 .card__meta {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-3);
 }
 
@@ -2792,3 +2811,72 @@ html[data-sim="r3e"] [data-sims]:not([data-sims~="r3e"]) {
 .ov-extra { display: flex; flex-direction: column; gap: 10px; }
 .ov-extra__desc { margin: 0; font-size: 12.5px; color: var(--text-2); }
 .ov-extra .field__range { max-width: none; }
+
+/* ===================== Shared primitives: fold + setrow =================
+ * The Overlays widget page's folding section (.ovd__sec) and its settings
+ * line, promoted out of that page so any tab can be laid out the same way.
+ * Nothing uses them yet; they exist so a tab can move to the new grammar
+ * without inventing its own copy.
+ *
+ *   <details class="fold" open>
+ *     <summary class="fold__head">
+ *       <span class="fold__title">What it calls</span>
+ *       <span class="fold__sum">Standard · straights only</span>
+ *       <svg class="icon fold__chev"><use href="#i-chevron-down" /></svg>
+ *     </summary>
+ *     <div class="fold__body">
+ *       <div class="setrow">
+ *         <div class="setrow__text">
+ *           <span class="setrow__title">Only talk on straights</span>
+ *           <span class="setrow__hint">Flags and "box this lap" still get through.</span>
+ *         </div>
+ *         …the control…
+ *       </div>
+ *     </div>
+ *   </details>
+ *
+ * The summary line (.fold__sum) is what makes a closed section useful: it
+ * says what is set inside without opening it. Names are not .sec / .row:
+ * Review already uses td.sec for its sector cells. */
+
+.fold { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.fold + .fold { margin-top: 8px; }
+.fold__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+.fold__head::-webkit-details-marker { display: none; }
+.fold__head:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.fold__title { font-family: var(--font-display); font-weight: 700; font-size: 14px; letter-spacing: 0.02em; color: var(--text); }
+.fold__sum {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.fold__chev { flex: 0 0 auto; width: 16px; height: 16px; color: var(--text-3); transition: transform 0.15s ease; }
+.fold__title + .fold__chev { margin-left: auto; }
+.fold[open] .fold__chev { transform: rotate(180deg); }
+.fold__body { display: flex; flex-direction: column; padding: 0 14px 6px; }
+
+.setrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.setrow:first-child { border-top: 0; }
+.setrow__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.setrow__title { font-size: 13.5px; color: var(--text); }
+.setrow__hint { font-size: 12px; line-height: 1.45; color: var(--text-3); }
+.setrow--sub { padding-left: 18px; }
+.setrow[aria-disabled="true"] .setrow__text { opacity: 0.5; }
