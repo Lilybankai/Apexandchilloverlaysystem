@@ -1,0 +1,318 @@
+/*
+ * dashboard-panel.css — the Dashboard, direction A of the 2026-12-29 design
+ * pass ("driver first"; board 1A, approved by Carl).
+ * -----------------------------------------------------------------------------
+ * Everything here is scoped: either under .dbd (the Dashboard's .wrap) or on a
+ * dbd- prefixed class. The shared kit in control-panel.css / hub.css (.card,
+ * .card__title, .btn, .stat, page width) is deliberately left alone — this
+ * page borrows the approved Overlays look (.ovd__dest destination cards,
+ * mixed-case Bahnschrift titles, cyan tint for "on", no gradient fills).
+ */
+
+/* ------------------------------------------------------------ buttons -- */
+/* The gallery's button: mixed case, solid cyan for the one action that
+   matters, a quiet ghost for the rest. Used by the Get started strip and its
+   rows (onboarding.js) and the layout strip. */
+
+.dbd-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dbd-btn:hover:not(:disabled) { border-color: var(--text-3); }
+.dbd-btn:disabled { opacity: 0.45; cursor: default; }
+.dbd-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.dbd-btn .icon { width: 14px; height: 14px; }
+.dbd-btn--primary { background: var(--cyan); border-color: var(--cyan); color: #04121c; }
+.dbd-btn--primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--cyan); }
+.dbd-btn--quiet { border-color: transparent; color: var(--text-2); padding: 0 9px; }
+.dbd-btn--quiet:hover:not(:disabled) { color: var(--text); border-color: transparent; background: var(--panel-2); }
+.dbd-btn--xs { height: 26px; font-size: 12px; padding: 0 10px; }
+/* Edit layout, while editing: the one state worth a colour. */
+.dbd-btn[data-active="true"] { background: var(--tint, rgba(38, 187, 244, 0.14)); border-color: var(--cyan); color: #fff; }
+
+.dbd-x {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.dbd-x:hover, .dbd-x:focus-visible { color: var(--text); background: var(--panel-2); }
+.dbd-x .icon { width: 14px; height: 14px; }
+
+/* -------------------------------------------------------- get started -- */
+
+.dbd-start {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.dbd-start__strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 10px 10px 14px;
+}
+.dbd-ring { position: relative; width: 40px; height: 40px; flex: 0 0 auto; }
+.dbd-ring svg { width: 40px; height: 40px; transform: rotate(-90deg); display: block; }
+.dbd-ring circle { fill: none; stroke: var(--panel-3); stroke-width: 3.2; }
+.dbd-ring .dbd-ring__v { stroke: var(--cyan); stroke-linecap: round; transition: stroke-dasharray 320ms ease; }
+.dbd-ring__n {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+.dbd-start__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dbd-start__text b {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+.dbd-start__text small {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbd-start__text small[data-warn="true"] { color: var(--warn); }
+#onboard-expand .icon { transition: transform 160ms ease; }
+#onboard-expand[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.dbd-start__all { padding: 2px 18px 14px; border-top: 1px solid var(--line); }
+.dbd-start__intro { margin: 12px 0 0; font-size: 12.5px; color: var(--text-3); }
+
+/* ------------------------------------------------------- destinations -- */
+
+.dbd-dests { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dbd-dest { min-width: 0; }
+.dbd-dest .ovd__dest-hint { overflow: hidden; text-overflow: ellipsis; }
+/* On stream is a button that opens the gallery, dressed as a card. */
+.dbd-dest--link {
+  appearance: none;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.dbd-dest--link:hover { border-color: var(--line-2); }
+.dbd-dest__go { width: 16px; height: 16px; flex: 0 0 auto; color: var(--text-3); }
+.dbd-dest--link:hover .dbd-dest__go { color: var(--text); }
+#stat-widgets { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-2); }
+
+/* ------------------------------------------------------------ layout -- */
+
+.dbd-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+/* The aids come first in the markup (see index.html); the buttons read first. */
+.dbd-layout__main { order: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.dbd-layout__aids {
+  order: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.dbd-layout__note { flex: 1 1 auto; min-width: 0; padding-left: 6px; font-size: 12px; color: var(--text-3); }
+.dbd-aid { display: inline-flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
+.dbd-aid:hover { color: var(--text); }
+.dbd-aid .switch { transform: scale(0.8); transform-origin: left center; margin-right: -6px; }
+.dbd-hotkey { display: inline-flex; align-items: center; gap: 8px; }
+.dbd-hotkey__label { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+
+/* ---------------------------------------------------------- the cards -- */
+
+.dbd-card {
+  min-width: 0;
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.dbd-card--flush { padding: 0; overflow: hidden; }
+.dbd-card__h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.dbd-card__h--pad { align-items: center; padding: 12px 14px 4px 18px; margin: 0; }
+.dbd-card__t {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.dbd-card__meta { margin: 0; font-size: 12px; color: var(--text-3); text-align: right; }
+
+/* The week and pace rank share a row; with pace rank hidden (another sim, or
+   nothing scored yet) the week takes all of it. */
+.dbd-row { display: flex; gap: 16px; align-items: stretch; }
+.dbd-row > .dbd-week { flex: 1.25 1 0; }
+.dbd-row > #pace-card { flex: 1 1 0; }
+/* The RankBar keeps a column's measure in the wide layout (hub.css); here the
+   card IS a column, so let it use the card. */
+.dbd .card--rank .rankhero,
+.dbd .card--rank .rankhero__times,
+.dbd .card--rank .rankbar,
+.dbd .card--rank .rankhero__note { max-width: none; }
+
+/* ----------------------------------------------------------- the week -- */
+
+.dbd-nums {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.dbd-nums > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.dbd-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--text);
+  white-space: nowrap;
+}
+/* The band name ("Good") is a word, not a number. */
+.dbd-num--band { font-family: var(--font-display); font-weight: 700; font-size: 22px; letter-spacing: 0.01em; }
+.dbd-nums span:not(.dbd-num),
+.dbd-nums p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dbd-nums #stat-pace-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* The week's bars: plain fills, the busiest in solid cyan, a count over every
+   day driven, today's label in white. Overrides of the shared .weekchart,
+   scoped to this page. */
+.dbd .weekchart { height: 140px; margin-top: 14px; gap: 14px; padding-top: 18px; }
+.dbd .weekbar { gap: 6px; }
+.dbd .weekbar__fill { max-width: 46px; margin: 0 auto; border-radius: 4px 4px 2px 2px; background: #1c3550; }
+.dbd .weekbar[data-peak="true"] .weekbar__fill { background: var(--cyan); }
+.dbd .weekbar__count { top: -18px; font-size: 11px; color: var(--text-2); }
+.dbd .weekbar[data-peak="true"] .weekbar__count { color: var(--text); }
+.dbd .weekbar__day {
+  font-family: var(--font-ui);
+  font-weight: 400;
+  font-size: 11.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-3);
+}
+.dbd .weekbar[data-peak="true"] .weekbar__day { color: var(--text-3); }
+.dbd .weekbar[data-today="true"] .weekbar__day { color: var(--text); font-weight: 600; }
+.dbd .syncline { margin-top: 14px; padding-top: 12px; }
+
+/* ---------------------------------------------------- recent sessions -- */
+
+.dbd-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dbd-tbl th {
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.dbd-tbl th:first-child, .dbd-tbl td:first-child { padding-left: 18px; }
+.dbd-tbl td {
+  height: 44px;
+  padding: 4px 12px;
+  border-bottom: 1px solid rgba(29, 37, 54, 0.7);
+  white-space: nowrap;
+}
+.dbd-tbl tbody tr:last-child td { border-bottom: 0; }
+.dbd-tbl tbody tr { cursor: pointer; }
+.dbd-tbl tbody tr:hover td, .dbd-tbl tbody tr:focus-visible td { background: rgba(16, 23, 36, 0.8); }
+.dbd-tbl tbody tr:focus-visible { outline: none; }
+.dbd-tbl .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.dbd-tbl th.num { font-family: var(--font-display); }
+.dbd-tbl td b { font-weight: 600; color: var(--text); }
+.dbd-tbl td small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; max-width: 42ch; }
+.dbd-tbl__dim { color: var(--text-3); }
+.dbd-tbl td.act { width: 1%; padding-right: 14px; text-align: right; color: var(--text-3); }
+.dbd-tbl td.act .icon { width: 14px; height: 14px; }
+.dbd-kind { font-size: 12px; color: var(--text-2); }
+.dbd-kind::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--text-3);
+}
+.dbd-kind--race::before { background: var(--cyan); }
+.dbd-kind--qualifying::before { background: var(--warn); }
+.dbd-wet {
+  margin-left: 8px;
+  padding: 0 5px;
+  border: 1px solid rgba(38, 187, 244, 0.35);
+  border-radius: 4px;
+  font-size: 10.5px;
+  color: var(--cyan);
+}
+
+/* ------------------------------------------------------- narrow window -- */
+/* Container queries on the page column rather than the window, because the
+   rail (expanded or collapsed) decides how much of the window the page gets. */
+
+.dbd { container: dbd / inline-size; }
+
+@container dbd (max-width: 920px) {
+  .dbd-dests { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dbd-row { flex-direction: column; }
+}
+@container dbd (max-width: 760px) {
+  .dbd-layout__note { display: none; }
+  .dbd-tbl th:nth-child(3), .dbd-tbl td:nth-child(3) { display: none; }
+}
+@container dbd (max-width: 560px) {
+  .dbd-dests { grid-template-columns: minmax(0, 1fr); }
+  .dbd-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dbd-start__strip { flex-wrap: wrap; }
+}

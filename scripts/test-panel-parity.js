@@ -1157,6 +1157,8 @@ verifyPage({
     'peripherals-logic.js',
     // The Dash tab, and its code cards in Settings and Admin.
     'dash-panel.js',
+    // The Dashboard's Recent sessions, Race engineer card and date line.
+    'dashboard-panel.js',
   ],
   contract: PANEL_CONTRACT,
 });
@@ -1195,6 +1197,8 @@ console.log('\nIcon sprite — icons.js');
     'review-racelog.js',
     // …and so does the Schedule tab (the reminder bells).
     'schedule-panel.js',
+    // …and the Dashboard's Recent sessions rows (the chevron).
+    'dashboard-panel.js',
   ].map((f) =>
     fs.readFileSync(path.join(PANEL, f), 'utf8'),
   );

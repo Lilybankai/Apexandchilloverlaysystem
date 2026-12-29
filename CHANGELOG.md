@@ -5,6 +5,15 @@
      app until it is renamed.
 -->
 
+## Unreleased
+
+### Changed
+
+- **A tidier Dashboard.** Get started is one line naming your next step (All
+  steps opens the list), your screen, stream, engineer and auto-hide switches
+  sit in a row of cards, and your recent sessions are listed under the week.
+  The Pimax partner line moved to the foot of the page.
+
 ## 1.3.36-beta.2 — 2026-12-29
 
 Gets your PC ready for the Apex phone app, which is on its way.

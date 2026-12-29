@@ -37,6 +37,8 @@
   <link rel="stylesheet" href="training-reference.css" />
   <!-- Get started checklist. Last, because its arrival flash ([data-pulse])
        lands on cards styled by every one of the files above. -->
+  <!-- The Dashboard (direction A, 2026-12-29), scoped under .dbd. -->
+  <link rel="stylesheet" href="dashboard-panel.css" />
   <link rel="stylesheet" href="onboarding.css" />
   <!-- The guided walkthrough's spotlight, which sits over all of it. -->
   <link rel="stylesheet" href="tour.css" />
@@ -323,296 +325,283 @@
 
   <div class="content" id="content">
 
-    <!-- ======================== DASHBOARD ============================== -->
+    <!-- ======================== DASHBOARD ==============================
+         Direction A of the 2026-12-29 design pass ("driver first"): is
+         everything on, how am I driving, what next. Dashboard-only styles live
+         in dashboard-panel.css under .dbd; the Recent sessions table, the
+         engineer card and the page's date line are dashboard-panel.js. -->
     <section class="view" data-view="dashboard" data-active="true">
-      <div class="wrap">
+      <div class="wrap dbd">
         <div class="view__head">
           <div>
             <h1 class="view__title">Dashboard</h1>
-            <p class="view__sub">
-              Your driving this week and your on-screen overlays, at a glance.
-            </p>
+            <p class="view__sub" id="dbd-sub">Your driving at a glance.</p>
           </div>
           <!-- Hiding the checklist used to be one-way, and the tours have no
                other entry point: someone who put it away on their first day
-               could never reach them again. This is the way back, and it is
-               the same "How it works" idiom the Setups and Streamers tabs
-               already use to reopen their own walkthroughs. Hidden while the
-               card is on screen, where it would only be noise. -->
-          <button id="onboard-reopen" class="btn btn--ghost btn--sm" type="button"
+               could never reach them again. This is the way back. Hidden while
+               the strip is on screen, where it would only be noise. -->
+          <button id="onboard-reopen" class="dbd-btn dbd-btn--quiet" type="button"
                   title="Bring the Get started checklist back" hidden>
             <svg class="icon"><use href="#i-graduation-cap" /></svg>Get started
           </button>
         </div>
 
-        <!-- Our VR partner, Pimax: a banner at the top of the Dashboard (Carl,
-             2026-12-29: "make the pimax stuff more visible"). Built by
-             partner-pimax.js; Hide puts it away for 30 days. -->
-        <div class="pmx-hero-slot" id="dash-partner"></div>
-
         <!-- ===================== GET STARTED =====================
-             The first-run checklist (onboarding.js). Hidden in the markup and
-             un-hidden by the module only for someone who has not dismissed it,
-             so a returning driver never sees it flash up on the first frame.
-
-             Above the stats deliberately: on a fresh install every stat tile
-             reads "—", and a wall of dashes is exactly the moment someone
-             needs to be told what to do rather than shown what they have not
-             done yet. -->
-        <section class="card card--start" id="onboard-card" hidden>
-          <div class="obhead">
-            <h2 class="card__title">
-              <svg class="icon"><use href="#i-graduation-cap" /></svg>Get started
-            </h2>
-            <span class="obhead__count" id="onboard-count">—</span>
-          </div>
-          <p class="card__desc">
-            <span id="onboard-steps">Eleven</span> steps to get the most from Apex.
-            Each ticks itself when it's done — click a button and we'll walk you
-            through it.
-          </p>
-
-          <div class="obbar"><span class="obbar__fill" id="onboard-bar"></span></div>
-
-          <ul class="oblist" id="onboard-list"><!-- rows injected by JS --></ul>
-
-          <div class="obfoot">
-            <span class="obfoot__done" id="onboard-done" hidden>
-              That is everything — you are set up. Close this whenever you like.
+             The first-run checklist (onboarding.js), folded to one strip that
+             names the next step only; All steps opens the full list. Hidden in
+             the markup and un-hidden by the module only for someone who has
+             not dismissed it, so a returning driver never sees it flash up. -->
+        <section class="dbd-start" id="onboard-card" hidden aria-label="Get started">
+          <div class="dbd-start__strip">
+            <span class="dbd-ring" aria-hidden="true">
+              <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" /><circle class="dbd-ring__v" id="onboard-ring" cx="18" cy="18" r="15" stroke-dasharray="0 94.25" /></svg>
+              <span class="dbd-ring__n" id="onboard-count">—</span>
             </span>
-            <button class="btn btn--accent btn--sm" id="onboard-tour" type="button">
-              Take the full tour
+            <span class="dbd-start__text">
+              <b id="onboard-next">Get started</b>
+              <small id="onboard-next-lead"></small>
+            </span>
+            <button class="dbd-btn dbd-btn--primary" id="onboard-next-btn" type="button" hidden>Start</button>
+            <button class="dbd-btn dbd-btn--quiet" id="onboard-expand" type="button"
+                    aria-expanded="false" aria-controls="onboard-all">
+              All steps<svg class="icon"><use href="#i-chevron-down" /></svg>
             </button>
-            <button class="btn btn--ghost btn--sm" id="onboard-hide" type="button">
-              Hide this
+            <button class="dbd-x" id="onboard-hide" type="button" title="Hide the checklist" aria-label="Hide the checklist">
+              <svg class="icon"><use href="#i-x" /></svg>
             </button>
+          </div>
+
+          <div class="dbd-start__all" id="onboard-all" hidden>
+            <p class="dbd-start__intro">
+              <span id="onboard-steps">Eleven</span> steps to get the most from Apex.
+              Each ticks itself when it's done.
+            </p>
+            <div class="obbar"><span class="obbar__fill" id="onboard-bar"></span></div>
+            <ul class="oblist" id="onboard-list"><!-- rows injected by JS --></ul>
+            <div class="obfoot">
+              <span class="obfoot__done" id="onboard-done" hidden>
+                That is everything — you are set up. Close this whenever you like.
+              </span>
+              <button class="btn btn--ghost btn--sm" id="onboard-tour" type="button">
+                Take the full tour
+              </button>
+            </div>
           </div>
         </section>
 
-        <!-- The design system's Dashboard puts DRIVER stats here, not server
-             ones (Laps this week / Time driven / Overlays active / rank). The
-             feed state, port and update rate that used to sit here are all still
-             on screen — the feed in the nav pill and the footer, the port and
-             the rate in the footer — so nothing was lost by following it. -->
-        <div class="stats">
-          <div class="stat">
-            <span class="stat__row">
-              <span class="stat__icon"><svg class="icon"><use href="#i-flag" /></svg></span>
-              <span class="stat__body">
-                <span class="stat__label">Laps this week</span>
-                <span class="stat__value" id="stat-laps-week">—</span>
-              </span>
+        <!-- ===================== WHAT IS ON =====================
+             The Overlays page's destination cards (.ovd__dest), one per thing a
+             driver switches on before a session. Each wraps the SAME control
+             the old "In game" hero had (or proxies one), so every setting still
+             has one source of truth. -->
+        <div class="dbd-dests">
+          <label class="ovd__dest dbd-dest" for="ingame-toggle">
+            <span class="ovd__dest-text">
+              <span class="ovd__dest-title">On my screen</span>
+              <span class="ovd__dest-hint" id="dbd-screen-hint">Drawn over the game while you drive</span>
             </span>
-          </div>
-          <div class="stat">
-            <span class="stat__row">
-              <span class="stat__icon"><svg class="icon"><use href="#i-clock" /></svg></span>
-              <span class="stat__body">
-                <span class="stat__label">Time driven</span>
-                <span class="stat__value" id="stat-time-driven">—</span>
-              </span>
+            <span class="switch">
+              <input type="checkbox" id="ingame-toggle" />
+              <span class="switch__track"><span class="switch__thumb"></span></span>
             </span>
-            <span class="stat__sub" id="stat-time-sub"></span>
-          </div>
-          <div class="stat">
-            <span class="stat__row">
-              <span class="stat__icon"><svg class="icon"><use href="#i-layout-grid" /></svg></span>
-              <span class="stat__body">
-                <span class="stat__label">Overlays active</span>
-                <span class="stat__value" id="stat-widgets">—</span>
-              </span>
+          </label>
+          <!-- No master switch exists for OBS — each widget is put on stream
+               from its own page — so this card counts them and opens the
+               gallery rather than drawing a switch that controls nothing. -->
+          <button class="ovd__dest dbd-dest dbd-dest--link" id="dbd-stream" type="button"
+                  title="Choose which overlays go to OBS on the Overlays tab">
+            <span class="ovd__dest-text">
+              <span class="ovd__dest-title">On stream</span>
+              <span class="ovd__dest-hint"><span id="stat-widgets">—</span> overlays ready for OBS</span>
             </span>
-          </div>
-          <!-- Dashboard.jsx's fourth tile:
-                 <Stat icon="trophy" label="League rank" value="Good" sub="Top 20% · GT3" accent />
-               The value is the BAND NAME, not a number — that is the kit's call
-               and it is the right one, because "Good" is actionable and "101.4%"
-               has to be decoded first. Called Pace rank rather than League rank
-               because the league's own boards still do not exist and this is
-               measured against a reference field; AppChrome.jsx's RankBar uses
-               exactly that word for exactly this scale. Clean laps, which held
-               this slot as a stand-in, moved onto the week card. -->
-          <div class="stat">
-            <span class="stat__row">
-              <span class="stat__icon" data-accent="true"><svg class="icon"><use href="#i-trophy" /></svg></span>
-              <span class="stat__body">
-                <span class="stat__label">Pace rank</span>
-                <span class="stat__value" id="stat-pace">—</span>
-              </span>
+            <svg class="icon dbd-dest__go"><use href="#i-chevron-right" /></svg>
+          </button>
+          <!-- A proxy for the Engineer tab's kill switch (#eng-toggle): flipping
+               it flips that one, so engineer-panel.js's handler does the work. -->
+          <label class="ovd__dest dbd-dest" for="dbd-eng-toggle" id="dbd-eng" hidden>
+            <span class="ovd__dest-text">
+              <span class="ovd__dest-title">Race engineer</span>
+              <span class="ovd__dest-hint" id="dbd-eng-hint">Off</span>
             </span>
-            <span class="stat__sub" id="stat-pace-sub">Drive a clean lap to get one</span>
-          </div>
+            <span class="switch">
+              <input type="checkbox" id="dbd-eng-toggle" />
+              <span class="switch__track"><span class="switch__thumb"></span></span>
+            </span>
+          </label>
+          <!-- Auto show/hide rides the session: overlays appear when the
+               driver is at the wheel and hide on the sim's own screens
+               (ESC/monitor, garage, setup) and outside a session. -->
+          <label class="ovd__dest dbd-dest" for="ingame-auto-toggle"
+                 title="Overlays appear when you're driving and hide on the sim's menus, garage and setup screens — and whenever you're not in a session.">
+            <span class="ovd__dest-text">
+              <span class="ovd__dest-title">Auto show &amp; hide</span>
+              <span class="ovd__dest-hint">Shown at the wheel, hidden in menus and the garage</span>
+            </span>
+            <span class="switch">
+              <input type="checkbox" id="ingame-auto-toggle" />
+              <span class="switch__track"><span class="switch__thumb"></span></span>
+            </span>
+          </label>
         </div>
 
-        <!-- ===================== IN-GAME DISPLAY ===================== -->
-        <section class="hero">
-          <div class="hero__info">
-            <h1 class="hero__title">In game</h1>
-            <p class="hero__desc">
-              Use each overlay as an <strong>OBS Browser Source</strong> for your
-              stream, show it <strong>on screen in game</strong> — or both.
-            </p>
-            <!-- One line, not three paragraphs: the hotkey is said in the open
-                 (not just in its tooltip) because the point is reaching edit
-                 mode without coming back to this window. The triple-screen
-                 note lives in the On-screen layer tour's Edit layout step. -->
-            <p class="hero__hint">
-              Needs the game in <strong>Borderless</strong> or <strong>Windowed</strong>
-              mode. Your overlay hotkey cycles shown → off → <strong>edit layout</strong>.
-            </p>
-          </div>
-          <div class="hero__actions">
-            <label class="ingame-switch" for="ingame-toggle">
-              <span class="switch">
-                <input type="checkbox" id="ingame-toggle" />
-                <span class="switch__track"><span class="switch__thumb"></span></span>
-              </span>
-              <span class="ingame-switch__label">Show in game</span>
-            </label>
-            <!-- Auto show/hide rides the session: overlays appear when the
-                 driver is at the wheel and hide on the sim's own screens
-                 (ESC/monitor, garage, setup) and outside a session. -->
-            <label class="ingame-switch ingame-switch--auto" for="ingame-auto-toggle"
-                   title="Overlays appear when you're driving and hide on the sim's menus, garage and setup screens — and whenever you're not in a session.">
-              <span class="switch">
-                <input type="checkbox" id="ingame-auto-toggle" />
-                <span class="switch__track"><span class="switch__thumb"></span></span>
-              </span>
-              <span class="ingame-switch__label">Auto show &amp; hide</span>
-            </label>
+        <!-- ===================== LAYOUT =====================
+             The rest of the old hero, in one quiet strip. The three layout
+             aids come first in the markup (test:docking: the docking switch
+             sits with the layout controls, ahead of Edit layout); CSS puts the
+             buttons on the first line. -->
+        <div class="dbd-layout">
+          <div class="dbd-layout__aids">
             <!-- The same test, for OBS Browser Sources: each source fades itself
-                 out off track. Separate from the in-game switch and off by
-                 default, so a stream keeps its overlays over the menus unless
-                 the streamer asks otherwise. -->
-            <label class="ingame-switch ingame-switch--auto" for="obs-auto-toggle"
+                 out off track. Off by default, so a stream keeps its overlays
+                 over the menus unless the streamer asks otherwise. -->
+            <label class="dbd-aid" for="obs-auto-toggle"
                    title="OBS overlays fade out on the sim's menus, garage and setup screens and outside a session, and come back when you're driving. Works without “Show in game”. Add ?autohide=0 to a source's URL to keep that one always visible.">
               <span class="switch">
                 <input type="checkbox" id="obs-auto-toggle" />
                 <span class="switch__track"><span class="switch__thumb"></span></span>
               </span>
-              <span class="ingame-switch__label">Auto hide in OBS too</span>
+              <span>Auto hide in OBS too</span>
             </label>
-            <!-- Layout aid, so it sits with the layout controls rather than in
-                 Settings: it does nothing at all outside edit layout. -->
-            <label class="ingame-switch ingame-switch--auto" for="ingame-dock-toggle"
+            <!-- Layout aid: it does nothing at all outside edit layout. -->
+            <label class="dbd-aid" for="ingame-dock-toggle"
                    title="While editing the layout, widgets snap flush to their neighbours and take the neighbour's size along the edge they share. Hold Alt while dragging to place a widget freely.">
               <span class="switch">
                 <input type="checkbox" id="ingame-dock-toggle" />
                 <span class="switch__track"><span class="switch__thumb"></span></span>
               </span>
-              <span class="ingame-switch__label">Magnetic docking</span>
+              <span>Magnetic docking</span>
             </label>
             <!-- The way into Edit layout from over the game: mouse to the middle
                  of the top edge and a bar slides down (main.js syncEdgeBar). -->
-            <label class="ingame-switch ingame-switch--auto" for="ingame-edgebar-toggle"
+            <label class="dbd-aid" for="ingame-edgebar-toggle"
                    title="Move the mouse to the top edge of your main screen, in the middle, and a bar slides down with an Edit overlays button. It goes again when you move away.">
               <span class="switch">
                 <input type="checkbox" id="ingame-edgebar-toggle" />
                 <span class="switch__track"><span class="switch__thumb"></span></span>
               </span>
-              <span class="ingame-switch__label">Edit bar at top of screen</span>
+              <span>Edit bar at top of screen</span>
             </label>
-            <div class="hero__buttons">
-              <button class="btn btn--accent" id="ig-edit-btn" type="button" disabled
-                      title="Turn on Show in game first">Edit layout</button>
-              <button class="btn btn--ghost" id="ig-reset-btn" type="button">Reset layout</button>
-              <button class="btn btn--ghost" id="ig-refresh-btn" type="button" disabled
-                      title="Frozen overlay? Rebuilds the in-game overlays without touching your OBS ones. Bindable to a key or button as “Refresh overlays”.">Refresh overlays</button>
-            </div>
+          </div>
+          <div class="dbd-layout__main">
+            <button class="dbd-btn" id="ig-edit-btn" type="button" disabled
+                    title="Turn on Show in game first">Edit layout</button>
+            <button class="dbd-btn dbd-btn--quiet" id="ig-reset-btn" type="button">Reset layout</button>
+            <button class="dbd-btn dbd-btn--quiet" id="ig-refresh-btn" type="button" disabled
+                    title="Frozen overlay? Rebuilds the in-game overlays without touching your OBS ones. Bindable to a key or button as “Refresh overlays”.">Refresh overlays</button>
+            <span class="dbd-layout__note">Needs the game in Borderless or Windowed mode</span>
             <!-- One key walks all three states, so laying the overlay out never
                  means alt-tabbing back to this window mid-session. -->
-            <div class="hotkey" title="Global hotkey — press to cycle: shown → off → edit layout → shown. Works while the sim has focus.">
-              <span class="hotkey__label">Overlay hotkey</span>
+            <div class="hotkey dbd-hotkey" title="Global hotkey — press to cycle: shown → off → edit layout → shown. Works while the sim has focus.">
+              <span class="dbd-hotkey__label">Overlay hotkey</span>
               <button class="hotkey__key" id="ig-hotkey" type="button">F8</button>
               <button class="hotkey__clear" id="ig-hotkey-clear" type="button" title="Clear hotkey">&times;</button>
             </div>
           </div>
-        </section>
+        </div>
 
-        <!-- ===================== YOUR WEEK =====================
+        <!-- ===================== THIS WEEK + PACE =====================
              The lap database's first visible surface. Local-only: these come
              from ~/.apex-overlay/laps, not from the account, so the card works
-             offline and before anyone has signed in. -->
-        <section class="card card--week">
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-activity" /></svg>This week
-          </h2>
-          <p class="card__desc" id="week-sub">
-            Rolling 7 days. Laps are counted whenever Apex is open.
-          </p>
-          <!-- Clean laps used to be a stat tile of its own. It reads better here
-               anyway: it is a property OF the week, not a fourth headline. -->
-          <p class="card__desc" id="week-clean"></p>
-
-          <!-- One bar per day, built by the renderer. A day with no laps still
-               gets a bar: the gap is the thing a week chart is for. -->
-          <div class="weekchart" id="week-chart"></div>
-
-          <p class="weekempty" id="week-empty" hidden>
-            No laps yet this week. Drive a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span><span data-sims="r3e">RaceRoom</span> and they'll show up here.
-          </p>
-
-          <!-- Whether these laps have actually reached the league. Laps are kept
-               locally either way, so this reports a state, not a failure. -->
-          <div class="syncline">
-            <span class="syncline__dot" id="sync-dot" data-status="idle"></span>
-            <span class="syncline__text" id="sync-text">Checking…</span>
-            <button class="btn btn--ghost btn--sm" id="sync-btn" type="button">Sync now</button>
-          </div>
-        </section>
-
-        <!-- ===================== PACE RANK =====================
-             AppChrome.jsx's RankBar, whose own comment calls it "Ohnespeed-style
-             rank progress" — so this card is the design system's own plan for
-             this data, not a new idea bolted on. Dashboard.jsx carries it inside
-             LatestSession; there is no session card here, so it gets its own,
-             sitting where LatestSession sits in the kit's right column. -->
-        <section class="card card--rank" id="pace-card" data-sims="lmu" hidden>
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-target" /></svg>Pace rank
-          </h2>
-
-          <div class="rankhero">
-            <span class="rankhero__pct" id="rank-pct">—</span>
-            <span class="chip" id="rank-band">—</span>
-          </div>
-
-          <div class="rankhero__times">
-            <span id="rank-lap">—</span>
-            <span id="rank-gap"></span>
-          </div>
-
-          <!-- RankBar: OK → Good → 102% → Alien, left (slow) to right (fast). -->
-          <div class="rankbar">
-            <div class="rankbar__head">
-              <span class="rankbar__label">Pace rank</span>
-              <span class="rankbar__rank" id="rank-name">—</span>
+             offline and before anyone has signed in. Pace rank sits beside it
+             (LMU, once a lap is scored); without it the week takes the row. -->
+        <div class="dbd-row">
+          <section class="dbd-card dbd-week">
+            <div class="dbd-card__h">
+              <h2 class="dbd-card__t">This week</h2>
+              <p class="dbd-card__meta" id="week-sub">Rolling 7 days</p>
             </div>
-            <div class="rankbar__track">
-              <span class="rankbar__dot" id="rank-dot" hidden></span>
+            <div class="dbd-nums">
+              <div><span class="dbd-num" id="stat-laps-week">—</span><span>laps</span></div>
+              <div><span class="dbd-num" id="stat-time-driven">—</span><span>on track<span id="stat-time-sub"></span></span></div>
+              <div><span class="dbd-num" id="dbd-clean-pct">—</span><p id="week-clean">clean</p></div>
+              <!-- The value is the BAND NAME, not a number: "Good" is actionable
+                   and "101.4%" has to be decoded first. The number is the line
+                   under it. Measured against a reference field, so Pace rank. -->
+              <div><span class="dbd-num dbd-num--band" id="stat-pace">—</span><span id="stat-pace-sub">Drive a clean lap to get one</span></div>
             </div>
-            <div class="rankbar__zones">
-              <span data-zone="ok">OK</span>
-              <span data-zone="good">GOOD</span>
-              <span data-zone="mid">102%</span>
-              <span data-zone="alien">ALIEN</span>
-            </div>
-          </div>
 
-          <p class="rankhero__note" id="rank-note"></p>
+            <!-- One bar per day, built by the renderer. A day with no laps still
+                 gets a bar: the gap is the thing a week chart is for. -->
+            <div class="weekchart" id="week-chart"></div>
+
+            <p class="weekempty" id="week-empty" hidden>
+              No laps yet this week. Drive a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span><span data-sims="r3e">RaceRoom</span> and they'll show up here.
+            </p>
+
+            <!-- Whether these laps have actually reached the league. Laps are kept
+                 locally either way, so this reports a state, not a failure. -->
+            <div class="syncline">
+              <span class="syncline__dot" id="sync-dot" data-status="idle"></span>
+              <span class="syncline__text" id="sync-text">Checking…</span>
+              <button class="dbd-btn dbd-btn--quiet dbd-btn--xs" id="sync-btn" type="button">Sync now</button>
+            </div>
+          </section>
+
+          <!-- ===================== PACE RANK =====================
+               AppChrome.jsx's RankBar ("Ohnespeed-style rank progress"). -->
+          <section class="dbd-card card--rank" id="pace-card" data-sims="lmu" hidden>
+            <div class="dbd-card__h">
+              <h2 class="dbd-card__t">Pace rank</h2>
+            </div>
+
+            <div class="rankhero">
+              <span class="rankhero__pct" id="rank-pct">—</span>
+              <span class="chip" id="rank-band">—</span>
+            </div>
+
+            <div class="rankhero__times">
+              <span id="rank-lap">—</span>
+              <span id="rank-gap"></span>
+            </div>
+
+            <!-- RankBar: OK → Good → 102% → Alien, left (slow) to right (fast). -->
+            <div class="rankbar">
+              <div class="rankbar__head">
+                <span class="rankbar__label">Pace rank</span>
+                <span class="rankbar__rank" id="rank-name">—</span>
+              </div>
+              <div class="rankbar__track">
+                <span class="rankbar__dot" id="rank-dot" hidden></span>
+              </div>
+              <div class="rankbar__zones">
+                <span data-zone="ok">OK</span>
+                <span data-zone="good">GOOD</span>
+                <span data-zone="mid">102%</span>
+                <span data-zone="alien">ALIEN</span>
+              </div>
+            </div>
+
+            <p class="rankhero__note" id="rank-note"></p>
+          </section>
+        </div>
+
+        <!-- ===================== RECENT SESSIONS =====================
+             The newest sessions from the same lap log the Review tab lists
+             (review:sessions), drawn by dashboard-panel.js. Hidden until there
+             is at least one. A row opens that session in Review. -->
+        <section class="dbd-card dbd-card--flush" id="dbd-sessions" hidden>
+          <div class="dbd-card__h dbd-card__h--pad">
+            <h2 class="dbd-card__t">Recent sessions</h2>
+            <button class="dbd-btn dbd-btn--quiet dbd-btn--xs" id="dbd-sessions-all" type="button">
+              All in Review<svg class="icon"><use href="#i-chevron-right" /></svg>
+            </button>
+          </div>
+          <table class="dbd-tbl">
+            <thead>
+              <tr><th>When</th><th>Track · car</th><th>Session</th><th class="num">Best lap</th><th class="num">Laps</th><th></th></tr>
+            </thead>
+            <tbody id="dbd-sessions-list"></tbody>
+          </table>
         </section>
 
         <!-- ================== BEST CLEAN LAPS ==================
-             The design system's Dashboard carries a leaderboard preview beside
-             the week chart. The boards themselves are not built, so this shows
-             the same shape against the one set of times we do have: your own. -->
-        <section class="card card--bests" id="week-bests" hidden>
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-trophy" /></svg>Best clean laps this week
-          </h2>
-          <p class="card__desc">
-            Click a lap to load it into Pace rank above.
-          </p>
+             Your own best clean laps this week, against the reference field. -->
+        <section class="dbd-card" id="week-bests" hidden>
+          <div class="dbd-card__h">
+            <h2 class="dbd-card__t">Best clean laps this week</h2>
+            <p class="dbd-card__meta">Click a lap to load it into Pace rank</p>
+          </div>
 
           <!-- Same columns as the Leaderboard's pace list, and headed for the
                same reason: a column of numbers ending in % reads as a gap just
@@ -623,22 +612,10 @@
           <ul class="lblist" id="week-bests-list"></ul>
         </section>
 
-        <!-- ===================== OBS HELP ===================== -->
-        <section class="card card--help">
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-video" /></svg>Adding an overlay to OBS
-          </h2>
-          <ol class="help-steps">
-            <li>In OBS, click <strong>+</strong> under Sources → <strong>Browser</strong>.</li>
-            <li>Paste the overlay's URL (use <strong>Copy</strong> on the Overlays tab).</li>
-            <li>
-              Set width/height, click OK. A few widgets name the size they need
-              under their URL on the Overlays tab — use that one; otherwise any
-              source big enough for the panel will do.
-            </li>
-            <li>Drag the source where you want it over the sim.</li>
-          </ol>
-        </section>
+        <!-- Our VR partner, Pimax: one quiet line at the foot of the Dashboard
+             (design pass 2026-12-29 — it was a banner in the top slot). Built
+             by partner-pimax.js; Hide puts it away for 30 days. -->
+        <div class="pmx-line-slot" id="dash-partner"></div>
       </div>
     </section>
 
@@ -5579,6 +5556,8 @@
 <script src="companion-panel.js"></script>
 <!-- The guided walkthrough. Before onboarding.js, which launches it: a
      checklist row can be clicked the moment it paints. -->
+<!-- The Dashboard: Recent sessions, the engineer card, the date line -->
+<script src="dashboard-panel.js"></script>
 <script src="tour.js"></script>
 <script src="onboarding.js"></script>
 </body>

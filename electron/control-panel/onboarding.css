@@ -22,22 +22,8 @@
  */
 
 /* ------------------------------- the card ------------------------------- */
-
-.card--start {
-  position: relative;
-  overflow: hidden;
-  margin-bottom: 20px;
-}
-
-/* The brand edge. Absolutely positioned rather than a border so it survives
-   the card's radius without squaring the corners off. */
-.card--start::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--grad);
-}
+/* Since the 2026-12-29 design pass the card is the Dashboard's one-line strip
+   (.dbd-start, dashboard-panel.css); the rows below are its All steps list. */
 
 .obhead {
   display: flex;
@@ -67,7 +53,7 @@
   display: block;
   height: 100%;
   width: 0;
-  background: var(--grad);
+  background: var(--cyan);
   transition: width 320ms ease;
 }
 
@@ -130,10 +116,9 @@
 
 .obrow__title {
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text);
 }
 
@@ -158,7 +143,8 @@
 
 /* Buttons sit on the row's first line rather than centred against three lines
    of text, so a column of them stays a column. */
-.obrow > .btn {
+.obrow > .btn,
+.obrow > .dbd-btn {
   margin-top: 2px;
   white-space: nowrap;
 }
@@ -236,7 +222,8 @@
   .obrow {
     grid-template-columns: 28px 1fr;
   }
-  .obrow > .btn {
+  .obrow > .btn,
+  .obrow > .dbd-btn {
     grid-column: 2;
     justify-self: start;
     margin-top: 6px;

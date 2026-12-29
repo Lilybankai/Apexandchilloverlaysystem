@@ -66,7 +66,7 @@ console.log('\nthe logo');
   check('nothing else in the partner folder', extra.length === 0, extra.join(','));
 }
 
-console.log('\nthe Dashboard banner');
+console.log('\nthe Dashboard line');
 {
   const mem = () => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; };
   const s = mem();
@@ -83,8 +83,14 @@ console.log('\nthe panel slot');
 {
   const html = fs.readFileSync(path.join(ROOT, 'electron', 'control-panel', 'index.html'), 'utf8');
   check('VR tab slot', html.includes('id="vr-partner"'));
-  const dash = html.slice(html.indexOf('data-view="dashboard"'), html.indexOf('id="onboard-card"'));
-  check('Dashboard slot, above Get started', dash.includes('id="dash-partner"'));
+  // The foot of the Dashboard since the 2026-12-29 design pass (direction A):
+  // one quiet line under everything else, not a banner in the top slot.
+  const from = html.indexOf('data-view="dashboard"');
+  const dash = html.slice(from, html.indexOf('<section class="view"', from + 1));
+  const at = dash.indexOf('id="dash-partner"');
+  check('Dashboard slot', at > 0);
+  check('at the foot, below Get started', at > dash.indexOf('id="onboard-card"'));
+  check('and below the week and the sessions', at > dash.indexOf('id="week-chart"') && at > dash.indexOf('id="dbd-sessions"'));
   check('script included', html.includes('<script src="partner-pimax.js"></script>'));
   check('stylesheet included', html.includes('href="partner-pimax.css"'));
   check('no Sponsors pane', !html.includes('data-streamerspane="sponsors"'));

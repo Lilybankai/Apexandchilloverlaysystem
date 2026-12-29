@@ -632,11 +632,25 @@
     );
   }
 
-  /** The one stat tile fed by settings rather than by the lap database. */
+  /**
+   * The Dashboard's destination cards, fed by settings rather than by the lap
+   * database: how many overlays are ready for OBS (the On stream card), and the
+   * hotkey line under On my screen.
+   */
   function renderShellSettings(settings) {
     const on = Object.values(settings.enabledOverlays || {}).filter(Boolean).length;
     const total = Object.keys(settings.enabledOverlays || {}).length;
-    setText('#stat-widgets', total ? `${on} / ${total}` : '—');
+    setText('#stat-widgets', total ? `${on} of ${total}` : '—');
+    const key = settings.ingameToggleShortcut;
+    setText(
+      '#dbd-screen-hint',
+      key ? `Over the game · ${key} cycles shown, off, edit` : 'Drawn over the game while you drive',
+    );
+    // The cards light like the Overlays page's destinations.
+    for (const input of [ingameToggle, ingameAutoToggle]) {
+      const card = input && input.closest('.ovd__dest');
+      if (card) card.dataset.on = String(!!input.checked);
+    }
   }
 
   function setText(sel, text) {
@@ -2281,6 +2295,8 @@
       col.className = 'weekbar';
       col.setAttribute('data-peak', String(isPeak));
       col.title = `${entry.day} — ${laps} lap${laps === 1 ? '' : 's'}`;
+      // The window is rolling and ends today, so the last bar is today.
+      col.setAttribute('data-today', String(entry === byDay[byDay.length - 1]));
 
       const track = document.createElement('div');
       track.className = 'weekbar__track';
@@ -2289,7 +2305,9 @@
       // A floor of 4% so a zero day still draws a visible baseline — an absent
       // bar reads as missing data rather than as a day off.
       fill.style.height = peak > 0 ? `${Math.max(4, (laps / peak) * 100)}%` : '4%';
-      if (isPeak) {
+      // Every day driven carries its count (Dashboard direction A); the
+      // busiest is still the one lit.
+      if (laps > 0) {
         const cap = document.createElement('span');
         cap.className = 'weekbar__count';
         cap.textContent = String(laps);
@@ -2316,23 +2334,17 @@
     if (byDay.length) {
       const from = formatDayStamp(byDay[0].day);
       const to = formatDayStamp(byDay[byDay.length - 1].day);
-      setText(
-        '#week-sub',
-        `Rolling 7 days · ${from} – ${to}. Laps are counted whenever Apex is open.`,
-      );
+      setText('#week-sub', `Rolling 7 days · ${from} – ${to}`);
     }
 
     // The design system's dashboard stat tiles. The fourth is Best pace, filled
     // separately by refreshPace() — it reads all-time bests, not this window.
     setText('#stat-laps-week', String(s.laps || 0));
     setText('#stat-time-driven', formatDuration(s.drivingMs || 0));
-    setText('#stat-time-sub', s.distanceM ? `${formatDistance(s.distanceM)} covered` : '');
-    setText(
-      '#week-clean',
-      s.laps
-        ? `${s.cleanLaps} clean — ${Math.round((s.cleanLaps / s.laps) * 100)}% of your laps.`
-        : '',
-    );
+    setText('#stat-time-sub', s.distanceM ? ` · ${formatDistance(s.distanceM)}` : '');
+    // Clean laps: the share as the number, the count as its label.
+    setText('#dbd-clean-pct', s.laps ? `${Math.round(((s.cleanLaps || 0) / s.laps) * 100)}%` : '—');
+    setText('#week-clean', s.laps ? `clean · ${s.cleanLaps || 0} of ${s.laps}` : 'clean');
 
     // With no laps at all the chart is seven flat slivers, which reads as broken
     // rather than as empty. Show the explanation instead, and bring the chart
@@ -4171,6 +4183,11 @@
       showToast('Press Start to show the overlays');
     }
   });
+
+  // The Dashboard's On stream card: there is no master OBS switch (each widget
+  // goes on stream from its own page), so the card opens the gallery.
+  const dbdStream = $('#dbd-stream');
+  if (dbdStream) dbdStream.addEventListener('click', () => showView('overlays'));
 
   // The Overlays tab's "turn it on" button is the Dashboard switch, flipped:
   // the same change handler runs, so the setting has one source of truth.
@@ -8412,6 +8429,8 @@
     if (target === 'dashboard') {
       refreshWeek();
       refreshPace();
+      // Recent sessions and the date line (dashboard-panel.js).
+      window.apexDashboard?.shown();
       // The checklist ticks itself off live app state, and most of what it
       // reads changes on OTHER tabs — a binding captured in Settings, a voice
       // downloaded on Engineer. Re-reading on arrival is what keeps a row from
@@ -8719,6 +8738,7 @@
       if (lastShownView === 'dashboard') {
         refreshWeek();
         refreshPace();
+        window.apexDashboard?.shown();
       } else if (isBoardTab(lastShownView)) {
         showView(BOARD_TAB_FOR_SIM[sim] || 'leaderboard');
       }
