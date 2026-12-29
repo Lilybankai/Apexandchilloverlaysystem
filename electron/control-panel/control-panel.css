@@ -42,6 +42,18 @@
 
   --radius: 10px;
   --radius-sm: 6px;
+
+  /* One content width for every tab (hub.css .wrap). The Overlays, VR and
+     Training galleries were designed at this measure; a tab that wants to be
+     wider asks for it in its own stylesheet, and only the lap trace and the
+     Team pit wall do. */
+  --page-w: 1120px;
+
+  /* The selected state everywhere that is not the one main action: a cyan
+     tint with a cyan edge, the Overlays gallery's chip. The brand gradient is
+     kept for Start/Stop and one primary button per page. */
+  --sel-bg: rgba(38, 187, 244, 0.14);
+  --sel-line: var(--cyan);
 }
 
 * { box-sizing: border-box; }
@@ -213,19 +225,35 @@ html, body {
   appearance: none;
   border: 1px solid var(--line-2);
   border-radius: var(--radius-sm);
-  background: var(--panel-2);
+  background: transparent;
   color: var(--text);
+  /* Sentence case in the UI face, as the Overlays page writes its buttons.
+     Uppercase tracked display type is kept for the one gradient action
+     (.btn--accent / --power / --update below), so the main action of a page
+     still reads as different in kind, not just in colour. */
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: filter 120ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.btn:where(:hover:not(:disabled)) { border-color: var(--text-3); background: var(--panel-2); }
+.btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+
+.btn--accent,
+.btn--power,
+.btn--update {
   font-family: var(--font-display);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   padding: 9px 18px;
-  cursor: pointer;
-  transition: filter 120ms ease, background 120ms ease;
 }
-.btn:hover { filter: brightness(1.2); }
-.btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+.btn:where(.btn--accent, .btn--power, .btn--update):where(:hover:not(:disabled)) { filter: brightness(1.2); }
 
 .btn--accent {
   background: var(--grad);
@@ -256,6 +284,18 @@ html, body {
   background: transparent;
   color: var(--text-2);
 }
+.btn--ghost:where(:hover:not(:disabled)) { color: var(--text); }
+
+/* Text only: Refresh, Show UTC, Hide. For the actions a driver may want but
+   that should not compete with anything else on the card. */
+.btn--quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.btn--quiet:where(:hover:not(:disabled)) { color: var(--text); background: var(--panel-2); border-color: transparent; }
 
 .btn--sm { padding: 6px 12px; font-size: 11px; }
 
@@ -326,11 +366,7 @@ html, body {
 }
 
 .hero::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--grad);
+  content: none;
 }
 
 /* Reads as a card title, like every other card on the page. */
@@ -557,13 +593,15 @@ html, body {
 
 .card__head { margin-bottom: 12px; }
 
+/* Sentence case, lightly tracked: the Overlays tile name (.ovtile__name).
+   Uppercase stays for the page title and the rail only. */
 .card__title {
   margin: 0 0 4px;
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  text-transform: none;
 }
 
 .card__desc { margin: 0; font-size: 13px; color: var(--text-2); }
@@ -579,13 +617,15 @@ html, body {
 
 .field { display: flex; flex-direction: column; gap: 6px; }
 
+/* A label reads as the name of the setting, in the UI face, not as a
+   tracked uppercase caption over it. */
 .field__label {
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
 }
 
 .field__input {
@@ -614,7 +654,9 @@ html, body {
   max-width: 100%;
 }
 
-.field__hint { font-size: 12px; color: var(--text-3); }
+/* Help text sits back: smaller, dim and kept to a readable measure, so a
+   column of settings reads as its labels first. */
+.field__hint { font-size: 11.5px; line-height: 1.45; color: var(--text-3); max-width: 72ch; }
 
 /* A select whose options are sentences, not numbers — 130px would clip them. */
 .field__input--wide { width: 100%; max-width: 260px; font-family: var(--font-ui); }
@@ -972,7 +1014,7 @@ html, body {
 /* The YouTube budget meter: spent fraction of the scarcer window. */
 .sb-budget { display: grid; gap: 6px; margin: 0 0 14px; }
 .sb-budget__bar { height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
-.sb-budget__fill { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--grad); transition: width 0.3s ease; }
+.sb-budget__fill { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--cyan); transition: width 0.3s ease; }
 .sb-budget__fill[data-warn="true"] { background: #e5484d; }
 
 /* The unread-feedback count, on the Feedback section's button. It sits here
@@ -997,7 +1039,7 @@ html, body {
 .admin-bars__row { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 10px; }
 .admin-bars__label { font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
 .admin-bars__track { height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
-.admin-bars__fill { display: block; height: 100%; border-radius: 999px; background: var(--grad); }
+.admin-bars__fill { display: block; height: 100%; border-radius: 999px; background: var(--cyan); }
 .admin-bars__count { font-family: var(--font-mono); font-size: 12px; color: var(--text-3); }
 /* Version numbers fit in 90px; words like "Never subscribed" do not, and a
    wrapped label pushes its own bar out of line with the rest. */
@@ -1376,7 +1418,7 @@ html, body {
   background: var(--panel-3);
   overflow: hidden;
 }
-.usage-share__fill { display: block; height: 100%; border-radius: 999px; background: var(--grad); }
+.usage-share__fill { display: block; height: 100%; border-radius: 999px; background: var(--cyan); }
 /* Zero keeps the track and loses the fill — an empty rail reads as "measured,
    and the answer was none", which a missing bar does not. */
 .usage-share__pct {

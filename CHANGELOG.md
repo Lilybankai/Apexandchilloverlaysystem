@@ -5,6 +5,17 @@
      app until it is renamed.
 -->
 
+## Unreleased
+
+### Changed
+
+- **A calmer look across the app.** Card titles, labels and buttons are now in
+  ordinary sentence case, like the Overlays page, with the bright gradient kept
+  for the one main button on a page. Every tab lines up at the same width.
+  **Schedule** has fewer badges, and its reminder options sit behind one
+  **Reminders** button. On **Team**, an old relay now says how old in minutes,
+  hours or days instead of a long count of seconds.
+
 ## 1.3.36 — 2026-12-29
 
 A security fix for everyone.
@@ -862,7 +873,6 @@ setups be published, for everyone.
   and Road & tyre detail, and LMU's spike limiter, could be moved but never
   changed anything. They work now.
 - **Everything from 1.3.19.** See 1.3.19 below.
-
 
 ## 1.3.19 — 2026-12-03
 
@@ -2681,7 +2691,6 @@ version number that means we are happy for everybody to have it.
   about the road under the pointer too, by as much as the notch you turned,
   instead of always about the middle of the window.
 
-
 ## 0.99.7 — 2026-09-14
 
 ### Added
@@ -3863,7 +3872,6 @@ machines.
   no longer mistakes a Realtek Bluetooth service for Le Mans Ultimate and tells
   you your game is running as administrator when it is not.
 
-
 ## 0.85.0 — 2026-08-21
 
 ### Added
@@ -4761,7 +4769,6 @@ you, with the pace beside them read from real laps instead of typed in.
 - **Per-widget mode changes from the control panel now actually save.** The
   settings handler silently dropped them — only a bound hotkey could ever
   switch a widget's mode.
-
 
 ## 0.66.3 — 2026-08-11
 
