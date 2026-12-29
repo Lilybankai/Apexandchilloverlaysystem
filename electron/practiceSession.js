@@ -57,10 +57,16 @@ function sessionTypeOf(frame) {
  * name. LMU's frame track IS that name. RaceRoom's frame names the venue and
  * the layout apart (`track` / `trackConfig`) while its laps are filed under
  * `Venue - Layout` (r3e/r3eLaps.ts `r3eTrackName`) — joined the same way here.
+ * iRacing files its laps as `TrackDisplayName - TrackConfigName` whenever a
+ * config is published (iracingProvider.ts `recordLap`), with no venue check.
  */
 function trackNameOf(frame) {
   const s = (frame && frame.session) || {};
   const venue = typeof s.track === 'string' ? s.track.trim() : '';
+  if (frame.source === 'iracing') {
+    const track = typeof s.track === 'string' ? s.track : '';
+    return typeof s.trackConfig === 'string' && s.trackConfig ? `${track} - ${s.trackConfig}` : track;
+  }
   if (frame.source !== 'r3e') return typeof s.track === 'string' ? s.track : '';
   const layout = typeof s.trackConfig === 'string' ? s.trackConfig.trim() : '';
   if (!layout || layout === venue) return venue;

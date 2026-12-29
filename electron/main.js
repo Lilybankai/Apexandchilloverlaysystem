@@ -483,6 +483,11 @@ const OVERLAY_CATALOG = [
  * way 'streaming' mounts chat in the Streamers tab. `ingameDefault: false`
  * means off on the training layer until the driver switches it on.
  */
+// iRacing (beta only — `betaSims`, COACHING_BETA_SIMS as a literal: this
+// array is built before that const exists) gets every card that reads the
+// ghost's gap, inputs and corners, but not Ghost HUD — it draws the reference
+// line in the world, and iRacing publishes no live position — nor Reference
+// Pace, whose benchmark sheet is LMU's.
 const TRAINING_CATALOG = [
   {
     id: 'ghosthud',
@@ -496,7 +501,8 @@ const TRAINING_CATALOG = [
   {
     id: 'traininginputs',
     label: 'Telemetry',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'Throttle, brake, speed and the gap against the reference lap by distance — with its next braking zone coming',
     ingameDefault: false,
@@ -505,7 +511,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingcorner',
     label: 'Corner Analysis',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'How the corner you just left went against the reference: time, speed through it, and what to change',
     ingameDefault: false,
@@ -514,7 +521,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingsectors',
     label: 'Lap Strip',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'Sectors against the reference, and every corner of the lap coloured by time won or lost',
     ingameDefault: false,
@@ -523,7 +531,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingcoach',
     label: 'Coach',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'Your pedals, speed and gear against the reference right now, with the last few seconds of inputs',
     ingameDefault: false,
@@ -532,7 +541,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingbrake',
     label: 'Brake Cue',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'A red light that comes on at the reference lap’s braking point',
     ingameDefault: false,
@@ -548,7 +558,8 @@ const TRAINING_CATALOG = [
     // `trainingWindowPlan`.
     id: 'trainingfocus',
     label: 'Focus',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'The live coach’s one corner to work on, what to change there, and a light as you come to it',
     ingameDefault: true,
@@ -3434,6 +3445,10 @@ function overlayOnThisChannel(settings, o) {
   // point for the Overlays cards, the in-game layer, the training layer and
   // the usage counters.
   if (Array.isArray(o.sims) && !o.sims.includes(simOf(settings))) return false;
+  // `betaSims`: sims the entry is offered in on the beta channel only — the
+  // coaching features on iRacing (COACHING_BETA_SIMS). Checked here, not left
+  // to simOf, so promoting iRacing itself to stable cannot open them.
+  if (Array.isArray(o.betaSims) && o.betaSims.includes(simOf(settings)) && !betaOnThisChannel(settings)) return false;
   // 'dash': admins and registered hardware-dash accounts only, any channel.
   if (o.gated === 'dash') return dashOverlayAllowed();
   if (o.gated !== 'beta') return true;
@@ -4781,12 +4796,21 @@ function finishPracticeSession(ended) {
 
 /**
  * The sims the coaching features run in — the Practice tab, the live coach,
- * the training layer and Review's Coach sub-tab. Each needs a driven line on
- * every lap and a lap clock the ghost can ride: LMU (REST + shared memory)
- * and RaceRoom (`$R3E` world positions, r3e/r3eLaps.ts). iRacing publishes no
- * car position, so it has neither.
+ * the training layer and Review's Coach sub-tab. Each needs a trace on every
+ * lap and a lap clock the ghost can ride: LMU (REST + shared memory),
+ * RaceRoom (`$R3E` world positions, r3e/r3eLaps.ts) and iRacing, whose laps
+ * carry a driven line dead-reckoned from body velocity and yaw and fitted onto
+ * the learned map after the lap (iracing/irLapTrace.ts) — about five laps in
+ * six; the rest are studied by distance alone. iRacing has no live world
+ * position, so Ghost HUD is not offered there.
  */
-const COACHING_SIMS = Object.freeze(['lmu', 'r3e']);
+const COACHING_SIMS = Object.freeze(['lmu', 'r3e', 'iracing']);
+
+/**
+ * Coaching sims on the beta channel only (Carl, 2026-12-29: iRacing coaching
+ * starts on beta). overlayOnThisChannel's `betaSims`.
+ */
+const COACHING_BETA_SIMS = Object.freeze(['iracing']);
 
 /**
  * Whether the Practice tab, its reviews and notices, the habits and the live
@@ -4797,7 +4821,7 @@ const COACHING_SIMS = Object.freeze(['lmu', 'r3e']);
 function practiceOnThisChannel(settings) {
   // The coaching sims: the Practice tab and the live coach read the lap
   // traces and the lap at the line, which LMU and RaceRoom both give.
-  return overlayOnThisChannel(settings, { sims: COACHING_SIMS });
+  return overlayOnThisChannel(settings, { sims: COACHING_SIMS, betaSims: COACHING_BETA_SIMS });
 }
 
 const practiceWatch = createPracticeWatch({
@@ -4874,8 +4898,8 @@ const trainingLayer = createTrainingLayer({
 
 /** Training mode: every channel since stable 1.3.27, in the coaching sims. */
 function trainingOnThisChannel(settings) {
-  // The coaching sims, like the widgets in TRAINING_CATALOG.
-  return overlayOnThisChannel(settings, { sims: COACHING_SIMS });
+  // The coaching sims; which widgets each sim gets is TRAINING_CATALOG's `sims`.
+  return overlayOnThisChannel(settings, { sims: COACHING_SIMS, betaSims: COACHING_BETA_SIMS });
 }
 
 /** Whether the training overlays are running right now. */

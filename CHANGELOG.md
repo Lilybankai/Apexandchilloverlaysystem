@@ -25,6 +25,39 @@
   set to show gallons, fuel moves half a gallon at a time and the panel shows
   gallons and psi. With no fast repairs left, the row says **None left**
   instead of sending a request iRacing would ignore.
+
+### Added
+
+- **Practice on iRacing (beta).** The **Practice** tab now works on iRacing:
+  practice sessions and test drives get a Practice review, a coach report on
+  the corners costing you most, a lap-by-lap breakdown against your best and
+  **Your driving** habits. Review's **Coach** works on iRacing laps too.
+  iRacing has no traction-control reading, so TC shows as not recorded, and
+  ABS time is approximate because iRacing only says whether ABS is working.
+  In series that leave the class blank, laps are filed under the car's name.
+  <!-- sims: iracing -->
+- **Live practice coach on iRacing (beta).** Turn on **Live practice coach**
+  on the Engineer tab and, in iRacing practice and test drives, the engineer
+  works on your costliest corners lap after lap, with cues before them if you
+  want those. The in-game **Focus** card shows the same corners: switch to
+  **Training** mode to see it.
+  <!-- sims: iracing -->
+- **Training overlays on iRacing (beta).** **Training** mode now works in
+  iRacing, with **Telemetry**, **Corner Analysis**, **Lap Strip**, **Coach**
+  and **Brake Cue** racing your fastest clean lap, or a leaderboard lap you
+  pick under **Chase**. Ghost HUD is not available on iRacing, because iRacing
+  does not share where your car is on track while you drive.
+  <!-- sims: iracing -->
+
+### Fixed
+
+- **Long names on the Controls page fit again.** In Settings, Controls, an
+  action like "Ask the race engineer (push-to-talk)" was squeezed to one word
+  per line beside its buttons. The cards now use the full width, and the
+  buttons drop under the name when there is no room.
+- **The iRacing pit message names the right place.** Pressing a pit button
+  with iRacing pit commands off now says to turn them on in **Overlays**,
+  **iRacing Pit**, **Pit commands**, where the switch is.
   <!-- sims: iracing -->
 
 ## 1.3.38-beta.1 — 2026-12-29

@@ -99,7 +99,7 @@
          before); the coaching sims only (data-sims). The lap database and
          audio markers this toggle was originally drawn for are still
          unbuilt. -->
-    <div class="seg" id="mode-seg" data-sims="lmu r3e"
+    <div class="seg" id="mode-seg" data-sims="lmu r3e iracing"
          title="Race = lightweight. Training = Ghost HUD and the tools for chasing a reference lap.">
       <button type="button" data-mode="race" data-active="true">
         <svg class="icon"><use href="#i-zap" /></svg><span class="seg__label">Race</span>
@@ -232,7 +232,7 @@
       </button>
       <!-- Shown only in Training mode (applyTrainingVisibility), so it is
            hidden in the markup until the mode is known. -->
-      <button class="tab" type="button" data-tab="training" data-sims="lmu r3e" hidden>
+      <button class="tab" type="button" data-tab="training" data-sims="lmu r3e iracing" hidden>
         <svg class="icon"><use href="#i-graduation-cap" /></svg><span class="tab__label">Training</span>
       </button>
       <!-- The pit-wall view (docs/TEAM-ENGINEER-PAGE.md). Beta-gated from
@@ -265,7 +265,7 @@
            tab, not a view inside Review (Carl, 2026-10-08). Beta-only from
            1.3.8 until stable 1.3.27; on every channel now, in the coaching
            sims (data-sims). -->
-      <button class="tab" type="button" data-tab="practice" data-sims="lmu r3e">
+      <button class="tab" type="button" data-tab="practice" data-sims="lmu r3e iracing">
         <svg class="icon"><use href="#i-target" /></svg><span class="tab__label">Practice</span>
       </button>
 
@@ -2699,14 +2699,14 @@
             <!-- The live practice coach (2026-11-03, electron/live-coach.js).
                  Where the Practice tab is (data-sims); every channel since
                  stable 1.3.27. -->
-            <details class="ovd__sec eng-sec" data-sims="lmu r3e">
+            <details class="ovd__sec eng-sec" data-sims="lmu r3e iracing">
               <summary class="ovd__sec-head">
                 <span class="ovd__sec-title">Practice coach</span>
                 <span class="eng-sec__sum" data-eng-sum="coach"></span>
                 <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
               </summary>
               <div class="eng-sec__body">
-                <label class="field field--toggle" id="eng-live-coach-field" data-sims="lmu r3e">
+                <label class="field field--toggle" id="eng-live-coach-field" data-sims="lmu r3e iracing">
                   <span class="eng-row__text">
                     <span class="field__label">Live practice coach<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the live coach"><svg class="icon"><use href="#i-info" /></svg></span></span>
                     <span class="field__hint">Works on your costliest corners. Never in qualifying or a race.</span>
@@ -2725,7 +2725,7 @@
                 </label>
 
                 <!-- Coach v2 (2026-11-04): with the switch above. -->
-                <label class="field field--toggle eng-row--sub" id="eng-live-coach-approach-field" data-sims="lmu r3e">
+                <label class="field field--toggle eng-row--sub" id="eng-live-coach-approach-field" data-sims="lmu r3e iracing">
                   <span class="eng-row__text">
                     <span class="field__label">Cues before corners</span>
                     <span class="field__hint">"Corner five, brake ten metres later", said on the straight before.</span>
@@ -2736,7 +2736,7 @@
                   </span>
                 </label>
 
-                <label class="field eng-row--sub" id="eng-live-coach-corners-field" data-sims="lmu r3e">
+                <label class="field eng-row--sub" id="eng-live-coach-corners-field" data-sims="lmu r3e iracing">
                   <span class="eng-row__text">
                     <span class="field__label">Corners to work on</span>
                     <span class="field__hint">When one is fixed, the next costliest takes its place.</span>
@@ -3331,7 +3331,7 @@
          pickers, the target, the session's facts), then the overview or one
          lap studied against the session's target in #pr-detail, then "Your
          driving" (practice-habits.js mounts into #pr-habits when present). -->
-    <section class="view" data-view="practice" data-sims="lmu r3e">
+    <section class="view" data-view="practice" data-sims="lmu r3e iracing">
       <div class="wrap wrap--wide prx">
         <header class="prx-head">
           <h1 class="prx-title"><svg class="icon"><use href="#i-activity" /></svg>Practice review</h1>
@@ -3341,6 +3341,9 @@
             </span>
             <span class="prx-pick prx-pick--static" data-sims="r3e" title="Practice reviews are built from RaceRoom practice sessions and test days">
               <b class="prx-sim">R3E</b><span>RaceRoom</span>
+            </span>
+            <span class="prx-pick prx-pick--static" data-sims="iracing" title="Practice reviews are built from iRacing practice sessions and test drives (beta)">
+              <b class="prx-sim">iR</b><span>iRacing</span>
             </span>
             <label class="prx-selectwrap prx-selectwrap--session" title="Every practice session at this track in this class">
               <select class="prx-select" id="pr-session" aria-label="Session"></select>
@@ -3379,7 +3382,7 @@
       </div>
     </section>
 
-    <section class="view" data-view="training" data-sims="lmu r3e">
+    <section class="view" data-view="training" data-sims="lmu r3e iracing">
       <div class="wrap">
         <!-- Built like the Overlays tab (Carl, 2026-12-28): a gallery of the
              training widgets, then one page per widget with it live beside
@@ -5295,7 +5298,7 @@
         <svg class="icon"><use href="#i-circle-dot" /></svg><span id="foot-feed-text">STOPPED</span>
       </span>
       <span class="foot__item foot__hide-sm" id="foot-source">—</span>
-      <span class="foot__item foot__mode foot__hide-sm" data-sims="lmu r3e">RACE MODE · lightweight</span>
+      <span class="foot__item foot__mode foot__hide-sm" data-sims="lmu r3e iracing">RACE MODE · lightweight</span>
     </span>
     <span class="foot__group">
       <span class="foot__item foot__hide-sm" id="foot-url">—</span>

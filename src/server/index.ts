@@ -1013,8 +1013,9 @@ export function getTeammateRelayStatus(): RelayStatus {
 let ghostWanted = false;
 /**
  * A provider that runs Ghost HUD and hands each lap over at the line — the
- * coaching hooks. LMU's and RaceRoom's (both have the driven line and a lap
- * clock to put a ghost on); iRacing's has none of them.
+ * coaching hooks. LMU's, RaceRoom's and iRacing's (iracing/irLapTrace.ts: a
+ * trace on every lap and a lap clock; the desktop app offers iRacing's on the
+ * beta channel only, and no Ghost HUD there — iRacing has no live position).
  */
 interface CoachingProvider {
   setGhostWanted(on: boolean): void;
@@ -1621,8 +1622,9 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
   const lmu = provider instanceof LmuRestProvider ? provider : null;
   // The desktop app may have said whether Ghost HUD is showing before this
   // provider existed; hand that on, and route later changes to it. RaceRoom
-  // runs the same coaching hooks (r3e/r3eLaps.ts).
-  const coaching: CoachingProvider | null = lmu ?? (provider instanceof R3eProvider ? provider : null);
+  // runs the same coaching hooks (r3e/r3eLaps.ts), and so does iRacing.
+  const coaching: CoachingProvider | null =
+    lmu ?? (provider instanceof R3eProvider || provider instanceof IRacingProvider ? provider : null);
   ghostProvider = coaching;
   coaching?.setGhostWanted(ghostWanted);
   coaching?.setGhostReference(ghostReference);

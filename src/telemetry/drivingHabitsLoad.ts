@@ -327,10 +327,13 @@ async function loadImpl(args: HabitsArgs, deps: HabitsDeps, now: number): Promis
     }
 
     // Reference pace: the session's best clean lap, never on a wet session
-    // (the reference times are all dry laps — board-conditions rule).
+    // (the reference times are all dry laps — board-conditions rule), and
+    // never for iRacing: the sheet is LMU lap times at LMU layouts, and an
+    // iRacing circuit of the same name would be graded against the wrong car
+    // (sim-gates.js scoresReferencePace).
     const sessionWet = laps.some((l) => l.id && wetOf(byId.get(l.id)));
     let refPct: number | null = null;
-    if (s.stats.bestMs && !sessionWet) {
+    if (s.stats.bestMs && !sessionWet && s.sim !== 'iracing') {
       try {
         const scored = scorePace({
           track: s.track,
@@ -387,6 +390,8 @@ async function loadImpl(args: HabitsArgs, deps: HabitsDeps, now: number): Promis
   }
 
   const report = buildHabitsReport({
+    // iRacing's lap keys are `ir-<TrackID>` (iracingProvider.ts recordLap).
+    ...(args.trackKey.startsWith('ir-') || newest.sim === 'iracing' ? { sim: 'iracing' } : {}),
     trackKey: args.trackKey,
     carClass: args.carClass || newest.carClass,
     track: newest.track,

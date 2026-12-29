@@ -225,6 +225,14 @@ export interface SessionState {
    */
   trackLengthM?: number;
   /**
+   * The key this sim files the layout's laps and boards under, where the
+   * display name is not it: iRacing's `ir-<TrackID>` (one per layout). Read by
+   * the Training reference to find the board for the combo being driven.
+   * Omitted elsewhere — LMU keys by name and length, RaceRoom carries its
+   * layout in the `r3e` block.
+   */
+  trackKey?: string;
+  /**
    * The chequered flag is **showing**: whoever is still running is on their last
    * lap.
    *
