@@ -177,9 +177,25 @@ const tests = {
     assert.equal((main.match(/hardwareDash\.onAuthChanged\(\)/g) || []).length, 3, 'sign in, sign out, delete account');
     assert.match(main, /dashService\.close\(\);\n {2}\}\);/, 'goes with the main window');
   },
-  'panel: hidden until main offers it; the code card is on every channel'() {
+  'panel: Peripherals ▸ Wheel screens, offered by main; the code card is on every channel'() {
     const html = read('electron', 'control-panel', 'index.html');
-    assert.match(html, /<button class="tab" type="button" data-tab="dash" hidden>/);
+    // No tab of its own since 2026-12-29: the dash is a page inside Peripherals.
+    assert.ok(!/data-tab="dash"/.test(html), 'no Dash tab');
+    assert.ok(!/data-view="dash"/.test(html), 'no Dash view');
+    const periph = html.slice(html.indexOf('<section class="view" data-view="peripherals">'));
+    const page = periph.slice(periph.indexOf('id="pr-screen-page"'), periph.indexOf('</section>\n', periph.indexOf('id="dsh-looks"')) + 1);
+    assert.ok(periph.indexOf('id="pr-screen-page" hidden') > 0, 'the page sits in Peripherals, hidden until opened');
+    for (const id of ['pr-screen-back', 'dsh-chip', 'dsh-preview', 'dsh-toggle', 'dsh-line', 'dsh-looks']) assert.ok(page.includes(`id="${id}"`), id);
+    // Outside pr-body, so a hardware-dash owner off beta can see it alone.
+    const body = periph.slice(periph.indexOf('id="pr-body"'), periph.indexOf('id="pr-screen-page"'));
+    const opens = (body.match(/<div\b/g) || []).length, closes = (body.match(/<\/div>/g) || []).length;
+    assert.ok(closes >= opens, 'pr-body is closed before the Wheel screens page');
+    const cp = read('electron', 'control-panel', 'control-panel.js');
+    assert.match(cp, /tab\.hidden = !\(followingBeta \|\| dash\);/, 'an offered dash shows Peripherals');
+    assert.match(cp, /screensOnly: !followingBeta && dash/);
+    const pp = read('electron', 'control-panel', 'peripherals-panel.js');
+    assert.match(pp, /s\.id === 'screens' && dash\.available/, 'the Wheel screens card opens the dash once offered');
+    assert.match(read('electron', 'control-panel', 'dash-panel.js'), /window\.apexApplyPeripheralsTab\?\.\(\)/);
     assert.match(html, /<section class="card" id="dash-code-card">/);
     for (const look of ['apex', 'alien']) assert.ok(fs.existsSync(path.join(ROOT, 'electron', 'control-panel', 'assets', `dash-${look}.jpg`)));
   },

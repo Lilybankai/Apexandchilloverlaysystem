@@ -2,10 +2,13 @@
  * peripherals-panel.js — the Peripherals tab (beta)
  * -------------------------------------------------------------------------
  * Built like the Overlays and VR tabs: a GALLERY of the devices on the rig
- * (light devices Apex drives, bass shakers, pedal haptics, and wheel screens
- * still to come), then one DEVICE PAGE per device with its lights live on
- * the left and the settings folded on the right. Shakers and pedals share
- * one effects page (#pr-fx-page), filled for whichever rig is open.
+ * (light devices Apex drives, bass shakers, pedal haptics, and wheel screens),
+ * then one DEVICE PAGE per device with its lights live on the left and the
+ * settings folded on the right. Shakers and pedals share one effects page
+ * (#pr-fx-page), filled for whichever rig is open. Wheel screens opens the
+ * dash page (#pr-screen-page), which dash-panel.js fills; until main offers
+ * the dash its card stays "Coming". A hardware-dash owner who is not on beta
+ * gets that page alone (screensOnly): the rest of the tab is beta-only.
  *
  * Talks to main through window.apex.peripherals (preload.js); main runs
  * electron/peripherals/service.js, which keeps the hardware and the 30 Hz
@@ -45,6 +48,7 @@
     previews: $('pr-previews'), previewsLabel: $('pr-previews-label'),
     sumShift: $('pr-sum-shift'), sumFlags: $('pr-sum-flags'), sumPit: $('pr-sum-pit'), sumDevice: $('pr-sum-device'),
     facts: $('pr-d-facts'), dHint: $('pr-d-hint'), forget: $('pr-forget'),
+    screen: $('pr-screen-page'), screenBack: $('pr-screen-back'),
   };
   // Effects page for bass shakers and pedal haptics (shakerService.js behind both).
   const fx = {
@@ -80,6 +84,9 @@
   let savedTimer = null;
   let devicesKey = '';
   let gridKey = '';
+  let screenOpen = false;    // the Wheel screens (dash) page is showing
+  let screensOnly = false;   // not on beta, but a hardware dash: that page alone
+  const dashCard = () => (window.apexDash && window.apexDash.card ? window.apexDash.card() : { available: false });
   // The haptic rigs. A rig whose bridge or engine is missing (an older
   // preload) gets no card.
   const rigs = {
@@ -98,6 +105,7 @@
   // ---------------------------------------------------------------- status
 
   function renderStatus() {
+    if (screensOnly) { els.unavail.hidden = true; els.body.hidden = true; return; }
     const v = L.statusView(state);
     els.unavail.hidden = !v.unavailable;
     els.unavailText.textContent = v.unavailable;
@@ -191,7 +199,8 @@
     renderChips();
     const cards = L.deviceCards(state);
     const rigViews = RIG_IDS.map((id) => [id, rigs[id].view(rigs[id].state)]);
-    const key = JSON.stringify([filter, cards, pct(), profile && profile.rpm, !!(state && state.canProbe), rigViews.map(([id, v]) => [id, v.chip, v.line])]);
+    const dash = dashCard();
+    const key = JSON.stringify([filter, cards, pct(), profile && profile.rpm, !!(state && state.canProbe), rigViews.map(([id, v]) => [id, v.chip, v.line]), dash]);
     if (key === gridKey) return;
     gridKey = key;
     const items = [];
@@ -223,6 +232,18 @@
     }
     for (const s of L.COMING) {
       if (filter !== 'all' && filter !== s.category) continue;
+      if (s.id === 'screens' && dash.available) {
+        items.push(tile({
+          cls: 'prg__device prg__screens',
+          label: `${s.name}: ${dash.chip.text}. Open the dash settings`,
+          stage: glyph(s.icon),
+          name: s.name,
+          line: L.SCREENS_LINE,
+          pills: [{ text: dash.chip.text, on: dash.chip.on, tone: dash.chip.tone }],
+          onClick: () => openScreens(),
+        }));
+        continue;
+      }
       items.push(tile({ cls: 'prg__soon', stage: glyph(s.icon), name: s.name, line: s.line, pills: [{ text: 'Coming' }] }));
     }
     if (filter === 'all' || filter === 'lights') {
@@ -282,8 +303,35 @@
     renderDetail();
     renderEditor();
   }
-  function close() {
+  /** The Wheel screens page: the dash, filled by dash-panel.js. */
+  function openScreens() {
+    if (!els.screen) return;
     openPort = '';
+    if (fxRig) { const id = fxRig; fxRig = ''; rigs[id].api.page(false).then((st) => onRig(id, st), () => {}); }
+    if (fx.page) fx.page.hidden = true;
+    els.gallery.hidden = true;
+    els.detail.hidden = true;
+    els.screen.hidden = false;
+    screenOpen = true;
+    note('action:peripherals.screens');
+  }
+
+  /** Beta lost but a hardware dash owned: show the Wheel screens page on its own. */
+  function applyMode(only) {
+    const next = !!only;
+    if (next === screensOnly) return;
+    screensOnly = next;
+    if (els.screenBack) els.screenBack.hidden = screensOnly;
+    if (screensOnly) { openScreens(); renderStatus(); return; }
+    close();
+    renderStatus();
+  }
+
+  function close() {
+    if (screensOnly) return;
+    openPort = '';
+    screenOpen = false;
+    if (els.screen) els.screen.hidden = true;
     if (fxRig) { const id = fxRig; fxRig = ''; rigs[id].api.page(false).then((st) => onRig(id, st), () => {}); }
     if (fx.page) fx.page.hidden = true;
     els.detail.hidden = true;
@@ -457,6 +505,14 @@
     api.setEnabled(on).then(onState, () => {});
     if (on) note('action:peripherals.on');
   });
+  bind(els.screenBack, 'click', () => close());
+  window.addEventListener('apex:dash-state', () => {
+    // The dash was withdrawn (signed out, beta left) while its page was open.
+    if (screenOpen && !screensOnly && !dashCard().available) close();
+    gridKey = '';
+    renderGrid();
+  });
+  window.addEventListener('apex:peripherals-mode', (e) => applyMode(e.detail && e.detail.screensOnly));
   bind(els.rescan, 'click', () => { api.rescan().then(onState, () => {}); });
   bind(els.find, 'click', () => { api.probe().then(onState, () => {}); note('action:peripherals.find'); });
   bind(els.back, 'click', close);

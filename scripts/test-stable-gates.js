@@ -233,7 +233,9 @@ for (const slug of ['action:review.coach', 'action:review.showme']) {
 // ── 5b. Peripherals: back to beta (Carl, 2026-12-18) ─────────────────────────
 console.log('\n5b) Peripherals beta-only again');
 check('Peripherals tab: hidden until the channel is known', /<button class="tab" type="button" data-tab="peripherals" hidden>/.test(HTML));
-check('Peripherals tab: shown only when following beta', /function applyPeripheralsTabVisibility\(\) \{[\s\S]{0,200}tab\.hidden = !followingBeta/.test(PANEL));
+// From 2026-12-29 an offered full-screen dash (registered hardware dash) also
+// shows it, with only the Wheel screens page (peripherals-panel.js screensOnly).
+check('Peripherals tab: shown when following beta, or for an offered dash', /function applyPeripheralsTabVisibility\(\) \{[\s\S]{0,200}tab\.hidden = !\(followingBeta \|\| dash\)/.test(PANEL));
 check('Peripherals tab: re-checked when the update state arrives', /applyFuelTabVisibility\(\);\s*applyPeripheralsTabVisibility\(\);/.test(PANEL));
 check('Peripherals: Beta chip back', /Peripherals <span class="chip"[^>]*>Beta/.test(HTML));
 check('catalog: Peripherals gated beta', tab('peripherals').gated === 'beta');

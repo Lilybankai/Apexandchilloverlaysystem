@@ -1,22 +1,37 @@
 /* =========================================================================
- * dash-panel.js — the Dash tab, Settings ▸ Hardware dash, Admin ▸ dash codes
+ * dash-panel.js — Peripherals ▸ Wheel screens, Settings ▸ Hardware dash,
+ * Admin ▸ dash codes
  * -------------------------------------------------------------------------
  * Main (electron/dash/service.js) decides who is offered the dash and pushes
- * the state; this file only shows it. The code card is there on every channel,
- * because it is how a hardware dash owner on stable gets the tab at all.
+ * the state; this file only shows it. The dash lives on the Wheel screens
+ * page inside Peripherals (#pr-screen-page, opened from its card by
+ * peripherals-panel.js), not on a tab of its own (Carl, 2026-12-29). The code
+ * card is there on every channel, because it is how a hardware dash owner on
+ * stable gets the page at all: an offered dash also shows the Peripherals tab
+ * (control-panel.js applyPeripheralsTabVisibility reads apexDashAvailable).
  * ========================================================================= */
 (function () {
   'use strict';
   const api = window.apex && window.apex.dash;
   const $ = (id) => document.getElementById(id);
-  const tab = document.querySelector('.tab[data-tab="dash"]');
-  if (!api || !tab) return;
+  const page = $('pr-screen-page');
+  if (!api || !page) return;
 
   const toggle = $('dsh-toggle');
   const line = $('dsh-line');
   const preview = $('dsh-preview');
+  const chip = $('dsh-chip');
   const looks = Array.from(document.querySelectorAll('input[name="dsh-look"]'));
   let state = null;
+
+  /** The Wheel screens card's and page's chip: what the dash is doing now. */
+  function chipFor(s) {
+    if (!s || !s.available) return { text: 'Coming', tone: 'muted', on: false };
+    if (s.showing === 'panel') return { text: 'On screen', tone: 'ok', on: true };
+    if (s.showing === 'preview') return { text: 'Preview', tone: 'ok', on: true };
+    if (s.enabled) return { text: s.panel ? 'Starting' : 'No screen', tone: 'warn', on: false };
+    return { text: s.panel ? 'Ready' : 'Off', tone: 'muted', on: false };
+  }
 
   function lineFor(s) {
     if (s.showing === 'panel') return 'On your 1920 × 720 screen now.';
@@ -28,11 +43,11 @@
   function render(s) {
     if (!s) return;
     state = s;
-    tab.hidden = !s.available;
-    if (!s.available) {
-      const view = document.querySelector('.view[data-view="dash"]');
-      if (view && view.getAttribute('data-active') === 'true') window.apexNav?.showView('dashboard');
-    }
+    window.apexDashAvailable = !!s.available;
+    window.apexApplyPeripheralsTab?.();
+    const c = chipFor(s);
+    chip.textContent = c.text;
+    chip.setAttribute('data-tone', c.tone);
     toggle.checked = s.enabled;
     line.textContent = lineFor(s);
     preview.textContent = s.preview ? 'Close the preview' : 'Preview in a window';
@@ -40,8 +55,10 @@
 
     $('dash-code-form').hidden = s.owned;
     $('dash-code-desc').textContent = s.owned
-      ? 'A hardware dash is registered to this account. Set it up on the Dash tab.'
-      : 'Bought an Apex dash? Type the code from the card in the box to add the Dash tab to this account.';
+      ? 'A hardware dash is registered to this account. Set it up in Peripherals, Wheel screens.'
+      : 'Bought an Apex dash? Type the code from the card in the box to add Wheel screens to Peripherals on this account.';
+    // peripherals-panel.js redraws the Wheel screens card from this.
+    window.dispatchEvent(new CustomEvent('apex:dash-state'));
   }
 
   toggle.addEventListener('change', async () => {
@@ -135,7 +152,17 @@
     }
   });
 
-  window.apexDash = { loadAdmin: () => void load().catch(() => {}) };
+  window.apexDash = {
+    loadAdmin: () => void load().catch(() => {}),
+    /** Latest state from main (null before the first). */
+    state: () => state,
+    /** The Wheel screens card: offered, its words and its chip. */
+    card: () => ({
+      available: !!(state && state.available),
+      line: state && state.available ? lineFor(state) : '',
+      chip: chipFor(state),
+    }),
+  };
   // The app can open straight on Admin, before this file has loaded.
   if (document.querySelector('.view[data-view="admin"][data-active="true"]')) window.apexDash.loadAdmin();
   api.onState(render);

@@ -2,11 +2,16 @@
  * partner-pimax.js — Pimax, our VR headset partner, in the VR tab.
  * -----------------------------------------------------------------------------
  * Apex & Chill partners with Pimax for the Dream Air headset (Carl,
- * 2026-12-28: they "just want a spot in the AIO for being partners"). That
- * spot is one slim card under the VR tab's panel gallery (#vr-partner) — it is
- * a VR headset, so that is where somebody is already thinking about one. Logo,
- * a line, the CHILL code with a copy button, "Shop Dream Air", and the
- * commission disclosure. No popups, nothing anywhere else.
+ * 2026-12-28: they "just want a spot in the AIO for being partners"). Two
+ * spots, no popups:
+ *   - one slim card under the VR tab's panel gallery (#vr-partner) — it is a
+ *     VR headset, so that is where somebody is already thinking about one;
+ *   - a banner at the top of the Dashboard (#dash-partner), added 2026-12-29
+ *     ("make the pimax stuff more visible, add a banner on the main
+ *     dashboard"). Its Hide button puts it away for HIDE_DAYS, remembered in
+ *     localStorage, so it is seen without nagging.
+ * Both carry the CHILL code with a copy button, "Shop Dream Air", and the
+ * commission disclosure.
  *
  * The logo lives in overlay/img/partners/pimax/ (packaged by
  * electron-builder's `overlay/**`); the panel reaches it as ../../overlay/…,
@@ -53,6 +58,27 @@
 
   /** The logo, as seen from electron/control-panel/index.html. */
   const LOGO = '../../overlay/img/partners/pimax/logo-white.png';
+  /** The headset and "Pimax DREAM AIR" lockup, from Pimax's stream pack (07 Floating). */
+  const HERO = '../../overlay/img/partners/pimax/dream-air.png';
+  /** How long the Dashboard banner stays away after Hide. */
+  const HIDE_DAYS = 30;
+  const HIDE_KEY = 'apex.partner.pimax.hiddenUntil';
+
+  /** Is the Dashboard banner hidden right now? */
+  function heroHidden(store, now) {
+    try {
+      const until = Number(store && store.getItem(HIDE_KEY));
+      return Number.isFinite(until) && until > (now || Date.now());
+    } catch {
+      return false;
+    }
+  }
+  function hideHero(store, now) {
+    try { store && store.setItem(HIDE_KEY, String((now || Date.now()) + HIDE_DAYS * 86400000)); } catch { /* no storage */ }
+  }
+  function storage() {
+    try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
+  }
 
   /* ------------------------------------------------------------------ DOM -- */
 
@@ -141,6 +167,58 @@
     return wrap;
   }
 
+  /** The Dashboard banner: the headset, the line, the code, Shop, Hide. */
+  function heroBlock(onHide) {
+    const wrap = el('section', 'pmx-hero');
+    wrap.setAttribute('aria-label', 'Pimax, our VR partner');
+
+    const art = el('img', 'pmx-hero__art');
+    art.src = HERO;
+    art.alt = 'Pimax Dream Air';
+    wrap.appendChild(art);
+
+    const text = el('div', 'pmx-hero__text');
+    text.appendChild(el('span', 'pmx-hero__tag', 'Our VR partner'));
+    text.appendChild(el('span', 'pmx-hero__title', `Race in VR with the ${PIMAX.product}`));
+    text.appendChild(el('span', 'pmx-hero__line', 'A compact, high-resolution PC VR headset. Use our code for money off at checkout.'));
+    wrap.appendChild(text);
+
+    const act = el('div', 'pmx-hero__act');
+    const chip = button('pmx__chip pmx-hero__chip', 'copy', PIMAX.code, `Copy the code ${PIMAX.code}`);
+    chip.setAttribute('aria-label', `Copy the discount code ${PIMAX.code}`);
+    chip.addEventListener('click', () => copyWithAck(chip, PIMAX.code));
+    act.appendChild(chip);
+    act.appendChild(el('span', 'pmx__off', `${PIMAX.codeOff} at checkout`));
+    const shop = button('btn btn--accent pmx-hero__shop', 'external-link', 'Shop Dream Air', 'Opens the Pimax store in your browser');
+    shop.addEventListener('click', () => {
+      if (bridge().openInBrowser) void bridge().openInBrowser(PIMAX.shopUrl);
+    });
+    act.appendChild(shop);
+    wrap.appendChild(act);
+
+    const hide = el('button', 'pmx-hero__hide', 'Hide');
+    hide.type = 'button';
+    hide.title = `Hide this for ${HIDE_DAYS} days`;
+    hide.addEventListener('click', () => onHide && onHide());
+    wrap.appendChild(hide);
+
+    wrap.appendChild(el('p', 'pmx-hero__disclose', PIMAX.disclosure));
+    return wrap;
+  }
+
+  /** Dashboard: the banner, unless hidden in the last HIDE_DAYS. */
+  function mountDashboard(host) {
+    if (!host || host.dataset.mounted) return;
+    host.dataset.mounted = 'true';
+    const store = storage();
+    if (heroHidden(store)) { host.hidden = true; return; }
+    host.appendChild(heroBlock(() => {
+      hideHero(store);
+      host.hidden = true;
+      host.replaceChildren();
+    }));
+  }
+
   /** VR tab: the card under the gallery. */
   function mountVr(host) {
     if (!host || host.dataset.mounted) return;
@@ -151,7 +229,8 @@
   function mountAll() {
     if (typeof document === 'undefined') return;
     mountVr(document.getElementById('vr-partner'));
+    mountDashboard(document.getElementById('dash-partner'));
   }
 
-  return { PIMAX, LOGO, mountAll };
+  return { PIMAX, LOGO, HERO, HIDE_DAYS, HIDE_KEY, heroHidden, hideHero, mountAll };
 });

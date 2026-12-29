@@ -7,6 +7,19 @@
 
 ## Unreleased
 
+### Added
+
+- **Pimax on the Dashboard.** A banner for our VR partner's Dream Air headset
+  now sits at the top of the Dashboard, with the code **CHILL** for 2% off and
+  a shop link. **Hide** puts it away for 30 days.
+
+### Changed
+
+- **The dash is now in Peripherals.** The full-screen dash for a 1920 × 720
+  screen has moved off its own tab: open **Peripherals** and pick **Wheel
+  screens**. Everything on it works as before. If you registered a hardware
+  dash and aren't on the beta channel, Peripherals opens straight on it.
+
 ## 1.3.35-beta.1 — 2026-12-28
 
 Everything in 1.3.34, plus the iRacing side of this round: real flags and a

@@ -8065,14 +8065,20 @@
    * Main's services refuse off beta too (peripheralsOnThisChannel), so
    * hiding the tab is not the only guard.
    */
+  // Beta-only, except that an offered full-screen dash (dash-panel.js sets
+  // apexDashAvailable: a registered hardware dash counts on any channel) also
+  // shows it, with only the Wheel screens page (peripherals-panel.js screensOnly).
   function applyPeripheralsTabVisibility() {
+    const dash = !!window.apexDashAvailable;
     const tab = tabButtons.find((t) => t.dataset.tab === 'peripherals');
-    if (tab) tab.hidden = !followingBeta;
-    if (!followingBeta) {
+    if (tab) tab.hidden = !(followingBeta || dash);
+    window.dispatchEvent(new CustomEvent('apex:peripherals-mode', { detail: { screensOnly: !followingBeta && dash } }));
+    if (!followingBeta && !dash) {
       const v = views.find((x) => x.dataset.view === 'peripherals');
       if (v && v.getAttribute('data-active') === 'true') showView('dashboard');
     }
   }
+  window.apexApplyPeripheralsTab = applyPeripheralsTabVisibility;
 
   function applyFuelTabVisibility() {
     const tab = tabButtons.find((t) => t.dataset.tab === 'fuel');

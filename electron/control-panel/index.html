@@ -215,11 +215,6 @@
       <button class="tab" type="button" data-tab="peripherals" hidden>
         <svg class="icon"><use href="#i-shift-lights" /></svg><span class="tab__label">Peripherals</span>
       </button>
-      <!-- The full-screen dash (electron/dash/). Beta, or an account with a
-           registered hardware dash: dash-panel.js shows it when main says so. -->
-      <button class="tab" type="button" data-tab="dash" hidden>
-        <svg class="icon"><use href="#i-gauge" /></svg><span class="tab__label">Dash</span>
-      </button>
       <!-- Beta-channel feature for now: hidden until the update state says the
            user follows beta (control-panel.js applyFuelTabVisibility). Hidden
            by default so a stable install never flashes a tab it can't keep. -->
@@ -349,6 +344,11 @@
             <svg class="icon"><use href="#i-graduation-cap" /></svg>Get started
           </button>
         </div>
+
+        <!-- Our VR partner, Pimax: a banner at the top of the Dashboard (Carl,
+             2026-12-29: "make the pimax stuff more visible"). Built by
+             partner-pimax.js; Hide puts it away for 30 days. -->
+        <div class="pmx-hero-slot" id="dash-partner"></div>
 
         <!-- ===================== GET STARTED =====================
              The first-run checklist (onboarding.js). Hidden in the markup and
@@ -1057,55 +1057,6 @@
     <!-- =========================== WHEEL ================================ -->
 
     <!-- ======================== PERIPHERALS ============================ -->
-    <section class="view" data-view="dash">
-      <div class="wrap dsh">
-        <div class="view__head">
-          <div>
-            <h1 class="view__title">Dash <span class="chip" data-tone="warn">Beta</span></h1>
-            <p class="view__sub">
-              A full-screen dash for a 1920 × 720 screen on your rig: revs, gear, delta,
-              tyres, fuel and the cars around you.
-            </p>
-          </div>
-          <div class="view__head-actions">
-            <button class="btn btn--ghost btn--sm" id="dsh-preview" type="button">Preview in a window</button>
-          </div>
-        </div>
-
-        <section class="card">
-          <label class="ovd__dest" for="dsh-toggle">
-            <span class="ovd__dest-text">
-              <span class="ovd__dest-title">Show the dash</span>
-              <span class="ovd__dest-hint" id="dsh-line" aria-live="polite"></span>
-            </span>
-            <span class="switch">
-              <input type="checkbox" id="dsh-toggle" />
-              <span class="switch__track"><span class="switch__thumb"></span></span>
-            </span>
-          </label>
-        </section>
-
-        <section class="card">
-          <div class="card__head">
-            <h2 class="card__title"><svg class="icon"><use href="#i-gauge" /></svg>Look</h2>
-            <p class="card__desc">Changes straight away. Speed follows the unit in Settings.</p>
-          </div>
-          <div class="dsh-looks" id="dsh-looks" role="radiogroup" aria-label="Dash look">
-            <label class="dsh-look">
-              <input type="radio" name="dsh-look" value="apex" />
-              <img src="assets/dash-apex.jpg" alt="The Apex dash: the rev counter follows the A of the logo" width="640" height="240" />
-              <span class="dsh-look__name">Apex</span>
-            </label>
-            <label class="dsh-look">
-              <input type="radio" name="dsh-look" value="alien" />
-              <img src="assets/dash-alien.jpg" alt="The Alien GT dash: a round, bladed rev counter" width="640" height="240" />
-              <span class="dsh-look__name">Alien GT</span>
-            </label>
-          </div>
-        </section>
-      </div>
-    </section>
-
     <section class="view" data-view="peripherals">
       <div class="wrap pr">
         <section class="card pr-unavail" id="pr-unavail" hidden>
@@ -1392,6 +1343,59 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- Wheel screens: the full-screen dash for a 1920 × 720 screen
+             (electron/dash/). Opened from the Wheel screens card; dash-panel.js
+             fills it. Outside pr-body so a hardware-dash owner who is not on
+             beta gets this page on its own (peripherals-panel.js screensOnly). -->
+        <div class="ovd prd pr-screen" id="pr-screen-page" hidden>
+          <button class="ovd__back" id="pr-screen-back" type="button"><svg class="icon"><use href="#i-arrow-left" /></svg>All devices</button>
+          <div class="view__head">
+            <div>
+              <h1 class="view__title">Wheel screens <span class="chip" data-tone="warn">Beta</span></h1>
+              <p class="view__sub">
+                A full-screen dash for a 1920 × 720 screen on your rig: revs, gear, delta,
+                tyres, fuel and the cars around you.
+              </p>
+            </div>
+            <div class="view__head-actions">
+              <span class="chip" id="dsh-chip" data-tone="muted">Off</span>
+              <button class="btn btn--ghost btn--sm" id="dsh-preview" type="button">Preview in a window</button>
+            </div>
+          </div>
+
+          <section class="card">
+            <label class="ovd__dest" for="dsh-toggle">
+              <span class="ovd__dest-text">
+                <span class="ovd__dest-title">Show the dash</span>
+                <span class="ovd__dest-hint" id="dsh-line" aria-live="polite"></span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="dsh-toggle" />
+                <span class="switch__track"><span class="switch__thumb"></span></span>
+              </span>
+            </label>
+          </section>
+
+          <section class="card">
+            <div class="card__head">
+              <h2 class="card__title"><svg class="icon"><use href="#i-gauge" /></svg>Look</h2>
+              <p class="card__desc">Changes straight away. Speed follows the unit in Settings.</p>
+            </div>
+            <div class="dsh-looks" id="dsh-looks" role="radiogroup" aria-label="Dash look">
+              <label class="dsh-look">
+                <input type="radio" name="dsh-look" value="apex" />
+                <img src="assets/dash-apex.jpg" alt="The Apex dash: the rev counter follows the A of the logo" width="640" height="240" />
+                <span class="dsh-look__name">Apex</span>
+              </label>
+              <label class="dsh-look">
+                <input type="radio" name="dsh-look" value="alien" />
+                <img src="assets/dash-alien.jpg" alt="The Alien GT dash: a round, bladed rev counter" width="640" height="240" />
+                <span class="dsh-look__name">Alien GT</span>
+              </label>
+            </div>
+          </section>
         </div>
       </div>
     </section>
@@ -5021,13 +5025,13 @@
           </section>
 
           <!-- Hardware dash: on every channel, because the box is bought before
-               its owner has seen the Dash tab. dash-panel.js. -->
+               its owner has seen Wheel screens. dash-panel.js. -->
           <section class="card" id="dash-code-card">
             <div class="card__head">
               <h2 class="card__title"><svg class="icon"><use href="#i-gauge" /></svg>Hardware dash</h2>
               <p class="card__desc" id="dash-code-desc">
-                Bought an Apex dash? Type the code from the card in the box to add the Dash tab
-                to this account.
+                Bought an Apex dash? Type the code from the card in the box to add Wheel screens
+                to Peripherals on this account.
               </p>
             </div>
             <div class="settings-grid" id="dash-code-form">
@@ -5536,7 +5540,7 @@
 <script src="../peripherals/shakerEngine.js"></script>
 <script src="../peripherals/pedalEngine.js"></script>
 <script src="peripherals-panel.js"></script>
-<!-- The Dash tab, Settings ▸ Hardware dash and Admin ▸ Hardware dash codes. -->
+<!-- Peripherals ▸ Wheel screens, Settings ▸ Hardware dash and Admin ▸ Hardware dash codes. -->
 <script src="dash-panel.js"></script>
 <!-- The engineer's microphone rules (window.APEX_MIC) — shared with main. -->
 <script src="mic-picker.js"></script>

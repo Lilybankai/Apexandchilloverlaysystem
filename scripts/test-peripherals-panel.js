@@ -95,7 +95,12 @@ function boot({ bridge, active = true }) {
     createElement: (t) => fakeEl(t),
   };
   const notes = [];
-  const window = { apex: bridge ? { peripherals: bridge } : {}, APEX_PERIPHERALS_LOGIC: L, APEX_SHAKERS: SHK, APEX_PEDALS: PED, APEX_FEATURE_CATALOG: { note: (s) => notes.push(s) } };
+  const heard = {};
+  const window = {
+    apex: bridge ? { peripherals: bridge } : {}, APEX_PERIPHERALS_LOGIC: L, APEX_SHAKERS: SHK, APEX_PEDALS: PED, APEX_FEATURE_CATALOG: { note: (s) => notes.push(s) },
+    addEventListener(type, fn) { (heard[type] = heard[type] || []).push(fn); },
+    dispatchEvent(e) { (heard[e.type] || []).forEach((fn) => fn(e)); return true; },
+  };
   const ctx = { window, document, navigator: { clipboard: { writeText: (t) => { ctx.copied = t; return Promise.resolve(); } } }, setTimeout, clearTimeout, console };
   vm.createContext(ctx);
   let error = null;
@@ -282,6 +287,32 @@ function fakeBridge(state, profile, shakers, pedals) {
     check('page shows its own device going busy', ids['pr-d-chip'].textContent === 'Pit House open' && ids['pr-d-banner'].hidden === false);
     ids['pr-back'].fire('click');
     check('back to the gallery', ids['pr-device-page'].hidden === true && ids['pr-gallery'].hidden === false);
+
+    // Wheel screens: the dash page, once main offers the dash (dash-panel.js).
+    const screensCard = () => ids['pr-grid'].children.find((li) => li.children[0].children[1].children[0].textContent === 'Wheel screens');
+    check('Wheel screens is "Coming" until the dash is offered', screensCard().children[0].tagName === 'DIV');
+    r.window.apexDash = { card: () => ({ available: true, line: '', chip: { text: 'Ready', tone: 'muted', on: false } }) };
+    r.window.dispatchEvent({ type: 'apex:dash-state' });
+    const sc = screensCard();
+    check('offered: the Wheel screens card opens, with the dash chip', sc.children[0].tagName === 'BUTTON' && sc.children[0].children[1].children[2].children[0].textContent === 'Ready');
+    check('offered: says what it is', /1920 × 720/.test(sc.children[0].children[1].children[1].textContent));
+    sc.children[0].fire('click');
+    check('the card opens the dash page', ids['pr-screen-page'].hidden === false && ids['pr-gallery'].hidden === true && ids['pr-device-page'].hidden === true);
+    check('usage: action:peripherals.screens', r.notes.includes('action:peripherals.screens'));
+    ids['pr-screen-back'].fire('click');
+    check('All devices goes back', ids['pr-screen-page'].hidden === true && ids['pr-gallery'].hidden === false);
+    sc.children[0].fire('click');
+    r.window.apexDash = { card: () => ({ available: false }) };
+    r.window.dispatchEvent({ type: 'apex:dash-state' });
+    check('dash withdrawn while open: back to the gallery, card Coming again', ids['pr-screen-page'].hidden === true && ids['pr-gallery'].hidden === false && screensCard().children[0].tagName === 'DIV');
+    // A hardware-dash owner off beta: that page alone.
+    r.window.apexDash = { card: () => ({ available: true, line: '', chip: { text: 'Off', tone: 'muted', on: false } }) };
+    r.window.dispatchEvent({ type: 'apex:peripherals-mode', detail: { screensOnly: true } });
+    check('screens only: the page alone, no way back to the beta gallery', ids['pr-screen-page'].hidden === false && ids['pr-body'].hidden === true && ids['pr-screen-back'].hidden === true);
+    b.push(st({ connection: { state: 'idle' }, connections: [], devices }));
+    check('screens only: a peripherals push does not bring the gallery back', ids['pr-body'].hidden === true && ids['pr-unavail'].hidden === true);
+    r.window.dispatchEvent({ type: 'apex:peripherals-mode', detail: { screensOnly: false } });
+    check('back on beta: the gallery returns', ids['pr-body'].hidden === false && ids['pr-screen-page'].hidden === true && ids['pr-screen-back'].hidden === false && ids['pr-gallery'].hidden === false);
   }
 
   console.log('\n3c) bass shakers page');
@@ -433,7 +464,7 @@ function fakeBridge(state, profile, shakers, pedals) {
     const synthHtml = fs.readFileSync(path.join(ROOT, 'electron', 'shakers', 'shakers.html'), 'utf8');
     check('synth page loads both engines, shaker first', /shakerEngine\.js"><\/script>\s*<script src="\.\.\/peripherals\/pedalEngine\.js"><\/script>\s*<script src="shakers-window\.js">/.test(synthHtml));
     check('stylesheet linked', /href="peripherals-panel\.css"/.test(html));
-    check('tab hidden off beta, and leaves if open', /function applyPeripheralsTabVisibility\(\)[\s\S]{0,400}showView\('dashboard'\)/.test(cp));
+    check('tab hidden off beta (unless a dash is offered), and leaves if open', /function applyPeripheralsTabVisibility\(\)[\s\S]{0,700}if \(!followingBeta && !dash\) \{[\s\S]{0,160}showView\('dashboard'\)/.test(cp));
     check('gate applied with Fuel\'s', /applyFuelTabVisibility\(\);\s*applyPeripheralsTabVisibility\(\);/.test(cp));
     check('router shows/hides the page', /window\.apexPeripherals\?\.shown\(\)/.test(cp) && /window\.apexPeripherals\?\.hidden\(\)/.test(cp));
     const svc = fs.readFileSync(path.join(ROOT, 'electron', 'peripherals', 'service.js'), 'utf8');

@@ -514,7 +514,28 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
       requestReset: P({ ok: true }), resetPassword: P({ ok: true }), signOut: P({ ok: true }),
       deleteAccount: P({ ok: true }), enterApp: P({ ok: true, entitled: true }), showAuth: P({}), onChange: noopUnsub },
     legal: { open: P({ ok: true }) },
-    // The Dash tab: ?tab=dash[&dashowned=1].
+    // Peripherals: one MOZA wheel, no haptic rigs. ?tab=peripherals[&prscreens=1]
+    // opens the Wheel screens (dash) page once the panel has drawn its cards.
+    peripherals: (() => {
+      const PROFILE = PERIPH_PROFILE_FIXTURE;
+      const dev = { key: '346e:0006', vid: '346e', pid: '0006', name: 'MOZA R12 Base', port: 'COM3', support: 'supported', brand: 'MOZA Racing', driver: 'moza' };
+      const st = { available: true, enabled: true, telemetry: true, devices: [dev], target: dev,
+        connection: { state: 'connected', port: 'COM3', driver: 'moza', name: 'MOZA wheel', ledCount: 10 },
+        connections: [{ state: 'connected', port: 'COM3', driver: 'moza', name: 'MOZA wheel', ledCount: 10 }] };
+      // The tab is revealed only once the channel is known, so click it in.
+      // prscreens=gallery stops at the cards; prscreens=1 opens Wheel screens.
+      if (q.get('prscreens')) {
+        const card = () => { const b = document.querySelector('.prg__screens'); if (b) b.click(); else setTimeout(card, 100); };
+        const tab = () => {
+          const b = document.querySelector('.tab[data-tab="peripherals"]');
+          if (b && !b.hidden) { b.click(); if (q.get('prscreens') !== 'gallery') setTimeout(card, 200); } else setTimeout(tab, 100);
+        };
+        window.addEventListener('DOMContentLoaded', () => setTimeout(tab, 300));
+      }
+      return { getState: P(st), getProfile: P({ profile: PROFILE, defaults: PROFILE }), saveProfile: async (p) => p,
+        resetProfile: P(PROFILE), setEnabled: P(st), rescan: P(st), probe: P(st), forget: P(st), preview: P(true), onState: noopUnsub };
+    })(),
+    // The dash, now Peripherals ▸ Wheel screens: [&dashowned=1].
     dash: (() => {
       const st = { available: true, owned: !!q.get('dashowned'), enabled: true, look: 'apex', panel: true, preview: false, showing: 'panel' };
       return { getState: P(st), set: async (p) => Object.assign(st, p), preview: async (on) => Object.assign(st, { preview: on }),
@@ -1653,6 +1674,7 @@ if (!html.includes(marker)) {
     // would read as a pattern.
     STUB.replace('IRLOG_FIX_JSON', () => JSON.stringify(irRaceLogs))
         .replace('IRSTATS_FIXTURE', () => JSON.stringify(irStats))
+        .replace('PERIPH_PROFILE_FIXTURE', () => JSON.stringify(require('../electron/peripherals/ledEngine.js').normalizeProfile(null)))
         .replace('CHANGELOG_FIXTURE', () =>
           JSON.stringify(require('../electron/changelog.js').parseChangelog(fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8')).filter((e) => !e.internal).slice(0, 12)))
         .replace('RACELOG_FIXTURE', () => JSON.stringify(raceLogs))

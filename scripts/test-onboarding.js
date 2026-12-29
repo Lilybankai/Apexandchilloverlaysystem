@@ -462,8 +462,10 @@ check('it wraps the content in a row', /<div class="body">/.test(html));
   // (electron/peripherals/, 2026-12-14); 18 again with the Wheel tab
   // removed outright (1.3.33, owner's call: no force feedback in the app);
   // 19 with Dash, the full-screen dash (electron/dash/, 2026-12-27); 20 with
-  // Stats, iRacing's ratings history, shown in iRacing mode only (2026-12-28).
-  check('nothing was dropped in the move', tabs.length === 20, `${tabs.length} items`);
+  // Stats, iRacing's ratings history, shown in iRacing mode only (2026-12-28);
+  // 19 again with Dash moved into Peripherals as Wheel screens (2026-12-29).
+  check('nothing was dropped in the move', tabs.length === 19, `${tabs.length} items`);
+  check('the dash lives in Peripherals, not a tab of the rail', !tabs.includes('dash'), tabs.join(','));
   check('the Wheel force-feedback tab is gone', !tabs.includes('wheel'), tabs.join(','));
   check('the Race log is inside Review, not a tab of the rail', !tabs.includes('racelog'), tabs.join(','));
   check('settings is a destination of its own now', tabs.includes('settings'));

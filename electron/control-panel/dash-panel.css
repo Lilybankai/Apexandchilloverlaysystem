@@ -1,6 +1,7 @@
-/* The Dash tab (dash-panel.js). Everything else on it comes from hub.css. */
-.dsh { display: flex; flex-direction: column; gap: 16px; }
-.dsh .view__title .chip { margin-left: 8px; vertical-align: middle; }
+/* Peripherals ▸ Wheel screens, the dash page (dash-panel.js). Everything else on it comes from hub.css. */
+.pr-screen:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
+.pr-screen .view__title .chip { margin-left: 8px; vertical-align: middle; }
+.pr-screen .view__head-actions { display: flex; align-items: center; gap: 8px; }
 .dsh-looks { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .dsh-look { position: relative; display: block; cursor: pointer; }
 .dsh-look input { position: absolute; opacity: 0; }

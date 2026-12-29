@@ -142,9 +142,12 @@
   /** Which of a device's n lights stand for editor light `sel` (0..9). */
   const editorIndex = (k, n) => (n === LED_COUNT ? k : n <= 1 ? LED_COUNT - 1 : Math.round((k * (LED_COUNT - 1)) / (n - 1)));
 
+  // Wheel screens stays "Coming" until main offers the dash (beta, or a
+  // registered hardware dash); then the card opens the dash page instead.
   const COMING = [
     { id: 'screens', category: 'screens', icon: 'monitor', name: 'Wheel screens', line: 'Dash pages on wheels with a display, from the same widgets as the overlays.' },
   ];
+  const SCREENS_LINE = 'A full-screen dash for a 1920 × 720 screen on your rig.';
   const CATEGORIES = [
     { id: 'all', label: 'All' }, { id: 'lights', label: 'Lights' }, { id: 'haptics', label: 'Haptics' },
     { id: 'pedals', label: 'Pedals' }, { id: 'screens', label: 'Screens' },
@@ -323,7 +326,7 @@
 
   return {
     LED_COUNT, REASONS, statusView, litMask, groupDevices, devicesText, SUPPORT_TEXT, SUPPORT_TONE,
-    fitBar, editorIndex, deviceCards, deviceView, deviceFacts, telemetryText, COMING, CATEGORIES, shakerView,
+    fitBar, editorIndex, deviceCards, deviceView, deviceFacts, telemetryText, COMING, SCREENS_LINE, CATEGORIES, shakerView,
     pedalView, hapticView, RIG_TEXT, pedalHardware,
   };
 });
