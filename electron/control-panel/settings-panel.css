@@ -159,3 +159,13 @@
   .set-danger #delete-account-field { grid-template-columns: minmax(0, 1fr); }
   .set-danger #delete-account-field .lmu-bind__actions { grid-column: 1; grid-row: auto; }
 }
+
+/* Controls (2026-12-29 fix). Beside the side column the pane's two-column grid
+   left "Your buttons" ~430px wide, and a long action name ("Ask the race
+   engineer (push-to-talk)") wrapped a word per line under its buttons. The
+   pane stacks its cards instead, and a binding row lets its buttons drop under
+   the name rather than squeezing the name to one word. */
+.settings-pane[data-settingspane="controls"] > .two-col { grid-template-columns: minmax(0, 1fr); }
+.view[data-view="settings"] .binding-row { flex-wrap: wrap; row-gap: 6px; }
+.view[data-view="settings"] .binding-row__info { flex: 1 1 200px; }
+.view[data-view="settings"] .binding-row__wheels { max-width: none; }
