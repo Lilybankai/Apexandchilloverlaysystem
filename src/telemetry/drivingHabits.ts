@@ -565,6 +565,13 @@ export interface HabitsSessionInput {
 }
 
 export interface HabitsInput {
+  /**
+   * The sim the laps came from, when it changes what can be said: on iRacing
+   * there is no traction-control channel and ABS is an on/off flag, so the TC
+   * habit is "not recorded" and the ABS one approximate (see {@link aidsNoteFor}).
+   * Absent: the laps' own channels are trusted (LMU, RaceRoom).
+   */
+  sim?: string;
   trackKey: string;
   carClass: string;
   track?: string;
@@ -615,6 +622,11 @@ export interface HabitsReportExtras {
   cornerSource: 'catalog' | 'reference' | 'none';
   /** A sentence for the UI when per-corner habits are limited (reference fallback). */
   cornerNote: string | null;
+  /**
+   * A sentence for the UI when the sim does not record a driver aid — iRacing:
+   * no TC channel, ABS only as on/off. `null` when every aid channel is real.
+   */
+  aidsNote?: string | null;
   cornerSessionId: string | null;
   /** Laps that taught the habits (valid, dry, within the window, with a trace). */
   habitLaps: number;
@@ -630,6 +642,20 @@ export type HabitsReportFull = HabitsReport &
     corners: HabitCornerItem[];
     lap: HabitLapItem[];
   };
+
+/**
+ * What the sim does not record about driver aids, as one sentence for the
+ * habits page; `null` when it records them all. iRacing publishes no
+ * traction-control channel at all, and ABS only as on/off (`BrakeABSactive`),
+ * which the provider shades at the brake pedal's height — so TC is never
+ * reported (not even as zero) and ABS time is approximate.
+ */
+export function aidsNoteFor(sim: string | undefined): string | null {
+  if (sim === 'iracing') {
+    return 'Traction control: not recorded — iRacing publishes no TC channel. ABS: approx. — iRacing only says whether it is working.';
+  }
+  return null;
+}
 
 function fmtLap(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -901,15 +927,17 @@ export function buildHabitsReport(input: HabitsInput): HabitsReportFull {
       const absSec = mean(aided.map((l) => l.f!.absSec).filter(fin));
       const absEv = mean(aided.map((l) => l.f!.absEvents).filter(fin));
       if (absSec !== null && absEv !== null && absEv >= 0.5) {
+        const approx = input.sim === 'iracing';
         const share = lapAvg > 0 ? (absSec / lapAvg) * 100 : 0;
         // GT3 drivers brake INTO the ABS on purpose: this PC's GT3 laps sit
         // near 4% of the lap on it and are quick. Only far beyond that is it
         // a stab that locks the fronts rather than a driver using the system.
         const lv = share >= 8 ? 'watch' : 'info';
-        const t = `ABS works about ${Math.round(absEv)} times a lap, ${absSec.toFixed(1)} s in all.` +
+        const t = `ABS works about ${Math.round(absEv)} times a lap, ${absSec.toFixed(1)} s in all` +
+          (approx ? ' (approx.: iRacing only says whether ABS is working, not how much).' : '.') +
           (lv === 'watch' ? ' Ease the initial stab so the tyres keep turning.' : '');
         lap.push({
-          kind: 'absSec', value: r1(absSec), unit: 's', title: 'ABS', level: lv, text: t,
+          kind: 'absSec', value: r1(absSec), unit: 's', title: approx ? 'ABS (approx.)' : 'ABS', level: lv, text: t,
           perSession: perSession((l) => (l.f && l.f.aids ? l.f.absSec : null)),
           factId: fact({ id: 'lap.abs', kind: 'absSec', value: r1(absSec), unit: 's', text: t }),
         });
@@ -972,6 +1000,8 @@ export function buildHabitsReport(input: HabitsInput): HabitsReportFull {
       ? 'This track has no corner catalogue yet, so corners are cut from your latest session’s best lap and the corner habits cover that session only.'
       : 'No traced lap here yet to cut corners from.';
 
+  const aidsNote = aidsNoteFor(input.sim);
+
   const lastBest = last && last.bestSec !== null ? last.bestSec : null;
   const context = {
     track: input.track || input.trackKey,
@@ -999,6 +1029,7 @@ export function buildHabitsReport(input: HabitsInput): HabitsReportFull {
     facts,
     cornerSource: input.cornerSource,
     cornerNote,
+    aidsNote,
     cornerSessionId: input.cornerSource === 'reference' ? input.cornerSessionId : null,
     inputHash,
     context,

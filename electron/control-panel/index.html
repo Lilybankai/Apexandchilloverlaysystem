@@ -265,7 +265,7 @@
            tab, not a view inside Review (Carl, 2026-10-08). Beta-only from
            1.3.8 until stable 1.3.27; on every channel now, in the coaching
            sims (data-sims). -->
-      <button class="tab" type="button" data-tab="practice" data-sims="lmu r3e">
+      <button class="tab" type="button" data-tab="practice" data-sims="lmu r3e iracing">
         <svg class="icon"><use href="#i-target" /></svg><span class="tab__label">Practice</span>
       </button>
 
@@ -3317,7 +3317,7 @@
          pickers, the target, the session's facts), then the overview or one
          lap studied against the session's target in #pr-detail, then "Your
          driving" (practice-habits.js mounts into #pr-habits when present). -->
-    <section class="view" data-view="practice" data-sims="lmu r3e">
+    <section class="view" data-view="practice" data-sims="lmu r3e iracing">
       <div class="wrap wrap--wide prx">
         <header class="prx-head">
           <h1 class="prx-title"><svg class="icon"><use href="#i-activity" /></svg>Practice review</h1>
@@ -3327,6 +3327,9 @@
             </span>
             <span class="prx-pick prx-pick--static" data-sims="r3e" title="Practice reviews are built from RaceRoom practice sessions and test days">
               <b class="prx-sim">R3E</b><span>RaceRoom</span>
+            </span>
+            <span class="prx-pick prx-pick--static" data-sims="iracing" title="Practice reviews are built from iRacing practice sessions and test drives (beta)">
+              <b class="prx-sim">iR</b><span>iRacing</span>
             </span>
             <label class="prx-selectwrap prx-selectwrap--session" title="Every practice session at this track in this class">
               <select class="prx-select" id="pr-session" aria-label="Session"></select>

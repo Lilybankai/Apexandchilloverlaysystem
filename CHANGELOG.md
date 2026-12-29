@@ -5,6 +5,19 @@
      app until it is renamed.
 -->
 
+## Unreleased
+
+### Added
+
+- **Practice on iRacing (beta).** The **Practice** tab now works on iRacing:
+  practice sessions and test drives get a Practice review, a coach report on
+  the corners costing you most, a lap-by-lap breakdown against your best and
+  **Your driving** habits. Review's **Coach** works on iRacing laps too.
+  iRacing has no traction-control reading, so TC shows as not recorded, and
+  ABS time is approximate because iRacing only says whether ABS is working.
+  In series that leave the class blank, laps are filed under the car's name.
+  <!-- sims: iracing -->
+
 ## 1.3.38-beta.1 — 2026-12-29
 
 Everything in 1.3.37-beta.1, plus a calmer, tidier look across the app, no class squares in the standings, and incident points in the iRacing standings.

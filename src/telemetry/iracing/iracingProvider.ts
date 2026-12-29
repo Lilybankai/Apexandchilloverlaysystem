@@ -1143,9 +1143,7 @@ export class IRacingProvider implements TelemetryProvider {
         ...(grid?.has(r.idx) ? { gridPosition: grid.get(r.idx) } : {}),
         driverName: d.userName || d.teamName || `#${d.carNumber || r.idx}`,
         ...(d.carNumber ? { carNumber: d.carNumber } : {}),
-        ...(normalizeClassFor('iracing', d.carClassShortName)
-          ? { carClass: normalizeClassFor('iracing', d.carClassShortName) }
-          : {}),
+        ...(irCarClass(d) ? { carClass: irCarClass(d) } : {}),
         gapToLeaderSec: gapToLeader,
         gapToAheadSec: UNKNOWN_VALUE,
         lapsBehind,
@@ -1858,7 +1856,7 @@ export class IRacingProvider implements TelemetryProvider {
         // Track identity across iRacing name variants is its numeric TrackID.
         trackKey: `ir-${info.trackId}`,
         car: own.carScreenName,
-        carClass: normalizeClassFor('iracing', own.carClassShortName) ?? '',
+        carClass: irCarClass(own),
         sessionType,
         lapsCompleted: this.playerGate.laps,
         lastLapSec: this.playerGate.last,
@@ -1900,6 +1898,19 @@ export class IRacingProvider implements TelemetryProvider {
 /* -------------------------------------------------------------------------- */
 /*  Block readers                                                             */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * The class a car's laps, its standings row, the ghost and the boards key on:
+ * `CarClassShortName`, else the car's own name. Single-make series often
+ * publish a BLANK short name (Brands Hatch Indy and Knockhill in the BMW M2,
+ * test drives), and a blank class turned off everything that needs one — the
+ * ghost, the board, the Training reference. Grouping by class elsewhere (the
+ * iRating maths, the class leader) uses `CarClassID` and is unaffected.
+ * Laps written before this keep their blank class.
+ */
+export function irCarClass(d: { carClassShortName: string; carScreenName: string }): string {
+  return normalizeClassFor('iracing', d.carClassShortName) ?? normalizeClassFor('iracing', d.carScreenName) ?? '';
+}
 
 /**
  * The four tyres. iRacing's L/M/R are the left/middle/right of the tyre seen

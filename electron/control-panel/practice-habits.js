@@ -464,6 +464,7 @@
           <div class="ph-card__head"><span class="ph-card__title">Your habits</span>
             <span class="ph-card__sub">Valid, dry laps within 7% of each session's best</span></div>
           ${cardsHtml(report)}
+          ${report.aidsNote ? `<p class="ph-note ph-note--small">${esc(report.aidsNote)}</p>` : ''}
         </section>
       </section>`;
   }

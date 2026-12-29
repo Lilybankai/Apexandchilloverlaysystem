@@ -46,7 +46,7 @@ const out = args[0] || path.join(__dirname, 'fixtures', 'iracing-coach-laps.json
 
 /** Which laps: a session is the run of practice laps on one day, track and car. */
 const SESSIONS = [
-  { day: '2026-12-28', track: 'Red Bull Ring - Grand Prix', car: 'Toyota GR86', max: 10 },
+  { day: '2026-12-28', track: 'Red Bull Ring - Grand Prix', car: 'Toyota GR86', max: 8 },
   { day: '2026-12-10', track: 'Brands Hatch Circuit - Indy', car: 'BMW M2 Racing (G87)', max: 6 },
 ];
 

@@ -4,13 +4,21 @@
  * The Practice tab, the AI coach, the live practice coach and the Training
  * overlays (all but Ghost HUD) on iRacing — beta only — with REAL iRacing laps:
  *
- *   scripts/fixtures/iracing-coach-laps.json.gz   16 practice laps as
+ *   scripts/fixtures/iracing-coach-laps.json.gz   14 practice laps as
  *       iracing/irLapTrace.ts recorded them (lap record + trace, the
- *       dead-reckoned driven line where its fit passed): 10 at the Red Bull
+ *       dead-reckoned driven line where its fit passed): 8 at the Red Bull
  *       Ring in a GR86, 6 at Brands Hatch Indy in a BMW M2 whose series
  *       publishes a BLANK class. Built by scripts/make-iracing-coach-fixture.js.
  *
  *   §0 fixture    anonymised, small, real.
+ *   §1 gates      Practice (and Review's Coach) offered on iRacing — on beta
+ *                 only, gated on the channel itself; LMU and RaceRoom unchanged.
+ *   §2 practice   the Red Bull Ring session → practice review, the session
+ *                 coach report, one lap's coach breakdown, driving habits (TC
+ *                 "not recorded", ABS "approx."), corners cut by the driven
+ *                 line; the blank-class session reviewed too; the class
+ *                 fallback; the practice watcher's track name; the cloud
+ *                 request names iRacing and the prompt says iRacing.
  *
  * Run: npm run build && npm run test:iracing-coach
  */
@@ -21,9 +29,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const vm = require('node:vm');
+const Module = require('node:module');
 
 const ROOT = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
+const dist = (m) => require(path.join(ROOT, 'dist', 'telemetry', m));
 
 let pass = 0;
 let fail = 0;
@@ -36,6 +47,77 @@ const FIX_PATH = path.join(__dirname, 'fixtures', 'iracing-coach-laps.json.gz');
 const FIX = JSON.parse(zlib.gunzipSync(fs.readFileSync(FIX_PATH)).toString('utf8'));
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-ir-coach-'));
 
+/** A fixture lap as the trace store holds it (irLapTrace.ts `attach`). */
+function traceFileOf(l) {
+  return { ...l.file, lapId: l.record.id, at: l.record.at, sim: 'iracing', trace: l.trace };
+}
+
+/** A temp lap log (`<root>/laps`) + trace store (`<root>/traces`) holding `laps`. */
+function store(name, laps) {
+  const { appendLap } = dist('lapLog.js');
+  const { writeTrace } = dist('lapTrace.js');
+  const root = path.join(TMP, name);
+  const lapDir = path.join(root, 'laps');
+  const traceDir = path.join(root, 'traces');
+  fs.mkdirSync(lapDir, { recursive: true });
+  for (const l of laps) {
+    appendLap(l.record, lapDir);
+    writeTrace(traceFileOf(l), traceDir);
+  }
+  return { root, lapDir, traceDir };
+}
+
+/** The bracketed run starting at `at`, by depth (comments and strings skipped). */
+function balanced(src, at) {
+  let depth = 0;
+  for (let i = at; i < src.length; i++) {
+    const c = src[i];
+    const n = src[i + 1];
+    if (c === '/' && n === '/') { i = src.indexOf('\n', i); continue; }
+    if (c === '/' && n === '*') { i = src.indexOf('*/', i) + 1; continue; }
+    if (c === "'" || c === '"' || c === '`') {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === '\\') i++;
+      continue;
+    }
+    if (c === '[' || c === '{' || c === '(') depth++;
+    else if (c === ']' || c === '}' || c === ')') if (--depth === 0) return src.slice(at, i + 1);
+  }
+  throw new Error('unterminated');
+}
+function fnSource(src, name) {
+  const at = src.indexOf(`function ${name}(`);
+  if (at < 0) throw new Error(`no function ${name}`);
+  const open = src.indexOf('{', src.indexOf(')', at));
+  return src.slice(at, open) + balanced(src, open);
+}
+const frozen = (src, name) => balanced(src, src.indexOf('Object.freeze(', src.indexOf(`const ${name} =`)) + 'Object.freeze'.length);
+
+/** main.js's channel gates, run in a sandbox (as scripts/test-stable-gates.js). */
+function mainGates() {
+  const MAIN = read('electron', 'main.js');
+  const SIMS = require('../electron/control-panel/sims.js');
+  const ctx = vm.createContext({ SIMS: SIMS.SIMS, SIM_FACTS: SIMS, app: { getVersion: () => '9.9.9' }, updateChannel: { isPrereleaseVersion: () => false }, dashOverlayAllowed: () => false });
+  vm.runInContext([
+    `var OVERLAY_CATALOG = ${balanced(MAIN, MAIN.indexOf('[', MAIN.indexOf('const OVERLAY_CATALOG = [')))};`,
+    `var TRAINING_CATALOG = ${balanced(MAIN, MAIN.indexOf('[', MAIN.indexOf('const TRAINING_CATALOG = [')))};`,
+    `var COACHING_SIMS = ${frozen(MAIN, 'COACHING_SIMS')};`,
+    `var COACHING_BETA_SIMS = ${frozen(MAIN, 'COACHING_BETA_SIMS')};`,
+    fnSource(MAIN, 'betaOnThisChannel'),
+    fnSource(MAIN, 'simOf'),
+    fnSource(MAIN, 'overlayOnThisChannel'),
+    fnSource(MAIN, 'practiceOnThisChannel'),
+    fnSource(MAIN, 'trainingOnThisChannel'),
+  ].join('\n'), ctx, { filename: 'main.js (extract)' });
+  const run = (code) => vm.runInContext(code, ctx);
+  return {
+    MAIN,
+    ctx,
+    SIMS,
+    gate: (fn, sim, ch) => run(`${fn}(${JSON.stringify({ sim, updateChannel: ch })})`),
+    training: (sim, ch) => run(`TRAINING_CATALOG.filter((o) => overlayOnThisChannel(${JSON.stringify({ sim, updateChannel: ch })}, o)).map((o) => o.id)`),
+  };
+}
+
 async function main() {
   /* ======================================================================= */
   console.log('\n§0 Fixture — real iRacing practice laps, anonymised');
@@ -43,7 +125,7 @@ async function main() {
   {
     const laps = FIX.laps;
     const json = JSON.stringify(FIX);
-    check('16 laps, small enough to commit', laps.length === 16 && fs.statSync(FIX_PATH).size < 400 * 1024, `${laps.length} laps, ${fs.statSync(FIX_PATH).size} bytes`);
+    check('14 laps, small enough to commit', laps.length === 14 && fs.statSync(FIX_PATH).size < 400 * 1024, `${laps.length} laps, ${fs.statSync(FIX_PATH).size} bytes`);
     check('every lap is iRacing practice with a trace', laps.every((l) => l.record.sim === 'iracing' && l.record.sessionType === 'practice' && l.trace && l.trace.d.length > 500));
     check('ids renumbered (ir-coach-N)', laps.every((l, i) => l.record.id === `ir-coach-${i + 1}`));
     const allowed = new Set(['id', 'v', 'at', 'sim', 'track', 'trackConfig', 'trackLengthM', 'trackKey', 'car', 'carClass', 'lapMs', 'distanceM',
@@ -54,6 +136,141 @@ async function main() {
     check('most laps carry the dead-reckoned driven line; some do not (fit failed)', lined >= 12 && lined < laps.length, `${lined}/${laps.length}`);
     check('two combos: a named class and a BLANK one', laps.some((l) => l.record.carClass === 'Toyota GR86') && laps.some((l) => l.record.carClass === ''));
     check('iRacing publishes no TC: every tc sample is 0', laps.every((l) => l.trace.tc.every((v) => v === 0)));
+  }
+
+  /* ======================================================================= */
+  console.log('\n§1 Gates — Practice on iRacing, beta only');
+  /* ======================================================================= */
+  const G = mainGates();
+  check('practiceOnThisChannel: iRacing on beta', G.gate('practiceOnThisChannel', 'iracing', 'beta') === true);
+  check('…LMU and RaceRoom on, stable and beta (unchanged)', ['lmu', 'r3e'].every((s) => ['stable', 'beta'].every((ch) => G.gate('practiceOnThisChannel', s, ch) === true)));
+  {
+    // Promote iRacing itself to stable (hypothetically): its coaching must stay beta.
+    G.ctx.SIM_FACTS = { ...G.SIMS, isOffered: (sim) => G.SIMS.SIMS.includes(sim) };
+    check('iRacing offered on stable: Practice still OFF there (the channel gate, not the sim gate)', G.gate('practiceOnThisChannel', 'iracing', 'stable') === false);
+    G.ctx.SIM_FACTS = G.SIMS;
+  }
+  check('Ghost HUD and Reference Pace never offered on iRacing', !G.training('iracing', 'beta').includes('ghosthud') && !G.training('iracing', 'beta').includes('trainingrefpace'));
+  const HTML = read('electron', 'control-panel', 'index.html');
+  const tag = (re) => (HTML.match(re) || [])[1];
+  check('Practice tab and view tagged lmu r3e iracing', tag(/data-tab="practice" data-sims="([^"]*)"/) === 'lmu r3e iracing' && tag(/data-view="practice" data-sims="([^"]*)"/) === 'lmu r3e iracing');
+  check('Practice header names iRacing on iRacing', /data-sims="iracing" title="Practice reviews are built from iRacing/.test(HTML));
+  {
+    const RP = read('electron', 'control-panel', 'review-panel.js');
+    const def = (RP.match(/const COACH_SIM = ([^;]+);/) || [])[1] || '';
+    const coachFor = (sim) => new Function('activeSim', `return ${def};`)(() => sim);
+    check("Review's Coach sub-tab offered on iRacing (and still LMU, RaceRoom)", coachFor('iracing') && coachFor('lmu') && coachFor('r3e'), def);
+  }
+
+  /* ======================================================================= */
+  console.log('\n§2 Practice — review, coach, habits on real iRacing laps');
+  /* ======================================================================= */
+  const rbr = FIX.laps.filter((l) => l.record.track === 'Red Bull Ring - Grand Prix');
+  const brands = FIX.laps.filter((l) => l.record.carClass === '');
+  const prac = store('practice', rbr);
+  const { listSessions } = dist('stintReview.js');
+  const sessions = listSessions(prac.lapDir);
+  const ps = sessions.find((x) => x.sessionType === 'practice');
+  check('the lap log groups the GR86 laps into one iRacing practice session',
+    sessions.length === 1 && ps && ps.sim === 'iracing' && ps.trackKey === rbr[0].record.trackKey && ps.laps === rbr.length,
+    ps && `${sessions.length} sessions, ${ps.sim} ${ps.trackKey} ${ps.laps} laps / ${ps.cleanLaps} clean`);
+  const { mapKeyForLap } = dist('lapDetail.js');
+  const { cornersForLap, loadCornerCatalog } = dist('cornerCatalog.js');
+  const mapKey = mapKeyForLap(rbr[0].record);
+  check("the map key is the iRacing provider's (iracing-<display>-<len>)", /^iracing-red-bull-ring/.test(mapKey), mapKey);
+  check('no iRacing corner catalogue ships: corners come from the reference lap', loadCornerCatalog(mapKey) === null);
+  const { loadPracticeReview } = dist('practiceReviewLoad.js');
+  const reviewDir = path.join(TMP, 'reviews');
+  const cornerDir = path.join(TMP, 'corners-none');
+  fs.mkdirSync(cornerDir, { recursive: true });
+  const review = loadPracticeReview(ps.id, { reviewDir, lapDir: prac.lapDir, traceDir: prac.traceDir });
+  const best = Math.min(...rbr.filter((l) => l.record.clean).map((l) => l.record.lapMs)) / 1000;
+  check('practice review built for every lap', review && review.laps.length === rbr.length, review && review.laps.length);
+  check('…on the iRacing circuit and class', review && review.track === 'Red Bull Ring - Grand Prix' && review.carClass === 'Toyota GR86' && review.trackLengthM > 4000,
+    review && `${review.track} / ${review.carClass} / ${review.trackLengthM}`);
+  check('…against the session best clean lap', review && review.target && Math.abs(review.target.lapSec - best) < 0.02, review && review.target && `${review.target.kind} ${review.target.lapSec} vs ${best}`);
+  check('…with per-corner summaries (corners cut by the driven line)', review && review.corners.length >= 7, review && review.corners.length);
+  {
+    const { lossInput } = dist('coachLoad.js');
+    const ref = rbr.find((l) => l.record.clean && Math.abs(l.record.lapMs / 1000 - best) < 0.001);
+    const li = lossInput(ref.record.id, best, ref.trace);
+    const own = cornersForLap({ mapKey, trackLengthM: ref.record.trackLengthM, ref: li.cols });
+    check("a lined iRacing lap is cut into the Red Bull Ring's corners", own.source === 'reference' && own.corners.length >= 7 && own.corners.length <= 12, `${own.corners.length}`);
+    // A lap without a line falls back to speed minima: fewer corners, never none.
+    const noLine = { ...ref.trace };
+    delete noLine.x;
+    delete noLine.z;
+    const li2 = lossInput('noline', best, noLine);
+    const flat = cornersForLap({ mapKey, trackLengthM: ref.record.trackLengthM, ref: li2.cols });
+    check('…and a lap whose line failed its fit is still cut (by speed)', flat.corners.length >= 4, `${flat.corners.length}`);
+  }
+  const { loadSessionCoach, loadLapCoach } = dist('coachLoad.js');
+  const sc = loadSessionCoach({ sessionId: ps.id, targetLapId: null }, { reviewDir, lapDir: prac.lapDir, traceDir: prac.traceDir, cornerDir });
+  check('session coach report: facts, takeaways and the corners worth work', sc && sc.report.facts.length >= 5 && sc.report.takeaways.length >= 1 && sc.report.worst.length >= 1,
+    sc && `${sc.report.facts.length} facts, ${sc.report.takeaways.length} takeaways, worst ${sc.report.worst.map((w) => w.id).join(',')}`);
+  if (sc) console.log(`        headline: ${sc.report.headline}`);
+  const slow = rbr.find((l) => l.record.clean && l.record.lapMs / 1000 > best + 1);
+  const lc = slow && loadLapCoach({ sessionId: ps.id, lapId: slow.record.id, at: slow.record.at, targetLapId: null }, { reviewDir, lapDir: prac.lapDir, traceDir: prac.traceDir, cornerDir });
+  check('one lap coached against the best: loss split by corner', lc && lc.breakdown && lc.breakdown.corners.length === review.corners.length && lc.breakdown.totalSec + lc.breakdown.residualSec > 0.5,
+    lc && lc.breakdown && `${lc.breakdown.corners.length} corners, ${(lc.breakdown.totalSec + lc.breakdown.residualSec).toFixed(2)} s`);
+  {
+    const { loadDrivingHabits } = dist('drivingHabitsLoad.js');
+    const habits = await loadDrivingHabits({ trackKey: rbr[0].record.trackKey, carClass: 'Toyota GR86' }, { reviewDir, lapDir: prac.lapDir, traceDir: prac.traceDir, cornerDir, cacheDir: path.join(TMP, 'habits') });
+    check('driving habits: the iRacing combo, its clean laps, per-corner spreads', habits && habits.habitLaps >= 5 && habits.corners.length >= 7 && habits.corners.some((c) => typeof c.brakeSpreadM === 'number'),
+      habits && `${habits.laps} laps, ${habits.habitLaps} habit laps, ${habits.corners.length} corners`);
+    check('…TC: "not recorded", never a figure', habits && /Traction control: not recorded/.test(habits.aidsNote || '') && !habits.lap.some((l) => l.kind === 'tcSec') && !habits.facts.some((x) => x.kind === 'tcSec'), habits && habits.aidsNote);
+    const abs = habits && habits.lap.find((l) => l.kind === 'absSec');
+    check('…ABS, when it shows, is marked approx.', !abs || (abs.title === 'ABS (approx.)' && /approx\./.test(abs.text)), abs ? abs.title : 'no ABS card (no ABS use)');
+    check('…no LMU reference pace on an iRacing session', habits && habits.trend.every((t) => t.refPct === null || t.refPct === undefined));
+    const { aidsNoteFor } = dist('drivingHabits.js');
+    check('LMU and RaceRoom habits carry no aids note', aidsNoteFor('lmu') === null && aidsNoteFor('r3e') === null && aidsNoteFor(undefined) === null);
+  }
+  {
+    // The blank-class series: reviewed all the same.
+    const bs = store('brands', brands);
+    const s2 = listSessions(bs.lapDir).find((x) => x.sessionType === 'practice');
+    const r2 = s2 && loadPracticeReview(s2.id, { reviewDir: path.join(TMP, 'reviews2'), lapDir: bs.lapDir, traceDir: bs.traceDir });
+    check('a blank-class session (Brands Hatch Indy) is reviewed', r2 && r2.laps.length === brands.length && r2.corners.length >= 4, r2 && `${r2.laps.length} laps, ${r2.corners.length} corners`);
+  }
+  {
+    const { irCarClass } = dist('iracing/iracingProvider.js');
+    check('class fallback: CarClassShortName when published', irCarClass({ carClassShortName: 'GT3 Class', carScreenName: 'Ferrari 296 GT3' }) === 'GT3 Class');
+    check("…else the car's own name (blank short name)", irCarClass({ carClassShortName: ' ', carScreenName: 'BMW M2 Racing (G87)' }) === 'BMW M2 Racing (G87)');
+    check('…else empty', irCarClass({ carClassShortName: '', carScreenName: '' }) === '');
+    const PROV = read('src', 'telemetry', 'iracing', 'iracingProvider.ts');
+    check('lap records and standings both use the fallback', /carClass: irCarClass\(own\)/.test(PROV) && /irCarClass\(d\) \? \{ carClass: irCarClass\(d\) \}/.test(PROV));
+  }
+  {
+    const { trackNameOf, createPracticeWatch } = require('../electron/practiceSession.js');
+    const frame = { source: 'iracing', connected: true, session: { type: 'practice', track: 'Brands Hatch Circuit', trackConfig: 'Indy' }, standings: [] };
+    check("practice watcher: iRacing's track is the lap log's name", trackNameOf(frame) === 'Brands Hatch Circuit - Indy');
+    check('…and a configless circuit is its display name', trackNameOf({ ...frame, session: { ...frame.session, track: 'Winton Motor Raceway - National', trackConfig: undefined } }) === 'Winton Motor Raceway - National');
+    check('…LMU unchanged', trackNameOf({ source: 'lmu', session: { track: 'Sebring International Raceway', trackConfig: 'x' } }) === 'Sebring International Raceway');
+    const seen = [];
+    const w = createPracticeWatch({ onLap: (l) => seen.push(l) });
+    w.update({ ...frame, player: { lap: { last: -1 } } }, 1000);
+    w.update({ ...frame, player: { lap: { last: 52.308 } } }, 2000);
+    check('an iRacing practice lap reaches the live coach under the lap log\'s name', seen.length === 1 && seen[0].track === 'Brands Hatch Circuit - Indy', seen[0] && seen[0].track);
+    const rp = { ...frame, session: { ...frame.session, replay: true } };
+    const w2 = createPracticeWatch({ onLap: (l) => seen.push(l) });
+    w2.update({ ...rp, player: { lap: { last: -1 } } }, 1000);
+    w2.update({ ...rp, player: { lap: { last: 52.0 } } }, 2000);
+    check('a watched iRacing replay is not practice (THE-35 guard)', seen.length === 1);
+  }
+  {
+    const { _test: T } = require('../electron/coach-ipc.js');
+    const base = { track: 'Red Bull Ring - Grand Prix', car: 'Toyota GR86', carClass: 'Toyota GR86', targetLabel: 'your best', lapSec: 110.5, refSec: 109.9 };
+    const facts = [{ id: 'C3.loss', kind: 'cornerLoss', value: 0.2, unit: 's', text: 'C3 costs 0.2 s' }];
+    const req = T.requestFromRaw({ kind: 'lap', context: base, facts }, 1, 'iracing');
+    const lmu = T.requestFromRaw({ kind: 'lap', context: base, facts }, 1, 'lmu');
+    check('an iRacing coach request carries sim: iracing', req.context.sim === 'iracing');
+    check('…and never shares a cache key with LMU', req.inputHash !== lmu.inputHash);
+    const ts = require('typescript');
+    const file = path.join(ROOT, 'supabase', 'functions', 'coach', 'validate.ts');
+    const out = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 }, fileName: file });
+    const m = new Module(file);
+    m._compile(out.outputText, file);
+    check('the coach function words its prompt for iRacing (no deploy needed)', /driving coach for iRacing\./.test(m.exports.coachSystemFor('iracing')));
   }
 
   fs.rmSync(TMP, { recursive: true, force: true });

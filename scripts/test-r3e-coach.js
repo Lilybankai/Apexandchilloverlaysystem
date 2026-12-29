@@ -118,6 +118,7 @@ async function main() {
       `var OVERLAY_CATALOG = ${arrayAt(MAIN, MAIN.indexOf('[', MAIN.indexOf('const OVERLAY_CATALOG = [')))};`,
       `var TRAINING_CATALOG = ${arrayAt(MAIN, MAIN.indexOf('[', MAIN.indexOf('const TRAINING_CATALOG = [')))};`,
       `var COACHING_SIMS = ${arrayAt(MAIN, MAIN.indexOf('Object.freeze(', MAIN.indexOf('const COACHING_SIMS =')) + 'Object.freeze'.length)};`,
+      `var COACHING_BETA_SIMS = ${arrayAt(MAIN, MAIN.indexOf('Object.freeze(', MAIN.indexOf('const COACHING_BETA_SIMS =')) + 'Object.freeze'.length)};`,
       fnAt(MAIN, 'betaOnThisChannel'),
       fnAt(MAIN, 'simOf'),
       fnAt(MAIN, 'overlayOnThisChannel'),
@@ -137,12 +138,12 @@ async function main() {
   check('RaceRoom on stable: every coaching widget too (training is stable since 1.3.27)', COACH_WIDGETS.every((id) => training('r3e', 'stable').includes(id)), training('r3e', 'stable').join(','));
   check('LMU on stable: all eight', training('lmu', 'stable').join(',') === [...COACH_WIDGETS, 'trainingrefpace'].join(','), training('lmu', 'stable').join(','));
   check('LMU (beta) unchanged: all eight', training('lmu', 'beta').join(',') === [...COACH_WIDGETS, 'trainingrefpace'].join(','), training('lmu', 'beta').join(','));
-  check('iRacing still gets no training widget', training('iracing', 'beta').length === 0);
+  // iRacing's coaching (beta) is scripts/test-iracing-coach.js's to check.
+  check('iRacing never gets Ghost HUD or Reference Pace', !training('iracing', 'beta').includes('ghosthud') && !training('iracing', 'beta').includes('trainingrefpace'));
   const gate = (fn, sim, ch) => run(`${fn}({ sim: ${JSON.stringify(sim)}, updateChannel: ${JSON.stringify(ch)} })`);
   for (const fn of ['practiceOnThisChannel', 'trainingOnThisChannel']) {
     check(`${fn}: RaceRoom on, beta and stable`, gate(fn, 'r3e', 'beta') === true && gate(fn, 'r3e', 'stable') === true);
     check(`${fn}: LMU on, beta and stable`, gate(fn, 'lmu', 'beta') === true && gate(fn, 'lmu', 'stable') === true);
-    check(`${fn}: iRacing off`, gate(fn, 'iracing', 'beta') === false);
   }
   const HTML = read('electron', 'control-panel', 'index.html');
   const tag = (re) => (HTML.match(re) || [])[1];
@@ -156,14 +157,14 @@ async function main() {
     ['live coach cues', /id="eng-live-coach-approach-field" data-sims="([^"]*)"/],
     ['live coach corners', /id="eng-live-coach-corners-field" data-sims="([^"]*)"/],
   ]) {
-    check(`${what} tagged lmu r3e`, tag(re) === 'lmu r3e', tag(re));
+    check(`${what} tagged lmu and r3e`, !!tag(re) && tag(re).split(' ').includes('lmu') && tag(re).split(' ').includes('r3e'), tag(re));
   }
   check('Practice header names RaceRoom on RaceRoom', /data-sims="r3e" title="Practice reviews are built from RaceRoom/.test(HTML));
   {
     const RP = read('electron', 'control-panel', 'review-panel.js');
     const def = (RP.match(/const COACH_SIM = ([^;]+);/) || [])[1] || '';
     const coachFor = (sim) => new Function('activeSim', `return ${def};`)(() => sim);
-    check("Review's Coach sub-tab: LMU and RaceRoom, not iRacing", coachFor('lmu') && coachFor('r3e') && !coachFor('iracing'), def);
+    check("Review's Coach sub-tab: LMU and RaceRoom", coachFor('lmu') && coachFor('r3e'), def);
     check('Review gates the Coach tab on COACH_SIM', /if \(!COACH_SIM\) return TABS\.filter\(\(t\) => !t\.coach/.test(RP));
   }
   check('main hands coach-ipc the active sim', MAIN.split('\n').some((l) => l.includes("require('./coach-ipc').register(") && l.includes('sim: () => getActiveSim()')));

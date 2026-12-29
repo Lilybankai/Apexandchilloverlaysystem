@@ -694,7 +694,7 @@
    * Whether the active sim (sim-boot.js; absent = LMU) gets the Coach sub-tab:
    * LMU and RaceRoom, whose laps carry a driven line — not iRacing.
    */
-  const COACH_SIM = activeSim() === 'lmu' || activeSim() === 'r3e';
+  const COACH_SIM = activeSim() === 'lmu' || activeSim() === 'r3e' || activeSim() === 'iracing';
 
   const TABS = [
     { id: 'overview', label: 'Overview' },
@@ -719,7 +719,7 @@
    * Coach only for a race or qualifying (review-coach.js `filterTabs`).
    */
   const tabsFor = (s) => {
-    // Coach is for the coaching sims — Le Mans Ultimate and RaceRoom, whose
+    // Coach is for the coaching sims — Le Mans Ultimate, RaceRoom and iRacing (beta: the sim itself is beta-only), whose
     // laps carry a driven line (main.js COACHING_SIMS); the panel reloads on a
     // sim switch, so reading `<html data-sim>` here is enough.
     // Race log is on every sim: iRacing's comes from its own results copy
