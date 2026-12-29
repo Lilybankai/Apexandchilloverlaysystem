@@ -14,15 +14,13 @@
 //   4. IT STOPS ON A BAD KEY. A refused request (401/403/400) fails its rows and
 //      says why in the outbox instead of retrying for ever.
 //
-// Env: COMPANION_PUSH_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+// The caller's key is checked against the database vault (migration 0057).
+// Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 //      EXPO_ACCESS_TOKEN (only when "enhanced push security" is on in Expo).
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { type Due, type Outcome, chunk, messagesFor, outcomesOf, settle } from './push.ts';
 
-// Trimmed: a secret pasted into the dashboard arrives with its newline
-// (discord-dispatch, 2026-09-18).
-const DISPATCH_KEY = (Deno.env.get('COMPANION_PUSH_KEY') ?? '').trim();
 const EXPO_TOKEN = (Deno.env.get('EXPO_ACCESS_TOKEN') ?? '').trim();
 const EXPO_URL = 'https://exp.host/--/api/v2/push/send';
 
@@ -36,9 +34,11 @@ const db = createClient(
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
-  // Fails closed: no secret set means nobody gets in.
+  // Fails closed: no key, a wrong key or no answer from the vault, and nobody gets in.
   const given = (req.headers.get('x-dispatch-key') ?? '').trim();
-  if (!DISPATCH_KEY || given !== DISPATCH_KEY) return json({ error: 'forbidden' }, 403);
+  if (given.length < 32 || given.length > 200) return json({ error: 'forbidden' }, 403);
+  const { data: known, error: keyError } = await db.rpc('companion_push_key_ok', { p_key: given });
+  if (keyError || known !== true) return json({ error: 'forbidden' }, 403);
 
   const total = { claimed: 0, sent: 0, failed: 0, dropped: 0 };
 

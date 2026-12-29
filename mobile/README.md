@@ -37,13 +37,10 @@ Several screens shot at once share one browser, and background tabs run animatio
 
 ## Going live, in this order
 
-1. Apply `0056_profiles_column_guard.sql`. It closes a hole that is there without the phone app too.
-2. Make one long random key. Store it as the edge function secret `COMPANION_PUSH_KEY`.
-3. Deploy `companion-push`, with JWT verification left on.
-4. Apply `0055_companion.sql`.
-5. Store the same key in the database vault as `companion_push_key`. Until then alerts wait and nothing is sent.
-6. Release the desktop build that has Phone companion.
-7. `npx eas init` (sets `extra.eas.projectId`), then `npx eas credentials` for Apple and Google push, then `npx eas build`.
-8. Update the privacy policy: push address, PC activity, messages and pit calls, alert history, and Expo, Apple and Google as processors.
-
-Until step 4 the app still works: PC, alerts and results say they are not switched on yet.
+1. Apply `0056_profiles_column_guard.sql`. It closes a hole that is there without the phone app too. (Done 2026-12-29.)
+2. Apply `0055_companion.sql`. (Done 2026-12-29.)
+3. Apply `0057_companion_push_key.sql`, which makes the sender's key inside the database vault. (Done 2026-12-29.)
+4. Deploy `companion-push`, with JWT verification left on. (Done 2026-12-29.)
+5. Release the desktop build that has Phone companion.
+6. `npx eas init` (sets `extra.eas.projectId`), then `npx eas credentials` for Apple and Google push, then `npx eas build`.
+7. Update the privacy policy: push address, PC activity, messages and pit calls, alert history, and Expo, Apple and Google as processors.

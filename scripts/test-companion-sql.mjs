@@ -547,8 +547,15 @@ section('poke');
 const poke = () => rpc(null, 'companion_push_poke', {}, 'service_role');
 await put('p1');
 check('does nothing without a key', (await poke()) === false && (await one('select count(*)::int from net.calls')) === 0);
-await q(`select vault.create_secret('k','companion_push_key')`);
-check('wakes the function when something is due', (await poke()) === true && (await one(`select headers->>'x-dispatch-key' from net.calls`)) === 'k');
+const KEYSQL = fs.readFileSync(path.join(ROOT, 'supabase', 'migrations', '0057_companion_push_key.sql'), 'utf8');
+await db.exec(KEYSQL);
+const KEY = await one(`select v from vault.secrets where name='companion_push_key'`);
+await db.exec(KEYSQL);
+check('0057 makes a long key, once', /^[0-9a-f]{64}$/.test(KEY) && (await one(`select v from vault.secrets where name='companion_push_key'`)) === KEY);
+const keyOk = (k) => rpc(null, 'companion_push_key_ok', { p_key: k }, 'service_role');
+check('only the right key is right', (await keyOk(KEY)) === true && (await keyOk('nope')) === false && (await keyOk(null)) === false && (await keyOk('0'.repeat(64))) === false);
+check('people cannot ask about the key', (await one(`select has_function_privilege('authenticated','public.companion_push_key_ok(text)','execute') or has_function_privilege('anon','public.companion_push_key_ok(text)','execute')`)) === false);
+check('wakes the function when something is due', (await poke()) === true && (await one(`select headers->>'x-dispatch-key' from net.calls`)) === KEY);
 await due();
 check('and not otherwise', (await poke()) === false && (await one('select count(*)::int from net.calls')) === 1);
 await clear();
@@ -563,21 +570,21 @@ section('companion-push');
   let handler;
   let reply;
   let posts = [];
-  const env = { COMPANION_PUSH_KEY: 'k\n', EXPO_ACCESS_TOKEN: 'expo-secret' };
+  const env = { EXPO_ACCESS_TOKEN: 'expo-secret' };
   const client = { rpc: async (fn, args) => {
     try { return { data: await rpc(null, fn, args, 'service_role'), error: null }; } catch (error) { return { data: null, error }; }
   } };
   const fakeFetch = async (url, init) => { posts.push({ url, headers: init.headers, body: JSON.parse(init.body) }); return reply(JSON.parse(init.body)); };
   new Function('Deno', 'createClient', 'fetch', 'chunk', 'messagesFor', 'outcomesOf', 'settle', src)(
     { env: { get: (k) => env[k] }, serve: (h) => { handler = h; } }, () => client, fakeFetch, push.chunk, push.messagesFor, push.outcomesOf, push.settle);
-  const run = async (key = 'k', method = 'POST') => {
+  const run = async (key = KEY, method = 'POST') => {
     posts = [];
     const r = await handler(new Request('http://x/', { method, headers: { 'x-dispatch-key': key } }));
     return { status: r.status, body: await r.json() };
   };
   const tickets = (f) => (msgs) => new Response(JSON.stringify({ data: msgs.map(f) }));
 
-  check('wrong key and wrong method refused', (await run('nope')).status === 403 && (await run('k', 'GET')).status === 405);
+  check('wrong key and wrong method refused', (await run('nope')).status === 403 && (await run('0'.repeat(64))).status === 403 && (await run(KEY, 'GET')).status === 405);
   await put('x1'); await put('x2', U.carl, 'lap_beaten');
   reply = tickets((m) => (m.to === tok('novak2') ? { status: 'error', message: 'gone', details: { error: 'DeviceNotRegistered' } } : { status: 'ok', id: '1' }));
   let r = await run();

@@ -30,10 +30,7 @@
 -- the vault holds 'companion_push_key' AND somebody has registered a phone, and
 -- calls the edge function only when a push is actually due.
 --
--- The key: the function reads COMPANION_PUSH_KEY from its secrets, the poke
--- reads the same value from the vault. The value is NOT in this file. Either
--- prepend   set local apex.companion_push_key = '<value>';   when applying, or
--- run       select vault.create_secret('<value>', 'companion_push_key');  later.
+-- The key lives in the vault and nowhere else: 0057 makes it.
 --
 -- Tables: RLS on with no policies and no grants. Every door is an RPC.
 -- Re-runnable.
@@ -1299,19 +1296,8 @@ grant execute on function
 to authenticated;
 
 /* ========================================================================== */
-/*  Key and schedule                                                          */
+/*  Schedule                                                                  */
 /* ========================================================================== */
-
-do $$
-declare
-  v_key text := coalesce(current_setting('apex.companion_push_key', true), '');
-begin
-  if v_key <> '' and not exists (
-    select 1 from vault.secrets where name = 'companion_push_key'
-  ) then
-    perform vault.create_secret(v_key, 'companion_push_key');
-  end if;
-end $$;
 
 select cron.schedule('apex-companion-push', '* * * * *',
   $job$ select public.companion_push_poke(); $job$);
