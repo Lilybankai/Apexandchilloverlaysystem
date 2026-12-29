@@ -5,6 +5,17 @@
      app until it is renamed.
 -->
 
+## 1.3.36 — 2026-12-29
+
+A security fix for everyone.
+
+### Fixed
+
+- **Websites can no longer reach Apex on your PC.** A web page open in your
+  browser could send commands to the overlay server, such as a change to your
+  pit menu, or read your live telemetry. Only Apex and programs on your own PC
+  can now. Your overlays and OBS sources work as before.
+
 ## 1.3.35 — 2026-12-29
 
 A place on the Dashboard for our VR partner, and a privacy policy that says
