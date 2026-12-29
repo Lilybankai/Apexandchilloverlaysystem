@@ -1152,6 +1152,10 @@ verifyPage({
     // The Engineer tab. Same split as Fuel and Team — engineer-panel.js is the
     // only one of the engineer files that touches the DOM.
     'engineer-panel.js',
+    // Settings: the search box, the Partner nav button and the Advanced
+    // summary (2026-12-29 redesign). Owns settings-search*, settings-partner-btn
+    // and settings-adv-sum; reads the rest by id.
+    'settings-panel.js',
     // Settings ▸ Discord. Owns its own containers; everything inside them is
     // built per community and per channel, so it is reached through the
     // container rather than by id.

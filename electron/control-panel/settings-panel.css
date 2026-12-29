@@ -1,0 +1,161 @@
+/* settings-panel.css — the Settings tab's layout (2026-12-29 redesign).
+   ---------------------------------------------------------------------------
+   A side column (search over a vertical section nav) beside the panes, group
+   headings on General, Advanced as a folding section, and a danger zone at the
+   foot of Account. Everything is scoped under .set- or the settings view, so
+   the shared card/field/button rules in control-panel.css and hub.css stay
+   untouched. Search behaviour is in settings-panel.js. */
+
+.set-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .set-layout { grid-template-columns: minmax(0, 1fr); }
+}
+.set-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.set-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (max-width: 900px) { .set-side { position: static; } }
+
+.set-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text-3);
+}
+.set-search:focus-within { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(38, 187, 244, 0.2); }
+.set-search .icon { width: 14px; height: 14px; flex: none; }
+.set-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: 13px var(--font-ui);
+}
+
+/* The section nav, vertical: the shared .seg is a pill row everywhere else. */
+.set-side .settings-seg {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.set-side .settings-seg button {
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-2);
+}
+.set-side .settings-seg button[hidden] { display: none; }
+.set-side .settings-seg button .icon { color: var(--text-3); }
+.set-side .settings-seg button:hover { background: var(--panel); color: var(--text); }
+.set-side .settings-seg button[data-active="true"] {
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--cyan);
+}
+.set-side .settings-seg button[data-active="true"] .icon { color: var(--cyan); }
+.set-nav-group { padding: 12px 10px 4px; font-size: 11px; color: var(--text-3); }
+@media (max-width: 900px) {
+  .set-side .settings-seg { flex-direction: row; flex-wrap: wrap; }
+  .set-nav-group { display: none; }
+}
+
+/* While searching: every pane at once, the nav quiet, misses gone. */
+.view[data-view="settings"][data-searching] .settings-pane { display: flex; flex-direction: column; gap: 16px; }
+.view[data-view="settings"][data-searching] .settings-seg button[data-active="true"] {
+  background: none;
+  box-shadow: none;
+  color: var(--text-2);
+}
+.view[data-view="settings"][data-searching] .settings-seg button[data-active="true"] .icon { color: var(--text-3); }
+.view[data-view="settings"][data-searching] .set-group,
+.view[data-view="settings"][data-searching] .binding-group { display: none; }
+.view[data-view="settings"] .set-miss { display: none !important; }
+.view[data-view="settings"][data-searching] .settings-pane::before {
+  content: attr(data-title);
+  margin: 2px 0 -6px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+}
+.set-empty { margin: 4px 0; color: var(--text-2); font-size: 13.5px; }
+
+/* Group headings on a pane: System checks / Preferences. */
+.set-group {
+  margin: 4px 0 -6px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+}
+.set-group ~ .set-group { margin-top: 10px; }
+
+/* General ▸ Advanced: closed by default, a summary on the closed head. */
+.set-adv .ovd__sec-head { gap: 12px; }
+.set-sum {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 4px 0 auto;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-3);
+}
+.set-adv[open] .set-sum { visibility: hidden; }
+.set-adv__body { margin: 0; padding: 0 14px 16px; }
+
+/* Account ▸ Danger zone: last on the pane, red edge, text left, button right.
+   Gone with its row while signed out (renderAuth hides #delete-account-field). */
+.set-danger { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
+.set-danger:has(#delete-account-field[hidden]) { display: none; }
+.set-danger .card__title { color: var(--text-2); }
+.set-danger .card__title .icon { color: var(--bad); }
+.set-danger #delete-account-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 18px;
+  row-gap: 4px;
+}
+.set-danger #delete-account-field .field__label { grid-column: 1; }
+.set-danger #delete-account-field .field__hint { grid-column: 1; max-width: 62ch; line-height: 1.45; }
+.set-danger #delete-account-field .lmu-bind__actions { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+@media (max-width: 700px) {
+  .set-danger #delete-account-field { grid-template-columns: minmax(0, 1fr); }
+  .set-danger #delete-account-field .lmu-bind__actions { grid-column: 1; grid-row: auto; }
+}

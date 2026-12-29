@@ -24,6 +24,11 @@
   P1 sector by sector, the reference grade and your bests. Streamers shows
   your chat overlay live, a card per platform that says whether it is linked,
   and each bot feature as a section you can open.
+- **Cleaner Engineer and Settings screens.** Engineer puts the switch,
+  push-to-talk and microphone in a strip at the top, folds the rest into
+  sections that show a summary when closed, and keeps the voices and what you
+  can ask beside them. Settings gets a search box, a side menu, a Partner &
+  referral section of its own, and Delete account at the bottom of Account.
 
 ## 1.3.36-beta.2 — 2026-12-29
 
