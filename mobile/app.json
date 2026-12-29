@@ -47,6 +47,36 @@
           "color": "#26bbf4",
           "defaultChannel": "default"
         }
+      ],
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.uk.co.apexandchillracing.aio",
+          "enablePushNotifications": true,
+          "frequentUpdates": true,
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "ApexNext",
+              "displayName": "Apex",
+              "description": "Your next race, your week and whether your PC is on.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryRectangular"
+                ]
+              },
+              "android": {
+                "minWidth": 180,
+                "minHeight": 110,
+                "targetCellWidth": 3,
+                "targetCellHeight": 2,
+                "resizeMode": "both"
+              }
+            }
+          ]
+        }
       ]
     ],
     "experiments": {
