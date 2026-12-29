@@ -87,6 +87,11 @@ const mainCtx = vm.createContext({
   updateChannel: { isPrereleaseVersion: () => false },
   overlayDir: () => '/overlay',
   sponsorDir: () => '/sponsors',
+  // The Dash overlay's gate (admins / hardware-dash accounts); off here.
+  dashOverlayAllowed: () => false,
+  // buildServerConfig names electron/dash for the /dash/ route.
+  path: require('node:path'),
+  __dirname: '/app/electron',
   Number,
 });
 vm.runInContext(

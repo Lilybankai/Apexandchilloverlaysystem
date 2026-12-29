@@ -1249,6 +1249,23 @@ async function serveCarBadge(
 
 /** URL prefix the operator's sponsor logos are served under. */
 const SPONSOR_PREFIX = '/sponsors/';
+/**
+ * The Dash overlay: the full-screen dash's face (electron/dash/ui) served at
+ * /dash/ so the "dash" widget can frame /dash/overlay.html. A third root, set
+ * by start() from config.dashDir (electron/dash); only ui/** and model.js
+ * under it are served, never the dash's main-process files. Empty = 404.
+ */
+const DASH_PREFIX = '/dash/';
+let dashRoot = '';
+/**
+ * Whether a file the /dash/ route resolved to may be served: model.js, or
+ * anything under ui/. Judged on the RESOLVED path, so neither ../ nor a
+ * Windows backslash can reach service.js, the worker or the preload.
+ */
+function dashServable(file: string): boolean {
+  if (!dashRoot) return false;
+  return file === resolve(dashRoot, 'model.js') || file.startsWith(resolve(dashRoot, 'ui') + sep);
+}
 /** Image extensions accepted as sponsor logos. */
 const SPONSOR_EXTS = new Set(['.png', '.jpg', '.jpeg', '.svg', '.gif', '.webp']);
 
@@ -1337,6 +1354,17 @@ async function serveStatic(
     }
     root = sponsorRoot;
     subPath = relPath.slice(SPONSOR_PREFIX.length - 1); // keep the leading '/'
+  } else if (relPath.startsWith(DASH_PREFIX)) {
+    // /dash/overlay.html → ui/overlay.html; /dash/model.js → model.js
+    const sub = relPath.slice(DASH_PREFIX.length);
+    const mapped = sub === 'model.js' ? '/model.js' : `/ui/${sub}`;
+    if (!dashRoot || !dashServable(resolve(dashRoot, '.' + normalize(mapped)))) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not found');
+      return;
+    }
+    root = dashRoot;
+    subPath = mapped;
   }
 
   // Normalize and confine to the chosen root (prevents ../ escapes).
@@ -1380,6 +1408,7 @@ async function serveStatic(
 export async function start(config: ServerConfig = loadConfig()): Promise<() => Promise<void>> {
   const overlayRoot = resolve(process.cwd(), config.overlayDir);
   const sponsorRoot = config.sponsorDir ? resolve(config.sponsorDir) : '';
+  dashRoot = config.dashDir ? resolve(config.dashDir) : '';
 
   // Seed the live appearance from config; the app may retune it later without a
   // restart (see setAppearance).

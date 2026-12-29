@@ -43,4 +43,4 @@ Several screens shot at once share one browser, and background tabs run animatio
 4. Deploy `companion-push`, with JWT verification left on. (Done 2026-12-29.)
 5. Release the desktop build that has Phone companion.
 6. `npx eas init` (sets `extra.eas.projectId`), then `npx eas credentials` for Apple and Google push, then `npx eas build`.
-7. Update the privacy policy: push address, PC activity, messages and pit calls, alert history, and Expo, Apple and Google as processors.
+7. The privacy policy wording is in `electron/control-panel/legal.html`; put the web copy live with the desktop release.

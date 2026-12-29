@@ -93,6 +93,7 @@ const pedalEngine = require('./peripherals/pedalEngine');
 const { createShakerService } = require('./peripherals/shakerService');
 const { normalizeSettings: normalizeDash, createDashService } = require('./dash/service');
 const { createHardwareDash } = require('./dash/hardwareDash');
+const { createAdminStatus } = require('./adminStatus');
 /**
  * Never let Windows' occlusion tracking decide the in-game layer is hidden.
  *
@@ -293,6 +294,24 @@ const OVERLAY_CATALOG = [
     tagline: 'Your throttle, brake and clutch as a live trace',
     label: 'Pedal Inputs',
     description: 'Throttle, brake and clutch trace',
+  },
+  // The wheel dashes as an overlay (2026-12-29): the full-screen dash's own
+  // face (electron/dash/ui) in a frame, Apex or Alien GT. Offered only to
+  // admins and accounts with a registered hardware dash (gated: 'dash',
+  // dashOverlayAllowed). Off in game until switched on.
+  {
+    id: 'dash',
+    category: 'car',
+    tagline: 'The Apex wheel dash, on your screen',
+    label: 'Dash',
+    description: 'The full-screen wheel dash as an overlay: revs, gear, delta, tyres, fuel and the cars around you',
+    ingameDefault: false,
+    gated: 'dash',
+    obs: { w: 960, h: 360 },
+    designs: [
+      { id: 'apex', label: 'Apex — the A rev counter' },
+      { id: 'alien', label: 'Alien GT — round bladed rev counter' },
+    ],
   },
   {
     id: 'pedalsv',
@@ -1136,6 +1155,9 @@ const WIDGET_MODES = {
   // The track map's look: 'ribbon' is the raised 2.5-D road, 'flat' the 2D
   // outline with numbered cars. In step with the trackmap catalog `designs`.
   trackmap: ['ribbon', 'flat'],
+  // The Dash overlay's face, as the full-screen dash's looks. In step with the
+  // dash catalog entry's `designs`.
+  dash: ['apex', 'alien'],
   // The Delta bar's reference lap (iRacing only — LMU publishes no other).
   // In step with the delta catalog `designs`; 'best' is the original bar.
   delta: ['best', 'sessbest', 'optimal', 'sessopt', 'last'],
@@ -1742,6 +1764,8 @@ function buildServerConfig(settings) {
     // Empty when sponsors are off, which makes the server 404 the whole
     // /sponsors/ route rather than serving a directory nobody asked for.
     sponsorDir: settings.sponsorsEnabled ? sponsorDir() : '',
+    // The Dash overlay's face (electron/dash/ui), served at /dash/.
+    dashDir: path.join(__dirname, 'dash'),
     sponsorIntervalSec: settings.sponsorIntervalSec,
     // Boot values only — changes are pushed live via applyAppearance(), so the
     // sliders never restart the server.
@@ -3378,6 +3402,8 @@ function overlayOnThisChannel(settings, o) {
   // point for the Overlays cards, the in-game layer, the training layer and
   // the usage counters.
   if (Array.isArray(o.sims) && !o.sims.includes(simOf(settings))) return false;
+  // 'dash': admins and registered hardware-dash accounts only, any channel.
+  if (o.gated === 'dash') return dashOverlayAllowed();
   if (o.gated !== 'beta') return true;
   return betaOnThisChannel(settings);
 }
@@ -3692,6 +3718,26 @@ const hardwareDash = createHardwareDash();
  */
 function dashOffered(settings) {
   return betaOnThisChannel(settings) || hardwareDash.owned();
+}
+
+/** Whether the signed-in account is an admin (admin_whoami, cached). */
+const adminStatus = createAdminStatus();
+
+/**
+ * Who gets the Dash OVERLAY (catalog gated: 'dash'): admins, and accounts
+ * with a registered hardware dash — the codes admins issue are the way to
+ * give someone access. Not the beta channel.
+ */
+function dashOverlayAllowed() {
+  return adminStatus.isAdmin() || hardwareDash.owned();
+}
+
+/** The Dash overlay's gate moved: redraw the layer and the Overlays cards. */
+function dashOverlayGateChanged() {
+  try { syncOverlayWindow(); } catch { /* not up yet */ }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.webContents.send('overlays:changed'); } catch { /* teardown */ }
+  }
 }
 
 const dashService = createDashService({
@@ -8077,6 +8123,7 @@ function registerIpc() {
       irResultsUpload.onAuthChanged();
       partnerSkins.onAuthChanged();
       void hardwareDash.onAuthChanged();
+      void adminStatus.onAuthChanged();
       // LMU only; when they are not running yet, choosing LMU starts them
       // with a first look of their own.
       if (lmuServicesOn) {
@@ -8117,6 +8164,7 @@ function registerIpc() {
     resultsHarvest.onAuthChanged();
     partnerSkins.onAuthChanged();
     void hardwareDash.onAuthChanged();
+    void adminStatus.onAuthChanged();
     loadPage('auth');
     return res;
   });
@@ -8159,6 +8207,7 @@ function registerIpc() {
     resultsHarvest.onAuthChanged();
     partnerSkins.onAuthChanged();
     void hardwareDash.onAuthChanged();
+    void adminStatus.onAuthChanged();
     // The upload ledger belonged to the deleted account. A future sign-in on
     // this PC must not believe these laps were already submitted.
     try {
@@ -9590,8 +9639,12 @@ app.whenReady().then(async () => {
       void hardwareDash.init({
         auth: authService,
         userDataDir: app.getPath('userData'),
-        onChange: () => dashService.sync(),
+        onChange: () => {
+          dashService.sync();
+          dashOverlayGateChanged();
+        },
       });
+      void adminStatus.init({ auth: authService, onChange: () => dashOverlayGateChanged() });
       discordCloud.init({
         auth: authService,
         // iRacing's box only on beta (sims.js BETA_SIMS), like the sim itself.

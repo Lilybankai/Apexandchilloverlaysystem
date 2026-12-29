@@ -132,6 +132,13 @@
       '<div class="panel__body" data-role="mount">' +
       '<div class="placeholder">WAITING FOR THE SIM</div></div></section>',
 
+    // The Apex wheel dash (widgets/dash.js frames /dash/overlay.html). No
+    // header: the dash face is the whole widget, kept at its 8:3 shape.
+    dash:
+      '<section class="widget panel dashw" id="widget-dash" data-widget="dash" aria-label="Apex dash">' +
+      '<div class="dashw__body" data-role="mount">' +
+      '<div class="placeholder">WAITING FOR THE SIM</div></div></section>',
+
     pedalsv:
       '<section class="widget panel" id="widget-pedalsv" data-widget="pedalsv" aria-label="Pedal inputs, vertical">' +
       '<header class="panel__header"><span class="panel__title">Inputs (Vertical)</span>' +

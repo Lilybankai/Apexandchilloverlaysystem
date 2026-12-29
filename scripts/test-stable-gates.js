@@ -92,7 +92,10 @@ const ctx = vm.createContext({
   SIM_FACTS: SIMS,
   app: { getVersion: () => (prerelease ? '1.3.28-beta.1' : '1.3.27') },
   updateChannel: { isPrereleaseVersion: (v) => /-/.test(String(v)) },
+  // The Dash overlay's gate (main: admin || hardware dash), flipped below.
+  dashOverlayAllowed: () => dashAllowed,
 });
+let dashAllowed = false;
 vm.runInContext(
   [
     `var OVERLAY_CATALOG = ${arraySource(MAIN, 'OVERLAY_CATALOG')};`,
@@ -134,6 +137,23 @@ for (const fn of ['practiceOnThisChannel', 'trainingOnThisChannel']) {
   check(`${fn}: iRacing on beta off`, gate(fn, { sim: 'iracing', updateChannel: 'beta' }) === false);
   check(`${fn}: iRacing chosen on stable runs as LMU, so on`, gate(fn, { sim: 'iracing', updateChannel: 'stable' }) === true);
 }
+// The Dash overlay: admins and hardware-dash accounts only, on any channel.
+check("the dash widget carries gated:'dash'", run("OVERLAY_CATALOG.some((o) => o.id === 'dash' && o.gated === 'dash')"));
+check('dash: not offered on beta without access', !ids('OVERLAY_CATALOG', { sim: 'lmu', updateChannel: 'beta' }).includes('dash'));
+check('dash: not offered on stable without access', !ids('OVERLAY_CATALOG', { sim: 'lmu', updateChannel: 'stable' }).includes('dash'));
+dashAllowed = true;
+check('dash: offered on stable with access', ids('OVERLAY_CATALOG', { sim: 'lmu', updateChannel: 'stable' }).includes('dash'));
+check('dash: offered on beta with access', ids('OVERLAY_CATALOG', { sim: 'iracing', updateChannel: 'beta' }).includes('dash'));
+dashAllowed = false;
+check('main: dashOverlayAllowed = admin || hardware dash',
+  /function dashOverlayAllowed\(\) \{\s*return adminStatus\.isAdmin\(\) \|\| hardwareDash\.owned\(\);/.test(MAIN));
+check('main: a gate change redraws the layer and the cards',
+  /function dashOverlayGateChanged\(\) \{[\s\S]{0,120}syncOverlayWindow\(\)[\s\S]{0,200}'overlays:changed'/.test(MAIN));
+check('main: hardware dash and admin changes both call it',
+  /onChange: \(\) => \{\s*dashService\.sync\(\);\s*dashOverlayGateChanged\(\);/.test(MAIN) &&
+  /adminStatus\.init\(\{ auth: authService, onChange: \(\) => dashOverlayGateChanged\(\) \}\)/.test(MAIN));
+check('main: every sign-in / out / delete re-asks admin status',
+  (MAIN.match(/void hardwareDash\.onAuthChanged\(\);\s*void adminStatus\.onAuthChanged\(\);/g) || []).length === 3);
 const fuel = run("OVERLAY_CATALOG.concat(TRAINING_CATALOG).filter((o) => o.gated === 'beta').map((o) => o.id)");
 console.log(`        (still gated:'beta' in main's catalogs: ${fuel.join(', ') || 'none'})`);
 

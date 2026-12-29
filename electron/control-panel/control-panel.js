@@ -5062,6 +5062,14 @@
 
   // Live status pushes from the main process.
   window.apex.onStatus((status) => renderStatus(status));
+  // The Dash overlay's gate (admin or a registered hardware dash) settles after
+  // sign-in, so its card can arrive late.
+  window.apex.onOverlaysChanged?.(async () => {
+    try {
+      const state = await window.apex.getState();
+      renderOverlays(state.overlays, state.combinedUrl);
+    } catch { /* the next getState catches up */ }
+  });
 
   // Settings pushes — e.g. the global hotkey flipped "Show in game" while the
   // panel was open. Keep the toggle and controls in sync without a reload.

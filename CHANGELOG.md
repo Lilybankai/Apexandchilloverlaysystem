@@ -5,13 +5,39 @@
      app until it is renamed.
 -->
 
-## Unreleased
+## 1.3.36-beta.2 — 2026-12-29
+
+Gets your PC ready for the Apex phone app, which is on its way.
+
+### Added
+
+- **Phone companion.** Once the phone app is out, it will show when Apex is
+  open on this PC and what you are driving. From the phone you will be able to
+  install a shared setup here, turn the overlays on or off, and send a pit call
+  or a message that is shown and spoken in the car. Teammates can send you pit
+  calls and messages too, but cannot change anything on your PC. The phone
+  never touches the car or its pit menu. Turn it off in **Settings**,
+  **Application**, **Phone companion**.
+
+### Changed
+
+- **Privacy policy.** It now covers the phone companion: what your PC shares,
+  who sees messages and pit calls, and how long each is kept.
+
+## 1.3.36-beta.1 — 2026-12-29
+
+Everything in 1.3.35, plus the dash moving into Peripherals and, for
+registered hardware dashes, the same dash as an on-screen overlay.
 
 ### Added
 
 - **Pimax on the Dashboard.** A banner for our VR partner's Dream Air headset
   now sits at the top of the Dashboard, with the code **CHILL** for 2% off and
   a shop link. **Hide** puts it away for 30 days.
+- **The wheel dash as an on-screen overlay.** If you registered a hardware
+  dash, **Overlays** now has a **Dash** card: the same dash, in game or as an
+  OBS source, in the Apex or Alien GT look. It sits above the delta bar until
+  you move it, and follows your speed unit.
 
 ### Changed
 
@@ -19,6 +45,10 @@
   screen has moved off its own tab: open **Peripherals** and pick **Wheel
   screens**. Everything on it works as before. If you registered a hardware
   dash and aren't on the beta channel, Peripherals opens straight on it.
+- **Privacy policy.** It now says that the name you ask the race engineer to
+  call you is sent with each question and is not stored with it, and that in
+  iRacing the engineer is told the iRating and licence of the cars either side
+  of you, which iRacing already shows to everyone in the session.
 
 ## 1.3.35-beta.1 — 2026-12-28
 

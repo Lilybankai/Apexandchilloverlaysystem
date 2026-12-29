@@ -115,6 +115,13 @@ body {
   max-height: calc(100vh - 14px);
 }
 
+/* The Dash (widgets/dash.js) has no natural width at all: its face is an
+   iframe, and a shrink-to-fit page would give it none. Fill the source's
+   width, 8:3, capped so the height fits too (14px = padding + border). */
+.single-page .dashw {
+  width: min(calc(100vw - 14px), calc((100vh - 14px) * 8 / 3));
+}
+
 /* The standings tower is the other widget that states a width. overlay.css
    gives it 474px, where it is the left column of a fixed 1920x1080 stage, and
    the rule above only cancels the stage's *positioning* — so on this page the

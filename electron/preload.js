@@ -1011,6 +1011,15 @@ contextBridge.exposeInMainWorld('apex', {
     ipcRenderer.on('settings:changed', listener);
     return () => ipcRenderer.removeListener('settings:changed', listener);
   },
+  /**
+   * The overlay catalogue offered to this account changed without a settings
+   * change (the Dash overlay's admin / hardware-dash gate): re-read getState.
+   */
+  onOverlaysChanged: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('overlays:changed', listener);
+    return () => ipcRenderer.removeListener('overlays:changed', listener);
+  },
 
   /* ---- App updates (electron-updater via GitHub Releases) ---- */
 

@@ -361,6 +361,9 @@
       // (Off by default since 1.3.17; directly above `pedals` in the same
       // left-hand column, so switching it on beside them stacks nothing.)
       pedalsv: { x: 24, y: vh - 420, w: 300 },
+      // The Apex dash (8:3, 600 × 225): centred, straight above the delta bar
+      // (vh - 326) and the speedo below it, so switching it on covers neither.
+      dash: { x: Math.max(0, Math.round(vw / 2 - 300)), y: Math.max(0, vh - 563), w: 600 },
       // vh - 470, not vh - 420: promoting the seven motion channels out of 11px
       // secondary text grew the panel past the 420px it had been given, so it
       // spawned with its last row hanging off the bottom of the screen.
