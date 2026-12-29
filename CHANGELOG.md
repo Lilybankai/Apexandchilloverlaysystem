@@ -9,6 +9,11 @@
 
 ### Changed
 
+- **A tidier Dashboard.** Get started is one line naming your next step (All
+  steps opens the list), your screen, stream, engineer and auto-hide switches
+  sit in a row of cards, and your recent sessions are listed under the week.
+  The Pimax partner line moved to the foot of the page.
+
 - **A calmer look across the app.** Card titles, labels and buttons are now in
   ordinary sentence case, like the Overlays page, with the bright gradient kept
   for the one main button on a page. Every tab lines up at the same width.

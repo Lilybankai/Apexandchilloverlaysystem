@@ -6,11 +6,12 @@
  * spots, no popups:
  *   - one slim card under the VR tab's panel gallery (#vr-partner) — it is a
  *     VR headset, so that is where somebody is already thinking about one;
- *   - a banner at the top of the Dashboard (#dash-partner), added 2026-12-29
- *     ("make the pimax stuff more visible, add a banner on the main
- *     dashboard"). Its Hide button puts it away for HIDE_DAYS, remembered in
- *     localStorage, so it is seen without nagging.
- * Both carry the CHILL code with a copy button, "Shop Dream Air", and the
+ *   - a line on the Dashboard (#dash-partner). Added 2026-12-29 as a banner
+ *     in the top slot ("make the pimax stuff more visible"); the design pass
+ *     the same day (Dashboard direction A, approved by Carl) moved it to one
+ *     quiet line at the foot of the page. Its Hide button puts it away for
+ *     HIDE_DAYS, remembered in localStorage, so it is seen without nagging.
+ * Both carry the CHILL code with a copy button, a Shop link, and the
  * commission disclosure.
  *
  * The logo lives in overlay/img/partners/pimax/ (packaged by
@@ -58,7 +59,8 @@
 
   /** The logo, as seen from electron/control-panel/index.html. */
   const LOGO = '../../overlay/img/partners/pimax/logo-white.png';
-  /** The headset and "Pimax DREAM AIR" lockup, from Pimax's stream pack (07 Floating). */
+  /** The headset and "Pimax DREAM AIR" lockup, from Pimax's stream pack (07 Floating).
+   *  Drawn by the old Dashboard banner; the foot line does not use it. */
   const HERO = '../../overlay/img/partners/pimax/dream-air.png';
   /** How long the Dashboard banner stays away after Hide. */
   const HIDE_DAYS = 30;
@@ -167,52 +169,48 @@
     return wrap;
   }
 
-  /** The Dashboard banner: the headset, the line, the code, Shop, Hide. */
-  function heroBlock(onHide) {
-    const wrap = el('section', 'pmx-hero');
+  /** The Dashboard line: who, the code, Shop, Hide, and the disclosure. */
+  function lineBlock(onHide) {
+    const wrap = el('section', 'pmx-line');
     wrap.setAttribute('aria-label', 'Pimax, our VR partner');
 
-    const art = el('img', 'pmx-hero__art');
-    art.src = HERO;
-    art.alt = 'Pimax Dream Air';
-    wrap.appendChild(art);
+    wrap.appendChild(el('span', 'pmx-line__tag', 'VR partner'));
 
-    const text = el('div', 'pmx-hero__text');
-    text.appendChild(el('span', 'pmx-hero__tag', 'Our VR partner'));
-    text.appendChild(el('span', 'pmx-hero__title', `Race in VR with the ${PIMAX.product}`));
-    text.appendChild(el('span', 'pmx-hero__line', 'A compact, high-resolution PC VR headset. Use our code for money off at checkout.'));
-    wrap.appendChild(text);
-
-    const act = el('div', 'pmx-hero__act');
-    const chip = button('pmx__chip pmx-hero__chip', 'copy', PIMAX.code, `Copy the code ${PIMAX.code}`);
+    const text = el('span', 'pmx-line__text');
+    text.appendChild(el('b', '', PIMAX.product));
+    text.appendChild(document.createTextNode(' — code '));
+    const chip = button('pmx-line__code', 'copy', PIMAX.code, `Copy the code ${PIMAX.code}`);
     chip.setAttribute('aria-label', `Copy the discount code ${PIMAX.code}`);
     chip.addEventListener('click', () => copyWithAck(chip, PIMAX.code));
-    act.appendChild(chip);
-    act.appendChild(el('span', 'pmx__off', `${PIMAX.codeOff} at checkout`));
-    const shop = button('btn btn--accent pmx-hero__shop', 'external-link', 'Shop Dream Air', 'Opens the Pimax store in your browser');
+    text.appendChild(chip);
+    text.appendChild(document.createTextNode(` takes ${PIMAX.codeOff} at checkout.`));
+    wrap.appendChild(text);
+
+    wrap.appendChild(el('span', 'pmx-line__disclose', PIMAX.disclosure));
+
+    const shop = el('button', 'pmx-line__shop', 'Shop');
+    shop.type = 'button';
+    shop.title = 'Opens the Pimax store in your browser';
     shop.addEventListener('click', () => {
       if (bridge().openInBrowser) void bridge().openInBrowser(PIMAX.shopUrl);
     });
-    act.appendChild(shop);
-    wrap.appendChild(act);
+    wrap.appendChild(shop);
 
-    const hide = el('button', 'pmx-hero__hide', 'Hide');
+    const hide = el('button', 'pmx-line__hide', 'Hide');
     hide.type = 'button';
     hide.title = `Hide this for ${HIDE_DAYS} days`;
     hide.addEventListener('click', () => onHide && onHide());
     wrap.appendChild(hide);
-
-    wrap.appendChild(el('p', 'pmx-hero__disclose', PIMAX.disclosure));
     return wrap;
   }
 
-  /** Dashboard: the banner, unless hidden in the last HIDE_DAYS. */
+  /** Dashboard: the foot line, unless hidden in the last HIDE_DAYS. */
   function mountDashboard(host) {
     if (!host || host.dataset.mounted) return;
     host.dataset.mounted = 'true';
     const store = storage();
     if (heroHidden(store)) { host.hidden = true; return; }
-    host.appendChild(heroBlock(() => {
+    host.appendChild(lineBlock(() => {
       hideHero(store);
       host.hidden = true;
       host.replaceChildren();

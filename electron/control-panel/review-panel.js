@@ -3844,6 +3844,21 @@
       void loadList(true);
     },
     /**
+     * Open one session by id — the Dashboard's Recent sessions rows land
+     * here. Through the router, so the usual arrival work happens; then joins
+     * the list read that arrival starts and opens the row.
+     */
+    async open(id) {
+      if (!id) return false;
+      window.apexNav?.showView('review');
+      init();
+      if (!ready) return false;
+      await (loadList(true) || Promise.resolve());
+      if (!summaries.some((row) => row.id === id)) return false;
+      if (currentId !== id || !current) await openSession(id);
+      return !!current;
+    },
+    /**
      * Open one of the driver's laps against a leaderboard row — the
      * Leaderboard tab's "Compare" button lands here. `lap` is what
      * `reviewBestLap` answered (`sessionId`, `id`, `at`); `row` is the board

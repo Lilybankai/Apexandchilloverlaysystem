@@ -430,7 +430,9 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
       playerDir: 'C:/LMU/UserData/player', settingsDir: 'C:/LMU/UserData/player/Settings',
       keyboardPath: 'C:/LMU/UserData/player/keyboard.json', candidates: [] }),
     lmuPickPath: P({ ok: false, canceled: true }), lmuSetPath: P({ ok: true, cleared: true }),
-    engineerStatus: P({ voices: [], running: false }), engineerDownload: P({}), engineerPreview: P({}),
+    // ?eng=1: the engineer installed and live (the Dashboard's Race engineer card).
+    engineerStatus: P(q.get('eng') ? { voices: [], running: true, enabled: true, engineInstalled: true, selectedInstalled: true }
+      : { voices: [], running: false }), engineerDownload: P({}), engineerPreview: P({}),
     engineerTest: P({}), engineerAsk: P({}), engineerDownloadStt: P({}), engineerRate: P({}),
     onEngineerStatus: noopUnsub,
     engineerScanMics: P({ ok: true, devices: [{ id: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Microsoft\\\\Speech\\\\AudioInput\\\\TokenEnums\\\\MMAudioIn\\\\{0.0.1.00000000}.{stub}', name: 'Headset Microphone (Stub)' }], defaultName: 'Headset Microphone (Stub)', privacy: { device: 'Allow', user: 'Allow', desktop: 'Allow' } }),
@@ -439,7 +441,16 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
     wheelDevices: P({ devices: [{ name: 'MOZA R5 Base (128 buttons, 1 hats, 8 axes)' }], backgroundOk: true }),
     wheelCapture: P(null), wheelBind: P({ ok: true }), onWheelDevices: noopUnsub,
     ingameEditStart: P({}), ingameEditStop: P({}), ingameLayoutReset: P({}), ingameLayoutCentre: P(true),
-    lapsWeek: P({ laps: 0, cleanLaps: 0, distanceM: 0, drivingMs: 0, tracks: 0, bests: [], days: [] }),
+    // ?week=1 gives the Dashboard a driven week (seven days ending today), so
+    // the week card's numbers and bars can be shot; without it, a first run.
+    lapsWeek: P(q.get('week') ? (function () {
+      const laps = [18, 0, 42, 25, 0, 31, 26];
+      const byDay = laps.map((n, i) => {
+        const d = new Date(Date.now() - (6 - i) * 86400000);
+        return { day: d.toISOString().slice(0, 10), laps: n };
+      });
+      return { laps: 142, cleanLaps: 124, distanceM: 731000, drivingMs: 22320000, tracks: 3, bests: [], byDay };
+    })() : { laps: 0, cleanLaps: 0, distanceM: 0, drivingMs: 0, tracks: 0, bests: [], days: [] }),
     lapsPace: P({ rows: [], best: null, credit: {}, sheetUpdated: '' }), lapsScore: P([]),
     setup: { state: P({ connected: false }), write: P({ ok: false }), writeBatch: P({ ok: false }),
       carImage: P({ ok: false }), libList: P([]), libSave: P({ ok: false }), libUpdate: P({ ok: false }),

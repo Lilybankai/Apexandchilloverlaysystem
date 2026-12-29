@@ -540,6 +540,14 @@
       hide: document.getElementById('onboard-hide'),
       done: document.getElementById('onboard-done'),
       reopen: document.getElementById('onboard-reopen'),
+      // The Dashboard strip (direction A, 2026-12-29): the next step only,
+      // with the full list behind All steps.
+      ring: document.getElementById('onboard-ring'),
+      next: document.getElementById('onboard-next'),
+      nextLead: document.getElementById('onboard-next-lead'),
+      nextBtn: document.getElementById('onboard-next-btn'),
+      expand: document.getElementById('onboard-expand'),
+      all: document.getElementById('onboard-all'),
     };
     return els;
   }
@@ -561,12 +569,54 @@
   /** The intro's count, in words: "Eleven steps…" reads; "11 steps…" is a form. */
   const STEP_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 
+  /** The ring's circumference, for its stroke-dasharray (r = 15). */
+  const RING_C = 2 * Math.PI * 15;
+
+  /** The step the strip names: the first one not yet done, in list order. */
+  function nextStep(result) {
+    return (result && result.rows.find((r) => !r.done)) || null;
+  }
+
+  /** The strip: progress ring, the next step and its button. */
+  function paintStrip(e, result) {
+    if (e.ring) {
+      const on = result.total ? (result.done / result.total) * RING_C : 0;
+      e.ring.setAttribute('stroke-dasharray', `${on.toFixed(2)} ${RING_C.toFixed(2)}`);
+    }
+    const row = nextStep(result);
+    if (e.next) e.next.textContent = row ? `Next: ${row.title}` : 'You are set up';
+    if (e.nextLead) {
+      e.nextLead.textContent = row
+        ? row.note || row.lead
+        : 'Every step is done. The tours stay under All steps.';
+      e.nextLead.dataset.warn = String(!!(row && row.note && !row.tip));
+    }
+    if (e.nextBtn) {
+      const step = row ? STEPS.find((s) => s.id === row.id) : null;
+      e.nextBtn.hidden = !step;
+      if (step) {
+        e.nextBtn.textContent = step.cta;
+        e.nextBtn.onclick = () => goTo(step);
+      }
+    }
+  }
+
+  /** All steps: open or fold the full list under the strip. */
+  function setExpanded(open) {
+    const e = lookup();
+    if (!e || !e.all || !e.expand) return;
+    e.all.hidden = !open;
+    e.expand.setAttribute('aria-expanded', String(!!open));
+  }
+
   /** Text nodes only — none of this comes from a file or from the network. */
   function paint(result) {
     const e = lookup();
     if (!e) return;
 
-    e.count.textContent = `${result.done} of ${result.total} done`;
+    e.count.textContent = `${result.done}/${result.total}`;
+    e.count.title = `${result.done} of ${result.total} done`;
+    paintStrip(e, result);
     // The intro counts the rows actually listed — gated rows drop out of it.
     if (e.steps) e.steps.textContent = STEP_WORDS[result.total] || String(result.total);
     e.bar.style.width = `${Math.round((result.done / result.total) * 100)}%`;
@@ -609,7 +659,9 @@
       // and find the card by hand just because the row stopped nagging.
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = row.done ? 'btn btn--ghost btn--sm' : 'btn btn--accent btn--sm';
+      // The Dashboard's own buttons (dashboard-panel.css): one solid style
+      // for a step still to do, a quiet one for a done step.
+      btn.className = row.done ? 'dbd-btn dbd-btn--quiet dbd-btn--xs' : 'dbd-btn dbd-btn--xs';
       btn.textContent = row.done ? 'Open' : step.cta;
       btn.addEventListener('click', () => goTo(step));
       li.appendChild(btn);
@@ -770,6 +822,9 @@
       e.root.hidden = false;
       e.hide.addEventListener('click', hide);
       e.tour.addEventListener('click', runFullTour);
+      if (e.expand) {
+        e.expand.addEventListener('click', () => setExpanded(e.all ? e.all.hidden : false));
+      }
     }
     syncReopen();
     schedule();
