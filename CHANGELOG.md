@@ -5,13 +5,22 @@
      app until it is renamed.
 -->
 
-## Unreleased
+## 1.3.35 — 2026-12-29
+
+A place on the Dashboard for our VR partner, and a privacy policy that says
+what the race engineer is told.
 
 ### Added
 
 - **Pimax on the Dashboard.** A banner for our VR partner's Dream Air headset
   now sits at the top of the Dashboard, with the code **CHILL** for 2% off and
   a shop link. **Hide** puts it away for 30 days.
+
+### Changed
+
+- **Privacy policy.** It now says that the name you ask the race engineer to
+  call you is sent with each question so the answer can use it, and is kept on
+  your PC, not stored with the question.
 
 ## 1.3.34 — 2026-12-28
 
