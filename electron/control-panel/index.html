@@ -20,6 +20,7 @@
   <!-- Team tab styles — after fuel-panel.css: the pit-wall view reuses the
        fuel result classes (tiles, stints) and restyles on top of them. -->
   <link rel="stylesheet" href="team-panel.css" />
+  <link rel="stylesheet" href="planner-panel.css" />
   <!-- Review tab styles. After team-panel.css: the session report reuses the
        tile shapes the pit wall established and restyles on top of them. -->
   <link rel="stylesheet" href="review-panel.css" />
@@ -2943,6 +2944,14 @@
              board's own controls. One strip, because vertical space on an
              engineer screen belongs to data. ──────────────────────────── -->
         <header class="team-hud">
+          <!-- Pit wall or stint plan (planner-panel.js). Hidden until that file
+               finds this install on the beta channel; the web pit wall does not
+               ship it, so there it stays hidden. -->
+          <nav class="seg seg--sm" id="team-view" aria-label="Team pages" hidden>
+            <button type="button" data-teamview="wall" data-active="true">Pit wall</button>
+            <button type="button" data-teamview="plan">Stint plan</button>
+          </nav>
+          <div class="pln-head" id="pln-head" hidden></div>
           <div class="team-hud__info" id="team-session"><span class="team-hud__track">Team pit wall</span></div>
           <div class="team-hud__ctl">
             <nav class="seg seg--sm" id="team-source" aria-label="Whose car the pit wall shows" hidden>
@@ -3015,6 +3024,9 @@
              OUTSIDE the empty/live split — managing the team must not need
              telemetry, but it must not eat the board either. -->
         <section class="card team-crew" id="team-crew" hidden></section>
+
+        <!-- The stint plan: all of it is painted by planner-panel.js. -->
+        <div class="pln" id="pln" hidden></div>
 
         <div class="team-empty" id="team-empty">
           <svg class="icon"><use href="#i-users" /></svg>
@@ -5533,6 +5545,10 @@
 <script src="team-dashboard.js"></script>
 <script src="team-panel.js"></script>
 <script src="team-guide.js"></script>
+<!-- The Team tab's stint plan: the arithmetic (pure, also require()d by
+     scripts/test-planner-calc.js), then the page. Desktop only. -->
+<script src="planner-calc.js"></script>
+<script src="planner-panel.js"></script>
 <!-- Review tab: the canvas painters first (pure, also require()d by
      scripts/test-reviewcharts.js), then the page itself. -->
 <script src="review-charts.js"></script>

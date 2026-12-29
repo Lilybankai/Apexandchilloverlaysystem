@@ -2038,6 +2038,10 @@ const TEAM_PUSH_MS = 1000;
 const { buildTeamSnapshot } = require('./team-snapshot');
 const { TeamHistory, tyreProjection } = require('./team-history');
 const teamCloud = require('./team-cloud');
+const plannerCloud = require('./planner-cloud');
+const plannerLink = require('./planner-link');
+/** The stint plan, its reads and its automatic stops, is on the beta channel only. */
+const stintPlanOn = () => updateState.channel === 'beta' || updateState.runningIsBeta;
 const discordCloud = require('./discord-cloud');
 const resultsHarvest = require('./results-harvest');
 const irResultsUpload = require('./ir-results-upload');
@@ -2420,6 +2424,13 @@ function dialStatusFeed() {
       // driving PC's own tyres and damage. A no-op on every frame where the
       // answer is unchanged; switching off is debounced (see below).
       teamCloud.setOverlayWanted(overlayWantedDebounced(watchingAnotherCar(frame), Date.now()));
+      // Our own pit stops for the stint plan. Reads the frame only; anything it
+      // has to send goes on its own beat. Fenced: never the feed's problem.
+      try {
+        plannerLink.noteFrame(frame);
+      } catch {
+        /* a malformed frame */
+      }
       // Costs a boolean and a name lookup. All it does is record that the game
       // is up and being driven, so the results poll knows there is any point
       // spending a request — see electron/results-harvest.js.
@@ -7843,6 +7854,18 @@ function registerIpc() {
   ipcMain.handle('team:setActive', (_evt, id) => teamCloud.setActiveTeam(id));
   ipcMain.handle('team:watch', (_evt, on) => teamCloud.setWatching(!!on));
 
+  /* ---- Stint plan (electron/planner-cloud.js), beta channel only ----
+   * One door for its reads and writes; the module answers in words. */
+  ipcMain.handle('planner:call', (_evt, name, ...args) => {
+    if (!stintPlanOn() || !Object.hasOwn(plannerCloud.api, name)) {
+      return { ok: false, reason: 'off', error: 'The stint plan is not switched on yet.' };
+    }
+    return plannerCloud.api[name](...args);
+  });
+  /* Whether this PC writes our stops into that race, and the switch for it. */
+  ipcMain.handle('planner:link-state', (_evt, eventId) => plannerLink.linkState(eventId));
+  ipcMain.handle('planner:link', (_evt, eventId, on) => plannerLink.link(eventId, on === true));
+
   /* Communities and their Discord channels — Settings ▸ Discord. Pushes
    * 'discord:state' whenever either list changes. The webhook URL travels one
    * way only: in on save, never back out. */
@@ -9618,6 +9641,15 @@ app.whenReady().then(async () => {
           if (!serverModule || typeof serverModule.setTeammateRelay !== 'function') return;
           try { serverModule.setTeammateRelay(relay); } catch { /* never the feed's problem */ }
         },
+      });
+      plannerCloud.init({ auth: authService });
+      plannerLink.init({
+        auth: authService,
+        userDataDir: app.getPath('userData'),
+        allowed: stintPlanOn,
+        // The relay's own rule for "this PC is driving our car", asked only on a pit edge.
+        eligible: (frame) => teamCloud.eligibleToPublish(frame, buildTeamSnapshot(frame, Date.now())),
+        log: (line) => console.warn(line),
       });
       // The phone companion: the same chain, the same reason.
       startCompanion();

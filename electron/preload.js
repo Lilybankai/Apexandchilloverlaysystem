@@ -190,6 +190,16 @@ contextBridge.exposeInMainWorld('apex', {
   /** Start/stop the 3 s relay poll (Team source on the pit wall). */
   teamWatch: (on) => ipcRenderer.invoke('team:watch', on),
 
+  /* ---- Stint plan (Team tab, planner-panel.js) ---- */
+
+  planner: {
+    /** One read or write by name, see `api` in planner-cloud.js. */
+    call: (name, ...args) => ipcRenderer.invoke('planner:call', name, ...args),
+    /** Are our stops going into this race by themselves? See linkState in planner-link.js. */
+    linkState: (eventId) => ipcRenderer.invoke('planner:link-state', eventId),
+    link: (eventId, on) => ipcRenderer.invoke('planner:link', eventId, on),
+  },
+
   /* ---- Communities + Discord channels (Settings ▸ Discord) ---- */
 
   /** Communities I am in and my own channels (also pushed via onDiscordState). */

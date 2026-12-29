@@ -526,10 +526,10 @@ begin
 end $$;
 
 -- The phone names a track by its slug and the desktop by its map: the same name with
--- the length on the end, measured a few metres apart.
+-- the length on the end, measured a few metres apart. Interlagos has '-aut' there too.
 create or replace function planner.track_name(p_track text)
 returns text language sql immutable set search_path = '' as $$
-  select nullif(regexp_replace(lower(trim(coalesce(p_track, ''))), '[-_][0-9]{4,5}$', ''), '');
+  select nullif(regexp_replace(lower(trim(coalesce(p_track, ''))), '(-aut)?[-_][0-9]{4,5}$', ''), '');
 $$;
 
 -- From 0046, matching tracks by that name.

@@ -376,6 +376,8 @@ const [answers, was, now] = await Promise.all([
   suite('test-companion-sql.mjs', 'before', companion(load('0059_answer_from_alert.sql'))),
   suite('test-companion-sql.mjs', 'after', companion(`${load('0059_answer_from_alert.sql')}\nawait db.exec(${JSON.stringify(fill)});\n${load('0061_planner_apps.sql')}`)),
 ]);
+const track = (t) => one(`select planner.track_name($1)`, [t]);
+check('the game and the map list name Interlagos differently', (await track('carlos-pace-aut-4270')) === (await track('carlos-pace_4273')) && (await track('carlos-pace_4273')) === 'carlos-pace', await track('carlos-pace-aut-4270'));
 check('answers', answers.code === 0 && /[1-9]\d* passed, 0 failed/.test(answers.out), answers.out.slice(-1500));
 const failures = (x) => x.out.split('\n').filter((l) => /FAIL|passed,/.test(l)).join('\n');
 check('companion: the same as with 0059 alone', /[1-9]\d* passed/.test(now.out) && failures(now) === failures(was), [failures(was), failures(now), now.out.slice(-800)]);

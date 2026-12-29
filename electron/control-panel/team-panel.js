@@ -82,6 +82,7 @@
   let cloud = null;         // teams/roster/publish state from team-cloud
   let relay = null;         // latest relay update (Team view's data source)
   let visible = false;
+  let planOpen = false;     // the Stint plan view covers the board (planner-panel.js)
   let ageTimer = null;
   // Per-card render memo: innerHTML is only assigned when the markup actually
   // changed, so a 6-hour stint does not thrash layout once a second for cards
@@ -1308,7 +1309,7 @@
     prefs.source = next;
     savePrefs();
     // The relay poll runs only while the pit wall is actually watching it.
-    if (visible) void window.apex.teamWatch(next === 'team');
+    if (visible && !planOpen) void window.apex.teamWatch(next === 'team');
     // Chart canvases keyed to the other source's data must repaint.
     lastHtml.clear();
     updateSourceSeg();
@@ -1493,6 +1494,7 @@
   }
 
   function renderAll() {
+    if (planOpen) return;
     renderAge();
     const s = viewSnap();
     const has = !!s;
@@ -1688,18 +1690,41 @@
     }
   });
 
+  /** The board's own feeds: main's 1 Hz snapshot, and the relay in Team view. */
+  function startBoard() {
+    window.apex.teamSubscribe().then((snapshot) => {
+      if (snapshot) {
+        if (snapshot.history) history = snapshot.history;
+        if (snapshot.mapShape) mapShape = snapshot.mapShape;
+        snap = snapshot;
+      }
+      if (visible) renderAll();
+    });
+    if (teamView()) void window.apex.teamWatch(true);
+    if (board) board.apply();
+    renderAll();
+    if (!ageTimer) ageTimer = setInterval(renderAge, 1000);
+  }
+  function stopBoard() {
+    window.apex.teamUnsubscribe();
+    void window.apex.teamWatch(false);
+    if (ageTimer) { clearInterval(ageTimer); ageTimer = null; }
+    clearTimeout(boardRender);
+    setBoardMenu(false);
+  }
+
   window.apexTeam = {
+    /** The Stint plan view is up: the board behind it costs nothing. The crew card stays. */
+    setPlan(on) {
+      if (planOpen === on) return;
+      planOpen = on;
+      if (!visible) return;
+      if (on) stopBoard();
+      else startBoard();
+    },
     shown() {
       if (visible) return;
       visible = true;
-      window.apex.teamSubscribe().then((snapshot) => {
-        if (snapshot) {
-          if (snapshot.history) history = snapshot.history;
-          if (snapshot.mapShape) mapShape = snapshot.mapShape;
-          snap = snapshot;
-        }
-        if (visible) renderAll();
-      });
       window.apex.teamCloudState().then((state) => {
         cloud = state;
         updateSourceSeg();
@@ -1710,20 +1735,15 @@
       }).then((state) => {
         if (state) { cloud = state; updateSourceSeg(); if (visible) { lastHtml.delete(els.crew); renderCrew(); } }
       }).catch(() => { /* offline — the cached state stands */ });
-      if (teamView()) void window.apex.teamWatch(true);
-      if (board) board.apply();
-      renderAll();
+      if (!planOpen) startBoard();
       renderCrew();
-      if (!ageTimer) ageTimer = setInterval(renderAge, 1000);
+      window.apexPlanner?.shown();
     },
     hidden() {
       if (!visible) return;
       visible = false;
-      window.apex.teamUnsubscribe();
-      void window.apex.teamWatch(false);
-      if (ageTimer) { clearInterval(ageTimer); ageTimer = null; }
-      clearTimeout(boardRender);
-      setBoardMenu(false);
+      stopBoard();
+      window.apexPlanner?.hidden();
     },
   };
 
