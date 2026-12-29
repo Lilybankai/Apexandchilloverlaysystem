@@ -42,3 +42,9 @@ yarn-error.*
 
 dist-check/
 dist-web/
+
+# Firebase: kept on the Expo account
+google-services*.json
+GoogleService-Info.plist
+*service-account*.json
+*firebase-adminsdk*.json

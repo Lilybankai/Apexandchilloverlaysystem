@@ -81,6 +81,12 @@
     ],
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "e0ad84bf-be70-4f3e-b343-029de827250a"
+      }
+    },
+    "owner": "lilybankagency"
   }
 }
