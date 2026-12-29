@@ -35,6 +35,7 @@ function Root({ fonts }: { fonts: boolean }) {
         <Stack.Protected guard={phase === 'ready'}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="alerts" />
+          <Stack.Screen name="people" />
           <Stack.Screen name="pc" />
           <Stack.Screen name="results" />
           <Stack.Screen name="stats" />

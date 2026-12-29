@@ -27,7 +27,7 @@ export default function Locked() {
       <View style={{ paddingTop: 48, paddingBottom: 32 }}><Logo height={52} /></View>
       <Title size={32}>Membership needed</Title>
       <Body size={17} color={colors.text2} style={{ marginTop: 6 }}>
-        {`${membershipText(entitlement).sub} This app works with an active Apex membership, which you manage in the Windows app.`}
+        {`${membershipText(entitlement).sub} This app works with an active Apex membership.`}
       </Body>
       {email ? <Muted color={colors.text2} style={{ marginTop: 14 }}>{`Signed in as ${email}`}</Muted> : null}
       <View style={{ gap: 12, marginTop: 24 }}>

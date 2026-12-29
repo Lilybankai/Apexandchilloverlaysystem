@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { Button, Empty, Icon, LinkRow, Loading, Muted, Num, Pill, Strong, tap } from '@/components/ui';
+import { ReportSheet } from '@/features/safety/ReportSheet';
 import { gap } from '@/lib/format';
 import { usePref } from '@/lib/store';
 import { colors } from '@/theme';
@@ -117,6 +118,7 @@ function HeadToHead({ rival, my, laps, pick, all, setAll, pinned, togglePin }: {
   rival: Rival; my: { driver_id: string; track_id: string; track_name: string; lap_ms: number; set_at: string }[]; laps: Parameters<typeof headToHead>[1]; pick: ClassPick; all: boolean; setAll: (v: boolean) => void; pinned: boolean; togglePin: () => void;
 }) {
   const h = headToHead(my, laps, rival.id), name = mend(rival.name);
+  const [reporting, setReporting] = useState(false);
   const shown = all ? h.lines : h.lines.slice(0, LATEST);
   const biggest = Math.max(...shown.map((l) => Math.abs(l.gapMs)));
   const track = new Map(my.map((m) => [m.track_id, m.track_name]));
@@ -150,7 +152,9 @@ function HeadToHead({ rival, my, laps, pick, all, setAll, pinned, togglePin }: {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
         {h.lines.length > LATEST ? <Button kind="outline" label={all ? 'Show latest five' : `Show all ${h.lines.length}`} onPress={() => setAll(!all)} style={{ flexGrow: 1 }} /> : null}
         <Button kind="outline" label={pinned ? `Unpin ${name}` : `Pin ${name}`} onPress={togglePin} style={{ flexGrow: 1 }} />
+        <Button kind="outline" label={`Report ${name}`} onPress={() => setReporting(true)} style={{ flexGrow: 1 }} />
       </View>
+      {reporting ? <ReportSheet subject={{ kind: 'person', name, id: rival.id }} who={{ name, user: rival.id }} onClose={() => setReporting(false)} /> : null}
     </View>
   );
 }

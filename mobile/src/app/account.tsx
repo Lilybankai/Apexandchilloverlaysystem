@@ -119,6 +119,7 @@ export default function Account() {
       <Segments items={[{ key: 'c', label: '°C' }, { key: 'f', label: '°F' }]} value={unit} onChange={setUnit} />
       <View style={{ marginTop: 14 }}>
         {phase === 'ready' ? <LinkRow title="Alerts" sub="Choose what this phone tells you" right={chevron} onPress={() => router.push('/alerts')} /> : null}
+        {phase === 'ready' ? <LinkRow title="People" sub="Report or block somebody" right={chevron} onPress={() => router.push('/people')} /> : null}
         <LinkRow title="Privacy policy" sub="Opens in your browser" right={chevron} onPress={() => void Linking.openURL(PRIVACY_URL)} />
       </View>
       {demo ? null : (

@@ -41,7 +41,7 @@ export default function SignIn() {
         <TextLink label="Forgot password" onPress={() => router.push({ pathname: '/reset-password', params: { email: email.trim() } })} />
       </View>
       <View style={{ flex: 1, minHeight: 24 }} />
-      <Muted color={colors.text2} style={{ marginBottom: 14 }}>New to Apex? Accounts are made in the Windows app.</Muted>
+      <Muted color={colors.text2} style={{ marginBottom: 14 }}>This app goes with Apex AIO for Windows. Use the same sign-in.</Muted>
       <Button kind="outline" label="Look around with demo data" onPress={startDemo} disabled={busy} style={{ backgroundColor: colors.panel }} />
     </AuthFrame>
   );

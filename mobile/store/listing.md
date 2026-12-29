@@ -76,7 +76,7 @@ WHAT YOU NEED
 - Apex AIO for Windows, switched on for the live parts
 - An Apex account, made in the Windows app
 - An active membership, or free access from your league
-Memberships are managed in the Windows app. Nothing is sold in this app.
+Nothing is sold in this app.
 
 YOUR DATA
 There are no adverts and no tracking. You can delete your account inside the app.

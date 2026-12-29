@@ -67,7 +67,7 @@ const ASSETS = ['apex-aio-lockup.svg', 'apex-aio-icon.svg', 'icon.png'];
 /** Web-only sources, copied as they are. */
 const WEB_FILES = [
   'web-bridge.js', 'web-shell.js', 'web.css', 'manifest.webmanifest', 'CNAME',
-  'follow.html', 'follow.js', 'follow.css',
+  'follow.html', 'follow.js', 'follow.css', 'support.html',
 ];
 
 const WEB_CSP =

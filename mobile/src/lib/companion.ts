@@ -20,6 +20,7 @@ type Reply<T> = { ok: true } & T | { ok: false; reason: string };
 const REASONS: Record<string, string> = {
   not_teammate: 'You can only send that to someone in your team.',
   rate_limited: 'That is a lot of messages. Wait a moment and try again.',
+  not_taking: 'They are not taking messages from you.',
   not_entitled: 'Your Apex membership is not active.',
 };
 export function unwrap<T>(r: Reply<T>): T {

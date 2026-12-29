@@ -8,23 +8,19 @@ Most serious first.
 
 | # | Problem | Rule | Where | Fix |
 |---|---|---|---|---|
-| 1 | The app needs a paid membership, and none can be bought in it. The locked screen says it is something "you manage in the Windows app", which Apple can read as pointing to another way to pay | Apple 3.1.1, 3.1.3(b) | `mobile/src/app/locked.tsx`, `src/app/sign-in.tsx` | Decide: offer the membership as an in-app purchase, or cut the wording to "This account has no active membership" and ask App Review first. Cutting the words lowers the risk but does not remove it, because 3.1.3(b) expects the same thing to be on sale in the app. Google allows an app that only uses a membership bought elsewhere |
+| 1 | The app needs a paid membership, and none can be bought in it. The wording that pointed to the Windows app is gone, which lowers the risk but does not remove it: 3.1.3(b) expects the same thing to be on sale in the app | Apple 3.1.1, 3.1.3(b) | `mobile/src/app/locked.tsx` | Decide: offer the membership as an in-app purchase, or ask App Review first. Google allows an app that only uses a membership bought elsewhere |
 | 2 | The live privacy policy does not mention the phone app, alerts, Expo, Apple or Google push | Apple 5.1.1(i), Google User Data | The new text is only in `electron/control-panel/legal.html` | Deploy the web pages |
 | 3 | "Share a live link" gives an address that is a 404 | Apple 2.1(a) | `mobile/src/features/guest/logic.ts`, `web/src/follow.html` | Deploy the web pages |
-| 5 | People see each other's names, team names, setup names, setup notes and messages, and nothing lets them report or block | Apple 1.2, Google User Generated Content | `src/features/setups/DetailSheet.tsx`, `src/features/team/`, `src/features/compete/` | Add "Report" on a setup and a driver, and "Block" for messages from a teammate |
-| 6 | Questions the phone cannot answer itself go to outside AI companies. The question, race data and driver's first name are sent, and the app does not say so or ask | Apple 5.1.2(i) | `mobile/src/features/engineer/ask.ts`, `AskEngineer.tsx` | Before the first question, say who gets what and ask for agreement |
-| 7 | AI answers cannot be flagged | Google AI-Generated Content | `AskEngineer.tsx` | Add "Report this answer" |
 | 8 | The Windows side of the phone app is only in 1.3.36-beta.2 | Apple 2.1(a) | `CHANGELOG.md` | Release it as stable first, or most members get no live data |
 | 9 | Without the Windows app there is little of your own to see | Apple 4.2.3(i), 4.2 | | Say in the review notes what works with the PC off: leaderboards, rivals, results, stats, review, schedule and fuel |
-| 11 | The version is 0.1.0 | Apple 2.1(a) | `mobile/app.json` | Set 1.0.0 |
-| 12 | No support page exists | Apple 1.5 | Website | Make one |
+| 12 | The support and account-deletion page is written but not live | Apple 1.5, Google account deletion | `web/src/support.html` | Deploy the web pages |
 
-**Fixed on 29 December 2026:** the dead planner address (4), the two permissions the app does not need (10) and the demo driver's name (13).
+**Fixed on 29 December 2026:** the dead planner address (4), the two permissions the app does not need (10), the demo driver's name (13), Report and Block (5, needs migration 0062 live for Block), agreement before a question goes to AI (6), reporting an AI answer (7) and the version number (11).
 
 **Checked and fine**
 
 - **Account deletion is in the app** (Account, Delete account). It works for locked members too. It calls `supabase/functions/delete-account`, which removes the Stripe customer, then everything tied to the account.
-- **No sign-up in the app** and no payment links. Google still wants a web address for deletion if it counts "Accounts are made in the Windows app" as sending people to sign up. Make a page for it: none exists today.
+- **No sign-up in the app** and no payment links. For Google's deletion address use `https://aio.apexandchillracing.co.uk/support.html#delete`, once the web pages are deployed.
 - **No other sign-in** (Google, Facebook and so on), so Apple 4.8 does not apply.
 - **Alerts are optional**, asked for only from a button, and none are adverts (`src/features/alerts/push.ts`).
 
@@ -38,6 +34,7 @@ No advertising, analytics or crash kit is installed (`mobile/package.json`). The
 | Name | Shown on boards and in teams | Life of the account | `src/app/account.tsx` |
 | Pit calls, messages, answers | Sent to a teammate's PC | 30 days | `0055_companion.sql`, `companion_commands` |
 | Questions to the engineer, with race data | Answered by AI, kept to improve it | Life of the account | `src/features/engineer/ask.ts`, `supabase/functions/engineer` |
+| Reports, and who you blocked | Keeping people safe. Reports also go to the league's Linear | Life of the account | `src/features/safety/data.ts`, `0062_blocks.sql` |
 | Setup ratings, setups sent, hours you are free | The feature itself | Setups sent: 30 days. Others: life of the account | `src/features/setups/data.ts`, `src/features/team/planner.ts` |
 | Phone's alert address, app version, iPhone or Android | Alerts | Until sign-out, or 180 days unused | `companion_devices` |
 | Lock screen card's address and the car it follows | Lock screen race | Within 3 days of ending | `0058_live_race.sql` |
@@ -62,7 +59,7 @@ The app also reads laps, results and membership status that the PC and Stripe pu
 
 Everything else: not collected.
 
-**Account deletion web address:** needed, not made yet. See above.
+**Account deletion web address:** `https://aio.apexandchillracing.co.uk/support.html#delete`, once deployed.
 
 **Content rating:** category "Utility, Productivity, Communication or Other". Violence, sex, drugs, gambling, bad language: no. Users can interact: yes. Shares users' location: no (the track map is a car in a game). Digital purchases: no.
 The AI has a swearing mode, but the phone never asks for it (`tone` is not sent in `ask.ts`).
@@ -112,7 +109,7 @@ Used to track you: **no**. Everything below is linked to the user.
 >
 > With the review account, leaderboards, rivals, results, lap review, stats, the fuel calculator and the schedule work with no PC switched on. The live race needs a PC that is racing, so the demo is the best way to see it.
 >
-> The app sells nothing. Accounts are made in the Windows app. An account can be deleted in the app: Account, Delete account.
+> The app sells nothing. Report and block are under Account, People, and on each setup and rival. An account can be deleted in the app: Account, Delete account.
 >
 > Alerts and the lock screen card are optional. They only appear after the user turns them on.
 

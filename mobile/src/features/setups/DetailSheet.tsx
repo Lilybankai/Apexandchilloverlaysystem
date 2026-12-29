@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Body, Button, Empty, Icon, icons, LinkRow, Loading, Medium, Muted, Num, Strong, tap } from '@/components/ui';
+import { ReportSheet } from '@/features/safety/ReportSheet';
 import { errorText } from '@/lib/data';
 import { dayLabel, lapTime } from '@/lib/format';
 import { colors, radius } from '@/theme';
@@ -109,6 +110,7 @@ function Compare({ a, b }: { a: Setup; b: Setup }) {
 export function DetailSheet({ s, rows, install, off, onClose }: { s: Setup; rows: Setup[]; install: Install; off: boolean; onClose: () => void }) {
   const [page, setPage] = useState<'detail' | 'pick' | 'compare'>('detail');
   const [other, setOther] = useState<Setup | null>(null);
+  const [reporting, setReporting] = useState(false);
   const it = useInstall(s, install, off);
   const file = useSetupFile(s.id);
   const values = file.data === undefined ? null : readSetup(file.data);
@@ -164,6 +166,8 @@ export function DetailSheet({ s, rows, install, off, onClose }: { s: Setup; rows
             : values.length ? <Values rows={values} /> : <Muted>This setup has no readable values.</Muted>}
           {same.length ? <Button kind="outline" label="Compare with another setup" onPress={() => setPage('pick')} style={{ marginTop: 20 }} />
             : <Muted style={{ marginTop: 16 }}>No other setup for this car to compare with yet.</Muted>}
+          {s.mine ? null : <Pressable accessibilityRole="button" onPress={() => { tap(); setReporting(true); }} style={{ minHeight: 48, justifyContent: 'center', marginTop: 12 }}><Medium color={colors.cyan}>Report this setup</Medium></Pressable>}
+          {reporting ? <ReportSheet subject={{ kind: 'setup', title: s.title, owner: s.ownerName, id: s.id }} who={{ name: s.ownerName, setup: s.id }} onClose={() => setReporting(false)} /> : null}
         </View>
       )}
     </Sheet>

@@ -1,5 +1,6 @@
 /** Reads and the one write (a rating). The phone never calls download_setup: the PC does when it installs. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useBlocked } from '@/features/safety/data';
 import { useAuth } from '@/lib/auth';
 import { rpc, source, toApiError } from '@/lib/data';
 import { supabase } from '@/lib/supabase';
@@ -12,10 +13,15 @@ const withDemoStars = (rows: RawSetup[]) => rows.map((r) => {
   return mine ? { ...r, myStars: mine, avgStars: Math.round((((r.avgStars ?? 0) * r.ratingCount + mine) / (r.ratingCount + 1)) * 10) / 10, ratingCount: r.ratingCount + 1 } : r;
 });
 
-export const useSetups = (staleTime = 5 * 60_000) => useQuery({
-  queryKey: ['setups', 'browse'], staleTime,
-  queryFn: () => source<Setup[]>({ demo: () => clean(withDemoStars(demoSetups())), live: async () => clean(await rpc<RawSetup[]>('browse_setups')) }),
-});
+export function useSetups(staleTime = 5 * 60_000) {
+  const hidden = useBlocked().data?.setups;
+  return useQuery({
+    queryKey: ['setups', 'browse'], staleTime,
+    queryFn: () => source<Setup[]>({ demo: () => clean(withDemoStars(demoSetups())), live: async () => clean(await rpc<RawSetup[]>('browse_setups')) }),
+    // Setups from people you have blocked are left out.
+    select: (rows) => (hidden?.length ? rows.filter((s) => !hidden.includes(s.id)) : rows),
+  });
+}
 
 type Joined = { car_class: string | null; tracks: { name: string } | { name: string }[] | null };
 const trackOf = (r: Joined) => (Array.isArray(r.tracks) ? r.tracks[0] : r.tracks)?.name ?? '';
