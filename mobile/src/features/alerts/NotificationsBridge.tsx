@@ -9,7 +9,11 @@ import { onTokenChange, syncPush } from './push';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
+    handleNotification: async (n) => {
+      // Android hands over data-only pushes too. Whatever they are for, there is nothing in them to show.
+      const show = !!(n.request.content.title || n.request.content.body);
+      return { shouldPlaySound: show, shouldSetBadge: false, shouldShowBanner: show, shouldShowList: show };
+    },
   });
 }
 

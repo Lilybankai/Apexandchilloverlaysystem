@@ -13,6 +13,8 @@ export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? 'sb_publisha
  * SecureStore values are best kept under 2 KB, and a session is bigger: chunk it.
  */
 const CHUNK = 1800;
+// Readable while the phone is locked, or an answer given from the lock screen could not be sent.
+const LOCKED_OK = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
 const secure = {
   async getItem(key: string) {
     const n = Number(await SecureStore.getItemAsync(`${key}.n`));
@@ -23,8 +25,8 @@ const secure = {
   async setItem(key: string, value: string) {
     const old = Number(await SecureStore.getItemAsync(`${key}.n`)) || 0;
     const parts = value.match(new RegExp(`[\\s\\S]{1,${CHUNK}}`, 'g')) ?? [];
-    await Promise.all(parts.map((p, i) => SecureStore.setItemAsync(`${key}.${i}`, p)));
-    await SecureStore.setItemAsync(`${key}.n`, String(parts.length));
+    await Promise.all(parts.map((p, i) => SecureStore.setItemAsync(`${key}.${i}`, p, LOCKED_OK)));
+    await SecureStore.setItemAsync(`${key}.n`, String(parts.length), LOCKED_OK);
     for (let i = parts.length; i < old; i++) await SecureStore.deleteItemAsync(`${key}.${i}`);
   },
   async removeItem(key: string) {

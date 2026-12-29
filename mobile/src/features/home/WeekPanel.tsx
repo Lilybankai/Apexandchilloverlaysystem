@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Body, Medium, Muted, Num } from '@/components/ui';
+import { useResults } from '@/features/results/data';
+import { weekCard } from '@/features/share/cards';
+import { ShareButton } from '@/features/share/ShareButton';
 import { duration, hhmm } from '@/lib/format';
 import { colors } from '@/theme';
 import { useWeek } from './useWeek';
@@ -47,13 +50,19 @@ function DayBar({ day, best, index }: { day: WeekDay; best: number; index: numbe
 }
 
 export function WeekPanel() {
-  const { week, error, isPending, refetch, dataUpdatedAt } = useWeek();
+  const { data, week, error, isPending, refetch, dataUpdatedAt } = useWeek();
+  const results = useResults().data;
+  // The big figure counts up a frame at a time; the card need not be made again for each.
+  const card = useMemo(() => (data ? weekCard(data, results, new Date()) : null), [data, results]);
   const count = useCountUp(week?.clean ?? 0);
   const best = Math.max(0, ...(week?.days.map((d) => d.clean) ?? []));
   const idle = week && week.laps === 0;
   return (
     <View style={{ paddingTop: 22, paddingBottom: 18, borderBottomWidth: 1, borderColor: colors.line }}>
-      <Medium size={15} color={colors.text2} accessibilityRole="header">Your week</Medium>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Medium size={15} color={colors.text2} accessibilityRole="header">Your week</Medium>
+        <View style={{ marginVertical: -12, marginRight: -11 }}><ShareButton card={card} /></View>
+      </View>
       <View accessible accessibilityLabel={week ? `${week.clean} clean laps, ${duration(week.drivingMs)} driven this week` : isPending ? 'Loading your week' : 'Your week could not be loaded'}
         style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginTop: 2 }}>
         <Num size={104} color={week ? colors.text : colors.lineStrong} maxFontSizeMultiplier={1} style={{ lineHeight: 104 }}>{week ? count : '–'}</Num>

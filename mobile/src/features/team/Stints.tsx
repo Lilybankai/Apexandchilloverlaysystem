@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { Body, Button, Empty, Icon, icons, Loading, Medium, Muted, Num, Screen, Strong, tap, Title } from '@/components/ui';
+import { nextAnswerText, useNextAnswers, type NextAnswer } from '@/features/answers/next';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/data';
 import { dayLabel, duration } from '@/lib/format';
@@ -91,6 +92,7 @@ function Plan({ b, manager, stale }: { b: Bundle; manager: boolean; stale: boole
   const now = useNow(15_000);
   const race = computeRace(b, now);
   const clashes = findClashes(b, race);
+  const answers = useNextAnswers().data;
   const act = usePlanAction();
   const [open, setOpen] = useState<Open>(null);
   const close = () => { setOpen(null); act.reset(); };
@@ -112,7 +114,7 @@ function Plan({ b, manager, stale }: { b: Bundle; manager: boolean; stale: boole
       {stale ? <Pad top={2} bottom={6}><Medium size={15} color={colors.amber}>No connection. This plan may be out of date.</Medium></Pad> : null}
       <View>
         {race.rows.map((r) => (
-          <StintRow key={r.stint.id} r={r} race={race} who={name(r.stint.driver_id)} clash={ended ? undefined : clashes.get(r.index)} driving={r === cur}
+          <StintRow key={r.stint.id} r={r} race={race} who={name(r.stint.driver_id)} clash={ended ? undefined : clashes.get(r.index)} driving={r === cur} answer={r === next ? answers?.find((a) => a.stint_id === r.stint.id) : undefined}
             note={r === cur ? carNote ?? `In the car for ${duration(Math.max(0, now - r.start))}` : undefined}
             onPress={manager && !ended && isOpen(race, r) ? () => setOpen({ kind: 'driver', index: r.index }) : undefined} />
         ))}
@@ -158,10 +160,11 @@ const AllGood = () => (
   </View>
 );
 
-function StintRow({ r, race, who, clash, driving, note, onPress }: { r: PlanRow; race: Race; who: string; clash?: Clash; driving: boolean; note?: string; onPress?: () => void }) {
+function StintRow({ r, race, who, clash, driving, note, answer, onPress }: { r: PlanRow; race: Race; who: string; clash?: Clash; driving: boolean; note?: string; answer?: NextAnswer; onPress?: () => void }) {
+  const { userId } = useAuth();
   const done = r.stint.status === 'done';
-  const text = clash ? clashText(clash, who) : driving ? note! : done ? doneNote(r) : stintNote(race, r);
-  const tone = clash ? colors.amber : driving ? colors.cyan : colors.muted;
+  const text = answer ? nextAnswerText(answer, userId) : clash ? clashText(clash, who) : driving ? note! : done ? doneNote(r) : stintNote(race, r);
+  const tone = answer ? (answer.answer === 'ready' ? colors.green : colors.amber) : clash ? colors.amber : driving ? colors.cyan : colors.muted;
   const right = clash ? 'Clash' : driving ? 'Driving' : done ? 'Done' : onPress ? 'Change' : '';
   return (
     <Pressable accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} accessibilityLabel={`${at(r.start)}, ${who}, ${text}${right ? `, ${right}` : ''}`} onPress={() => { tap(); onPress?.(); }}

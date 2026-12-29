@@ -1,0 +1,14 @@
+# What goes to Expo to be built: the phone app and nothing else from this repository.
+/*
+!/mobile
+node_modules/
+/mobile/dist*/
+/mobile/.expo/
+/mobile/ios/
+/mobile/android/
+google-services*.json
+*service-account*.json
+*firebase-adminsdk*.json
+.env*
+*.p8
+*.jks

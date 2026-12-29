@@ -1,4 +1,4 @@
-/** The eight switches, saved to the account; kept on the phone while the server has nowhere to put them. */
+/** The alert switches, saved to the account; kept on the phone while the server has nowhere to put them. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useAuth } from '@/lib/auth';
@@ -11,7 +11,22 @@ type Reply<T> = { ok: true } & T | { ok: false; reason: string };
 type Data = { prefs: Prefs; deployed: boolean };
 let demoPrefs: Prefs = { role: 'driver', alerts: { ...PRESETS.driver } };
 
-const put = async (p: Prefs) => { unwrap(await rpc<Reply<object>>('companion_prefs_set', { p_role: p.role, p_alerts: p.alerts })); };
+/** `calls` came later than the rest, so settings saved without it mean on. */
+const read = (raw: unknown): Prefs | null => {
+  const p = normalise(raw);
+  const calls = { calls: (raw as { alerts?: { calls?: unknown } } | null)?.alerts?.calls !== false };
+  return p && { ...p, alerts: { ...p.alerts, ...calls } };
+};
+const put = async (p: Prefs) => {
+  const save = (alerts: object) => rpc<Reply<object>>('companion_prefs_set', { p_role: p.role, p_alerts: alerts });
+  let r = await save(p.alerts);
+  if (!r.ok && r.reason === 'bad_alerts') {
+    // A server from before `calls` refuses the lot over it.
+    const { calls: _calls, ...rest } = p.alerts as Record<string, boolean>;
+    r = await save(rest);
+  }
+  unwrap(r);
+};
 const missing = (e: unknown) => e instanceof ApiError && e.kind === 'not_deployed';
 
 export function useAlertPrefs() {
@@ -24,9 +39,9 @@ export function useAlertPrefs() {
     queryFn: () => source<Data>({
       demo: () => ({ prefs: demoPrefs, deployed: true }),
       live: async () => {
-        const local = normalise(await readPref<unknown>(localKey, null));
+        const local = read(await readPref<unknown>(localKey, null));
         try {
-          const saved = normalise(unwrap(await rpc<Reply<{ prefs: unknown }>>('companion_prefs_get')).prefs);
+          const saved = read(unwrap(await rpc<Reply<{ prefs: unknown }>>('companion_prefs_get')).prefs);
           if (saved) return { prefs: saved, deployed: true };
           // Choices made before the server could hold them move up the first time it can.
           if (local) await put(local);
@@ -52,7 +67,7 @@ export function useAlertPrefs() {
       },
     }),
     onSuccess: (d, { n }) => { confirmed.current = d; if (n === latest.current) qc.setQueryData(key, d); },
-    // Every write carries all eight switches, so only the last one failing leaves the screen wrong.
+    // Every write carries every switch, so only the last one failing leaves the screen wrong.
     onError: (_e, { n }) => { if (n === latest.current && confirmed.current) qc.setQueryData(key, confirmed.current); },
   });
   const change = (prefs: Prefs) => {

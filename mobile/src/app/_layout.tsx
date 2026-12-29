@@ -9,6 +9,9 @@ import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NotificationsBridge } from '@/features/alerts/NotificationsBridge';
+import { AnswersBridge } from '@/features/answers/AnswersBridge';
+import { LockScreenBridge } from '@/features/lockscreen';
+import { WidgetBridge } from '@/features/widget/WidgetBridge';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/data';
 import { colors } from '@/theme';
@@ -47,7 +50,9 @@ function Root({ fonts }: { fonts: boolean }) {
           <Stack.Screen name="reset-password" />
         </Stack.Protected>
       </Stack>
-      {phase === 'ready' ? <NotificationsBridge /> : null}
+      {phase === 'ready' ? <><NotificationsBridge /><AnswersBridge /><LockScreenBridge /></> : null}
+      {/* Signed out as well: it takes the last account's figures off the home screen. */}
+      <WidgetBridge />
     </>
   );
 }

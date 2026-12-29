@@ -8,6 +8,8 @@ import { useCommands } from '@/lib/companion';
 import { ApiError, errorText } from '@/lib/data';
 import { ago, clock, dayLabel, known } from '@/lib/format';
 import { colors, gutter } from '@/theme';
+import { LockScreenButton } from '../lockscreen';
+import { AskEngineer } from '../engineer/AskEngineer';
 import { BoxCall, Messages, type Target } from './BoxCall';
 import { RaceSoFar, SetupCard, Timing, TrackMap, Tyres, WeatherCard } from './Details';
 import { useLastKnown, useNow, useWall, useWallSource, type Wall } from './live';
@@ -46,7 +48,7 @@ export function PitWall() {
   const picker = <SourcePicker teams={teams} team={src.team} onPick={(id) => { setPinned(null); src.setPick(id); }} drivers={wall.data?.rows.filter((r) => r.driving)} pinned={pinned} onPin={setPinned} />;
 
   if (active && wall.data) {
-    return <Live key={active.user_id} wall={wall.data} trend={wall.trend} age={age} now={now} userId={userId} failing={wall.isError} plan={linkPlan(active, bundle.data, race)} picker={picker} />;
+    return <Live key={active.user_id} teamId={src.team?.id ?? null} pinned={pinned} wall={wall.data} trend={wall.trend} age={age} now={now} userId={userId} failing={wall.isError} plan={linkPlan(active, bundle.data, race)} picker={picker} />;
   }
   const failed = src.teams.data ? (wall.data ? null : wall.error) : src.teams.error;
   const nextLine = race && !race.started && race.start > now && plan.event ? `${plan.event.name} starts ${dayLabel(new Date(race.start), new Date(now)).replace(/^To/, 'to')} at ${clockAt(race.start)}` : null;
@@ -89,8 +91,8 @@ function linkPlan(a: NonNullable<Wall['active']>, b: Bundle | undefined, race: R
   return { name: b.event.name, swap: !!next && !next.beyondFinish && !!next.stint.driver_id && next.stint.driver_id !== cur };
 }
 
-function Live({ wall, trend, age, now, userId, failing, plan, picker }: {
-  wall: Wall; trend: GapTrend; age: number; now: number; userId: string | null; failing: boolean; plan: Linked; picker: ReactNode;
+function Live({ teamId, pinned, wall, trend, age, now, userId, failing, plan, picker }: {
+  teamId: string | null; pinned: string | null; wall: Wall; trend: GapTrend; age: number; now: number; userId: string | null; failing: boolean; plan: Linked; picker: ReactNode;
 }) {
   const a = wall.active!, p = a.payload, car = p.car, s = p.session;
   const [timing, setTiming] = useState(false);
@@ -139,6 +141,8 @@ function Live({ wall, trend, age, now, userId, failing, plan, picker }: {
         <LapsLeft range={rangeOf(p.fuel)} />
         <BoxCall suggestion={suggestCall(p, { repair, swap: !!plan?.swap })} target={target} commands={cmds.data ?? []} off={off} now={now} stale={fresh === 'old'} changed={changed} onSent={() => setChanged(false)} pitLine={pitLine} />
         <Gaps p={p} trend={trend} timing={timing} onPress={() => setTiming(!timing)} />
+        <AskEngineer p={p} age={age} trend={trend} target={target} off={off} />
+        <Pad bottom={14}><LockScreenButton teamId={teamId} driverId={teamId ? pinned : null} payload={p} name={a.name} ageSec={age} /></Pad>
 
         {timing ? (
           <Pad top={10}>

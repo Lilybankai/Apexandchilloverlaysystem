@@ -1,6 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
+import { reviewCard } from '@/features/share/cards';
+import { ShareButton } from '@/features/share/ShareButton';
 import { useAuth } from '@/lib/auth';
 import { Button, Card, Empty, Icon, icons, LinkRow, Loading, Muted, Num, Screen, Segments, Strong, Title, tap } from '@/components/ui';
 import { errorText } from '@/lib/data';
@@ -88,6 +90,7 @@ function Compared({ c, lap, rival, onLap, onRival }: { c: Comparison; lap: MyLap
   const [whole, setWhole] = useState(!row);
   const [channel, setChannel] = useState<Channel>('speed');
   const cursor = useCursor();
+  const card = useMemo(() => reviewCard(lap, c.me.data), [lap, c]);
   const shown = all ? byLoss(c.rows) : short.length ? short : c.rows.slice(0, 4);
   const most = Math.max(1, ...c.rows.map((r) => Math.abs(r.lossMs)));
   const [a, b] = useMemo(() => windowOf(c, whole ? null : row), [c, whole, row]);
@@ -153,7 +156,8 @@ function Compared({ c, lap, rival, onLap, onRival }: { c: Comparison; lap: MyLap
         <Segments<Channel> value={channel} onChange={setChannel} items={[{ key: 'speed', label: 'Speed' }, { key: 'pedals', label: 'Pedals' }, { key: 'gear', label: 'Gear' }, { key: 'delta', label: 'Gap' }]} />
       </Card>
 
-      <Button kind="outline" label="Compare with someone else" onPress={onRival} style={{ marginTop: 14, minHeight: 50 }} />
+      <Button kind="outline" label="Compare with someone else" onPress={onRival} style={{ marginTop: 14, marginBottom: 10, minHeight: 50 }} />
+      <ShareButton card={card} label="Share my best lap" />
 
       <Strong size={17} accessibilityRole="header" style={{ marginTop: 26, marginBottom: 6 }}>Round the lap</Strong>
       {c.line ? <TrackMap c={c} row={whole ? null : row} onPick={pick} cursor={cursor} win={win} />

@@ -45,9 +45,11 @@
         "expo-notifications",
         {
           "color": "#26bbf4",
-          "defaultChannel": "default"
+          "defaultChannel": "default",
+          "enableBackgroundRemoteNotifications": true
         }
       ],
+      "./src/features/widget/withAndroidWidgetRefresh.js",
       [
         "expo-widgets",
         {
@@ -65,14 +67,16 @@
                   "systemSmall",
                   "systemMedium",
                   "accessoryRectangular"
-                ]
+                ],
+                "initialLayout": "./src/features/widget/ApexNext.ios.tsx"
               },
               "android": {
                 "minWidth": 180,
                 "minHeight": 110,
                 "targetCellWidth": 3,
                 "targetCellHeight": 2,
-                "resizeMode": "both"
+                "resizeMode": "both",
+                "initialLayout": "./src/features/widget/ApexNext.android.tsx"
               }
             }
           ]

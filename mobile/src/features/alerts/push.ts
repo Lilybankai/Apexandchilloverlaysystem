@@ -8,6 +8,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import { prepare } from '@/features/answers/background';
 import { onBeforeSignOut } from '@/lib/auth';
 import { unwrap } from '@/lib/companion';
 import { ApiError, isDemo, rpc } from '@/lib/data';
@@ -36,7 +37,7 @@ const projectId = (): string | undefined => Constants.expoConfig?.extra?.eas?.pr
 export async function ensureChannels() {
   if (Platform.OS !== 'android') return;
   const { HIGH, DEFAULT } = Notifications.AndroidImportance;
-  await Notifications.setNotificationChannelAsync('race', { name: 'Race', description: 'Your stint, the pit window, fuel, damage and rain', importance: HIGH, vibrationPattern: [0, 250, 150, 250], lightColor: '#26bbf4' });
+  await Notifications.setNotificationChannelAsync('race', { name: 'Race', description: 'Pit calls, messages, your stint, the pit window, fuel, damage and rain', importance: HIGH, vibrationPattern: [0, 250, 150, 250], lightColor: '#26bbf4' });
   // The id the server sends on. Android silently drops an alert for a channel that does not exist.
   await Notifications.setNotificationChannelAsync('default', { name: 'General', description: 'Results, beaten laps and setups', importance: DEFAULT });
 }
@@ -57,7 +58,9 @@ async function run(ask: boolean) {
   const device = await Notifications.getDevicePushTokenAsync();
   deviceToken = String(device.data);
   const token = (await Notifications.getExpoPushTokenAsync({ projectId: id, devicePushToken: device })).data;
-  unwrap(await rpc<{ ok: true } | { ok: false; reason: string }>('companion_device_register', { p_token: token, p_platform: Platform.OS, p_app_version: Constants.expoConfig?.version ?? '' }));
+  // The server only sends this phone alerts with buttons once it says it can draw them.
+  const version = `${Constants.expoConfig?.version ?? ''}${(await prepare()) ? '+answers' : ''}`;
+  unwrap(await rpc<{ ok: true } | { ok: false; reason: string }>('companion_device_register', { p_token: token, p_platform: Platform.OS, p_app_version: version }));
   await writePref('pushToken', token);
   set('on');
 }

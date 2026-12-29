@@ -19,7 +19,7 @@
 //      EXPO_ACCESS_TOKEN (only when "enhanced push security" is on in Expo).
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { type Due, type Outcome, chunk, messagesFor, outcomesOf, settle } from './push.ts';
+import { type Clear, type Due, type Outcome, chunk, clearsFor, messagesFor, outcomesOf, settle } from './push.ts';
 
 const EXPO_TOKEN = (Deno.env.get('EXPO_ACCESS_TOKEN') ?? '').trim();
 const EXPO_URL = 'https://exp.host/--/api/v2/push/send';
@@ -80,6 +80,12 @@ Deno.serve(async (req) => {
     }
     // Expo asked for room: leave the rest for the next minute.
     if (slowDown || rows.length < BATCH) break;
+  }
+
+  // Alerts answered elsewhere. Best effort, and not there before migration 0059.
+  const { data: clears } = await db.rpc('companion_push_clears', {});
+  if (clears?.length) {
+    for (const batch of chunk(clearsFor(clears as Clear[]), 100)) await send(batch);
   }
 
   return json(total);

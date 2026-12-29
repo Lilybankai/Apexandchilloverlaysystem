@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Empty, Icon, Loading, Muted, Num, Pill, Strong, tap } from '@/components/ui';
+import { resultCard } from '@/features/share/cards';
+import { ShareButton } from '@/features/share/ShareButton';
 import { ApiError, errorText } from '@/lib/data';
 import { lapTime, ordinal } from '@/lib/format';
 import { colors, gutter } from '@/theme';
@@ -65,6 +67,7 @@ export function ResultSheet({ eventKey, head, onClose }: { eventKey: string | nu
             <Num size={28} accessibilityRole="header">{r ? eventTitle(r) : 'Result'}</Num>
             {r ? <Muted style={{ marginTop: 2 }}>{[r.name?.trim() ? trackName(r.track, sim) : null, when(r.started_at), typeKey(r.event_type) === 'race' ? simName(sim) : TYPE_NAMES[typeKey(r.event_type)]].filter(Boolean).join(', ')}</Muted> : null}
           </View>
+          <ShareButton card={r ? resultCard(r) : null} />
           <SheetClose onPress={onClose} />
         </View>
         {me ? (

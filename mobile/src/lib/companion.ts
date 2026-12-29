@@ -81,11 +81,11 @@ export function useAnswerCommand() {
   });
 }
 
-export const ALERT_KEYS = ['next_up', 'pit_window', 'fuel_off', 'damage_rain', 'result_ready', 'lap_beaten', 'new_setup', 'race_soon'] as const;
+export const ALERT_KEYS = ['next_up', 'pit_window', 'fuel_off', 'damage_rain', 'result_ready', 'lap_beaten', 'new_setup', 'race_soon', 'calls'] as const;
 export type AlertKey = (typeof ALERT_KEYS)[number];
 export type Role = 'driver' | 'engineer' | 'quiet' | 'custom';
 export type Prefs = { role: Role; alerts: Record<AlertKey, boolean> };
 const preset = (bits: number[]) => Object.fromEntries(ALERT_KEYS.map((k, i) => [k, !!bits[i]])) as Record<AlertKey, boolean>;
 export const PRESETS: Record<Exclude<Role, 'custom'>, Record<AlertKey, boolean>> = {
-  driver: preset([1, 1, 0, 1, 1, 1, 1, 1]), engineer: preset([1, 1, 1, 1, 0, 0, 0, 1]), quiet: preset([1, 0, 0, 0, 0, 0, 0, 1]),
+  driver: preset([1, 1, 0, 1, 1, 1, 1, 1, 1]), engineer: preset([1, 1, 1, 1, 0, 0, 0, 1, 1]), quiet: preset([1, 0, 0, 0, 0, 0, 0, 1, 1]),
 };

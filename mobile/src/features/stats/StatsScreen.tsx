@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { BackHeader, Bar, Body, Button, Empty, Loading, Medium, Muted, Num, Pill, Screen, Segments, Strong, tap } from '@/components/ui';
+import { pbCard } from '@/features/share/cards';
+import { ShareButton } from '@/features/share/ShareButton';
 import { className, simName, trackName } from '@/features/results/names';
 import { errorText } from '@/lib/data';
 import { dayLabel, duration, hhmm, lapTime } from '@/lib/format';
@@ -97,13 +99,16 @@ function BestTrack({ g, many }: { g: BestGroup; many: boolean }) {
       {g.rows.map((r) => {
         const cls = className(r.car_class, r.sim), wet = r.condition && r.condition !== 'dry' ? `, ${r.condition}` : '', set = dayLabel(new Date(r.set_at));
         return (
-          <Pressable key={`${r.car_class}${r.condition}`} accessibilityRole="button" accessibilityHint="Opens this lap in Review"
-            accessibilityLabel={`${trackName(g.track, g.sim)}, ${cls}${wet}, ${lapTime(r.lap_ms)}, set ${set}`}
-            onPress={() => { tap(); router.push(`/review?track=${encodeURIComponent(r.track_id)}&cls=${encodeURIComponent(r.car_class)}&sim=${encodeURIComponent(r.sim)}`); }}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 44, opacity: pressed ? 0.7 : 1 })}>
-            <Body style={{ flex: 1 }} numberOfLines={1} color={colors.text2}>{cls}{wet}<Muted size={14}>{`  ${set}`}</Muted></Body>
-            <Num size={22}>{lapTime(r.lap_ms)}</Num>
-          </Pressable>
+          <View key={`${r.car_class}${r.condition}`} style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Pressable accessibilityRole="button" accessibilityHint="Opens this lap in Review"
+              accessibilityLabel={`${trackName(g.track, g.sim)}, ${cls}${wet}, ${lapTime(r.lap_ms)}, set ${set}`}
+              onPress={() => { tap(); router.push(`/review?track=${encodeURIComponent(r.track_id)}&cls=${encodeURIComponent(r.car_class)}&sim=${encodeURIComponent(r.sim)}`); }}
+              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, opacity: pressed ? 0.7 : 1 })}>
+              <Body style={{ flex: 1 }} numberOfLines={1} color={colors.text2}>{cls}{wet}<Muted size={14}>{`  ${set}`}</Muted></Body>
+              <Num size={22}>{lapTime(r.lap_ms)}</Num>
+            </Pressable>
+            <ShareButton card={pbCard(r)} />
+          </View>
         );
       })}
     </View>

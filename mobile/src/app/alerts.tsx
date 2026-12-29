@@ -10,6 +10,7 @@ import { colors, radius } from '@/theme';
 
 const ROLES = [{ key: 'driver', label: 'Driver' }, { key: 'engineer', label: 'Engineer' }, { key: 'quiet', label: 'Quiet' }] as const;
 const ALERTS: { key: AlertKey; title: string; sub: string }[] = [
+  { key: 'calls', title: 'Pit calls and messages', sub: 'From your team, with buttons to answer' },
   { key: 'next_up', title: "I'm in next", sub: 'From the stint plan, before the swap' },
   { key: 'pit_window', title: 'Pit window opens', sub: 'Under 4 laps of fuel or energy left' },
   { key: 'fuel_off', title: 'Fuel is off target', sub: 'Half a lap or more short of the flag' },
