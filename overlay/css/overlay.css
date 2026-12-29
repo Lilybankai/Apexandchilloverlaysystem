@@ -5533,3 +5533,12 @@ body.ig-editing #widget-mfd[data-mfd-faded] {
   font-weight: 500;
   letter-spacing: 0.04em;
 }
+
+/* ---------------------------------------------------------------- Dash --- */
+/* The Apex wheel dash (widgets/dash.js): the dash's own face in a frame, kept
+   at its 1920 × 720 (8:3) shape at whatever width the widget is given. The
+   face paints its own backdrop, so the panel adds no padding or header. */
+.dashw { padding: 0; overflow: hidden; }
+.dashw__body { position: relative; width: 100%; aspect-ratio: 8 / 3; padding: 0; }
+.dashw__body .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.dashw__frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: transparent; pointer-events: none; }

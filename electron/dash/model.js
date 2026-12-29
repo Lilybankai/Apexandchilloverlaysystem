@@ -192,4 +192,7 @@ function overlayFast(view, car) {
   };
 }
 
-module.exports = { buildView, overlayFast, revFraction };
+// CommonJS for the worker; a plain <script> for the Dash overlay page
+// (ui/overlay.html, served by the overlay server at /dash/model.js), where
+// buildView is a global.
+if (typeof module === 'object' && module.exports) module.exports = { buildView, overlayFast, revFraction };

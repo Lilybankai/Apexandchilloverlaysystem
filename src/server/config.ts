@@ -68,6 +68,11 @@ export interface ServerConfig {
    * must survive an app update), not inside the shipped overlay assets.
    */
   sponsorDir: string;
+  /**
+   * Absolute path of electron/dash: the Dash overlay's face is served from its
+   * ui/ folder (and model.js) under `/dash/`. Empty = that route 404s.
+   */
+  dashDir: string;
   /** Seconds each sponsor logo is shown before cross-fading to the next. */
   sponsorIntervalSec: number;
   /**
@@ -159,6 +164,7 @@ export const DEFAULT_CONFIG: Readonly<ServerConfig> = Object.freeze({
   provider: 'lmu',
   lmuApiPort: 6397,
   sponsorDir: '',
+  dashDir: '',
   sponsorIntervalSec: 12,
   panelOpacity: 100,
   textScale: 100,
@@ -266,6 +272,7 @@ export function loadConfig(): ServerConfig {
     provider: envProvider('APEX_PROVIDER', DEFAULT_CONFIG.provider),
     lmuApiPort: envPort('APEX_LMU_PORT', DEFAULT_CONFIG.lmuApiPort),
     sponsorDir: envStr('APEX_SPONSOR_DIR', DEFAULT_CONFIG.sponsorDir),
+    dashDir: envStr('APEX_DASH_DIR', DEFAULT_CONFIG.dashDir),
     sponsorIntervalSec: clamp(
       envInt('APEX_SPONSOR_SEC', DEFAULT_CONFIG.sponsorIntervalSec),
       3,

@@ -70,6 +70,7 @@ const BACKDROPS = {
   speedo: ['car:Corvette_Z06', 'track:cotawec'],
   pedals: ['car:Ferrari_296', 'track:imolawec'],
   pedalsv: ['car:McLaren_720S_LMGT3', 'track:monzawec'],
+  dash: ['car:Corvette_Z06', 'track:lemanswec'],
   motion: ['car:Mustang_COTA', 'track:cotawec'],
   damage: ['car:Bahrain_911_Iron', 'track:bahrainwec'],
   radar: ['track:imolawec', 'track:spawec'],
@@ -100,6 +101,7 @@ const PAGE_WIDTH = {
   mfd: 372,
   chat: 332,
   speedo: 950,
+  dash: 960,
 };
 const DEFAULT_PAGE_WIDTH = 640;
 const PAGE_HEIGHT = 1000;

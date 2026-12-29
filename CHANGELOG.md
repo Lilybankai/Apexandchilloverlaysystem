@@ -12,6 +12,10 @@
 - **Pimax on the Dashboard.** A banner for our VR partner's Dream Air headset
   now sits at the top of the Dashboard, with the code **CHILL** for 2% off and
   a shop link. **Hide** puts it away for 30 days.
+- **The wheel dash as an on-screen overlay.** If you registered a hardware
+  dash, **Overlays** now has a **Dash** card: the same dash, in game or as an
+  OBS source, in the Apex or Alien GT look. It sits above the delta bar until
+  you move it, and follows your speed unit.
 
 ### Changed
 

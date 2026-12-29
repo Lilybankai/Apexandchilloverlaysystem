@@ -242,6 +242,7 @@
     tyres: 'thermometer',
     pedals: 'gauge',
     pedalsv: 'move-vertical',
+    dash: 'gauge', // the dash's own rev counter; same mark as Wheel screens
     motion: 'orbit',
     damage: 'shield-alert',
     radar: 'radar',
