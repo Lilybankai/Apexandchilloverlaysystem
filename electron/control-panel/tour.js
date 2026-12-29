@@ -389,6 +389,9 @@
           id: 'library',
           view: 'setups',
           anchor: '#setup-library',
+          // One pane of the rail at a time: when another is showing, point at
+          // its tab instead.
+          altAnchor: '#setup-rail-library',
           title: 'Your own library',
           body:
             'Save the current setup with a name, and load it back on the same car and track later. ' +
@@ -398,6 +401,7 @@
           id: 'community',
           view: 'setups',
           anchor: '#setup-community',
+          altAnchor: '#setup-rail-community',
           title: 'And everyone else’s',
           body:
             'Setups other drivers have published, filtered by track, car and class. Download one ' +

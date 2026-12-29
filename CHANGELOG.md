@@ -5,6 +5,16 @@
      app until it is renamed.
 -->
 
+## Unreleased
+
+### Changed
+
+- **Cleaner Setups, Fuel, Suggestions and Practice screens.** Setups puts your
+  library and the community's setups in a tabbed rail beside the editor, with
+  Apply in a bar under the rows. Fuel fits the race on one screen and draws
+  the stint plan as a timeline. Suggestions keeps a list of what you sent and
+  the replies. Practice's headline numbers sit in one plain strip.
+
 ## 1.3.36-beta.2 — 2026-12-29
 
 Gets your PC ready for the Apex phone app, which is on its way.

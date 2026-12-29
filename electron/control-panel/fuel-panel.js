@@ -389,74 +389,86 @@
       plan.formationUnits > 0 ? `formation lap ${plan.formationUnits}${u}` : null,
     ].filter(Boolean).join(' · ');
 
-    const tiles = [
-      ['Race laps', String(plan.raceLaps), true],
-      ['Pit stops', String(plan.stops), true],
-      ['Race time', fmt(plan.totalTimeSec), false],
-      ['Time in pits', fmt(plan.totalPitTimeSec), false],
-      ['Max laps / stint', String(plan.maxLapsPerStint), false],
-      [plan.useVirtualEnergy ? 'Energy / lap' : 'Fuel / lap', `${plan.consumptionPerLap}${u}`, false],
-      ['Starting fill', `${plan.startingFill}${u}`, false],
-      ['Lap time', DATA.formatLapTime(plan.lapTimeSec), false],
-    ].map(([label, value, accent]) => `
-      <div class="fuel-tile${accent ? ' fuel-tile--accent' : ''}">
-        <div class="fuel-tile__label">${label}</div>
-        <div class="fuel-tile__value">${value}</div>
-      </div>`).join('');
+    // Four numbers next to the hero. Energy per lap and lap time are left out:
+    // they are the brief's own inputs, read back.
+    const stats = [
+      ['Pit stops', String(plan.stops)],
+      ['Race laps', String(plan.raceLaps)],
+      ['Max laps / stint', String(plan.maxLapsPerStint)],
+      ['Time in pits', fmt(plan.totalPitTimeSec)],
+    ].map(([label, value]) => `
+        <div class="fp-stat"><span class="fp-stat__k">${label}</span><span class="fp-stat__v">${value}</span></div>`).join('');
 
-    const stints = plan.stints.map((st) => {
-      const stop = st.stopAfter ? `
-        <div class="fuel-stop">${icon('timer')}<span>Pit stop ${st.index} —
-          refuel <b>${st.stopAfter.refuelSec}s</b>${st.stopAfter.tyreSec > 0 ? ` + tyres <b>${st.stopAfter.tyreSec}s</b>` : ''}
-          · <b>${st.stopAfter.totalSec}s</b> total</span></div>` : '';
-      return `
-        <div class="fuel-stint">
-          <span class="fuel-stint__badge">${st.index}</span>
-          <span class="fuel-stint__name">Stint ${st.index}</span>
-          ${st.splash ? '<span class="fuel-stint__tag">Splash</span>' : ''}
-          <span class="fuel-stint__spacer"></span>
-          <span class="fuel-stint__fill">${st.fill}${u}</span>
-          <span class="fuel-stint__laps">${st.laps} laps</span>
-        </div>${stop}`;
-    }).join('');
+    // The stint plan drawn as the race: each stint as wide as its laps, a pit
+    // marker at each stop. Display only — every figure comes from the plan.
+    const totalLaps = plan.stints.reduce((n, st) => n + st.laps, 0) || 1;
+    let lapAt = 0;
+    const bar = [];
+    const pits = [];
+    const rows = [];
+    for (const st of plan.stints) {
+      const first = lapAt + 1;
+      lapAt += st.laps;
+      const short = st.splash || (plan.stints.length > 1 && st.laps < plan.maxLapsPerStint * 0.75);
+      bar.push(`
+          <div class="fp-tl__s${short ? ' fp-tl__s--short' : ''}" style="flex:${st.laps}" title="Stint ${st.index}: laps ${first}–${lapAt}, ${st.fill}${u}">
+            <span class="fp-tl__n">Stint ${st.index}</span><span class="fp-tl__m">${st.fill}${u} · ${st.laps}</span>
+          </div>`);
+      if (st.stopAfter) {
+        pits.push(`<span class="fp-tl__pit" style="left:${((lapAt / totalLaps) * 100).toFixed(2)}%">L${lapAt} · ${st.stopAfter.totalSec} s</span>`);
+      }
+      const stop = st.stopAfter
+        ? `refuel ${st.stopAfter.refuelSec} s${st.stopAfter.tyreSec > 0 ? ` + tyres ${st.stopAfter.tyreSec} s` : ''} · <b>${st.stopAfter.totalSec} s</b>`
+        : '<span class="fp-muted">flag</span>';
+      rows.push(`
+          <tr><td>${st.index}${st.splash ? ' <span class="fuel-stint__tag">Splash</span>' : ''}</td><td>${first}–${lapAt}</td><td>${st.fill}${u}</td><td>${stop}</td></tr>`);
+    }
 
     const alts = options.filter((o) => !o.current).map((o) => {
       const fewer = o.savingPct != null;
       let sub;
       if (fewer) {
         sub = `Save ${o.savingPct}% per lap`;
-        if (o.lapsDelta > 0) sub += ` — gains ~${o.lapsDelta} lap${o.lapsDelta === 1 ? '' : 's'} of track time`;
-        else if (o.deltaSec < 0) sub += ` — saves ~${fmt(-o.deltaSec)}`;
-        if (!o.feasible) sub += ' · unrealistic saving target';
+        if (o.lapsDelta > 0) sub += ` to gain about ${o.lapsDelta} lap${o.lapsDelta === 1 ? '' : 's'} of track time`;
+        else if (o.deltaSec < 0) sub += ` to save about ${fmt(-o.deltaSec)}`;
+        sub += '.';
+        if (!o.feasible) sub += ' <span class="fp-warn">Not realistic.</span>';
       } else {
-        sub = `Push up to ${o.perLapTarget}${u}/lap at the cost of an extra stop`;
-        if (o.lapsDelta < 0) sub += ` (~${-o.lapsDelta} lap${o.lapsDelta === -1 ? '' : 's'} lost)`;
-        else if (o.deltaSec > 0) sub += ` (+${fmt(o.deltaSec)})`;
+        sub = `Push up to ${o.perLapTarget}${u} a lap for one extra stop`;
+        if (o.lapsDelta < 0) sub += `, about ${-o.lapsDelta} lap${o.lapsDelta === -1 ? '' : 's'} lost`;
+        else if (o.deltaSec > 0) sub += `, +${fmt(o.deltaSec)}`;
+        sub += '.';
       }
       return `
-        <div class="fuel-alt${fewer ? ' fuel-alt--save' : ''}" data-feasible="${o.feasible}">
-          ${icon(fewer ? 'trending-up' : 'timer')}
-          <div>
-            <div class="fuel-alt__title">${o.stops} stop${o.stops === 1 ? '' : 's'}
-              <span class="fuel-alt__target">${o.perLapTarget}${u}/lap</span></div>
-            <div class="fuel-alt__sub">${sub}</div>
-          </div>
+        <div class="fp-alt" data-feasible="${o.feasible}">
+          <div class="fp-alt__t">${o.stops} stop${o.stops === 1 ? '' : 's'}
+            <span class="fp-alt__target">${o.perLapTarget}${u}/lap</span></div>
+          <div class="fp-alt__h">${sub}</div>
         </div>`;
     }).join('');
 
     els.empty.hidden = true;
     els.result.hidden = false;
     els.result.innerHTML = `
-      <div class="fuel-hero">
-        <div class="fuel-hero__label">${plan.useVirtualEnergy ? 'Total Virtual Energy' : 'Total fuel required'}</div>
-        <div class="fuel-hero__value">${plan.totalUnits}<small>${u}</small></div>
-        ${heroSub ? `<div class="fuel-hero__sub">${heroSub}</div>` : ''}
+      <div class="fp-head">
+        <div class="fp-hero">
+          <div class="fp-hero__k">${plan.useVirtualEnergy ? 'Total Virtual Energy' : 'Total fuel required'}</div>
+          <div class="fp-hero__v">${plan.totalUnits}<small>${u}</small></div>
+          ${heroSub ? `<div class="fp-hero__sub">${heroSub}</div>` : ''}
+        </div>
+        <div class="fp-stats">${stats}</div>
       </div>
       ${plan.warnings.map((w) => `<div class="fuel-warn">${icon('alert')}<span>${esc(w)}</span></div>`).join('')}
-      <div class="fuel-tiles">${tiles}</div>
-      <div class="fuel-section">${icon('list-ordered')}Stint plan</div>
-      <div class="fuel-stints">${stints}</div>
-      ${alts ? `<div class="fuel-section">${icon('target')}Alternative strategies</div><div class="fuel-alts">${alts}</div>` : ''}
+      <div class="fp-tl" aria-label="Stint plan">
+        <div class="fp-tl__bar">${bar.join('')}</div>
+        <div class="fp-tl__pits">${pits.join('')}</div>
+        <div class="fp-tl__axis"><span>Start · starting fill ${plan.startingFill}${u}</span><span>Flag · ${fmt(plan.totalTimeSec)}</span></div>
+      </div>
+      <table class="fp-table">
+        <thead><tr><th>Stint</th><th>Laps</th><th>Fill</th><th>Stop after</th></tr></thead>
+        <tbody>${rows.join('')}</tbody>
+      </table>
+      ${alts ? `<div class="fp-alts"><div class="fp-sub">Alternatives</div>${alts}</div>` : ''}
       <div class="fuel-foot">
         <span>${esc(d.car.name)} · ${esc(d.circuit.name)} — ${esc(d.layout.name)}</span>
         <span>${plan.useVirtualEnergy ? 'Virtual Energy tank: 100%' : `Fuel tank capacity: ${plan.tankCapacity}L`}</span>

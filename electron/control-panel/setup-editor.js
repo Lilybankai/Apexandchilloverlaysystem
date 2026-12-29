@@ -14,9 +14,13 @@
  * window.apexSetup.shown()/hidden() on every switch; visibilitychange covers
  * the minimised window. There is no other entry point.
  *
- * The car card is a still image for now — the live three.js wireframe was
- * removed in v0.67.0-beta.2 (recoverable from git along with vendor/ and
- * setup-3d/); only its hide/show preference survives it.
+ * The car is a livery thumbnail in the car strip. The live three.js wireframe
+ * was removed in v0.67.0-beta.2 (recoverable from git along with vendor/ and
+ * setup-3d/), and the 300 px still that replaced it went in the 1.3.36 redesign.
+ *
+ * The right rail is one tabbed panel — Balance | Library | Community — whose
+ * pane is the rail's data-su-pane. `hidden` on #setup-side stays the "no car in
+ * the garage" switch; with it hidden the rail falls back to Community.
  *
  * Rows are built with createElement and kept references (the opacityRow()
  * pattern in control-panel.js) — never per-key element ids, which would defeat
@@ -43,13 +47,19 @@
   const elSym = $('#setup-sym');
   const elOffline = $('#setup-offline');
   const elBody = $('#setup-body');
-  // The car + engineer rail is a sibling of the editor now (the community list
-  // took the third column), so it has to be shown and hidden alongside it.
+  // The Balance pane (the engineer's macros) is a sibling of the editor, so it
+  // is shown and hidden alongside it.
   const elSide = $('#setup-side');
+  const elTrack = $('#setup-track');
+  const elRail = $('#setup-rail');
+  const elRailBtns = {
+    balance: $('#setup-rail-balance'),
+    library: $('#setup-rail-library'),
+    community: $('#setup-rail-community'),
+  };
   const elTabs = $('#setup-tabs');
   const elRows = $('#setup-rows');
   const elCanvasWrap = $('#setup-canvas-wrap');
-  const el3dToggle = $('#setup-3d-toggle');
   const elMacroList = $('#setup-macro-list');
   const elStaged = $('#setup-staged');
   const elStagedCount = $('#setup-staged-count');
@@ -149,7 +159,8 @@
   let failedWrites = 0;
   let lastWriteError = ''; // why the last live slider write did not take
 
-  const THREE_D_PREF_KEY = 'apex.setup.3d';
+  const RAIL_PREF_KEY = 'apex.setup.rail';
+  const STAGED_IDLE = 'Nothing staged. Balance moves and library tunes wait here for Apply.';
 
   // Community card state — declared HERE, above the lifecycle self-start,
   // because shown() (which can run synchronously at load) kicks off
@@ -268,6 +279,7 @@
     }
     elBody.hidden = true;
     elSide.hidden = true;
+    paintRail();
     writesFrozen = false;
     failedWrites = 0;
     elLibSave.disabled = true;
@@ -312,10 +324,12 @@
     elCar.textContent = state.car || '';
     elClass.textContent = state.carClass || '';
     elClass.hidden = !state.carClass;
+    if (elTrack) elTrack.textContent = state.trackName || '';
     elSym.hidden = !state.symmetric;
     elOffline.hidden = true;
     elBody.hidden = false;
     elSide.hidden = false;
+    paintRail();
 
     if (firstPaint) {
       buildTabs();
@@ -647,7 +661,7 @@
   function showWriteError(message) {
     lastWriteError = message || '';
     if (staged.size > 0) return;
-    elStagedCount.textContent = lastWriteError || 'Drag a slider to stage changes.';
+    elStagedCount.textContent = lastWriteError || STAGED_IDLE;
     elStaged.setAttribute('data-error', String(Boolean(lastWriteError)));
   }
 
@@ -811,7 +825,7 @@
         lastWriteError ||
         (loadedStage
           ? `“${loadedStage.name}” already matches the car.`
-          : 'Drag a slider to stage changes.');
+          : STAGED_IDLE);
     } else {
       const parts = [];
       if (loadedStage) parts.push(`“${loadedStage.name}” loaded`);
@@ -2794,31 +2808,53 @@
   }
 
   /* ====================================================================== */
-  /*  Car card                                                              */
+  /*  Rail: Balance | Library | Community                                   */
   /* ====================================================================== */
-  /* A still image, hide/show only. The preference keeps the key the live 3D
-   * view used, so anyone who hid the old canvas keeps their choice when (if)
-   * the wireframe returns. */
+  /* The driver's pick is remembered. Balance needs a car in the garage; with
+   * none, the rail shows Community, the one list worth reading with the sim
+   * shut, and goes back to Balance when the car returns. */
 
-  function canvasCollapsed() {
-    return localStorage.getItem(THREE_D_PREF_KEY) === 'off';
-  }
-
-  function paintCarToggle() {
-    const off = canvasCollapsed();
-    el3dToggle.textContent = off ? 'Show' : 'Hide';
-    elCanvasWrap.setAttribute('data-collapsed', String(off));
-  }
-
-  el3dToggle.addEventListener('click', () => {
-    const off = !canvasCollapsed();
+  function railPick() {
+    let v = '';
     try {
-      localStorage.setItem(THREE_D_PREF_KEY, off ? 'off' : 'on');
+      v = localStorage.getItem(RAIL_PREF_KEY) || '';
     } catch {
       /* storage disabled */
     }
-    paintCarToggle();
-  });
+    return v === 'library' || v === 'community' ? v : 'balance';
+  }
 
-  paintCarToggle();
+  function paintRail() {
+    if (!elRail) return;
+    const noCar = elSide.hidden;
+    let pane = railPick();
+    if (pane === 'balance' && noCar) pane = 'community';
+    elRail.setAttribute('data-su-pane', pane);
+    for (const [key, btn] of Object.entries(elRailBtns)) {
+      if (!btn) continue;
+      btn.setAttribute('aria-pressed', String(key === pane));
+      if (key === 'balance') {
+        btn.disabled = noCar;
+        btn.title = noCar
+          ? 'Start LMU and enter the garage to use the engineer’s balance changes'
+          : 'Balanced changes from the race engineer — staged until Apply';
+      }
+    }
+  }
+
+  /** Show one pane and remember it. */
+  function showRail(pane) {
+    try {
+      localStorage.setItem(RAIL_PREF_KEY, pane);
+    } catch {
+      /* storage disabled */
+    }
+    paintRail();
+  }
+
+  for (const [key, btn] of Object.entries(elRailBtns)) {
+    if (btn) btn.addEventListener('click', () => showRail(key));
+  }
+
+  paintRail();
 })();

@@ -4,32 +4,17 @@
    charge; everything here is scoped under .fuel- and leans on the tokens in
    control-panel.css (--panel*, --line*, --text*, fonts, radii). */
 
-/* Two rails: inputs on the left, the plan on the right. The plan is the thing
-   drivers read mid-stint, so it gets the wide column. */
+/* The race brief across the top, then two rails: the plan (wide) and the
+   assumptions it rests on (narrow). The plan is the thing drivers read, so it
+   gets the wide column and the inputs no longer run on below it. */
 .fuel-grid {
   display: grid;
-  grid-template-columns: 400px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: 16px;
   align-items: start;
 }
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .fuel-grid { grid-template-columns: 1fr; }
-}
-
-.fuel-col { display: flex; flex-direction: column; gap: 16px; }
-
-/* Wide selects — track and car names do not fit the 130px mono default. */
-.fuel-grid select.field__input {
-  width: 100%;
-  max-width: none;
-  font-family: var(--font-ui);
-}
-
-/* Two fields side by side (class + car, minutes + laps). */
-.fuel-row2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
 }
 
 /* Lap-time override: minutes : seconds. */
@@ -37,24 +22,106 @@
 .fuel-laptime .field__input { width: 74px; }
 .fuel-laptime__sep { color: var(--text-3); font-family: var(--font-mono); }
 
-/* Quick race-length chips. */
-.fuel-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Quick race-length chips: small and quiet, a shortcut beside the field. */
+.fuel-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .fuel-chip {
-  padding: 3px 9px;
-  border: 1px solid var(--line-2);
+  padding: 2px 8px;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--panel-2);
-  color: var(--text-2);
-  font: 600 11px var(--font-display);
-  letter-spacing: 0.04em;
+  background: none;
+  color: var(--text-3);
+  font: 500 11.5px var(--font-ui);
   cursor: pointer;
 }
-.fuel-chip:hover { color: var(--text); border-color: var(--cyan); }
+.fuel-chip:hover { color: var(--text); border-color: var(--line-2); }
 .fuel-chip[data-active="true"] {
-  background: var(--grad);
-  border-color: transparent;
-  color: #fff;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--cyan) 60%, transparent);
+  background: color-mix(in srgb, var(--cyan) 14%, transparent);
 }
+
+/* ── The race brief ─────────────────────────────────────────────────── */
+
+.fp-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.fp-brief__row {
+  display: grid;
+  gap: 12px 14px;
+  align-items: start;
+}
+.fp-brief__row--car { grid-template-columns: 1.3fr 1.3fr 1fr 1fr 1.3fr; }
+.fp-brief__row--race {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 1200px) {
+  .fp-brief__row--car { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1000px) {
+  .fp-brief__row--race { grid-template-columns: 1fr 1fr; }
+  .fp-brief__row--race .fp-length { grid-column: 1 / -1; }
+}
+.fp-brief .field { margin: 0; min-width: 0; }
+/* Wide selects — track and car names do not fit the 130px mono default. */
+.fp-brief select.field__input {
+  width: 100%;
+  max-width: none;
+  font-family: var(--font-ui);
+}
+.fp-brief .field__hint { font-size: 11.5px; line-height: 1.4; }
+.fp-length__line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fp-length__n { display: inline-flex; align-items: center; gap: 6px; }
+.fp-length__n[hidden] { display: none; }
+.fp-length__n .field__input { width: 90px; }
+.fp-unit { color: var(--text-3); font-size: 12px; }
+
+/* ── The assumptions rail ───────────────────────────────────────────── */
+
+.fp-rail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fp-sec { padding: 0; }
+.fp-sec__h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.fp-sec__h::-webkit-details-marker { display: none; }
+.fp-sec__t { font: 700 14px/1.2 var(--font-display); letter-spacing: 0.02em; }
+.fp-sec__sum {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 11.5px;
+  text-align: right;
+}
+.fp-sec__chev { width: 14px; height: 14px; color: var(--text-3); flex: none; transition: transform 0.15s; }
+.fp-sec__t + .fp-sec__chev { margin-left: auto; }
+.fp-sec[open] .fp-sec__chev { transform: rotate(180deg); }
+.fp-sec__b { padding: 0 14px 8px; }
+/* One row per assumption: label left, value right, provenance underneath. */
+.fp-sec__b .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  margin: 0;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.fp-sec__b .field:first-child { border-top: 0; }
+.fp-sec__b .field[hidden] { display: none; }
+.fp-sec__b .field__hint { grid-column: 1 / -1; margin: 0; font-size: 11.5px; }
+.fp-sec__b .field__input { width: 84px; }
+.fp-sec__b #fuel-pit-reset { margin: 6px 0 4px; }
+/* A segmented control needs the row's width: it goes under its label. */
+.fp-sec__b .field:has(.seg) { grid-template-columns: 1fr; row-gap: 8px; }
 
 /* ── Results ─────────────────────────────────────────────────────────── */
 
@@ -236,3 +303,109 @@
 .fuel-src[data-src='estimate'] { color: var(--text-3); }
 /* The long reason lives in a title attribute; hint that it is worth hovering. */
 .fuel-src[title] { cursor: help; text-decoration: underline dotted currentColor 1px; text-underline-offset: 2px; }
+
+/* ── The plan ────────────────────────────────────────────────────────── */
+
+.fp-plan { min-width: 0; }
+.fp-head {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 18px 30px;
+  padding: 2px 0 14px;
+}
+.fp-hero__k { font-size: 12px; color: var(--text-3); margin-bottom: 4px; }
+.fp-hero__v {
+  font: 700 44px/1 var(--font-display);
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.fp-hero__v small { font-size: 20px; }
+.fp-hero__sub { color: var(--text-3); font-size: 11.5px; margin-top: 6px; }
+.fp-stats { display: flex; flex-wrap: wrap; gap: 14px 28px; padding-bottom: 4px; }
+.fp-stat { display: flex; flex-direction: column; gap: 3px; }
+.fp-stat__k { font-size: 11.5px; color: var(--text-3); }
+.fp-stat__v { font: 600 19px/1.1 var(--font-mono); color: var(--text); }
+
+/* The stint timeline: the race as one bar. */
+.fp-tl { padding: 6px 0 2px; }
+.fp-tl__bar { display: flex; height: 36px; border-radius: 7px; overflow: hidden; }
+/* The meta wraps out of sight when a stint is too narrow for it (the bar is
+   one line tall and clips), so a short stint shows its name alone. */
+.fp-tl__s {
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  justify-content: space-between;
+  column-gap: 6px;
+  row-gap: 36px;
+  padding: 10px 10px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--cyan) 16%, transparent);
+  border-right: 1px solid var(--bg);
+}
+.fp-tl__s:nth-child(even) { background: color-mix(in srgb, var(--cyan) 22%, transparent); }
+.fp-tl__s:last-child { border-right: 0; }
+.fp-tl__s--short,
+.fp-tl__s--short:nth-child(even) { background: color-mix(in srgb, var(--purple) 26%, transparent); }
+.fp-tl__n { font: 600 12px/16px var(--font-ui); color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.fp-tl__m { font: 500 11.5px/16px var(--font-mono); color: var(--text-3); }
+.fp-tl__pits { position: relative; height: 30px; }
+.fp-tl__pit {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  font: 500 11px var(--font-mono);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.fp-tl__pit::before {
+  content: '';
+  display: block;
+  width: 1px;
+  height: 8px;
+  margin: 0 auto 3px;
+  background: var(--warn);
+}
+.fp-tl__axis {
+  display: flex;
+  justify-content: space-between;
+  font: 400 11px var(--font-mono);
+  color: var(--text-3);
+}
+
+.fp-table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 12.5px; }
+.fp-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 11.5px;
+  color: var(--text-3);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.fp-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  color: var(--text-2);
+}
+.fp-table td:first-child { font-family: var(--font-ui); font-weight: 600; color: var(--text); }
+.fp-table td b { color: var(--text); font-weight: 600; }
+.fp-table tr:last-child td { border-bottom: 0; }
+.fp-muted { color: var(--text-3); }
+
+.fp-alts { margin-top: 16px; }
+.fp-sub { font: 700 14px/1.2 var(--font-display); letter-spacing: 0.02em; margin-bottom: 4px; }
+.fp-alt { padding: 10px 0; border-top: 1px solid var(--line); }
+.fp-alt:first-of-type { border-top: 0; }
+.fp-alt[data-feasible="false"] .fp-alt__t { color: var(--text-2); }
+.fp-alt__t { font-weight: 600; display: flex; align-items: center; gap: 10px; }
+.fp-alt__target { font: 500 12.5px var(--font-mono); color: var(--cyan); }
+.fp-alt__h { font-size: 12px; color: var(--text-3); margin-top: 3px; line-height: 1.45; }
+.fp-warn { color: var(--warn); }
