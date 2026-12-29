@@ -495,6 +495,36 @@ export class IracingLapCapture {
   }
 
   /**
+   * The trace recorded for a lap record, WITHOUT taking it — for handing the
+   * lap over at the line (the live practice coach) while the lap log still
+   * holds the record for its verdict. Paired exactly as {@link attach} pairs;
+   * the driven line is fitted onto `map` the same way, or left off (the raw
+   * dead-reckoned frame is not the map's, so it is never handed out). `null`
+   * when no trace pairs (yet).
+   */
+  public peek(rec: LapRecord, map: TrackMapPath | null): { trace: CompletedTrace; wallMs: number } | null {
+    const atMs = Date.parse(rec.at);
+    if (!rec.id || !Number.isFinite(atMs)) return null;
+    let best: PendingTrace | null = null;
+    let bestGap = PAIR_WINDOW_MS;
+    for (const p of this.pending) {
+      const gap = Math.abs(atMs - p.wallMs);
+      if (gap < bestGap && !(rec.lapMs > 0 && Math.abs(p.trace.lapSec * 1000 - rec.lapMs) > PAIR_LAP_TOLERANCE_MS)) {
+        bestGap = gap;
+        best = p;
+      }
+    }
+    if (!best) return null;
+    const { x: rawX, z: rawZ, ...rest } = best.trace;
+    let trace: CompletedTrace = rest;
+    if (best.lineOk && rawX && rawZ) {
+      const fit = fitDrivenLine(best.trace.d, rawX, rawZ, map);
+      if (fit && fit.ok) trace = { ...rest, x: fit.x, z: fit.z };
+    }
+    return { trace, wallMs: best.wallMs };
+  }
+
+  /**
    * Pair a lap record that is about to be written with the trace recorded for
    * it, stamp the measured sector splits onto the record, and build the trace
    * file. The pairing is LMU's (`attachTrace`): the wall clock both sides

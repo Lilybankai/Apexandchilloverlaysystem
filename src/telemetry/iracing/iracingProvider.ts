@@ -101,6 +101,8 @@ import { IrPitTracker, readDriverFlags } from './irPit';
 import { DamagePaceTracker } from './irDamagePace';
 import { IrFuelHistory } from './irFuelData';
 import { readIrDriverAids } from './irDriverControls';
+import type { GhostReference } from '../ghostReference';
+import type { LapAtLine } from '../lmuRestProvider';
 
 /* -------------------------------------------------------------------------- */
 /*  Constants and enums                                                       */
@@ -469,6 +471,9 @@ export class IRacingProvider implements TelemetryProvider {
   private readonly persistRefs: boolean;
   /** Lap traces, the pace-delta lap clock and sector splits; see irLapTrace.ts. */
   private readonly capture = new IracingLapCapture();
+  /** Who hears each lap of the driven car at the line (the live practice coach), and the last lap they heard. */
+  private lapListener: ((lap: LapAtLine) => void) | null = null;
+  private lapAnnounced = '';
   /**
    * Purple / green / yellow sectors for the Delta bar. iRacing publishes no
    * sector times, so they are timed here off each car's lap fraction and the
@@ -579,6 +584,27 @@ export class IRacingProvider implements TelemetryProvider {
 
   public isConnected(): boolean {
     return this.live;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /*  Coaching hooks — the three the server hands LMU's and RaceRoom's         */
+  /*  providers (server/index.ts CoachingProvider). iRacing coaching is beta  */
+  /*  only; the desktop app decides whether any of it runs.                   */
+  /* ------------------------------------------------------------------------ */
+
+  /** Whether anything is showing the training ghost. No ghost on iRacing yet: the training widgets come next. */
+  public setGhostWanted(on: boolean): void {
+    void on;
+  }
+
+  /** A board lap to chase instead of the local best (`null`: the local best). Not used until the ghost is. */
+  public setGhostReference(ref: GhostReference | null): void {
+    void ref;
+  }
+
+  /** Hear each lap of the driven car at the line, with its trace; `null` stops it. */
+  public setLapCompleteListener(fn: ((lap: LapAtLine) => void) | null): void {
+    this.lapListener = typeof fn === 'function' ? fn : null;
   }
 
   /** The latest per-tick values for the track map / radar, or `null`. */
@@ -1456,6 +1482,7 @@ export class IRacingProvider implements TelemetryProvider {
     /* --- lap log --------------------------------------------------------- */
     if (ownIsFocus && isOnTrack && !replay && ownDriver) {
       this.recordLap(f, info, ownDriver, sessionType, trackName, fuelLevel, capacity, tyres, wetness, precip, trackTemp, airTemp, onPitRoad, inStall, playerSurface, nowMs);
+      this.emitLapAtLine(nowMs);
     }
 
     /* --- snapshot for the map / radar integration ------------------------ */
@@ -1893,7 +1920,40 @@ export class IRacingProvider implements TelemetryProvider {
       }
     }
   }
+
+  /**
+   * Hand the listener the lap the lap log has just started holding for its
+   * verdict, once its trace is here too — paired as `attach` will pair them
+   * (the crossing's wall clock, the lap times agreeing), the driven line
+   * fitted onto the map or left off. Once per lap, ~40 s before the lap log
+   * writes it; a lap whose trace does not turn up within a few seconds is
+   * never announced (the listener falls back to the lap log). A listener that
+   * throws is the listener's problem. As r3e/r3eLaps.ts `emitLapAtLine`.
+   */
+  private emitLapAtLine(nowMs: number): void {
+    if (!this.lapListener) return;
+    const rec = this.lapRecorder.pending();
+    if (!rec || !rec.id || rec.id === this.lapAnnounced) return;
+    const atMs = Date.parse(rec.at);
+    if (!fin(atMs)) return;
+    // A stretch nobody timed and we never saw whole is not a lap (as recordLap).
+    if (rec.lapMs <= 0 && rec.dirty.includes('partial')) return;
+    const hit = this.capture.peek(rec, this.trackMap.path);
+    if (!hit) {
+      if (nowMs - atMs > LAP_AT_LINE_WINDOW_MS) this.lapAnnounced = rec.id; // no trace is coming
+      return;
+    }
+    this.lapAnnounced = rec.id;
+    try {
+      this.lapListener({ record: rec, trace: hit.trace, wallMs: hit.wallMs });
+    } catch {
+      /* a listener must never take a frame down */
+    }
+  }
 }
+
+/** A lap at the line pairs with its trace only within this many wall-clock ms (irLapTrace.ts PAIR_WINDOW_MS). */
+const LAP_AT_LINE_WINDOW_MS = 5000;
 
 /* -------------------------------------------------------------------------- */
 /*  Block readers                                                             */

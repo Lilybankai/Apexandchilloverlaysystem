@@ -247,7 +247,7 @@ for (const tab of ['setups', 'fuel', 'schedule']) {
 }
 // Coaching (claude/r3e-coach): Practice and Training run on RaceRoom too — scripts/test-r3e-coach.js.
 // iRacing has Practice too (beta; claude/iracing-coaching) — scripts/test-iracing-coach.js.
-check('training is LMU + RaceRoom', tagOf(/data-tab="training" data-sims="([^"]*)"/) === 'lmu r3e');
+check('training is LMU + RaceRoom + iRacing', tagOf(/data-tab="training" data-sims="([^"]*)"/) === 'lmu r3e iracing');
 check('practice is LMU + RaceRoom + iRacing', tagOf(/data-tab="practice" data-sims="([^"]*)"/) === 'lmu r3e iracing');
 check('main gates the engineer on ENGINEER_SIMS', /engineerSim\(simOf\(s\)\)/.test(MAIN));
 

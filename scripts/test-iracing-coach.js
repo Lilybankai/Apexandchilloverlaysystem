@@ -19,6 +19,11 @@
  *                 line; the blank-class session reviewed too; the class
  *                 fallback; the practice watcher's track name; the cloud
  *                 request names iRacing and the prompt says iRacing.
+ *   §3 live coach the iRacing provider takes the coaching hooks; each lap is
+ *                 handed over AT THE LINE (the Winton capture replayed), the
+ *                 server wires it; the real live-coach engine on the Red Bull
+ *                 Ring laps: radio lines, a work list, an approach cue; the
+ *                 Focus card and the live coach's switches offered on iRacing.
  *
  * Run: npm run build && npm run test:iracing-coach
  */
@@ -46,6 +51,11 @@ function check(name, ok, detail) {
 const FIX_PATH = path.join(__dirname, 'fixtures', 'iracing-coach-laps.json.gz');
 const FIX = JSON.parse(zlib.gunzipSync(fs.readFileSync(FIX_PATH)).toString('utf8'));
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-ir-coach-'));
+// A private home: the provider's replays below must never read or write the
+// driver's own laps, traces, maps or PBs.
+process.env.USERPROFILE = path.join(TMP, 'home');
+process.env.HOME = path.join(TMP, 'home');
+fs.mkdirSync(process.env.HOME, { recursive: true });
 
 /** A fixture lap as the trace store holds it (irLapTrace.ts `attach`). */
 function traceFileOf(l) {
@@ -271,6 +281,125 @@ async function main() {
     const m = new Module(file);
     m._compile(out.outputText, file);
     check('the coach function words its prompt for iRacing (no deploy needed)', /driving coach for iRacing\./.test(m.exports.coachSystemFor('iracing')));
+  }
+
+  /* ======================================================================= */
+  console.log('\n§3 Live coach — the lap at the line, the engine, the Focus card');
+  /* ======================================================================= */
+  {
+    const G3 = mainGates();
+    check('the Focus card is offered on iRacing (beta)', G3.training('iracing', 'beta').includes('trainingfocus'));
+    check('trainingOnThisChannel: iRacing on beta; LMU and RaceRoom unchanged', G3.gate('trainingOnThisChannel', 'iracing', 'beta') === true &&
+      ['lmu', 'r3e'].every((x) => ['stable', 'beta'].every((ch) => G3.gate('trainingOnThisChannel', x, ch) === true)));
+    G3.ctx.SIM_FACTS = { ...G3.SIMS, isOffered: (sim) => G3.SIMS.SIMS.includes(sim) };
+    check('…and never on stable, even with iRacing offered there', G3.gate('trainingOnThisChannel', 'iracing', 'stable') === false && G3.training('iracing', 'stable').length === 0);
+    G3.ctx.SIM_FACTS = G3.SIMS;
+    const HTML3 = read('electron', 'control-panel', 'index.html');
+    const tag3 = (re) => (HTML3.match(re) || [])[1];
+    for (const [what, re] of [
+      ['live coach switch', /id="eng-live-coach-field" data-sims="([^"]*)"/],
+      ['live coach cues', /id="eng-live-coach-approach-field" data-sims="([^"]*)"/],
+      ['live coach corners', /id="eng-live-coach-corners-field" data-sims="([^"]*)"/],
+      ['Race/Training switch', /id="mode-seg" data-sims="([^"]*)"/],
+      ['Training tab', /data-tab="training" data-sims="([^"]*)"/],
+      ['Training view', /data-view="training" data-sims="([^"]*)"/],
+    ]) check(`${what} tagged for iRacing too`, tag3(re) === 'lmu r3e iracing', tag3(re));
+    const SRV = read('src', 'server', 'index.ts');
+    check('the server hands iRacing the coaching hooks', /provider instanceof R3eProvider \|\| provider instanceof IRacingProvider \? provider : null/.test(SRV) && /coaching\?\.setLapCompleteListener\(lapCompleteListener\)/.test(SRV));
+  }
+  {
+    const { CaptureSource } = dist('iracing/captureSource.js');
+    const { IRacingProvider } = dist('iracing/iracingProvider.js');
+    const events = [];
+    const src = new CaptureSource(path.join(__dirname, 'fixtures', 'iracing-cap1'));
+    const p = new IRacingProvider({ verbose: false }, {
+      source: src,
+      lapSink: (r) => events.push({ kind: 'log', rec: r }),
+      traceSink: (file) => events.push({ kind: 'trace', file }),
+      persistReferences: false,
+    });
+    check('the iRacing provider exposes the three coaching hooks', ['setGhostWanted', 'setGhostReference', 'setLapCompleteListener'].every((k) => typeof p[k] === 'function'));
+    p.setLapCompleteListener((lap) => events.push({ kind: 'line', lap }));
+    const log = console.log;
+    console.log = () => {};
+    p.start();
+    console.log = log;
+    let lastNow = 0;
+    while (!src.done()) {
+      const t = src.peekTime();
+      const now = Number.isFinite(t) ? t : lastNow + 100;
+      lastNow = now;
+      p.poll(now, 100);
+    }
+    p.stop();
+    const logged = events.filter((e) => e.kind === 'log' && e.rec.lapMs > 0);
+    const traced = new Set(events.filter((e) => e.kind === 'trace').map((e) => e.file.lapId));
+    const atLine = events.filter((e) => e.kind === 'line');
+    check('every traced lap is handed over AT THE LINE, once', atLine.length === traced.size && traced.size >= 3 && new Set(atLine.map((e) => e.lap.record.id)).size === atLine.length,
+      `${atLine.length} at the line, ${traced.size} traced, ${logged.length} logged`);
+    check('…under the id the lap log writes it with, before it writes it', atLine.every((e) => {
+      const li = events.findIndex((x) => x.kind === 'log' && x.rec.id === e.lap.record.id);
+      return li > events.indexOf(e);
+    }));
+    check('…with the iRacing record and its trace', atLine.every((e) => e.lap.record.sim === 'iracing' && e.lap.trace && e.lap.trace.d.length > 100));
+    check('…never with the raw dead-reckoned frame (a line only once fitted onto the map)', atLine.every((e) => !e.lap.trace.x || e.lap.trace.x.length === e.lap.trace.d.length));
+    // No listener: nothing is paired early, the log is unchanged.
+    const quiet = [];
+    const src2 = new CaptureSource(path.join(__dirname, 'fixtures', 'iracing-cap1'));
+    const p2 = new IRacingProvider({ verbose: false }, { source: src2, lapSink: (r) => quiet.push(r), traceSink: () => {}, persistReferences: false });
+    console.log = () => {};
+    p2.start();
+    console.log = log;
+    lastNow = 0;
+    while (!src2.done()) {
+      const t = src2.peekTime();
+      const now = Number.isFinite(t) ? t : lastNow + 100;
+      lastNow = now;
+      p2.poll(now, 100);
+    }
+    p2.stop();
+    check('without a listener the lap log is exactly the same', quiet.length === events.filter((e) => e.kind === 'log').length &&
+      quiet.every((r, i) => r.lapMs === events.filter((e) => e.kind === 'log')[i].rec.lapMs));
+  }
+  {
+    const M = require('../electron/live-coach-measure.js');
+    const C = dist('liveCoach.js');
+    const live = store('live', []);
+    const measurer = M.createMeasurer({ lapDir: live.lapDir, traceDir: live.traceDir });
+    const { appendLap } = dist('lapLog.js');
+    const { writeTrace } = dist('lapTrace.js');
+    let state = C.initLiveCoach('live:iracing');
+    const said = [];
+    let measured = 0;
+    let provisional = 0;
+    for (const l of rbr) {
+      const res = measurer.attempt({
+        lapSec: l.record.lapMs / 1000,
+        atMs: Date.parse(l.record.at),
+        track: l.record.track,
+        target: null,
+        extra: { record: l.record, trace: l.trace },
+      });
+      if (res.found && res.lap.valid && res.lap.breakdown) measured++;
+      if (res.found && res.lap.provisional) provisional++;
+      const step = C.stepLiveCoach(state, { ...res.lap, refKind: 'sessionBest' });
+      state = step.state;
+      for (const c of step.calls) said.push(`${c.kind}: ${c.text}`);
+      appendLap(l.record, live.lapDir);
+      writeTrace(traceFileOf(l), live.traceDir);
+    }
+    check('every iRacing lap is measured AT THE LINE (provisional)', provisional === rbr.length, provisional);
+    check('clean laps after the first are measured against the best so far', measured >= 3, measured);
+    check('the engine speaks: coach lines on the radio', said.length >= 1, said.length);
+    for (const x of said) console.log(`        radio → ${x}`);
+    const work = state.work || (state.focus ? [state.focus] : []);
+    check('…and keeps a work list of corners', work.length >= 1, work.map((w) => w.cornerId).join(','));
+    const ref = rbr.find((l) => l.record.clean);
+    let cue = null;
+    for (let k = 0; k < ref.trace.d.length && !cue; k++) {
+      cue = C.approachCueAt(state, { lapD: ref.trace.d[k], speedKph: ref.trace.speedKph[k], lapNo: 99, inPit: false, trackLengthM: ref.record.trackLengthM }, []);
+    }
+    check('an approach cue is due before a work-list corner on the next lap', !!cue && typeof cue.text === 'string' && cue.text.length > 0, cue && `${cue.cornerId || ''} "${cue.text}"`);
   }
 
   fs.rmSync(TMP, { recursive: true, force: true });

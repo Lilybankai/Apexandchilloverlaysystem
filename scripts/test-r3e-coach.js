@@ -301,7 +301,7 @@ async function main() {
   {
     const SRV = read('src', 'server', 'index.ts');
     check('the server hands RaceRoom the coaching hooks (ghost, reference, lap at the line)',
-      /provider instanceof R3eProvider \? provider : null/.test(SRV) && /coaching\?\.setLapCompleteListener\(lapCompleteListener\)/.test(SRV) && /ghostProvider = coaching;/.test(SRV));
+      /provider instanceof R3eProvider(?: \|\| provider instanceof IRacingProvider)? \? provider : null/.test(SRV) && /coaching\?\.setLapCompleteListener\(lapCompleteListener\)/.test(SRV) && /ghostProvider = coaching;/.test(SRV));
   }
 
   /* ======================================================================= */

@@ -17,6 +17,12 @@
   ABS time is approximate because iRacing only says whether ABS is working.
   In series that leave the class blank, laps are filed under the car's name.
   <!-- sims: iracing -->
+- **Live practice coach on iRacing (beta).** Turn on **Live practice coach**
+  on the Engineer tab and, in iRacing practice and test drives, the engineer
+  works on your costliest corners lap after lap, with cues before them if you
+  want those. The in-game **Focus** card shows the same corners: switch to
+  **Training** mode to see it.
+  <!-- sims: iracing -->
 
 ## 1.3.38-beta.1 — 2026-12-29
 

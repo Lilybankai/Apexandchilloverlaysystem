@@ -548,7 +548,10 @@ const TRAINING_CATALOG = [
     // `trainingWindowPlan`.
     id: 'trainingfocus',
     label: 'Focus',
-    sims: ['lmu', 'r3e'],
+    // iRacing on beta only (COACHING_BETA_SIMS — a literal here: this array is
+    // built before that const exists).
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'The live coach’s one corner to work on, what to change there, and a light as you come to it',
     ingameDefault: true,
@@ -4872,8 +4875,8 @@ const trainingLayer = createTrainingLayer({
 
 /** Training mode: every channel since stable 1.3.27, in the coaching sims. */
 function trainingOnThisChannel(settings) {
-  // The coaching sims, like the widgets in TRAINING_CATALOG — not iRacing yet.
-  return overlayOnThisChannel(settings, { sims: COACHING_SIMS.filter((s) => s !== 'iracing'), betaSims: COACHING_BETA_SIMS });
+  // The coaching sims; which widgets each sim gets is TRAINING_CATALOG's `sims`.
+  return overlayOnThisChannel(settings, { sims: COACHING_SIMS, betaSims: COACHING_BETA_SIMS });
 }
 
 /** Whether the training overlays are running right now. */

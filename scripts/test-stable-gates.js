@@ -246,10 +246,10 @@ check('Discord: the channel summary names offered sims only', /shownSimsOf\(ch\)
 // ── 5. The opened features ──────────────────────────────────────────────────
 console.log('\n5) Opened to stable');
 check('Practice tab: visible in the coaching sims (iRacing is itself beta-only)', /<button class="tab" type="button" data-tab="practice" data-sims="lmu r3e iracing">/.test(HTML));
-check('Race/Training switch: not hidden, Training not disabled', /<div class="seg" id="mode-seg" data-sims="lmu r3e"\s*\n/.test(HTML) && /data-mode="training">/.test(HTML) && !/data-mode="training" disabled/.test(HTML));
-check('footer mode text: not hidden', /foot__mode foot__hide-sm" data-sims="lmu r3e">/.test(HTML));
+check('Race/Training switch: not hidden, Training not disabled', /<div class="seg" id="mode-seg" data-sims="lmu r3e iracing"\s*\n/.test(HTML) && /data-mode="training">/.test(HTML) && !/data-mode="training" disabled/.test(HTML));
+check('footer mode text: not hidden', /foot__mode foot__hide-sm" data-sims="lmu r3e iracing">/.test(HTML));
 for (const id of ['eng-live-coach-field', 'eng-live-coach-approach-field', 'eng-live-coach-corners-field']) {
-  check(`${id}: not hidden`, new RegExp(`id="${id}" data-sims="lmu r3e">`).test(HTML));
+  check(`${id}: not hidden`, new RegExp(`id="${id}" data-sims="lmu r3e iracing">`).test(HTML));
 }
 check('Training tab still waits for Training mode', /data-tab="training"[^>]*hidden/.test(HTML) && /function applyTrainingVisibility\(\) \{\s*const on = panelMode === 'training';/.test(PANEL));
 check('no beta gate left on Wheel / Practice in the panel',
