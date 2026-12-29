@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanCode, emailProblem, membershipText, passwordProblem } from '../src/features/account/rules.ts';
@@ -67,4 +68,11 @@ test('settings saved before a key existed', () => {
   assert.deepEqual(read({ role: 'quiet', alerts: { next_up: true } }), [true, false]);
   assert.deepEqual(read({ role: 'custom', alerts: { calls: false, plan: false } }), [false, false]);
   assert.equal(withLater(null, normalise(null)), null); assert.equal(LATER[0], 'plan');
+});
+
+test('the alert switches are read in one place, so no screen can show an old copy', () => {
+  const src = new URL('../src/', import.meta.url);
+  const readers = readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((f) => /\.tsx?$/.test(f) && readFileSync(new URL(f.replaceAll('\\', '/'), src), 'utf8').includes("'companion_prefs_get'"));
+  assert.deepEqual(readers.map((f) => f.replaceAll('\\', '/')), ['features/alerts/prefs.ts']);
 });

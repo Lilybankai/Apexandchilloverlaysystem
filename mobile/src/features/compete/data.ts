@@ -1,6 +1,7 @@
 /** Every read for the Compete tab. */
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { useAlertPrefsQuery } from '@/features/alerts/prefs';
 import { useAuth } from '@/lib/auth';
 import { rpc, source, toApiError } from '@/lib/data';
 import { supabase } from '@/lib/supabase';
@@ -125,13 +126,6 @@ export function useBoardRank(): number | null {
 }
 /** Is the "race about to start" alert on? Unknown counts as on: it is on in every preset. */
 export function useRaceAlerts() {
-  const { userId } = useAuth();
-  const q = useQuery({
-    queryKey: ['compete', 'race_soon', userId], staleTime: MIN, retry: false,
-    queryFn: () => source<boolean>({
-      demo: () => true,
-      live: async () => (await rpc<{ prefs?: { alerts?: Record<string, boolean> } | null }>('companion_prefs_get')).prefs?.alerts?.race_soon !== false,
-    }),
-  });
-  return { on: q.data ?? true, known: !q.isPending };
+  const q = useAlertPrefsQuery();
+  return { on: q.data?.prefs.alerts.race_soon ?? true, known: !q.isPending };
 }

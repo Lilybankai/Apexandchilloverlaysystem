@@ -26,13 +26,14 @@ const put = async (p: Prefs) => {
 };
 const missing = (e: unknown) => e instanceof ApiError && e.kind === 'not_deployed';
 
-export function useAlertPrefs() {
+const prefsKey = (userId: string | null | undefined) => ['alert-prefs', userId];
+
+/** The one copy of the switches on this phone. Any screen that needs one reads it here, so a change shows everywhere at once. */
+export function useAlertPrefsQuery() {
   const { userId } = useAuth();
-  const qc = useQueryClient();
-  const key = ['alert-prefs', userId];
   const localKey = `alertPrefs.${userId}`;
-  const query = useQuery({
-    queryKey: key, enabled: !!userId,
+  return useQuery({
+    queryKey: prefsKey(userId), enabled: !!userId,
     queryFn: () => source<Data>({
       demo: () => ({ prefs: demoPrefs, deployed: true }),
       live: async () => {
@@ -50,6 +51,14 @@ export function useAlertPrefs() {
       },
     }),
   });
+}
+
+export function useAlertPrefs() {
+  const { userId } = useAuth();
+  const qc = useQueryClient();
+  const key = prefsKey(userId);
+  const localKey = `alertPrefs.${userId}`;
+  const query = useAlertPrefsQuery();
 
   const latest = useRef(0);
   const confirmed = useRef<Data | null>(null);
