@@ -398,7 +398,10 @@ const PANEL_CONTRACT = {
   'training-gpu-note': 'p',
 
   // Streamers tab — account linking (moved here from Overlays) + StreamBot
-  'streamers-seg': 'nav',
+  // The feature sections (Commands, Timed messages, Alerts, Goals, YouTube
+  // usage) as collapsible <details>; replaced the six-tab seg bar in the
+  // 2026-12-29 redesign, when the sections became the navigation.
+  'streamers-sections': 'div',
   'streamers-widget-list': 'ul',
   'chat-twitch-input': 'input:text',
   'chat-twitch-status': 'span',

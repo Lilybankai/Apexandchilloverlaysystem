@@ -479,6 +479,12 @@ contextBridge.exposeInMainWorld('apex', {
    */
   leaderboardRows: (query) => ipcRenderer.invoke('leaderboard:rows', query),
 
+  /**
+   * Sector splits for one board: `{ trackId, carClass, sim? }` →
+   * `{ ok, rows: [{ driver_id, lap_ms, s1_ms, s2_ms, s3_ms }] }`.
+   */
+  leaderboardSectors: (query) => ipcRenderer.invoke('leaderboard:sectors', query),
+
   /** Where the uploader has got to: `{ status, lastOkAt, pending, sent, error }`. */
   lapsSyncState: () => ipcRenderer.invoke('laps:syncState'),
 

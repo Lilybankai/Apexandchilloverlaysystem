@@ -18,6 +18,12 @@
   Apply in a bar under the rows. Fuel fits the race on one screen and draws
   the stint plan as a timeline. Suggestions keeps a list of what you sent and
   the replies. Practice's headline numbers sit in one plain strip.
+- **Leaderboard and Streamers, redesigned.** The Leaderboard (LMU, iRacing and
+  RaceRoom) puts its filters in a bar above a denser board with sector times,
+  gap bars and how old each lap is, plus one panel about your lap: your gap to
+  P1 sector by sector, the reference grade and your bests. Streamers shows
+  your chat overlay live, a card per platform that says whether it is linked,
+  and each bot feature as a section you can open.
 
 ## 1.3.36-beta.2 — 2026-12-29
 
