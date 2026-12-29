@@ -22,7 +22,8 @@ Gets your PC ready for the Apex phone app, which is on its way.
 ### Changed
 
 - **Privacy policy.** It now covers the phone companion: what your PC shares,
-  who sees messages and pit calls, and how long each is kept.
+  who sees messages and pit calls, how long each is kept, and
+  what a lock-screen race or a guest link you make on the phone shows.
 
 ## 1.3.36-beta.1 — 2026-12-29
 
