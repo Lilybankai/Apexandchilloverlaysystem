@@ -716,22 +716,9 @@
   overflow: hidden;
 }
 /* The driver heading is the one that sits over a left-aligned column, and it
-   starts at the class dot rather than the name — 1px of raggedness at the top
-   of the tower reads as a misalignment, so it lines up with the dot instead. */
+   starts where the first mark of the driver cell does, so the heading and
+   the column below it line up. */
 .standings__head.standings__driver { text-align: left; }
-/* Small coloured class tag before the driver name. */
-.standings__class {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  margin-right: 6px;
-  vertical-align: middle;
-  background: var(--ac-purple);
-}
-/* Switched off (the `classdot` setting). `display` above outranks the UA
-   `[hidden]` rule on the OBS pages — the trap at .relative__class[hidden]. */
-.standings__class[hidden] { display: none; }
 /* Manufacturer brand badge beside the driver name — one rule for both tables,
    because the two badges are the same element doing the same job. Sized in em
    so it rides the operator's text-size slider with the name it sits against;

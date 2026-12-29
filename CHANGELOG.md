@@ -9,6 +9,10 @@
 
 ### Changed
 
+- **No class squares in the standings.** The small class-colour square before
+  each driver's name is gone in every sim. The class heading above each group
+  already names and colours the class, and the names get the room.
+
 - **Cleaner Engineer and Settings screens.** Engineer puts the switch,
   push-to-talk and microphone in a strip at the top, folds the rest into
   sections that show a summary when closed, and keeps the voices and what you
