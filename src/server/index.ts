@@ -36,6 +36,7 @@ import { MfdController } from '../telemetry/mfdControl';
 import { clearRejectedTrackMaps, getPublishedTrackMap } from '../telemetry/trackMap';
 import { getPublishedGhost, ghostJson, type GhostLap } from '../telemetry/ghostLap';
 import { makeGhostReference, type GhostReference } from '../telemetry/ghostReference';
+import { httpAllowed, upgradeAllowed } from './localOnly';
 import { handleMfdCommand } from './mfdRoutes';
 import { configureMfdScreens, normalizeMfdScreens, type MfdScreensConfig } from './mfdScreens';
 import { handleIrPitCommand, stampIrPit } from './irPitControl';
@@ -1412,6 +1413,12 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
   if (usesLmuSideJobs(config.provider)) void primeSteamRoots();
 
   const httpServer = createServer((req, res) => {
+    // Before anything else: a website open in the driver's browser is not us.
+    if (!httpAllowed(req, config.host)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Only Apex on this PC can use this address.');
+      return;
+    }
     // MFD control requests are handled first; everything else is static assets.
     if (handleMfdCommand(req, res, mfdDeps)) return;
     if (handleIrPitCommand(req, res)) return;
@@ -1494,6 +1501,10 @@ export async function start(config: ServerConfig = loadConfig()): Promise<() => 
   // run in `noServer` mode and are dispatched by path here.
   const chatPath = '/chat';
   httpServer.on('upgrade', (req, socket, head) => {
+    if (!upgradeAllowed(req, config.host)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
     let pathname = '/';
     try {
       pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
