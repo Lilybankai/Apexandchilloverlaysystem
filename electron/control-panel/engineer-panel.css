@@ -4,19 +4,188 @@
    here is scoped under .eng- and leans on the tokens in control-panel.css
    (--panel*, --line*, --text*, fonts, radii), exactly like fuel-panel.css. */
 
-/* Two rails: controls on the left, the voice picker on the right — the picker
-   is where a new user spends their time, so it gets the wide column. */
-.eng-grid {
+/* ---- Page layout (2026-12-29 redesign, direction A) ------------------------
+   A status strip of three tiles, then folding sections on the left and a rail
+   on the right: voice, the last call, what you can ask. Section and row
+   grammar borrow the Overlays detail page (.ovd__sec in hub.css): sentence
+   case labels, one short hint, the long text behind an (i). */
+
+.eng-strip {
   display: grid;
-  grid-template-columns: 380px minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.eng-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.eng-tile--radio:has(#eng-toggle:checked) {
+  border-color: rgba(38, 187, 244, 0.5);
+  background: linear-gradient(160deg, rgba(38, 187, 244, 0.1), rgba(38, 187, 244, 0.02)), var(--panel);
+}
+.eng-tile__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  align-self: stretch;
+}
+.eng-tile__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text);
+}
+.eng-tile__title > .icon { width: 15px; height: 15px; color: var(--text-3); }
+.eng-tile__sub { margin: -4px 0 0; font-size: 12px; color: var(--text-3); }
+.eng-tile__sub:empty { display: none; }
+.eng-tile .eng-ptt-row,
+.eng-tile .eng-mic-row { margin-top: 0; }
+.eng-tile #eng-mic { width: 100%; max-width: 100%; }
+.eng-tile #eng-mic-status { margin-top: 0; }
+.eng-tile #eng-mic-privacy { margin-top: 0; }
+
+.eng-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
   align-items: start;
 }
-@media (max-width: 900px) {
-  .eng-grid { grid-template-columns: 1fr; }
+@media (max-width: 1180px) {
+  .eng-body { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+@media (max-width: 960px) {
+  .eng-body { grid-template-columns: minmax(0, 1fr); }
+}
+.eng-main { min-width: 0; }
+.eng-rail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* Section head: title, the closed summary, the chevron. */
+.eng-sec__sum {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 12px 0 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.eng-sec[open] .eng-sec__sum { visibility: hidden; }
+.eng-sec__body { padding: 0 14px 6px; }
+.eng-sec__note { margin: 0; padding: 10px 0 8px; border-top: 1px solid var(--line); line-height: 1.5; }
+
+/* A row: label + one-line hint on the left, the control on the right, the
+   long text (when its (i) is open) underneath across both. */
+.eng-sec .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 18px;
+  row-gap: 6px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+.eng-sec .field:first-child { border-top: 0; }
+.eng-row__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.eng-row__text .eng-status { display: block; }
+.eng-row__ctl { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.eng-row__ctl .rate-row { gap: 8px; color: var(--text-3); font-size: 12.5px; }
+.eng-row__ctl input[type="number"] { width: 72px; }
+.eng-sec .field .rate-row .field__range { width: 170px; }
+.eng-sec .field__label,
+.eng-tile .field__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+.eng-sec .field__hint { line-height: 1.4; }
+.eng-sec .field > .switch,
+.eng-sec .field > select,
+.eng-sec .field > input,
+.eng-sec .field > button,
+.eng-sec .field > .rate-row { justify-self: end; }
+.eng-sec .field > input[type="text"] { width: 190px; }
+
+/* A setting that belongs to the one above it. */
+.eng-sec .eng-row--sub { padding-left: 20px; }
+.eng-row--sub .eng-row__text { position: relative; }
+.eng-row--sub .eng-row__text::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 2px;
+  width: 9px;
+  height: 9px;
+  border-left: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2);
+}
+.eng-sec .field:has(:disabled) .eng-row__text { opacity: 0.55; }
+
+/* The (i): a span, not a button — most rows are <label>s, and a button would
+   become the control the label points at. engineer-panel.js toggles it. */
+.eng-i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  border-radius: 50%;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.eng-i .icon { width: 13px; height: 13px; }
+.eng-i:hover,
+.eng-i[aria-expanded="true"] { color: var(--cyan); background: var(--panel-3); }
+.eng-i:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.eng-more { display: none; }
+[data-more] > .eng-more {
+  display: block;
+  grid-column: 1 / -1;
+  padding: 8px 10px;
+  border-left: 2px solid var(--line-2);
+  background: var(--panel-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--text-2);
+  line-height: 1.5;
 }
 
-.eng-col { display: flex; flex-direction: column; gap: 16px; }
+/* The rail's cards: titles in the detail page's sentence case. */
+.eng-rail .card { padding: 14px 16px; }
+.eng-rail .card__head { margin-bottom: 10px; }
+.eng-rail .card__title {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.eng-rail .card__desc { font-size: 12px; color: var(--text-3); }
+
+.eng-callout {
+  padding: 8px 12px;
+  border-left: 2px solid var(--cyan);
+  background: var(--panel-2);
+  border-radius: 0 8px 8px 0;
+}
+.eng-callout .eng-last-a { margin-bottom: 0; }
 
 .eng-status {
   margin: 0;
@@ -74,36 +243,27 @@
 #eng-mic-privacy { margin-top: 6px; align-self: flex-start; }
 
 /* ---- What you can ask ------------------------------------------------------
-   Full-width reference card under the two rails. Groups flow into CSS columns
-   (masonry without script); each group is the design system's uppercase
-   display label over rows of phrase chips — the first chip in a row is the
-   canonical short form, so it carries the accent. */
+   The last card in the rail. The list scrolls inside the card, so the
+   phrasebook never sets the page's height. Each group is a small label over
+   rows of phrase chips — the first chip in a row is the canonical short
+   form, so it carries the accent. */
 
-.eng-say-card { margin-top: 16px; }
-
-.eng-say-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.eng-say-head > div { min-width: 260px; flex: 1 1 340px; }
+.eng-say-head { margin-bottom: 10px; }
 .eng-say-filter {
-  flex: 0 1 240px;
-  min-width: 180px;
-  margin-top: 2px;
+  width: 100%;
+  margin: 0 0 10px;
 }
 
 .eng-say {
-  columns: 320px 3;
-  column-gap: 28px;
-  margin-top: 4px;
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 0 -6px 0 0;
+  padding-right: 6px;
 }
 
 .eng-say__group {
   break-inside: avoid;
-  margin: 0 0 20px;
+  margin: 0 0 16px;
 }
 .eng-say__label {
   display: flex;
@@ -113,11 +273,10 @@
   padding-bottom: 6px;
   border-bottom: 1px solid var(--line-2);
   font-family: var(--font-display);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--cyan);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
 }
 .eng-say__count {
   font-family: var(--font-mono);
@@ -176,7 +335,7 @@
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.eng-voice--selected { border-color: var(--cyan); }
+.eng-voice--selected { border-color: rgba(38, 187, 244, 0.5); background: rgba(38, 187, 244, 0.05); }
 
 .eng-voice__name {
   font-weight: 600;
@@ -187,15 +346,14 @@
   flex-wrap: wrap;
 }
 .eng-voice__badge {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid var(--line-2);
   color: var(--text-2);
 }
-.eng-voice__badge--selected { color: var(--cyan); border-color: var(--cyan); }
+.eng-voice__badge--selected { color: var(--cyan); border-color: rgba(38, 187, 244, 0.45); background: rgba(38, 187, 244, 0.1); }
 .eng-voice__blurb {
   grid-column: 1;
   font-size: 12.5px;
@@ -228,6 +386,12 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+
+/* In the rail the column is narrow: the buttons go under the name. */
+.eng-rail .eng-voices { gap: 8px; }
+.eng-rail .eng-voice { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; }
+.eng-rail .eng-voice__blurb { font-size: 12px; color: var(--text-3); }
+.eng-rail .eng-voice__actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
 
 /* Download progress: a thin fill under the row while curl works. */
 .eng-voice__progress {

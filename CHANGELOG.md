@@ -5,6 +5,16 @@
      app until it is renamed.
 -->
 
+## Unreleased
+
+### Changed
+
+- **Cleaner Engineer and Settings screens.** Engineer puts the switch,
+  push-to-talk and microphone in a strip at the top, folds the rest into
+  sections that show a summary when closed, and keeps the voices and what you
+  can ask beside them. Settings gets a search box, a side menu, a Partner &
+  referral section of its own, and Delete account at the bottom of Account.
+
 ## 1.3.36-beta.2 — 2026-12-29
 
 Gets your PC ready for the Apex phone app, which is on its way.
