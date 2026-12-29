@@ -29,6 +29,12 @@
   sections that show a summary when closed, and keeps the voices and what you
   can ask beside them. Settings gets a search box, a side menu, a Partner &
   referral section of its own, and Delete account at the bottom of Account.
+- **A calmer look across the app.** Card titles, labels and buttons are now in
+  ordinary sentence case, like the Overlays page, with the bright gradient kept
+  for the one main button on a page. Every tab lines up at the same width.
+  **Schedule** has fewer badges, and its reminder options sit behind one
+  **Reminders** button. On **Team**, an old relay now says how old in minutes,
+  hours or days instead of a long count of seconds.
 
 ## 1.3.36-beta.2 — 2026-12-29
 

@@ -3,13 +3,10 @@
    Loaded after hub.css so the shell's frame rules stay in charge; everything
    here is scoped under .sk- and leans on the tokens in control-panel.css. */
 
-/* A calendar is a wall chart, not a reading column. The 1120px measure that
-   suits Settings left three tier cards squeezed into the middle of a 2560px
-   monitor with a third of the screen empty on either side — the same complaint
-   the Team pit wall answered with `wrap--wide`. Same answer here. */
-.view[data-view="schedule"] .wrap--wide {
-  max-width: none;
-}
+/* The page keeps the panel's one content width (--page-w), so its title
+   lines up with the tabs either side of it in the rail. It used to run full
+   bleed; on a wide monitor that moved the left edge every time a driver
+   clicked between Leaderboard and Schedule. */
 
 .sk-toolbar {
   display: flex;
@@ -68,7 +65,22 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text-2);
 }
+.sk-league__tag + .sk-league__tag:not(.sk-league__reg)::before { content: "·"; margin-right: 8px; color: var(--text-3); }
+.sk-league__reg { display: inline-flex; align-items: center; margin-left: 4px; }
+.sk-league__reg::after {
+  content: "";
+  order: -1;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.sk-league__reg[data-state="open"] { color: var(--ok); }
+.sk-league__reg[data-state="open"]::after { background: var(--ok); }
 
 .sk-league__name {
   margin: 2px 0 0;
@@ -81,8 +93,9 @@
 }
 
 .sk-league__spots {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  margin: 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-2);
 }
 
@@ -179,8 +192,8 @@
 .sk-round__when {
   display: block;
   margin-top: 3px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-2);
 }
 
@@ -232,10 +245,11 @@
   margin-bottom: 14px;
 }
 .sk-zone__label {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  margin-left: 6px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
+.sk-zone__label + .btn { margin-left: -6px; }
 
 .sk-tiers {
   display: grid;
@@ -270,28 +284,19 @@
 }
 .sk-tier__freq {
   margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-3);
 }
 
-/* The safety-rating band a tier runs in. Tinted by name rather than by tone so
-   Bronze/Silver/Gold read the same here as they do on the game's own cards. */
-.sk-sr {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 3px 7px;
-  border-radius: var(--radius-sm);
-  border: 1px solid currentColor;
-  color: var(--text-2);
+/* The safety-rating band a tier runs in, and the kind of a special event:
+   words beside the name, not coloured badges. The class chips are the one set
+   of colours on a card that carries meaning, so nothing else competes. */
+.sk-sr,
+.sk-series__type {
+  font-size: 12.5px;
+  color: var(--text-3);
 }
-.sk-sr[data-sr="Bronze"] { color: #c98a5b; }
-.sk-sr[data-sr="Silver"] { color: #b9c2d4; }
-.sk-sr[data-sr="Gold"]   { color: #e0b544; }
-.sk-sr[data-sr="Platinum"] { color: var(--cyan); }
+.sk-series__type + .sk-sr::before { content: "·"; margin-right: 8px; }
 
 /* What is on next. Text column first, circuit beside it when we have one. */
 .sk-now {
@@ -417,10 +422,18 @@
 
 .sk-reg {
   margin: 4px 0 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
   color: var(--text-3);
+}
+.sk-reg::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .sk-reg[data-state="open"] { color: var(--ok); }
 
@@ -578,10 +591,38 @@
 }
 .sk-slot__regs {
   grid-column: 2;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--cyan);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
 }
+
+/* On a series card the starts are a list, one line each, rather than a grid of
+   tiles that wrapped onto a second row: day, clock, countdown, entries, bell. */
+.sk-series:not(.sk-dayspecials) .sk-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.sk-series:not(.sk-dayspecials) .sk-slot {
+  grid-template-columns: minmax(86px, auto) 56px 1fr auto 30px;
+  align-items: center;
+  gap: 0 12px;
+  padding: 7px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+.sk-series:not(.sk-dayspecials) .sk-slot:last-child { border-bottom: 0; }
+.sk-series:not(.sk-dayspecials) .sk-slot > .sk-slot__day { grid-column: 1; grid-row: 1; font-size: 12.5px; color: var(--text-2); }
+.sk-series:not(.sk-dayspecials) .sk-slot > .sk-slot__time { grid-column: 2; grid-row: 1; font-size: 14px; }
+.sk-series:not(.sk-dayspecials) .sk-slot > .sk-slot__in { grid-column: 3; grid-row: 1; font-size: 12px; }
+.sk-series:not(.sk-dayspecials) .sk-slot > .sk-slot__regs { grid-column: 4; grid-row: 1; }
+.sk-series:not(.sk-dayspecials) .sk-slot > .sk-bell { grid-column: 5; grid-row: 1; justify-self: end; }
+.sk-series:not(.sk-dayspecials) .sk-slot[data-mine="true"] { border-color: var(--line); }
+.sk-series:not(.sk-dayspecials) .sk-slot[data-mine="true"] .sk-slot__time { color: var(--ok); }
 
 /* ── The calendar ───────────────────────────────────────────────────────────
    A month you can look at, not a feed you scroll. The first cut was three
@@ -686,8 +727,8 @@
 }
 .sk-cell__daily {
   margin-top: auto;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-3);
 }
 @media (max-width: 900px) {
@@ -778,28 +819,43 @@
 
 /* ── Reminders ─────────────────────────────────────────────────────────────── */
 
-.sk-remind {
+/* The three channels live in a small menu behind one bell, so the toolbar has
+   one control style instead of a seg, prose, a button and three checkboxes. */
+.sk-remind { position: relative; margin-left: auto; }
+.sk-remind__btn { list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.sk-remind__btn::-webkit-details-marker { display: none; }
+.sk-remind__btn .icon { width: 14px; height: 14px; }
+.sk-remind__chev { color: var(--text-3); transition: transform 0.15s ease; }
+.sk-remind[open] .sk-remind__chev { transform: rotate(180deg); }
+.sk-remind[open] > .sk-remind__btn { color: var(--text); border-color: var(--text-3); }
+.sk-remind__label { font: inherit; color: inherit; }
+.sk-remind__menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+.sk-remind__note { margin: 0 0 4px; font-size: 12px; color: var(--text-3); }
+.sk-remind__opt {
   display: flex;
   align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-left: auto;
-}
-.sk-remind__opt {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-3);
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 13px;
+  color: var(--text-2);
   cursor: pointer;
 }
-.sk-remind__opt:hover { color: var(--text-2); }
-.sk-remind__label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-  margin-right: -6px;
-}
+.sk-remind__opt:hover { color: var(--text); }
+.sk-remind__opt input { accent-color: var(--cyan); margin: 0; }
 
 /* The bell. Off, it is quiet enough to ignore on a card full of numbers; on,
    it is the only amber thing on the pane, because "I am expecting to be told
@@ -822,9 +878,10 @@
   background: rgba(255, 176, 32, 0.1);
 }
 
-/* On the hero the bell sits at the end of the clock line; on a slot it tucks
-   into the corner, where there is already a spare grid cell. */
-.sk-now__when .sk-bell { margin-left: auto; }
+/* On a tier card the bell ends the header line; on a slot it tucks into the
+   corner, where there is already a spare grid cell. */
+.sk-tier__head .sk-bell { margin-left: auto; }
+.sk-tier__freq + .sk-bell { margin-left: 4px; }
 .sk-slot { position: relative; }
 .sk-slot .sk-bell {
   grid-column: 2;
