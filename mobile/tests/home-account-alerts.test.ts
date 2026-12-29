@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanCode, emailProblem, membershipText, passwordProblem } from '../src/features/account/rules.ts';
 import { alertPath } from '../src/features/alerts/links.ts';
-import { normalise } from '../src/features/alerts/prefs-core.ts';
+import { LATER, normalise, withLater } from '../src/features/alerts/prefs-core.ts';
 import { pcLine } from '../src/features/home/pc-line.ts';
 import { barHeight, buildWeek, weekKeys } from '../src/features/home/week.ts';
 
@@ -34,7 +34,7 @@ test('PC line', () => {
   assert.equal(pcLine([], ago).title, 'Link your PC');
 });
 test('only our own screens open from an alert', () => {
-  for (const ok of ['/team', '/team/stints', '/review?lap=12&rival=a-b', '/compete/schedule']) assert.equal(alertPath(ok), ok);
+  for (const ok of ['/team', '/team/stints', '/team/stints?event=ab-12', '/team/hours', '/review?lap=12&rival=a-b', '/compete/schedule']) assert.equal(alertPath(ok), ok);
   for (const bad of ['https://evil.example', '//evil.example', '/account', '/team/../account', 'apexaio://team', '/review?x=https://a/b', '/review#x', null, 4]) assert.equal(alertPath(bad), null);
 });
 test('codes and passwords follow the desktop rules', () => {
@@ -60,4 +60,11 @@ test('saved alerts are made safe', () => {
   const p = normalise({ role: 'boss', alerts: { next_up: true, race_soon: 'yes', other: true } })!;
   assert.equal(p.role, 'custom');
   assert.deepEqual([p.alerts.next_up, p.alerts.race_soon, Object.keys(p.alerts).length], [true, false, 8]);
+});
+test('settings saved before a key existed', () => {
+  const read = (raw: unknown) => { const a = withLater(raw, normalise(raw))!.alerts; return [a.calls, a.plan]; };
+  assert.deepEqual(read({ role: 'driver', alerts: { next_up: true } }), [true, true]);
+  assert.deepEqual(read({ role: 'quiet', alerts: { next_up: true } }), [true, false]);
+  assert.deepEqual(read({ role: 'custom', alerts: { calls: false, plan: false } }), [false, false]);
+  assert.equal(withLater(null, normalise(null)), null); assert.equal(LATER[0], 'plan');
 });

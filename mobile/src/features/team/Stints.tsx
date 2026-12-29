@@ -1,139 +1,194 @@
+/** The stint plan. Before the race: who drives when. During it: who is in, who is next, and logging the stop. */
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Body, Button, Empty, Icon, icons, Loading, Medium, Muted, Num, Screen, Strong, tap, Title } from '@/components/ui';
-import { nextAnswerText, useNextAnswers, type NextAnswer } from '@/features/answers/next';
+import { useNextAnswers } from '@/features/answers/next';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/data';
 import { dayLabel, duration } from '@/lib/format';
-import { colors, gutter } from '@/theme';
+import { colors, gutter, radius } from '@/theme';
 import { useLapsNote } from './link';
 import { useNow } from './live';
-import { Bad, Chip, Column, Field, H2, Pad, Sheet, TeamTabs, Wrap } from './parts';
-import { at, clashText, doneNote, nameOf, stintNote } from './plan-words';
-import {
-  availabilityOf, clashIf, computeRace, coverByHour, findClashes, fixClashes, hourAt, hoursOf, isOpen, nextAvail,
-  type Avail, type Bundle, type Clash, type Fix, type PlanRow, type Race, type Stint, type TyreChange,
-} from './planner-calc';
-import { useBundle, useJoinPlanner, usePlanAction, usePlannerEvent, usePlannerLive, useSetHour } from './planner';
+import { Bad, Pad, Sheet, TeamTabs } from './parts';
+import { at, circuitOf, dayName, lateText, long, nameOf, tellText, when, youDrive } from './plan-words';
+import { Free, StintList } from './PlanList';
+import { Columns, Frame, hasSaid, useLinkedEvent, useWide } from './PlanParts';
+import { CHECKS, EndedSheet, FillSheet, FixSheet, HandoverSheet, StintSheet, useTicks } from './PlanSheets';
+import { computeRace, findClashes, fixClashes, lateBy, runsOf, tyresOf, uncovered, type Bundle, type Fix, type PlanEvent, type PlanRow, type Race, type Stint, type TyreChange } from './planner-calc';
+import { useBundle, usePlanAction, usePlannerEvent, usePlannerLive, usePlannerSetup, useTell } from './planner';
+import { JoinTeam } from './Teams';
 
-const SITE = 'planner.apexandchillracing.co.uk';
-const openSite = () => void Linking.openURL(`https://${SITE}`).catch(() => {});
-const long = (min: number) => duration(min * 60_000).replace(' 0 min', '');
+const editRace = (id?: string) => router.push(id ? { pathname: '/team/race', params: { id } } : '/team/race');
+const editHours = () => router.push('/team/hours');
 
 export function Stints() {
-  const { overview, events, event, team, manager, pick } = usePlannerEvent();
+  const { overview, events, event, team, manager, pick } = usePlannerEvent(), setup = usePlannerSetup(), wide = useWide();
   const bundle = useBundle(event?.id, 30_000);
   usePlannerLive(event?.id);
+  useLinkedEvent(events.map((e) => e.id), pick);
   const [choosing, setChoosing] = useState(false);
-  const refresh = () => { void overview.refetch(); if (event) void bundle.refetch(); };
+  const refresh = () => { setup.refresh(); if (event) void bundle.refetch(); };
   const b = bundle.data?.event.id === event?.id ? bundle.data : undefined;
   const failed = overview.data ? (b ? null : bundle.error) : overview.error;
-  const sub = !b?.stints.length || b.event.status === 'finished' ? null : manager ? 'Tap a later stint to change the driver' : 'Managers can change the drivers';
+  const canMake = !!setup.ready && setup.managed.length > 0, off = setup.ready === false;
+  const races = events.filter((e) => e.status !== 'finished' || e.id === event?.id), several = races.length > 1 || canMake;
   return (
     <Screen padded={false} onRefresh={refresh}>
-      <Column>
-        <Pad top={18}>
-          <Title>Stint plan</Title>
-          {sub ? <Muted style={{ marginTop: 4 }}>{sub}</Muted> : null}
-        </Pad>
-        <TeamTabs value="stints" />
+      <Frame>
+        <Pad top={18}><Title>Stint plan</Title></Pad>
+        <View style={{ maxWidth: wide ? 440 : undefined }}><TeamTabs value="stints" /></View>
         {failed ? <Pad><Empty title="The plan did not load" body={errorText(failed)} action="Try again" onAction={refresh} /></Pad>
           : overview.isPending ? <Loading label="Loading the plan" />
-            : !overview.data?.teams.length ? <NoTeam />
-              : !event ? (
-                <Pad><Empty title="No race planned yet" body={`A manager makes the plan on a computer at ${SITE}. It shows here as soon as it is saved.`} action="Open the planner" onAction={openSite} /></Pad>
-              ) : (
-                <>
-                  <Pressable accessibilityRole="button" accessibilityLabel={events.length > 1 ? `${event.name}. Change race` : event.name} disabled={events.length < 2} onPress={() => { tap(); setChoosing(true); }}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: gutter, marginTop: 4 }}>
-                    <Muted size={14} numberOfLines={1} style={{ flex: 1 }}>{[event.name, team?.name, dayLabel(new Date(event.start_at_utc)), long(event.length_min)].filter(Boolean).join(', ')}</Muted>
-                    {events.length > 1 ? <Medium size={15} color={colors.cyan}>Change</Medium> : null}
+            : !event ? (
+              <Pad top={24}>
+                {setup.noTeam && !overview.data?.teams.length ? (
+                  <View style={{ gap: 22 }}>
+                    <View><Num size={30}>Plan a race with your team</Num><Muted style={{ marginTop: 4 }}>The plan belongs to your Apex team, the same one as the pit wall. Join it with its code, or start one and invite your drivers.</Muted></View>
+                    <JoinTeam onJoined={setup.refresh} />
+                  </View>
+                ) : off ? <Empty title="Stint plans are nearly here" body="They are not switched on yet. There is nothing you need to do." />
+                  : canMake ? <Empty title="No race planned yet" body="Set the race up, ask your drivers for their hours, then let Apex fill in the stints." action="Plan a race" onAction={() => editRace()} />
+                    : setup.ready === null ? <Empty title="No race planned yet" body="We could not check your team just now." action="Try again" onAction={refresh} />
+                      : <Empty title="No race planned yet" body="Your team's owner sets the race up here or in Apex on the PC. It shows as soon as it is saved." />}
+              </Pad>
+            ) : (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: gutter, marginTop: 10, width: wide ? '50%' : undefined }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={several ? `${event.name}. Change race` : event.name} disabled={!several} onPress={() => { tap(); setChoosing(true); }} style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Strong size={19} numberOfLines={1} style={{ flexShrink: 1 }}>{event.name}</Strong>{several ? <Icon d="m5 9 7 7 7-7" size={16} color={colors.cyan} /> : null}</View>
+                    <Muted size={14} numberOfLines={1}>{[`${dayName(Date.parse(event.start_at_utc))} ${at(Date.parse(event.start_at_utc))}`, long(event.length_min), circuitOf(event.track_id)?.name, team?.name].filter(Boolean).join(', ')}</Muted>
                   </Pressable>
-                  {b ? <Plan key={b.event.id} b={b} manager={manager} stale={bundle.isError} /> : <Loading label="Loading the plan" />}
-                </>
-              )}
-      </Column>
+                  {manager && setup.ready ? <Pressable accessibilityRole="button" accessibilityLabel="Edit race" onPress={() => { tap(); editRace(event.id); }} style={{ minHeight: 48, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' }}><Medium size={15} color={colors.cyan}>Edit</Medium></Pressable> : null}
+                </View>
+                {b ? <Plan key={b.event.id} b={b} manager={manager} ready={setup.ready} stale={bundle.isError} /> : <Loading label="Loading the plan" />}
+              </>
+            )}
+      </Frame>
       <Sheet open={choosing} title="Races" onClose={() => setChoosing(false)}>
-        {events.map((e) => (
-          <Pressable key={e.id} accessibilityRole="button" accessibilityState={{ selected: e.id === event?.id }} onPress={() => { tap(); pick(e.id); setChoosing(false); }}
-            style={{ minHeight: 56, justifyContent: 'center', borderBottomWidth: 1, borderColor: colors.line }}>
-            <Strong size={17} color={e.id === event?.id ? colors.cyan : colors.text}>{e.name}</Strong>
-            <Muted size={14}>{[dayLabel(new Date(e.start_at_utc)), overview.data?.teams.find((t) => t.id === e.team_id)?.name, e.status === 'live' ? 'running' : e.status === 'finished' ? 'finished' : null].filter(Boolean).join(', ')}</Muted>
-          </Pressable>
-        ))}
+        {races.map((e) => <RaceRow key={e.id} e={e} on={e.id === event?.id} team={overview.data?.teams.find((t) => t.id === e.team_id)?.name} onPress={() => { pick(e.id); setChoosing(false); }} />)}
+        {canMake ? <Button kind="outline" label="Plan another race" style={{ marginTop: 16 }} onPress={() => { setChoosing(false); editRace(); }} /> : null}
       </Sheet>
     </Screen>
   );
 }
-
-function NoTeam() {
-  const [code, setCode] = useState('');
-  const join = useJoinPlanner();
+function RaceRow({ e, on, team, onPress }: { e: PlanEvent; on: boolean; team?: string; onPress: () => void }) {
   return (
-    <Pad top={24}>
-      <Num size={30}>Join your team's plan</Num>
-      <Muted style={{ marginTop: 4, marginBottom: 20 }}>Stint plans have their own team code, different from the pit wall's. Ask whoever made the plan for it.</Muted>
-      <H2>Planner code</H2>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Field style={{ flex: 1, minWidth: 0 }} value={code} onChangeText={setCode} placeholder="8 letters and numbers" autoCapitalize="characters" autoCorrect={false} maxLength={12} accessibilityLabel="Planner code" />
-        <Button label="Join" busy={join.isPending} disabled={code.trim().length < 8} onPress={() => join.mutate(code)} style={{ minWidth: 84 }} />
-      </View>
-      <Bad text={join.error ? errorText(join.error) : null} />
-      <Muted style={{ marginTop: 24, marginBottom: 10 }}>Want to make a plan? That is done on a computer at {SITE}, with the same sign-in.</Muted>
-      <Button kind="outline" label="Open the planner" onPress={openSite} />
-    </Pad>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { tap(); onPress(); }} style={{ minHeight: 60, justifyContent: 'center', borderBottomWidth: 1, borderColor: colors.line }}>
+      <Strong size={17} color={on ? colors.cyan : colors.text}>{e.name}</Strong>
+      <Muted size={14}>{[dayName(Date.parse(e.start_at_utc)), team, e.status === 'live' ? 'running' : e.status === 'finished' ? 'finished' : null].filter(Boolean).join(', ')}</Muted>
+    </Pressable>
   );
 }
 
-type Open = { kind: 'driver'; index: number } | { kind: 'fix'; fix: Fix } | { kind: 'hours' | 'start' } | { kind: 'end' | 'ended'; current: PlanRow; next: Stint | null } | null;
+type Open = { kind: 'stint'; index: number } | { kind: 'fix'; fix: Fix } | { kind: 'start' | 'fill' | 'handover' } | { kind: 'end' | 'ended'; current: PlanRow; next: Stint | null; logged?: TyreChange | null } | null;
 
-function Plan({ b, manager, stale }: { b: Bundle; manager: boolean; stale: boolean }) {
-  const { userId } = useAuth();
-  const now = useNow(15_000);
-  const race = computeRace(b, now);
-  const clashes = findClashes(b, race);
-  const answers = useNextAnswers().data;
-  const act = usePlanAction();
+function Plan({ b, manager, ready, stale }: { b: Bundle; manager: boolean; ready: boolean | null; stale: boolean }) {
+  const { userId } = useAuth(), now = useNow(15_000), answers = useNextAnswers().data, act = usePlanAction(), wide = useWide();
+  const race = computeRace(b, now), clashes = findClashes(b, race);
   const [open, setOpen] = useState<Open>(null);
   const close = () => { setOpen(null); act.reset(); };
-  const name = (id: string | null) => nameOf(b, id, userId);
-  const me = b.drivers.find((d) => d.user_id === userId);
+  const show = (o: Open) => { act.reset(); setOpen(o); };
+  const name = (id: string | null) => nameOf(b, id, userId), me = b.drivers.find((d) => d.user_id === userId);
   const ended = b.event.status === 'finished' || race.over;
   const cur = race.started && !ended && race.current !== null ? race.rows[race.current]! : null;
-  const next = cur && race.next !== null ? race.rows[race.next]! : null;
-  const carNote = useLapsNote(b, cur);
-  const soon = !race.started && !ended && race.start - now < 3_600_000;
-  if (!race.rows.length) return <Pad><Empty title="No stints yet" body={`${b.event.name} is set up but nobody is in it yet. A manager adds the stints at ${SITE}.`} action="Open the planner" onAction={openSite} /></Pad>;
-  const nextName = next ? name(next.stint.driver_id) : '';
-  const err = <Bad text={act.error ? errorText(act.error) : null} />;
-  const endLabel = !next ? 'End the last stint' : !next.stint.driver_id ? 'End this stint' : nextName === 'You' ? 'End stint, you get in' : `End stint, ${nextName} gets in`;
+  const next = cur && race.next !== null && !race.rows[race.next]!.beyondFinish ? race.rows[race.next]! : null;
+  const soon = !race.started && !ended && !!race.rows.length && race.start - now < 3_600_000;
+  const laps = useLapsNote(b, cur);
+
+  const runs = me ? runsOf(race, me.id) : [], upNext = !ended && runs[0] && (runs[0] === next || (soon && runs[0].index === 0)) ? runs[0] : null;
+  const [ticks, setTicks] = useTicks(upNext?.stint.id);
+  const relief = upNext && race.rows.find((r) => r.index > upNext.index && r.stint.driver_id !== upNext.stint.driver_id && !r.beyondFinish);
+  const missing = uncovered(race), said = b.drivers.filter((d) => hasSaid(b, d.id)).length;
+  const endLabel = !next ? 'End the last stint' : !next.stint.driver_id ? 'End this stint' : name(next.stint.driver_id) === 'You' ? 'End stint, you get in' : `End stint, ${name(next.stint.driver_id)} gets in`;
   const intoCar = (s: Stint) => (!s.driver_id ? 'starts the next one' : `puts ${name(s.driver_id) === 'You' ? 'you' : name(s.driver_id)} in the car`);
+  const err = <Bad text={act.error ? errorText(act.error) : null} />;
+  const putRight = (r: PlanRow) => {
+    const n = race.rows[r.index + 1]?.stint ?? null;
+    show({ kind: 'ended', logged: r.stint.tyre_change, next: n && { ...n, status: 'planned', actual_start_at: null }, current: { ...r, stint: { ...r.stint, status: 'on_track', actual_end_at: null } } });
+  };
+
+  const tell = manager && ready && !ended ? <Tell b={b} missing={b.drivers.length - said} /> : null;
+  const top = (
+    <View>
+      {stale ? <Pad top={8}><Medium size={15} color={colors.amber}>No connection. This plan may be out of date.</Medium></Pad> : null}
+      {manager && ready === false ? <Pad top={8}><Muted>You can read and change this plan. Making new ones and sending them is not switched on yet.</Muted></Pad> : null}
+      {b.event.notes && !ended ? <Pad top={8}><Body color={colors.text2}>{b.event.notes}</Body></Pad> : null}
+      {cur ? <NowIn b={b} race={race} cur={cur} next={next} now={now} me={userId} /> : null}
+      {cur ? <Pad top={12}><Button kind={upNext ? 'primary' : 'outline'} label={endLabel} onPress={() => show({ kind: 'end', current: cur, next: next?.stint ?? null })} /></Pad> : null}
+      {soon ? <Pad top={14}><Button kind="outline" label="Start the race clock" onPress={() => show({ kind: 'start' })} /></Pad> : null}
+
+      {ended ? <Pad top={14}><Medium color={colors.muted}>This race is over.</Medium></Pad>
+        : !me ? (b.drivers.length ? <Pad top={14}><Muted>You are not in this line-up. {manager ? 'Add yourself under Edit.' : 'A team manager can add you.'}</Muted></Pad> : null)
+          : !race.started && !hasSaid(b, me.id) ? (
+            <Pad top={14}>
+              <Strong size={19}>When can you drive?</Strong>
+              <Muted style={{ marginTop: 2, marginBottom: 12 }}>Fill in your hours so nobody plans you in at the wrong time.</Muted>
+              <Button label="Fill in my hours" onPress={editHours} />
+            </Pad>
+          ) : runs.length ? <Pad top={16}><Num size={24}>{youDrive(runs.map((r) => r.start), now)}</Num></Pad>
+            : race.rows.length ? <Pad top={14}><Medium color={colors.muted}>{cur?.stint.driver_id === me.id ? 'No more stints for you after this one.' : 'No stints for you still to come.'}</Medium></Pad> : null}
+      {upNext ? (
+        <Pressable accessibilityRole="button" onPress={() => { tap(); show({ kind: 'handover' }); }} style={({ pressed }) => ({ marginHorizontal: gutter, marginTop: 10, minHeight: 54, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: radius.md, backgroundColor: colors.panel, opacity: pressed ? 0.7 : 1 })}>
+          <View style={{ flex: 1 }}><Strong size={16}>Before you get in</Strong><Muted size={14} color={ticks.length >= CHECKS ? colors.green : colors.muted}>{ticks.length >= CHECKS ? 'All checked' : `${ticks.length} of ${CHECKS} checked`}</Muted></View>
+          <Icon d={icons.chevron} size={16} color={colors.muted} />
+        </Pressable>
+      ) : null}
+
+      {ended ? null : (
+        <Pad top={14}>
+          {!race.rows.length ? (
+            manager ? (
+              <View>
+                <Num size={24}>No stints yet</Num>
+                <Muted style={{ marginTop: 4, marginBottom: 12 }}>{said} of {b.drivers.length} drivers have given their hours. {said < b.drivers.length ? 'Ask for the rest, or fill the plan in now and change it later.' : 'Ready to fill in.'}</Muted>
+                <Button label="Fill it in for me" disabled={!b.drivers.length} onPress={() => show({ kind: 'fill' })} />
+              </View>
+            ) : <Empty title="No stints yet" body="They show here once a team manager has made the plan." />
+          ) : clashes.size ? (
+            manager ? <Button kind={cur ? 'outline' : 'primary'} label={clashes.size === 1 ? 'Sort out the clash' : `Sort out ${clashes.size} clashes`} onPress={() => show({ kind: 'fix', fix: fixClashes(b, race) })} />
+              : <Medium color={colors.amber}>{clashes.size === 1 ? 'One clash' : `${clashes.size} clashes`} in the plan. A manager can sort {clashes.size === 1 ? 'it' : 'them'} out.</Medium>
+          ) : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon d="m5 12 5 5 9-10" size={18} color={colors.green} width={2.5} /><Medium color={colors.green}>The plan works for everyone</Medium></View>}
+          {missing && race.rows.length ? (
+            <View style={{ marginTop: 12 }}>
+              <Medium size={15} color={colors.amber}>The plan stops {long(missing)} before the flag.</Medium>
+              {manager ? <Button kind="outline" busy={act.isPending && act.variables?.kind === 'add'} label={addLabel(missing, race)} style={{ marginTop: 8 }} onPress={() => act.mutate({ kind: 'add', bundle: b, count: toAdd(missing, race) })} /> : null}
+            </View>
+          ) : null}
+          {open ? null : err}
+          {cur ? null : tell}
+        </Pad>
+      )}
+    </View>
+  );
+  const foot = (
+    <View>
+      <Free b={b} now={now} me={userId} />
+      <Pad top={14}>
+        {ended || !(me || manager) ? null : <Button kind="outline" label={me ? 'Change my hours' : 'Change hours'} onPress={editHours} />}
+        {manager && !race.started && !ended && race.rows.length ? <Button kind="outline" label="Fill it in again" style={{ marginTop: 10 }} onPress={() => show({ kind: 'fill' })} /> : null}
+        {cur ? tell : null}
+      </Pad>
+    </View>
+  );
+  const stints = race.rows.length ? (
+    <View style={{ marginTop: 16 }}>
+      <View style={{ paddingHorizontal: gutter, paddingBottom: 4 }}>
+        <Strong size={16} accessibilityRole="header">Stints</Strong>
+        {manager && !ended ? <Muted size={14}>Tap one to change its driver or tyres</Muted> : null}
+      </View>
+      <StintList b={b} race={race} clashes={clashes} current={cur} ended={ended} me={userId} answers={answers} currentNote={laps ?? (cur ? `In the car for ${duration(Math.max(0, now - cur.start))}` : '')}
+        onOpen={manager ? (r) => show({ kind: 'stint', index: r.index }) : undefined} onStop={race.over ? undefined : putRight} />
+    </View>
+  ) : null;
 
   return (
     <View>
-      {stale ? <Pad top={2} bottom={6}><Medium size={15} color={colors.amber}>No connection. This plan may be out of date.</Medium></Pad> : null}
-      <View>
-        {race.rows.map((r) => (
-          <StintRow key={r.stint.id} r={r} race={race} who={name(r.stint.driver_id)} clash={ended ? undefined : clashes.get(r.index)} driving={r === cur} answer={r === next ? answers?.find((a) => a.stint_id === r.stint.id) : undefined}
-            note={r === cur ? carNote ?? `In the car for ${duration(Math.max(0, now - r.start))}` : undefined}
-            onPress={manager && !ended && isOpen(race, r) ? () => setOpen({ kind: 'driver', index: r.index }) : undefined} />
-        ))}
-      </View>
-
-      <Free b={b} race={race} now={now} me={userId} />
-      <Pad top={14}>
-        {ended ? null : !clashes.size ? <AllGood />
-          : manager ? <Button label="Sort out the clashes" style={{ minHeight: 50 }} onPress={() => setOpen({ kind: 'fix', fix: fixClashes(b, race) })} />
-            : <Medium color={colors.amber}>{clashes.size === 1 ? 'One clash' : `${clashes.size} clashes`} in the plan. A manager can sort {clashes.size === 1 ? 'it' : 'them'} out.</Medium>}
-        {cur ? <Button kind="outline" label={endLabel} style={{ marginTop: 10 }} onPress={() => setOpen({ kind: 'end', current: cur, next: next?.stint ?? null })} /> : null}
-        {soon ? <Button kind="outline" label="Start the race clock" style={{ marginTop: 10 }} onPress={() => setOpen({ kind: 'start' })} /> : null}
-        {me && !ended ? <Button kind="outline" label="Set my hours" style={{ marginTop: 10 }} onPress={() => setOpen({ kind: 'hours' })} /> : null}
-        {!me && !ended ? <Muted size={14} style={{ marginTop: 12 }}>You are not in this line-up. A manager adds drivers at {SITE}.</Muted> : null}
-      </Pad>
-
-      {open?.kind === 'driver' ? <DriverSheet b={b} race={race} index={open.index} me={userId} act={act} onClose={close} /> : null}
+      {wide ? <Columns left={<>{top}{foot}</>} right={stints} /> : <>{top}{stints}{foot}</>}
+      {open?.kind === 'stint' ? <StintSheet b={b} race={race} index={open.index} me={userId} act={act} onClose={close} /> : null}
       {open?.kind === 'fix' ? <FixSheet b={b} race={race} fix={open.fix} me={userId} act={act} onClose={close} /> : null}
-      {open?.kind === 'hours' && me ? <HoursSheet b={b} driver={me.id} onClose={close} /> : null}
+      {open?.kind === 'fill' ? <FillSheet b={b} act={act} onClose={close} /> : null}
+      {open?.kind === 'handover' && upNext ? <HandoverSheet race={race} first={upNext} ticks={ticks} setTicks={setTicks} onClose={close} relief={relief ? `${name(relief.stint.driver_id)} at about ${at(relief.start)}` : 'Nobody, you take it to the flag'} /> : null}
       {open?.kind === 'end' ? (
         <Sheet open title={`End ${name(open.current.stint.driver_id) === 'You' ? 'your' : open.current.stint.driver_id ? `${name(open.current.stint.driver_id)}'s` : 'this'} stint?`} onClose={close}
           sub={open.next ? `Logs the stop at this moment and ${intoCar(open.next)}, for the whole team.` : 'Logs the end of the last stint and finishes the race for the whole team.'}>
@@ -150,151 +205,45 @@ function Plan({ b, manager, stale }: { b: Bundle; manager: boolean; stale: boole
           <Button kind="outline" label="Not yet" style={{ marginTop: 10 }} onPress={close} />
         </Sheet>
       ) : null}
-      {open?.kind === 'ended' ? <EndedSheet b={b} current={open.current} next={open.next} act={act} onClose={close} /> : null}
+      {open?.kind === 'ended' ? <EndedSheet b={b} current={open.current} next={open.next} logged={open.logged} act={act} onClose={close} /> : null}
     </View>
   );
 }
-const AllGood = () => (
-  <View style={{ minHeight: 50, borderRadius: 6, backgroundColor: colors.panel, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
-    <Icon d="m5 12 5 5 9-10" size={18} color={colors.green} width={2.5} /><Strong size={17} color={colors.green}>Plan works for everyone</Strong>
-  </View>
-);
+const toAdd = (missing: number, race: Race) => Math.max(1, Math.ceil((missing * 60_000) / race.avgStintMs));
+const addLabel = (missing: number, race: Race) => { const n = toAdd(missing, race); return n === 1 ? 'Add a stint' : `Add ${n} stints`; };
 
-function StintRow({ r, race, who, clash, driving, note, answer, onPress }: { r: PlanRow; race: Race; who: string; clash?: Clash; driving: boolean; note?: string; answer?: NextAnswer; onPress?: () => void }) {
-  const { userId } = useAuth();
-  const done = r.stint.status === 'done';
-  const text = answer ? nextAnswerText(answer, userId) : clash ? clashText(clash, who) : driving ? note! : done ? doneNote(r) : stintNote(race, r);
-  const tone = answer ? (answer.answer === 'ready' ? colors.green : colors.amber) : clash ? colors.amber : driving ? colors.cyan : colors.muted;
-  const right = clash ? 'Clash' : driving ? 'Driving' : done ? 'Done' : onPress ? 'Change' : '';
-  return (
-    <Pressable accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} accessibilityLabel={`${at(r.start)}, ${who}, ${text}${right ? `, ${right}` : ''}`} onPress={() => { tap(); onPress?.(); }}
-      style={({ pressed }) => ({
-        minHeight: done ? 52 : driving ? 62 : 60, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: gutter, borderBottomWidth: 1,
-        borderColor: driving ? colors.cyan : colors.line, backgroundColor: driving ? colors.raised : clash ? colors.amberBg : 'transparent', opacity: pressed ? 0.7 : r.beyondFinish ? 0.5 : 1,
-      })}>
-      <Num size={18} color={done ? colors.text2 : colors.text} style={{ width: 62 }}>{at(r.start)}</Num>
-      <View style={{ flex: 1 }}>
-        <Strong size={19} numberOfLines={1} color={done ? colors.text2 : colors.text} style={{ lineHeight: 23 }}>{who}</Strong>
-        <Muted size={14} color={tone}>{text}</Muted>
-      </View>
-      <Medium size={14} color={tone}>{right}</Medium>
-    </Pressable>
+/** Who is in, who is next, and how the day is going. */
+function NowIn({ b, race, cur, next, now, me }: { b: Bundle; race: Race; cur: PlanRow; next: PlanRow | null; now: number; me: string | null }) {
+  const end = next?.start ?? Math.min(cur.end, race.flagAt), left = end - now, tyres = tyresOf(b, race);
+  const side = (label: string, who: string, sub: string, color: string) => (
+    <View accessible style={{ flex: 1, minWidth: 0 }}><Muted size={14}>{label}</Muted><Num size={30} numberOfLines={1} color={color}>{who}</Num><Muted color={colors.text2}>{sub}</Muted></View>
   );
-}
-
-const MAYBE = '#4a3a86';
-function Free({ b, race, now, me }: { b: Bundle; race: Race; now: number; me: string | null }) {
-  const n = hoursOf(b.event), done = race.started ? (now - race.start) / (race.flagAt - race.start) : 0;
-  const drivers = [...b.drivers].sort((x, y) => x.sort - y.sort), gaps = coverByHour(b).filter((c) => c.gap && c.at + 3_600_000 > now);
-  if (!drivers.length) return null;
   return (
     <Pad top={12}>
-      <Strong size={16} accessibilityRole="header" style={{ marginBottom: 8 }}>Who's free</Strong>
-      {drivers.map((d) => {
-        const v = Array.from({ length: n }, (_, h) => availabilityOf(b, d.id, h)), yes = v.filter((x) => x === 'Y').length, set = v.some(Boolean), who = nameOf(b, d.id, me);
-        return (
-          <View key={d.id} accessible accessibilityLabel={`${who}, ${set ? `free for ${yes} of ${n} hours` : 'has not said'}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 25 }}>
-            <Body numberOfLines={1} style={{ width: 62 }}>{who}</Body>
-            {set ? (
-              <View style={{ flex: 1, height: 9, backgroundColor: colors.raised, flexDirection: 'row' }}>
-                {v.map((x, h) => <View key={h} style={{ flex: 1, backgroundColor: x === 'Y' ? colors.violet : x === 'M' ? MAYBE : 'transparent' }} />)}
-                {done > 0 && done < 1 ? <View style={{ position: 'absolute', left: `${done * 100}%`, top: -4, width: 2, height: 17, backgroundColor: colors.text }} /> : null}
-              </View>
-            ) : <Muted size={14} style={{ flex: 1 }}>Has not said yet</Muted>}
-          </View>
-        );
-      })}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingLeft: 72, marginTop: 2 }}>
-        <Muted size={13}>{at(race.start)}</Muted>{b.availability.some((a) => a.value === 'M') ? <Muted size={13}>Darker is maybe</Muted> : null}<Muted size={13}>{at(race.flagAt)}</Muted>
+      <View style={{ flexDirection: 'row', gap: 16, paddingVertical: 14, paddingHorizontal: 16, borderRadius: radius.md, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line }}>
+        {side('In the car', nameOf(b, cur.stint.driver_id, me), left > 60_000 ? `until about ${at(end)}` : 'due in now', colors.cyan)}
+        <View style={{ width: 1, backgroundColor: colors.line }} />
+        {next ? side('Next', nameOf(b, next.stint.driver_id, me), left > 60_000 ? `in ${duration(left)}` : 'any moment', colors.text) : side('Next', 'The flag', `at ${when(race.flagAt, now)}`, colors.text)}
       </View>
-      {gaps.length && b.event.status !== 'finished' ? <Medium size={14} color={colors.amber} style={{ marginTop: 6 }}>Too few drivers free from {at(gaps[0]!.at)}{gaps.length > 1 ? `, and in ${gaps.length - 1} more ${gaps.length === 2 ? 'hour' : 'hours'}` : ''}</Medium> : null}
+      <Muted size={14} style={{ marginTop: 8 }}>{[lateText(lateBy(race)), tyres ? `${tyres.left} tyres left, ${tyres.needed} needed` : null].filter(Boolean).join('. ')}.</Muted>
     </Pad>
   );
 }
 
-type Act = ReturnType<typeof usePlanAction>;
-function DriverSheet({ b, race, index, me, act, onClose }: { b: Bundle; race: Race; index: number; me: string | null; act: Act; onClose: () => void }) {
-  const r = race.rows[index]!;
+/** Editing never tells anyone: these two do. */
+function Tell({ b, missing }: { b: Bundle; missing: number }) {
+  const tell = useTell(b), sent = b.event.sent_at ? new Date(b.event.sent_at) : null, busy = (k: 'send' | 'ask') => tell.isPending && tell.variables === k;
+  const said = tell.data && !tell.isPending ? tellText(tell.variables!, tell.data) : null;
+  if (!b.stints.length && !missing) return null;
   return (
-    <Sheet open title={`Who drives at ${at(r.start)}?`} sub={`${stintNote(race, r)}, about ${duration(Math.min(r.end, race.flagAt) - r.start)}`} onClose={onClose}>
-      {[...b.drivers].sort((x, y) => x.sort - y.sort).map((d) => {
-        const who = nameOf(b, d.id, me), c = clashIf(b, race, index, d.id), on = d.id === r.stint.driver_id, v = availabilityOf(b, d.id, hourAt(b, race, r.start));
-        const free = c ? clashText(c, who) : v === 'Y' ? 'Free' : v === 'M' ? 'Maybe free' : 'Has not said';
-        return (
-          <Pressable key={d.id} accessibilityRole="button" accessibilityState={{ selected: on, busy: act.isPending }} disabled={act.isPending} accessibilityLabel={`Pick ${who}, ${free}`}
-            onPress={() => { tap(); if (on) onClose(); else act.mutate({ kind: 'drivers', bundle: b, changes: [{ index, stintId: r.stint.id, from: r.stint.driver_id, to: d.id }] }, { onSuccess: onClose }); }}
-            style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderColor: colors.line, opacity: act.isPending ? 0.5 : 1 }}>
-            <View style={{ flex: 1 }}><Strong color={on ? colors.cyan : colors.text}>{who}</Strong><Muted size={14} color={c ? colors.amber : colors.muted}>{free}</Muted></View>
-            {on ? <Icon d="m5 12 5 5 9-10" color={colors.cyan} width={2.5} /> : null}
-          </Pressable>
-        );
-      })}
-      <Bad text={act.error ? errorText(act.error) : null} />
-      <Muted size={14} style={{ marginTop: 12 }}>Saved for the whole team straight away.</Muted>
-    </Sheet>
-  );
-}
-
-function FixSheet({ b, race, fix, me, act, onClose }: { b: Bundle; race: Race; fix: Fix; me: string | null; act: Act; onClose: () => void }) {
-  const some = fix.changes.length > 0;
-  return (
-    <Sheet open title={!some ? 'No swap clears this' : fix.left ? 'This clears some of it' : 'This clears the clashes'} onClose={onClose}
-      sub={some ? 'Nothing is saved until you say so.' : 'Nobody in the line-up is free for those stints. Ask for more hours, or add a driver at the planner.'}>
-      {fix.changes.map((c) => (
-        <View key={c.stintId} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderColor: colors.line }}>
-          <Num size={18} style={{ width: 62 }}>{at(race.rows[c.index]!.start)}</Num>
-          <Muted size={17} style={{ flexShrink: 1 }} numberOfLines={1}>{nameOf(b, c.from, me)}</Muted>
-          <Icon d={icons.chevron} size={16} color={colors.muted} />
-          <Strong style={{ flex: 1 }} numberOfLines={1}>{nameOf(b, c.to, me)}</Strong>
-        </View>
-      ))}
-      {fix.left && some ? <Medium size={15} color={colors.amber} style={{ marginTop: 12 }}>{fix.left === 1 ? 'One clash is' : `${fix.left} clashes are`} left that no swap clears.</Medium> : null}
-      <Bad text={act.error ? errorText(act.error) : null} />
-      {some ? <Button label="Save to the plan" busy={act.isPending} style={{ marginTop: 16 }} onPress={() => act.mutate({ kind: 'drivers', bundle: b, changes: fix.changes }, { onSuccess: onClose })} /> : null}
-      <Button kind="outline" label={some ? 'Leave it as it is' : 'Close'} style={{ marginTop: 10 }} onPress={onClose} />
-    </Sheet>
-  );
-}
-
-const HOUR_WORD = { Y: 'Yes', M: 'Maybe', N: 'No' } as const;
-function HoursSheet({ b, driver, onClose }: { b: Bundle; driver: string; onClose: () => void }) {
-  const set = useSetHour(b);
-  const hours = coverByHour(b);
-  const put = (hour: number, value: Avail) => { if (availabilityOf(b, driver, hour) !== value) set.mutate({ driver, hour, value }); };
-  return (
-    <Sheet open title="When can you drive?" sub="Tap an hour to go from yes to maybe to no. It saves as you tap." onClose={onClose}>
-      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-        <Button kind="outline" label="Yes to all" style={{ flex: 1 }} onPress={() => hours.forEach((h) => put(h.hour, 'Y'))} />
-        <Button kind="outline" label="No to all" style={{ flex: 1 }} onPress={() => hours.forEach((h) => put(h.hour, 'N'))} />
+    <View style={{ marginTop: 12 }}>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {b.stints.length ? <Button kind="outline" label="Send plan to team" busy={busy('send')} disabled={tell.isPending} style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => tell.mutate('send')} /> : null}
+        {missing ? <Button kind="outline" label="Ask for hours" busy={busy('ask')} disabled={tell.isPending} style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => tell.mutate('ask')} /> : null}
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {hours.map((h) => {
-          const v = availabilityOf(b, driver, h.hour), dull = v === 'N' || !v;
-          return (
-            <Pressable key={h.hour} accessibilityRole="button" accessibilityLabel={`${at(h.at)}, ${v ? HOUR_WORD[v] : 'not set'}`} onPress={() => { tap(); put(h.hour, nextAvail(v)); }}
-              style={{ width: '30%', flexGrow: 1, minHeight: 60, borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: dull ? colors.lineStrong : 'transparent', backgroundColor: v === 'Y' ? colors.violet : v === 'M' ? MAYBE : v === 'N' ? colors.bg : 'transparent' }}>
-              <Num size={18} color={dull ? colors.muted : '#fff'}>{at(h.at)}</Num>
-              <Medium size={14} color={dull ? colors.muted : '#fff'}>{v ? HOUR_WORD[v] : 'Not set'}</Medium>
-            </Pressable>
-          );
-        })}
-      </View>
-      <Bad text={set.error ? errorText(set.error) : null} />
-      <Button label="Done" style={{ marginTop: 16 }} onPress={onClose} />
-    </Sheet>
-  );
-}
-
-const TYRES: [TyreChange, string][] = [['none', 'No change'], ['new4', 'All four'], ['fronts', 'Fronts'], ['rears', 'Rears'], ['left', 'Left side'], ['right', 'Right side']];
-function EndedSheet({ b, current, next, act, onClose }: { b: Bundle; current: PlanRow; next: Stint | null; act: Act; onClose: () => void }) {
-  const planned: TyreChange = current.pitCall === 'fuel_tyres' ? 'new4' : 'none';
-  const [t, setT] = useState<TyreChange>(planned);
-  return (
-    <Sheet open title="Stint logged" sub="Which tyres went on at this stop?" onClose={onClose}>
-      <Wrap>{TYRES.map(([k, label]) => <Chip key={k} wide label={k === planned ? `${label}, planned` : label} on={t === k} onPress={() => setT(k)} />)}</Wrap>
-      <Bad text={act.error ? errorText(act.error) : null} />
-      <Button label="Save tyres" busy={act.isPending} style={{ marginTop: 16 }} onPress={() => act.mutate({ kind: 'tyres', stint: current.stint, change: t }, { onSuccess: onClose })} />
-      <Button kind="outline" label="Undo, the stint is still running" disabled={act.isPending} style={{ marginTop: 10 }} onPress={() => act.mutate({ kind: 'undo_end', bundle: b, current: current.stint, next }, { onSuccess: onClose })} />
-    </Sheet>
+      {said ? <Medium size={15} accessibilityLiveRegion="polite" color={said.good ? colors.green : colors.amber} style={{ marginTop: 8 }}>{said.text}</Medium>
+        : tell.error ? <Bad text={errorText(tell.error)} />
+          : <Muted size={14} style={{ marginTop: 8 }}>{sent ? `Last sent ${dayLabel(sent).replace(/^To/, 'to')} at ${at(sent.getTime())}` : b.stints.length ? 'Each driver is only told about their own stints.' : `${missing} ${missing === 1 ? 'driver has' : 'drivers have'} not filled in their hours.`}</Muted>}
+    </View>
   );
 }

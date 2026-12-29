@@ -2,6 +2,7 @@
  * The stint plan's arithmetic. The race projection is a port of the planner web
  * app's src/calc.ts (computeRace, availability, cover), so the phone and the web
  * app show the same times. Clash finding and fixing are the phone's own.
+ * The desktop's electron/control-panel/planner-calc.js is held to the same answers by a test.
  * All times are UTC ms; `now` is passed in.
  */
 export type Avail = 'Y' | 'M' | 'N';
@@ -10,13 +11,18 @@ export type PlanEvent = {
   id: string; team_id: string; name: string; car_number: string | null; start_at_utc: string; actual_start_at_utc: string | null;
   length_min: number; planned_stint_min: number; min_drivers_per_hour: number; max_continuous_min: number;
   strategy?: string | null; status: 'draft' | 'live' | 'finished';
+  track_id?: string | null; class?: string | null; tyre_allocation?: number; tyres_left_override?: number | null;
+  basis?: Basis | null; notes?: string | null; sent_at?: string | null;
 };
+export type Strategy = 'singles' | 'doubles' | 'triples' | 'triples_doubles_ends';
+/** What the stint length was worked out from. `tank` and `perLap` share a unit: litres, or % of energy. */
+export type Basis = { tank: number | null; perLap: number | null; lapSec: number | null; pitSec: number | null; tyreSec: number | null };
 export type PlanDriver = { id: string; user_id: string | null; display_name: string; sort: number };
 export type Availability = { event_id: string; driver_id: string; hour_index: number; value: Avail };
 export type Stint = {
   id: string; event_id: string; seq: number; driver_id: string | null; planned_min: number; planned_tyre_set: number | null;
   actual_start_at: string | null; actual_end_at: string | null; laps: number | null; tyre_change: TyreChange | null;
-  status: 'planned' | 'on_track' | 'done'; source?: string;
+  status: 'planned' | 'on_track' | 'done'; source?: string; extra_tyres?: number;
 };
 export type Bundle = { event: PlanEvent; drivers: PlanDriver[]; availability: Availability[]; stints: Stint[] };
 
@@ -72,13 +78,14 @@ export function computeRace(b: Bundle, now: number): Race {
 export const availabilityOf = (b: Bundle, driver: string | null, hour: number): Avail | null =>
   b.availability.find((a) => a.driver_id === driver && a.hour_index === hour)?.value ?? null;
 
-export type Cover = { hour: number; at: number; yes: number; maybe: number; gap: boolean };
+export type Cover = { hour: number; at: number; yes: number; maybe: number; gap: boolean; level: 'ok' | 'thin' | 'gap' };
 export function coverByHour(b: Bundle): Cover[] {
   const at = ms(b.event.start_at_utc) ?? 0;
   return Array.from({ length: hoursOf(b.event) }, (_, hour) => {
     const v = b.drivers.map((d) => availabilityOf(b, d.id, hour));
     const yes = v.filter((x) => x === 'Y').length, maybe = v.filter((x) => x === 'M').length;
-    return { hour, at: at + hour * HOUR, yes, maybe, gap: yes + maybe < b.event.min_drivers_per_hour };
+    const need = b.event.min_drivers_per_hour, gap = yes + maybe < need;
+    return { hour, at: at + hour * HOUR, yes, maybe, gap, level: yes >= need ? 'ok' : gap ? 'gap' : 'thin' };
   });
 }
 
@@ -198,3 +205,105 @@ export function pickEvent<E extends Pick<PlanEvent, 'start_at_utc' | 'actual_sta
   return ahead ?? [...events].sort((a, b) => from(b) - from(a))[0] ?? null;
 }
 export const nextAvail = (v: Avail | null): Avail => (v === 'Y' ? 'M' : v === 'M' ? 'N' : 'Y');
+
+/* ---- Making a plan ---- */
+/** Full laps on a tank, and the minutes from one stop to the next including the stop. Null until the numbers are there. */
+export function stintLength(b: Basis): { laps: number; min: number } | null {
+  if (!b.tank || !b.perLap || !b.lapSec) return null;
+  const laps = Math.floor(b.tank / b.perLap + 1e-9);
+  const min = Math.round((laps * b.lapSec + (b.pitSec ?? 0) + (b.tyreSec ?? 0)) / 60);
+  return laps >= 1 && min >= 5 && min <= 600 ? { laps, min } : null;
+}
+/** Stints on each set of tyres. */
+export function strategyBlocks(strategy: Strategy, n: number): number[] {
+  if (n <= 0) return [];
+  if (strategy !== 'triples_doubles_ends') {
+    const size = strategy === 'singles' ? 1 : strategy === 'doubles' ? 2 : 3;
+    const blocks = Array.from({ length: Math.ceil(n / size) }, (_, i) => Math.min(size, n - i * size));
+    // Two doubles rather than a triple and a lonely single.
+    if (size === 3 && blocks.length > 1 && blocks.at(-1) === 1) blocks.splice(-2, 2, 2, 2);
+    return blocks;
+  }
+  if (n <= 4) return n <= 2 ? [n] : [2, n - 2];
+  const middle: number[] = Array<number>(Math.floor((n - 4) / 3)).fill(3), rest = (n - 4) % 3;
+  if (rest === 2) middle.push(2);
+  if (rest === 1) { if (middle.length) middle.splice(-1, 1, 2, 2); else middle.push(1); }
+  return [2, ...middle, 2];
+}
+/** The longest run on one set that one driver may do. */
+export const usualStrategy = (e: Pick<PlanEvent, 'planned_stint_min' | 'max_continuous_min'>): Strategy =>
+  (e.planned_stint_min * 2 <= e.max_continuous_min ? 'doubles' : 'singles');
+
+export type DraftStint = Pick<Stint, 'seq' | 'driver_id' | 'planned_min' | 'planned_tyre_set'>;
+/** A first plan, ported from the web app: one driver per set of tyres, in turn, whoever is free for those hours first and least driven next. */
+export function generateDraft(b: Bundle, strategy: Strategy): DraftStint[] {
+  const { length_min, planned_stint_min } = b.event;
+  const drivers = [...b.drivers].sort((x, y) => x.sort - y.sort), driven = new Map<string, number>(), out: DraftStint[] = [];
+  let pointer = 0, elapsed = 0;
+  strategyBlocks(strategy, Math.max(1, Math.ceil(length_min / planned_stint_min))).forEach((size, set) => {
+    const min = size * planned_stint_min, hours = new Set<number>();
+    for (let t = elapsed; t < elapsed + min; t += 15) hours.add(Math.min(hoursOf(b.event) - 1, Math.floor(t / 60)));
+    let pick: PlanDriver | null = null, best = -Infinity;
+    for (let k = 0; k < drivers.length; k++) {
+      const d = drivers[(pointer + k) % drivers.length]!;
+      if (drivers.length > 1 && d.id === out.at(-1)?.driver_id) continue;
+      let free = 0;
+      for (const h of hours) { const v = availabilityOf(b, d.id, h); free += v === 'Y' ? 2 : v === 'M' ? 1 : v === 'N' ? -10 : 0; }
+      const score = free * 1000 - (driven.get(d.id) ?? 0);
+      if (score > best) { best = score; pick = d; }
+    }
+    if (pick) { pointer = (drivers.indexOf(pick) + 1) % drivers.length; driven.set(pick.id, (driven.get(pick.id) ?? 0) + min); }
+    for (let k = 0; k < size; k++) out.push({ seq: out.length + 1, driver_id: pick?.id ?? null, planned_min: planned_stint_min, planned_tyre_set: set + 1 });
+    elapsed += min;
+  });
+  return out;
+}
+
+type StintPlan = DraftStint & { id: string };
+const planOf = ({ id, seq, driver_id, planned_min, planned_tyre_set }: Stint): StintPlan => ({ id, seq, driver_id, planned_min, planned_tyre_set });
+/** A race that got longer, shorter, or changed its stint length before the start: the drivers already picked stay, new stints are nobody's. */
+export function resizePlan(b: Bundle): DraftStint[] {
+  const s = bySeq(b.stints).map(planOf), min = b.event.planned_stint_min;
+  return Array.from({ length: Math.max(1, Math.ceil(b.event.length_min / min)) }, (_, i) => (s[i]
+    ? { ...s[i], seq: i + 1, planned_min: min }
+    : { seq: i + 1, driver_id: null, planned_min: min, planned_tyre_set: (s.at(-1)?.planned_tyre_set ?? 0) + i - s.length + 1 }));
+}
+/** New tyres before a stint, or the ones already on. Later stints keep their own choice, so their set numbers move along. */
+export function setTyres(b: Bundle, index: number, fresh: boolean): StintPlan[] {
+  const s = bySeq(b.stints).map(planOf), was = s.map((x) => x.planned_tyre_set);
+  for (let i = index; i < s.length; i++) {
+    const before = s[i - 1]?.planned_tyre_set ?? (i ? 1 : 0), change = i === index ? fresh : was[i] !== was[i - 1];
+    s[i]!.planned_tyre_set = i === 0 ? 1 : before + (change ? 1 : 0);
+  }
+  return s.filter((x, i) => x.planned_tyre_set !== was[i]);
+}
+
+/* ---- During the race ---- */
+export type Tyres = { left: number; needed: number; /** Row of the first planned stop there are no tyres for. */ shortAt: number | null };
+/** Tyres left against the stops still planned before the flag. Null when the race has no limit. */
+export function tyresOf(b: Bundle, race: Race): Tyres | null {
+  const all = b.event.tyre_allocation ?? 0;
+  if (!all) return null;
+  const done = race.rows.map((r) => r.stint).filter((s) => s.status === 'done');
+  const full = done.filter((s) => s.tyre_change === 'new4').length, half = done.filter((s) => s.tyre_change && s.tyre_change !== 'none' && s.tyre_change !== 'new4').length;
+  const extra = race.rows.reduce((n, r) => n + (r.stint.extra_tyres ?? 0), 0);
+  const left = b.event.tyres_left_override ?? all - 4 * (1 + full) - 2 * half - extra;
+  const stops = race.rows.filter((r) => r.stint.status !== 'done' && !r.beyondFinish && r.pitCall === 'fuel_tyres');
+  const short = stops[Math.floor(Math.max(0, left) / 4)];
+  return { left, needed: 4 * stops.length, shortAt: short ? short.index + 1 : null };
+}
+/** Minutes behind the planned timetable at the last stop made; negative is ahead. */
+export function lateBy(race: Race): number {
+  let planned = 0, late = 0;
+  for (const r of race.rows) { planned += r.stint.planned_min; if (r.actualEnd !== null) late = Math.round((r.actualEnd - race.start) / MIN - planned); }
+  return late;
+}
+/** Minutes of the race after the last planned stint. */
+export function uncovered(race: Race): number {
+  const end = race.rows.at(-1)?.end;
+  return end === undefined || end >= race.flagAt - FLAG_GRACE ? 0 : Math.round((race.flagAt - end) / MIN);
+}
+/** Each time a driver gets in from now on. Back to back stints are one run. */
+export function runsOf(race: Race, driver: string): PlanRow[] {
+  return race.rows.filter((r) => r.stint.driver_id === driver && r.stint.status === 'planned' && !r.beyondFinish && race.rows[r.index - 1]?.stint.driver_id !== driver);
+}
