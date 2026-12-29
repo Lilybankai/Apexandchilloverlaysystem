@@ -25,8 +25,9 @@
  *   fastRepair  FAST REPAIR     + yes, − no; + with none left is refused unsent
  *   tyres       TYRES           + / − steps through {@link TYRE_CYCLE}:
  *                               None, All four, Fronts, Rears, Lefts, Rights
- *   pressure    PRESSURE        + / − all four by about 1 psi (7 kPa) each,
- *                               every corner keeping its own offset
+ *   pressure    PRESSURE        + / − the tyres TYRES has ticked by about
+ *                               1 psi (7 kPa) each, every corner keeping its
+ *                               own offset; all four when none are ticked
  *   compound    COMPOUND        + / − next / previous compound (cars with 2+)
  *   tearoff     TEAR-OFF        + yes, − no
  *
@@ -42,9 +43,9 @@
  * ticked tyres match none of them (only LF, say, ticked in the sim's own box).
  * The cycle does not wrap: − at None and + at Rights do nothing, so a run of −
  * always ends on None. From CUSTOM, + goes to All four and − to None (CUSTOM
- * sits between the two). Note that iRacing takes a pressure WITH a tyre
- * change: a PRESSURE press ticks all four tyres, as the per-corner pressure
- * rows always did for their own corner.
+ * sits between the two). iRacing takes a pressure WITH a tyre change, so
+ * PRESSURE moves only the tyres already ticked (Fronts moves LF and RF and
+ * stays Fronts); with none ticked it moves all four, which ticks all four.
  *
  * On / off rows take + for on and − for off rather than toggling on either:
  * a second press of the same button is then harmless, which matters for a
@@ -212,13 +213,27 @@ export function setIrPitPanelMode(mode: unknown): void {
 const isOn = (s: PitServiceState, id: string): boolean => s.items.some((i) => i.id === id && i.state === 'requested');
 const pos = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
+/** The tyres ticked for a change (requested, or already done mid-stop). */
+function tickedCorners(s: PitServiceState): Corner[] {
+  return CORNERS.filter((c) => s.items.some((i) => i.id === c && (i.state === 'requested' || i.state === 'done')));
+}
+
+/**
+ * The corners a PRESSURE press moves: the ticked tyres, or all four when none
+ * are (iRacing takes a pressure with a change, so that ticks all four).
+ */
+export function irPitPressureCorners(s: PitServiceState): Corner[] {
+  const on = tickedCorners(s);
+  return on.length ? on : CORNERS.slice();
+}
+
 /**
  * Which of {@link TYRE_CYCLE} the ticked tyres are, or -1 for a mix that is
  * none of them (CUSTOM). Ticked = requested; during a stop a changed tyre
  * also counts (`done`), so the word does not flicker as the crew works.
  */
 export function irPitTyreChoice(s: PitServiceState): number {
-  const on = CORNERS.filter((c) => s.items.some((i) => i.id === c && (i.state === 'requested' || i.state === 'done')));
+  const on = tickedCorners(s);
   return TYRE_CYCLE.findIndex((t) => t.corners.length === on.length && t.corners.every((c) => on.includes(c)));
 }
 
@@ -454,7 +469,10 @@ function stepRow(row: string, dir: number, s: PitServiceState, frame: TelemetryF
     if (!burstLive(p, now, settled)) {
       if (p && p.timer) clearTimeout(p.timer);
       pending.delete(row);
-      pressureBase = CORNERS.map((_c, i) => (pos(cur[i]) ? (cur[i] as number) : -1));
+      // Only the tyres TYRES has ticked (all four when none are), fixed for
+      // the burst so the sim ticking tyres mid-burst cannot widen it.
+      const move = irPitPressureCorners(s);
+      pressureBase = CORNERS.map((c, i) => (move.includes(c) && pos(cur[i]) ? (cur[i] as number) : -1));
     }
     const pub = pressureBase.filter((b) => pos(b));
     if (!pub.length) return { ok: false, error: 'tyre pressures are not published', row };

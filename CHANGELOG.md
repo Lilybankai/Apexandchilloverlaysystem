@@ -13,7 +13,8 @@
   in the same order as iRacing's own pit box: fuel, add to finish, fast
   repair, then tyres, pressure and compound, then tear-off. Tyres are one row
   now: + and − step through none, all four, fronts, rears, lefts and rights.
-  Pressure is one row that moves all four tyres together. **Clear all** is
+  Pressure is one row that moves the tyres you picked to change, or all four
+  if you picked none. **Clear all** is
   gone from the list, because it was too easy to hit by accident. To get a
   row for each tyre and Clear all back, turn on **Every tyre on its own row**
   on the iRacing Pit card.

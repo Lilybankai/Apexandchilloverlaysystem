@@ -105,6 +105,17 @@
     return -1;
   }
 
+  /** The four cold pressures as last drawn, -1 where unknown. */
+  var lastKpa = [-1, -1, -1, -1];
+  /** The corners PRESSURE moves: the ticked tyres, or all four when none are (server/irPitCursor.ts). */
+  var pressureCorners = ["lf", "rf", "lr", "rr"];
+  function postPressures(delta, refs) {
+    var kpaList = CORNERS.map(function (c, i) {
+      return pressureCorners.indexOf(c.id) !== -1 && lastKpa[i] > 0 ? lastKpa[i] + delta : -1;
+    });
+    post({ kind: "pressuresSet", kpa: kpaList }, refs);
+  }
+
   /** The set one step on from `at` (-1 = CUSTOM, between NONE and ALL FOUR); no wrap. */
   function tyreStep(at, dir) {
     var next = at < 0 ? (dir > 0 ? 1 : 0) : Math.min(TYRE_CYCLE.length - 1, Math.max(0, at + dir));
@@ -415,14 +426,15 @@
         }),
       ];
     });
-    // All four cold pressures together, each keeping its own split.
+    // The cold pressures of the tyres TYRES has ticked (all four when none
+    // are), each keeping its own split.
     makeRow(tyreGroup, "pressure", "PRESSURE", "pressure", function (refs) {
       return [
         button("−", "", function () {
-          post({ kind: "pressure", corner: "all", deltaKpa: -PRESSURE_STEP_KPA }, refs);
+          postPressures(-PRESSURE_STEP_KPA, refs);
         }),
         button("+", "", function () {
-          post({ kind: "pressure", corner: "all", deltaKpa: PRESSURE_STEP_KPA }, refs);
+          postPressures(PRESSURE_STEP_KPA, refs);
         }),
       ];
     });
@@ -800,13 +812,14 @@
     });
 
     var on = 0;
-    var pressures = [];
+    var ticked = [];
     CORNERS.forEach(function (c, i) {
       var it = item(s, c.id);
       var state = it ? it.state : "off";
       if (state !== "off") on++;
+      if (state === "requested" || state === "done") ticked.push(c.id);
       var pk = kpa(s.pressuresKpa && s.pressuresKpa[i]);
-      if (pk > 0) pressures.push(pk);
+      lastKpa[i] = pk;
       var press = pk > 0 ? Math.round(pk) + " kPa · " + (pk * PSI_PER_KPA).toFixed(1) : "—";
       var word = state === "done" ? "✓ DONE" : state === "requested" ? (inStop ? "ON IT" : "CHANGE") : "KEEP";
       critText(rows[c.id].value, c.id, word + "  " + press);
@@ -816,8 +829,15 @@
     tyreChoice = tyreChoiceOf(s);
     critText(rows.tyres.value, "tyres", tyreChoice >= 0 ? TYRE_CYCLE[tyreChoice].label : "CUSTOM");
     rows.tyres.root.setAttribute("data-on", on > 0 ? "true" : "false");
-    // One figure when all four match, else the spread, in the sim's unit:
-    // "23.9 psi" / "21.0–22.0 psi" on English units, "165 kPa" / "160–165 kPa".
+    // The tyres PRESSURE will move, then their figure (one when they match,
+    // else the spread) in the sim's unit: "FRONTS 21.0–22.0 psi", "ALL FOUR
+    // 165 kPa"; a CUSTOM pick names its corners ("LF RR 23.9 psi").
+    pressureCorners = ticked.length ? ticked : ["lf", "rf", "lr", "rr"];
+    var pressures = [];
+    CORNERS.forEach(function (c, i) {
+      if (pressureCorners.indexOf(c.id) !== -1 && lastKpa[i] > 0) pressures.push(lastKpa[i]);
+    });
+    var who = !ticked.length ? "ALL FOUR" : tyreChoice >= 0 ? TYRE_CYCLE[tyreChoice].label : ticked.join(" ").toUpperCase();
     var pressText = "—";
     if (pressures.length) {
       var lo = Math.min.apply(null, pressures);
@@ -825,7 +845,7 @@
       var unit = function (v) {
         return s.imperial ? (v * PSI_PER_KPA).toFixed(1) : String(Math.round(v));
       };
-      pressText = (unit(lo) === unit(hi) ? unit(lo) : unit(lo) + "–" + unit(hi)) + (s.imperial ? " psi" : " kPa");
+      pressText = who + " " + (unit(lo) === unit(hi) ? unit(lo) : unit(lo) + "–" + unit(hi)) + (s.imperial ? " psi" : " kPa");
     }
     critText(rows.pressure.value, "pressure", pressText);
     var choice = s.compounds && typeof s.compoundIdx === "number" ? s.compounds[s.compoundIdx] : "";
