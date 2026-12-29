@@ -29,6 +29,9 @@
   sections that show a summary when closed, and keeps the voices and what you
   can ask beside them. Settings gets a search box, a side menu, a Partner &
   referral section of its own, and Delete account at the bottom of Account.
+- **No class squares in the standings.** The small class-colour square before
+  each driver's name is gone in every sim. The class heading above each group
+  already names and colours the class, and the names get the room.
 - **A calmer look across the app.** Card titles, labels and buttons are now in
   ordinary sentence case, like the Overlays page, with the bright gradient kept
   for the one main button on a page. Every tab lines up at the same width.

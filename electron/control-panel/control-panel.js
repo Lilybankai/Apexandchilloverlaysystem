@@ -1214,7 +1214,6 @@
     });
     const marksHead = viewChipsRow('DRIVER', 'standings-mark', [
       { key: 'num', text: '#', title: 'The car number before the name' },
-      { key: 'classdot', text: 'CLASS', title: 'The class-colour square (the class heading above each group stays)' },
       { key: 'brand', text: 'BRAND', title: 'The manufacturer badge' },
       { key: 'ratings', text: 'RATINGS', title: 'The Driver Rating plaque and the safety badge. Le Mans Ultimate only', sims: 'lmu' },
     ], v, (key, val) => void send({ [key]: val }));

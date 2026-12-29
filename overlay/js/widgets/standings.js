@@ -45,7 +45,7 @@
  *     panel draws the GLOBAL board for the layout + class instead of the
  *     tower — see renderBoard.
  * Every element of a row can be switched off (ELEMENT_KEYS, plus `avg`, `pen`
- * and the rating toggles above): POS, ±, the car number, the class square, the
+ * and the rating toggles above): POS, ±, the car number, the
  * brand badge, the rating marks, GAP, LAST, BEST, VE and the pit flag. An off
  * column collapses and its width goes to the driver names.
  * GAP counts either the cumulative gap to the class leader (the default) or the
@@ -261,9 +261,7 @@
     // column that pushed a row's contents out of line with every row above and
     // below it. A tower is read by running the eye straight down it, so a single
     // row that steps sideways costs more than the word was buying.
-    var classDot = document.createElement("span");
-    classDot.className = "standings__class";
-    // Manufacturer badge, between the class dot and the name — the game's own
+    // Manufacturer badge, just before the name — the game's own
     // brand artwork, proxied by our server (see renderRow). Hidden until a
     // manufacturer is known, and re-hidden if its file fails to load, so a sim
     // with no badge set (rF2, demo) renders exactly the tower it always did.
@@ -303,7 +301,7 @@
     drRank.onerror = function () {
       drRank.hidden = true;
     };
-    // iRacing licence chip ("B 1.41"), straight after the class dot. It stands
+    // iRacing licence chip ("B 1.41"), first mark before the name. It stands
     // in for the DR plaque — the same kind of fact, how the sim grades this
     // driver, and an iRacing row never carries the plaque — but it is placed
     // BEFORE the badge run rather than inside it: the rank/badge spacing is
@@ -329,7 +327,6 @@
     penChip.className = "standings__pen";
     penChip.hidden = true;
     driverTd.appendChild(penChip);
-    driverTd.appendChild(classDot);
     driverTd.appendChild(licChip);
     driverTd.appendChild(badge);
     driverTd.appendChild(drRank);
@@ -461,7 +458,6 @@
       posTd: posTd,
       deltaTd: deltaTd,
       driverTd: driverTd,
-      classDot: classDot,
       badge: badge,
       srBadge: srBadge,
       drRank: drRank,
@@ -565,7 +561,6 @@
     place: "on",
     gained: "on",
     num: "on",
-    classdot: "on",
     brand: "on",
     ratings: "on",
     gapcol: "on",
@@ -582,8 +577,8 @@
    * Every part of a row the operator can switch off, each on by default.
    *
    *   place     POS column            gained   ± column
-   *   num       "#7" before the name  classdot the class-colour square
-   *   brand     manufacturer badge    ratings  DR plaque + safety badge (LMU)
+   *   num       "#7" before the name  brand    manufacturer badge
+   *   ratings   DR plaque + safety badge (LMU)
    *   gapcol    GAP / INT column      last     LAST column
    *   best      BEST column           ve       VE column (LMU)
    *   pit       pit-flag column
@@ -601,7 +596,7 @@
    * mean the header's count and the gap's reading.
    */
   var ELEMENT_KEYS = [
-    "place", "gained", "num", "classdot", "brand", "ratings",
+    "place", "gained", "num", "brand", "ratings",
     "gapcol", "last", "best", "ve", "pit",
   ];
 
@@ -2273,18 +2268,8 @@
       row.deltaTd.setAttribute("data-state", dState);
     }
 
-    var dotColor = classColor(e.carClass);
-    if (row.cache.dot !== dotColor) {
-      row.cache.dot = dotColor;
-      row.classDot.style.background = dotColor;
-    }
-    // The class square can be switched off (the subheader above the group
-    // still names the class); see ELEMENT_KEYS.
-    var dotOn = shown("classdot");
-    if (row.cache.dotOn !== dotOn) {
-      row.cache.dotOn = dotOn;
-      row.classDot.hidden = !dotOn;
-    }
+    // No class square in the driver cell (removed 2026-12-29, owner): the
+    // subheader above each group already names and colours the class.
 
     // Manufacturer badge. `hidden` is cleared on every src change — a previous
     // name's load error may have hidden the element, and the error handler only
