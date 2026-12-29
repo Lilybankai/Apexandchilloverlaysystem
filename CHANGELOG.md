@@ -5,6 +5,14 @@
      app until it is renamed.
 -->
 
+## Unreleased
+
+### Added
+
+- **Pimax on the Dashboard.** A banner for our VR partner's Dream Air headset
+  now sits at the top of the Dashboard, with the code **CHILL** for 2% off and
+  a shop link. **Hide** puts it away for 30 days.
+
 ## 1.3.34 — 2026-12-28
 
 Sector colours on the Delta bar, each sim keeping its own overlay layout, one

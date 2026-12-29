@@ -55,17 +55,36 @@ console.log('\nthe logo');
   check('LOGO points into overlay/', rel.startsWith('overlay/'), pmx.LOGO);
   const file = path.join(ROOT, rel);
   check('logo on disk', fs.existsSync(file), rel);
-  // Only the logo ships — Carl's referral stream graphics stay off other
-  // drivers' machines (Carl, 2026-12-28).
+  // Only the logo and the Dashboard banner's headset art ship. Carl's
+  // referral stream graphics (the QR one above all) stay off other drivers'
+  // machines (Carl, 2026-12-28).
+  const hero = path.join(ROOT, pmx.HERO.replace(/^\.\.\/\.\.\//, ''));
+  check('banner art on disk, beside the logo', fs.existsSync(hero) && path.dirname(hero) === path.dirname(file), pmx.HERO);
+  check('banner art is small (under 200 KB)', fs.existsSync(hero) && fs.statSync(hero).size < 200 * 1024);
   const dir = path.dirname(file);
-  const extra = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f !== path.basename(file)) : [];
+  const extra = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f !== path.basename(file) && f !== path.basename(hero)) : [];
   check('nothing else in the partner folder', extra.length === 0, extra.join(','));
+}
+
+console.log('\nthe Dashboard banner');
+{
+  const mem = () => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; };
+  const s = mem();
+  const now = Date.UTC(2026, 11, 29);
+  check('shown by default', pmx.heroHidden(s, now) === false);
+  pmx.hideHero(s, now);
+  check('Hide puts it away', pmx.heroHidden(s, now + 86400000) === true);
+  check(`back after ${pmx.HIDE_DAYS} days`, pmx.heroHidden(s, now + pmx.HIDE_DAYS * 86400000 + 1) === false);
+  check('no storage: shown, no throw', pmx.heroHidden(null, now) === false);
+  check('broken storage: shown, no throw', pmx.heroHidden({ getItem() { throw new Error('x'); } }, now) === false);
 }
 
 console.log('\nthe panel slot');
 {
   const html = fs.readFileSync(path.join(ROOT, 'electron', 'control-panel', 'index.html'), 'utf8');
   check('VR tab slot', html.includes('id="vr-partner"'));
+  const dash = html.slice(html.indexOf('data-view="dashboard"'), html.indexOf('id="onboard-card"'));
+  check('Dashboard slot, above Get started', dash.includes('id="dash-partner"'));
   check('script included', html.includes('<script src="partner-pimax.js"></script>'));
   check('stylesheet included', html.includes('href="partner-pimax.css"'));
   check('no Sponsors pane', !html.includes('data-streamerspane="sponsors"'));

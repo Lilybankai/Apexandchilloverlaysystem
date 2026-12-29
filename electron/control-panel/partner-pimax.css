@@ -109,3 +109,77 @@
 /* VR tab: sits under the gallery grid, a little apart from it. */
 .pmx-vr { margin-top: 8px; }
 .pmx-vr:empty { display: none; }
+
+/* ------------------------------------------------- dashboard banner -- */
+/* The top of the Dashboard (#dash-partner): bigger than the VR card, the
+   headset art on the left, the code and Shop on the right. */
+
+.pmx-hero-slot { margin-bottom: 16px; }
+.pmx-hero-slot[hidden] { display: none; }
+.pmx-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "art text act"
+    "art disc disc";
+  align-items: center;
+  column-gap: 24px;
+  row-gap: 2px;
+  padding: 14px 52px 12px 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 140% at 0% 50%, rgba(48, 155, 225, 0.30) 0%, rgba(48, 155, 225, 0.08) 45%, rgba(48, 155, 225, 0) 70%),
+    linear-gradient(100deg, rgba(64, 110, 255, 0.10) 0%, rgba(64, 110, 255, 0) 60%),
+    var(--panel);
+  border: 1px solid rgba(48, 155, 225, 0.35);
+  border-radius: var(--radius);
+}
+.pmx-hero__art { grid-area: art; display: block; width: 100%; height: auto; max-height: 104px; object-fit: contain; object-position: left center; }
+.pmx-hero__text { grid-area: text; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pmx-hero__tag {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #6fc3f5;
+}
+.pmx-hero__title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+.pmx-hero__line { font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.pmx-hero__act { grid-area: act; display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 14px; row-gap: 3px; align-items: center; justify-items: center; }
+.pmx-hero__chip { grid-column: 1; grid-row: 1; }
+.pmx-hero__act .pmx__off { grid-column: 1; grid-row: 2; }
+.pmx-hero__shop { grid-column: 2; grid-row: 1 / span 2; white-space: nowrap; }
+.pmx-hero__disclose { grid-area: disc; margin: 0; font-size: 11px; color: var(--text-3); }
+.pmx-hero__hide {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-3);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.pmx-hero__hide:hover, .pmx-hero__hide:focus-visible { color: var(--text); background: var(--line); }
+
+@media (max-width: 980px) {
+  .pmx-hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "art" "text" "act" "disc";
+    row-gap: 10px;
+  }
+  .pmx-hero__art { max-width: 320px; }
+  .pmx-hero__act { justify-self: start; }
+}
