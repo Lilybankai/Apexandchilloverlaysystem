@@ -1,0 +1,142 @@
+/* suggestions-panel.css — the Suggestions tab.
+   ---------------------------------------------------------------------------
+   The form on the left, the driver's own messages and the team's replies on
+   the right. Scoped to .sg- and the view, on the tokens in control-panel.css. */
+
+.sg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .sg-grid { grid-template-columns: 1fr; }
+}
+
+.view[data-view='suggestions'] .sg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Sentence-case segmented chips. Scoped: .seg is shared. */
+.view[data-view='suggestions'] .sg-kind {
+  align-self: flex-start;
+  border-radius: 8px;
+  padding: 2px;
+  border-color: var(--line-2);
+}
+.view[data-view='suggestions'] .sg-kind button {
+  font: 600 12.5px/1 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  color: var(--text-2);
+}
+.view[data-view='suggestions'] .sg-kind button[data-active='true'] {
+  background: color-mix(in srgb, var(--cyan) 16%, transparent);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 55%, transparent);
+}
+
+.sg-field { margin: 0; }
+.view[data-view='suggestions'] #fb-message {
+  width: 100%;
+  max-width: none;
+  min-height: 140px;
+  resize: vertical;
+  font-family: var(--font-ui);
+}
+.sg-logs { margin: 0; }
+
+.sg-send {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.sg-note { font-size: 12px; color: var(--text-3); }
+.sg-send #fb-status { margin: 0; }
+
+/* ---- Your messages ------------------------------------------------------- */
+
+.view[data-view='suggestions'] .sg-hist { padding: 0; }
+.sg-hist__h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px 6px;
+}
+.sg-hist__t {
+  margin: 0;
+  font: 700 14px/1.2 var(--font-display);
+  letter-spacing: 0.02em;
+}
+.sg-hist__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: calc(100vh - 300px);
+  overflow-y: auto;
+}
+.sg-hist__empty {
+  margin: 0;
+  padding: 6px 16px 16px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.sg-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.sg-pill[data-on='true'],
+.sg-hist__h .sg-pill {
+  color: var(--cyan);
+  border-color: color-mix(in srgb, var(--cyan) 45%, transparent);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
+}
+
+.sg-msg {
+  padding: 11px 16px;
+  border-top: 1px solid var(--line);
+}
+.sg-msg__t {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+}
+.sg-msg__text {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.sg-msg__m { margin-top: 3px; font-size: 11.5px; color: var(--text-3); }
+.sg-msg__r {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border-left: 2px solid var(--cyan);
+  background: var(--panel-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

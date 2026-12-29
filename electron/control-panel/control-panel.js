@@ -5128,6 +5128,131 @@
   if (fbKind) fbKind.addEventListener('change', syncFbLogsRow);
   syncFbLogsRow();
 
+  // The kind as three chips. The hidden select stays the value the send path
+  // reads; a chip sets it and fires the same change the select would.
+  const fbKindSeg = $('#fb-kind-seg');
+  function paintFbKindSeg() {
+    if (!fbKindSeg || !fbKind) return;
+    for (const b of fbKindSeg.querySelectorAll('[data-fbkind]')) {
+      const on = b.getAttribute('data-fbkind') === fbKind.value;
+      b.setAttribute('data-active', String(on));
+      b.setAttribute('aria-pressed', String(on));
+    }
+  }
+  if (fbKindSeg && fbKind) {
+    fbKindSeg.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-fbkind]');
+      if (!b) return;
+      fbKind.value = b.getAttribute('data-fbkind');
+      fbKind.dispatchEvent(new Event('change'));
+      paintFbKindSeg();
+    });
+    paintFbKindSeg();
+  }
+
+  /*
+   * "Your messages": what this PC sent, and the league's replies once they
+   * arrive. Local, because the server only answers "which replies have I not
+   * read" (feedback_unread_replies). A reply is merged into the row it
+   * answers by feedback id; one for a message sent elsewhere gets a row of
+   * its own. Built with textContent: the reply is text an admin typed.
+   */
+  const FB_HISTORY_KEY = 'apex.feedback.sent';
+  const FB_HISTORY_MAX = 20;
+  const FB_KIND_LABEL = { idea: 'Idea', bug: 'Bug', other: 'Something else' };
+
+  function readFbHistory() {
+    try {
+      const v = JSON.parse(localStorage.getItem(FB_HISTORY_KEY) || '[]');
+      return Array.isArray(v) ? v.filter((r) => r && typeof r === 'object') : [];
+    } catch {
+      return [];
+    }
+  }
+  function writeFbHistory(list) {
+    try {
+      localStorage.setItem(FB_HISTORY_KEY, JSON.stringify(list.slice(0, FB_HISTORY_MAX)));
+    } catch {
+      /* storage full or disabled: the list is a convenience */
+    }
+  }
+
+  function rememberFbSent(entry) {
+    const list = readFbHistory();
+    list.unshift(entry);
+    writeFbHistory(list);
+    renderFbHistory();
+  }
+
+  function mergeFbReplies(rows) {
+    if (!Array.isArray(rows) || !rows.length) return;
+    const list = readFbHistory();
+    for (const r of rows) {
+      if (!r || r.reply == null) continue;
+      const hit = list.find((x) => x.id != null && String(x.id) === String(r.id));
+      const patch = { reply: String(r.reply), repliedAt: r.replied_at || null, status: r.status || null };
+      if (hit) Object.assign(hit, patch);
+      else {
+        list.push({
+          id: r.id,
+          kind: r.kind || 'other',
+          message: String(r.message || '').slice(0, 280),
+          at: r.created_at || r.replied_at || null,
+          ...patch,
+        });
+      }
+    }
+    list.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+    writeFbHistory(list);
+    renderFbHistory();
+  }
+
+  function renderFbHistory() {
+    const ul = $('#fb-history');
+    if (!ul) return;
+    const list = readFbHistory();
+    ul.textContent = '';
+    for (const r of list) {
+      const li = document.createElement('li');
+      li.className = 'sg-msg';
+      const top = document.createElement('div');
+      top.className = 'sg-msg__t';
+      const text = document.createElement('span');
+      text.className = 'sg-msg__text';
+      text.textContent = r.message || '';
+      const pill = document.createElement('span');
+      pill.className = 'sg-pill';
+      pill.setAttribute('data-on', String(Boolean(r.reply)));
+      pill.textContent = r.reply ? 'Replied' : 'Sent';
+      top.append(text, pill);
+      const meta = document.createElement('div');
+      meta.className = 'sg-msg__m';
+      const when = r.at ? new Date(r.at) : null;
+      meta.textContent = [
+        FB_KIND_LABEL[r.kind] || 'Message',
+        r.logs ? 'logs attached' : '',
+        when && !Number.isNaN(when.getTime()) ? when.toLocaleDateString() : '',
+      ].filter(Boolean).join(' · ');
+      li.append(top, meta);
+      if (r.reply) {
+        const reply = document.createElement('div');
+        reply.className = 'sg-msg__r';
+        reply.textContent = r.reply;
+        li.append(reply);
+      }
+      ul.append(li);
+    }
+    const empty = $('#fb-history-empty');
+    if (empty) empty.hidden = list.length > 0;
+    const count = $('#fb-history-count');
+    if (count) {
+      const replies = list.filter((r) => r.reply).length;
+      count.hidden = replies === 0;
+      count.textContent = `${replies} repl${replies === 1 ? 'y' : 'ies'}`;
+    }
+  }
+  renderFbHistory();
+
   if (fbSubmit) {
     fbSubmit.addEventListener('click', async () => {
       const message = (fbMessage.value || '').trim();
@@ -5146,6 +5271,13 @@
         if (res && res.ok) {
           fbMessage.value = '';
           CATALOG?.note('action:app.feedback');
+          rememberFbSent({
+            id: res.id ?? null,
+            kind: fbKind.value,
+            message: message.slice(0, 280),
+            at: new Date().toISOString(),
+            logs: isBug && res.logs > 0,
+          });
           setFbStatus(
             isBug && res.logs > 0 ? 'Thanks — sent to the league with your logs.' : 'Thanks — sent to the league.',
             'ok',
@@ -5292,6 +5424,7 @@
     try {
       const res = await window.apex.feedback.unreadReplies();
       const rows = res && res.ok && Array.isArray(res.rows) ? res.rows : [];
+      mergeFbReplies(rows); // "Your messages" keeps the reply once read
       if (!rows.length) return;
       fbReplyQueue = rows;
       showNextFbReply();

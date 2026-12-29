@@ -87,9 +87,9 @@
       id: 'engineer',
       icon: 'zap',
       title: 'Tell the engineer what you want the car to do',
-      lead: 'The sliders on the right speak in intent — more front turn-in, more rear traction, softer over kerbs — and each moves a weighted set of real settings at once.',
+      lead: 'The Balance sliders in the right-hand rail speak in intent — more front turn-in, more rear traction, softer over kerbs — and each moves a weighted set of real settings at once.',
       points: [
-        'Nothing reaches the car while you drag. Affected rows preview old → new, and the counter says how much is staged.',
+        'Nothing reaches the car while you drag. Affected rows preview old → new, and the bar under the rows says how much is staged.',
         'One Apply sends the lot; Revert forgets it. Settings the ruleset locks are skipped, and say so.',
         'If changes land on a page you are not looking at, that tab button glows amber until you apply or revert — a staged edit cannot hide behind the tab you happen to have open.',
       ],
@@ -110,7 +110,7 @@
       id: 'library',
       icon: 'database',
       title: 'Save a tune, and find it again',
-      lead: '“Save current setup” writes the car exactly as the garage holds it — name it, tag it Race or Quali, give it a colour.',
+      lead: '“Save current setup”, beside the car’s name, writes the car exactly as the garage holds it — name it, tag it Race or Quali, give it a colour.',
       points: [
         'It files itself under the track and car it came from, so the filters are already right for wherever you are.',
         'Sort by your best clean lap on that track in that class — read live from your lap database, so the number never goes stale.',
@@ -123,7 +123,7 @@
       id: 'community',
       icon: 'users',
       title: 'The league’s setups, and yours',
-      lead: 'The Community setups card lists every tune the league has published.',
+      lead: 'The Community tab in the right-hand rail lists every tune the league has published.',
       points: [
         'With the sim running it follows the car and track you are in — turn that off to browse anything.',
         'A download goes straight into your custom setups for that track — load it from the pit garage’s own setup screen, no restart needed. It never overwrites the setup you are running, and a copy is filed in your library.',
