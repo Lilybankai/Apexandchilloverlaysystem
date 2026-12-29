@@ -42,18 +42,18 @@
       <p class="line" id="line"></p>
     </section>
 
-    <section class="map" id="map-box" aria-label="Track map">
+    <section class="map" id="map-box" hidden aria-label="Track map">
       <svg id="map" role="img" aria-label="Track map"></svg>
       <p class="map__wait" id="map-wait"></p>
     </section>
 
-    <section class="road" id="road" aria-label="Gaps to the nearest cars in class">
+    <section class="road" id="road" hidden aria-label="Gaps to the nearest cars in class">
       <div class="road__side road__side--behind" id="behind"><b></b><span></span><em></em></div>
       <div class="road__strip" aria-hidden="true"><i class="car" id="car-behind"></i><i class="car car--me"></i><i class="car" id="car-ahead"></i></div>
       <div class="road__side road__side--ahead" id="ahead"><b></b><span></span><em></em></div>
     </section>
 
-    <dl class="facts" id="facts">
+    <dl class="facts" id="facts" hidden>
       <div id="f-left"><dt></dt><dd></dd><dd class="note"></dd></div>
       <div id="f-last"><dt>Last lap</dt><dd></dd><dd class="note"></dd></div>
       <div id="f-laps"><dt>Laps done</dt><dd></dd><dd class="note"></dd></div>
