@@ -1032,6 +1032,11 @@ function defaultSettings() {
       // LMU's shared-memory dent levels (telemetry/fieldDamage.ts — coarse,
       // 1/16 steps, bodywork only). LMU only; off by default.
       damage: 'off', // 'off' | 'on'
+      // 'on' adds an INC column: each driver's incident points, where iRacing
+      // publishes them — while an official session runs that is our own car
+      // alone, the YAML hides the rest (telemetry/iracing/irStandingsExtras). iRacing
+      // only; off by default.
+      incidents: 'off', // 'off' | 'on'
     },
     /*
      * The relative panel's view settings: the outstanding-penalty badge (the
@@ -1490,6 +1495,7 @@ function normalizeStandings(stored) {
     pit: from.pit === 'off' ? 'off' : d.pit,
     // Off unless stored on, like AVG.
     damage: from.damage === 'on' ? 'on' : d.damage,
+    incidents: from.incidents === 'on' ? 'on' : d.incidents,
   };
 }
 

@@ -1207,6 +1207,18 @@
         sims: 'lmu',
         defaultOff: true,
       },
+      {
+        key: 'incidents',
+        text: 'INC',
+        title:
+          'Incident points, written like 4x: amber near the incident limit, red at it. ' +
+          'iRacing hides other drivers’ points while an official session is running, ' +
+          'so there only your own row shows a number and the rest stay blank until ' +
+          'the result is official. ' +
+          'Off by default. iRacing only',
+        sims: 'iracing',
+        defaultOff: true,
+      },
       { key: 'pit', text: 'PIT', title: 'The P flag on cars in the pit lane' },
     ], v, (key, val) => {
       if (key === 'gapcol') paintGap(val);
@@ -1771,7 +1783,7 @@
       btn.textContent = it.text;
       btn.title = it.title;
       if (it.sims) btn.dataset.sims = it.sims;
-      // Most switches are on unless stored off; a `defaultOff` one (DMG) is
+      // Most switches are on unless stored off; a `defaultOff` one (DMG, INC) is
       // off unless stored on, so a view without the key shows it off.
       let on = it.defaultOff ? !!view && view[it.key] === 'on' : !view || view[it.key] !== 'off';
       paint(btn, on);

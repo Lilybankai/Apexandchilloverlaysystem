@@ -364,6 +364,12 @@ export interface StandingsView {
    * dent levels (telemetry/fieldDamage.ts). `'off'` by default, like AVG.
    */
   damage: 'off' | 'on';
+  /**
+   * iRacing only: the INC column — each driver's incident points, where
+   * iRacing publishes them (in a live official session, our own car alone; see
+   * telemetry/iracing/irStandingsExtras). `'off'` by default, like AVG.
+   */
+  incidents: 'off' | 'on';
 }
 
 /** @see Appearance.trackmap */
@@ -412,14 +418,14 @@ export interface RelativeView {
 
 /**
  * The on/off keys of each view, all of which default to `'on'` except the
- * tower's `avg` and `damage`, and both views' `flag`. One list, so {@link setAppearance} can carry every one of them
+ * tower's `avg`, `damage` and `incidents`, and both views' `flag`. One list, so {@link setAppearance} can carry every one of them
  * through — a key missing from its rebuild is a key every OBS source silently
  * ignores (the trap documented there, hit three times before this list).
  */
 const STANDINGS_SWITCHES = [
   'avg', 'pen', 'ir', 'irdelta', 'lic', 'flag',
   'place', 'gained', 'num', 'classdot', 'brand', 'ratings',
-  'gapcol', 'last', 'best', 've', 'pit', 'damage',
+  'gapcol', 'last', 'best', 've', 'pit', 'damage', 'incidents',
 ] as const;
 const RELATIVE_SWITCHES = ['pen', 'ir', 'lic', 'flag', 've', 'gap', 'pit', 'num'] as const;
 
@@ -502,6 +508,7 @@ const appearance: Appearance = {
     ve: 'on',
     pit: 'on',
     damage: 'off',
+    incidents: 'off',
   },
   relative: { pen: 'on', ir: 'on', lic: 'on', flag: 'off', ve: 'on', gap: 'on', pit: 'on', num: 'on', alert: 'down' },
   trackmap: { sectors: 'practice' },

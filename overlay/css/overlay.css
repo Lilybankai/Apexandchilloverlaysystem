@@ -752,6 +752,7 @@
 [data-vecol="off"] .standings__ve,
 [data-ir="off"] .standings__ir,
 [data-irdelta="off"] .standings__irdelta,
+[data-inc="off"] .standings__inc,
 [data-dmg="off"] .standings__dmg {
   padding: 0;
   border: 0;
@@ -785,6 +786,22 @@
   background: var(--pos-loss);
 }
 .standings__dmg-part[hidden] { display: none; }
+/* INC (iRacing, off by default): incident points written "4x", the same quiet
+   mono. A car iRacing does not publish (every rival while an official session
+   runs) is blank, not 0x — see renderIncidents. A real 0x is muted; amber within
+   4 of the incident limit, red at or over it. */
+.standings__inc {
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-label);
+  color: var(--text-secondary);
+}
+.standings__inc[data-inc="zero"] .standings__inc-text { color: var(--text-muted); }
+.standings__inc[data-inc="near"] .standings__inc-text { color: var(--warn); }
+.standings__inc[data-inc="over"] .standings__inc-text { color: var(--pos-loss); font-weight: 600; }
 /* …and the operator's per-element switches (ELEMENT_KEYS in standings.js):
    POS, ±, GAP, LAST and BEST, collapsed the same way and never display:none
    (see the AVG rule above for what that cost once). Scoped off the RaceRoom

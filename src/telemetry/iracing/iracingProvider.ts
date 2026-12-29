@@ -82,7 +82,7 @@ import {
 import type { ServerConfig } from '../../server/config';
 import { LiveIrsdkSource, type IrsdkFrame, type IrsdkSource } from './irsdk';
 import { SessionInfoCache, warmSessionInfoParser, type IrDriver, type IrResult, type IrSessionInfo } from './sessionInfo';
-import { irGridSlots, irTyreCompound } from './irStandingsExtras';
+import { irGridSlots, irIncidentCount, irTyreCompound } from './irStandingsExtras';
 import { iRatingDeltasByClass, type IRatingEntry } from './irating';
 import { toIracingDemo } from './irDemo';
 import { LiveRaceOrder } from './liveOrder';
@@ -784,8 +784,10 @@ export class IRacingProvider implements TelemetryProvider {
    * exactly at `WeekendOptions.IncidentLimit` = 17. In a team race the limit is
    * the TEAM's, so the team count is the one that is judged.
    *
-   * Only OUR count is published — official sessions zero everyone else's — so
-   * this is a driver's own widget, never a field-wide column.
+   * Only OUR count is published while an official session is live — everyone
+   * else's reads -1 in the YAML (all three captures) — so this widget is the
+   * driver's own. The standings INC column (irIncidentCount) shows whatever
+   * the YAML does publish per car: in a live official race, ours alone.
    */
   private buildIncidents(
     f: IrsdkFrame,
@@ -1112,7 +1114,7 @@ export class IRacingProvider implements TelemetryProvider {
     const leader = rows[0];
     const leaderBest = leader && leader.bestSec > 0 ? leader.bestSec : -1;
     const leaderF2 = leader ? Math.max(0, leader.f2) : 0;
-    // Grid (race, QualifyResultsInfo) + compound: irStandingsExtras.ts.
+    // Grid (race, QualifyResultsInfo), compound and incidents: irStandingsExtras.ts.
     const standings: StandingEntry[] = rows.map((r, n) => {
       const d = r.driver;
       const lapsBehind =
@@ -1132,6 +1134,9 @@ export class IRacingProvider implements TelemetryProvider {
       }
       const pa = avg.get(r.idx);
       const tyre = irTyreCompound(f, info, r.idx, ownIdx);
+      // Not in a replay: the YAML's counts are the live session's latest and
+      // the Player* vars are live too, so neither is the replayed moment's.
+      const inc = replay ? undefined : irIncidentCount(f, info, d, r.idx, ownIdx);
       const row: StandingEntry = {
         slotId: r.idx,
         position: n + 1,
@@ -1155,6 +1160,7 @@ export class IRacingProvider implements TelemetryProvider {
         ...(isRace && !replay && r.result && r.result.reasonOutId !== 0 ? { retired: true } : {}),
         pitStops: stops.get(r.idx) ?? 0,
         ...(tyre ? { tyreCompound: tyre } : {}),
+        ...(inc !== undefined ? { incidents: inc } : {}),
         isPlayer: r.idx === focusIdx,
         ...(r.idx === ownIdx && stint.drivingHere ? { isOwn: true } : {}),
         ...(r.idx === ownIdx && stint.teammateDriving ? { teammateDriving: true } : {}),

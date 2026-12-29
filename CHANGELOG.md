@@ -7,6 +7,14 @@
 
 ## Unreleased
 
+### Added
+
+- **Incident points in the standings (iRacing).** A new **INC** column, off
+  by default, shows each driver's incident points written like **4x**, amber
+  near the incident limit and red at it. iRacing hides other drivers' points
+  while an official race is running, so there only your own row has a number
+  until the result is official. Turn it on with **INC** on the Standings card.
+
 ### Changed
 
 - **A tidier Dashboard.** Get started is one line naming your next step (All

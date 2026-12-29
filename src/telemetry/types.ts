@@ -1740,6 +1740,15 @@ export interface StandingEntry {
   bodyDamageGrade?: 'none' | 'minor' | 'major' | 'critical';
   /** **LMU only.** `true` when the sim says a part (not a wheel) has come off. */
   partDetached?: boolean;
+  /**
+   * **iRacing only.** Incident points (the team's in a team race). Our own car
+   * reads the live telemetry count; other cars the session YAML's
+   * `CurDriverIncidentCount` / `TeamIncidentCount`. **Omitted when iRacing does
+   * not publish it** — which, while an official session is live, is every car
+   * but ours (the YAML sends -1; the field's counts appear once the result is
+   * official). See iracing/irStandingsExtras `irIncidentCount`.
+   */
+  incidents?: number;
   /** Gap to the leader in seconds; {@link UNKNOWN_VALUE} if lapped/unknown. */
   gapToLeaderSec: number;
   /** Gap to the car directly ahead in seconds; {@link UNKNOWN_VALUE} if unknown. */

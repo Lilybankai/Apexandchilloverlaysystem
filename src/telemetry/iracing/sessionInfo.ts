@@ -77,6 +77,19 @@ export interface IrDriver {
    * country) — irCountry.ts. Absent when neither names one.
    */
   country?: IrCountry;
+  /**
+   * `CurDriverIncidentCount`: the incident points of the driver in the car now.
+   * **-1 means "not published to you"**, and that is what iRacing sends for
+   * every car but your own while an official session is live: all three
+   * captures (official races, 2026-11-10) read -1 for every other car through
+   * the race, and our own real count (0 → 3 → 7, 17 at the DQ). Once a
+   * session is official the YAML carried every driver's real count for it.
+   * Whether a hosted / league session publishes live counts for the field is
+   * not captured. Absent when the YAML has no such key.
+   */
+  curDriverIncidents?: number;
+  /** `TeamIncidentCount`: the team's points (what the limit judges in a team race). -1 = not published, as above. */
+  teamIncidents?: number;
   isSpectator: boolean;
   isPaceCar: boolean;
   isAI: boolean;
@@ -345,6 +358,8 @@ export function parseSessionInfo(text: string): IrSessionInfo | null {
       ...(d.LicLevel !== undefined ? { licLevel: num(d.LicLevel) } : {}),
       ...(d.LicSubLevel !== undefined ? { licSubLevel: num(d.LicSubLevel) } : {}),
       ...(country ? { country } : {}),
+      ...(d.CurDriverIncidentCount !== undefined ? { curDriverIncidents: num(d.CurDriverIncidentCount, -1) } : {}),
+      ...(d.TeamIncidentCount !== undefined ? { teamIncidents: num(d.TeamIncidentCount, -1) } : {}),
       isSpectator: num(d.IsSpectator) === 1,
       isPaceCar: num(d.CarIsPaceCar) === 1,
       isAI: num(d.CarIsAI) === 1,
