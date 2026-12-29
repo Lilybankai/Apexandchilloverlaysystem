@@ -5,7 +5,10 @@
      app until it is renamed.
 -->
 
-## Unreleased
+## 1.3.36-beta.1 — 2026-12-29
+
+Everything in 1.3.35, plus the dash moving into Peripherals and, for
+registered hardware dashes, the same dash as an on-screen overlay.
 
 ### Added
 
@@ -23,6 +26,10 @@
   screen has moved off its own tab: open **Peripherals** and pick **Wheel
   screens**. Everything on it works as before. If you registered a hardware
   dash and aren't on the beta channel, Peripherals opens straight on it.
+- **Privacy policy.** It now says that the name you ask the race engineer to
+  call you is sent with each question and is not stored with it, and that in
+  iRacing the engineer is told the iRating and licence of the cars either side
+  of you, which iRacing already shows to everyone in the session.
 
 ## 1.3.35-beta.1 — 2026-12-28
 
