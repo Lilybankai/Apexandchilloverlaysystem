@@ -14,6 +14,7 @@
   near the incident limit and red at it. iRacing hides other drivers' points
   while an official race is running, so there only your own row has a number
   until the result is official. Turn it on with **INC** on the Standings card.
+  <!-- sims: iracing -->
 
 ### Changed
 
