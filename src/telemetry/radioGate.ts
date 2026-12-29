@@ -97,6 +97,10 @@ export const KIND_URGENCY: Readonly<Record<string, RadioUrgency>> = {
   penaltyServed: 'priority',
   sectorClear: 'priority',
   pitWindowOpen: 'priority',
+  // From a phone (electron/companion-cloud.js): a pit call and a team message.
+  // Somebody is waiting for the driver to hear it, but it can wait for a straight.
+  pitCall: 'priority',
+  teamMessage: 'priority',
 
   // Driver-requested reports. The fuel-saving branch's per-lap report; the
   // qualifying branch's lap summary at the line belongs here too.

@@ -1,5 +1,1 @@
-import { Screen, Title } from '@/components/ui';
-
-export default function Page() {
-  return <Screen><Title>Compete</Title></Screen>;
-}
+export { LeaderboardScreen as default } from '@/features/compete/LeaderboardScreen';

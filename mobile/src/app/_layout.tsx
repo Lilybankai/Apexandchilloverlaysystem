@@ -37,10 +37,11 @@ function Root({ fonts }: { fonts: boolean }) {
           <Stack.Screen name="stats" />
           <Stack.Screen name="fuel" />
         </Stack.Protected>
+        {/* Before account: with the tabs guarded off, the first screen allowed is where a locked member lands. */}
+        <Stack.Protected guard={phase === 'locked'}><Stack.Screen name="locked" /></Stack.Protected>
         <Stack.Protected guard={phase === 'ready' || phase === 'locked'}>
           <Stack.Screen name="account" />
         </Stack.Protected>
-        <Stack.Protected guard={phase === 'locked'}><Stack.Screen name="locked" /></Stack.Protected>
         <Stack.Protected guard={phase === 'signed_out'}>
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="reset-password" />

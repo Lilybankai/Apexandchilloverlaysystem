@@ -109,6 +109,7 @@
   const irPitToggle = $('#irpit-commands-toggle');
   const startupToggle = $('#startup-toggle');
   const webRelayToggle = $('#webrelay-toggle');
+  const companionToggle = $('#companion-toggle');
   const speedUnit = $('#speed-unit');
   const tempUnit = $('#temp-unit');
   const audioToggle = $('#audio-toggle');
@@ -667,6 +668,7 @@
     if (startupToggle) startupToggle.checked = !!settings.launchOnStartup;
     // Ships ON, so the !== false idiom: an old config with no key means on.
     if (webRelayToggle) webRelayToggle.checked = settings.webRelay !== false;
+    if (companionToggle) companionToggle.checked = settings.companion !== false; // ships ON too
     if (speedUnit) speedUnit.value = settings.speedUnit === 'mph' ? 'mph' : 'kph';
     if (tempUnit) tempUnit.value = settings.tempUnit === 'f' ? 'f' : 'c';
     // The board's conditions card quotes temperatures in the same unit.
@@ -3986,6 +3988,17 @@
         webRelayToggle.checked
           ? 'Your car will be sent to aio.apexandchillracing.co.uk while you drive.'
           : 'Your car will no longer be sent to the web pit wall.',
+      );
+    });
+  }
+
+  if (companionToggle) {
+    companionToggle.addEventListener('change', async () => {
+      await window.apex.updateSettings({ companion: companionToggle.checked });
+      showToast(
+        companionToggle.checked
+          ? 'The phone app can see this PC.'
+          : 'The phone app can no longer see this PC.',
       );
     });
   }

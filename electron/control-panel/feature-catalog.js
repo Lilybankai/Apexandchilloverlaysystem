@@ -201,6 +201,9 @@
     { slug: 'action:app.guide', tab: null, label: 'Opened a guide or tour' },
     { slug: 'action:app.update', tab: null, label: 'Installed an update' },
     { slug: 'action:app.feedback', tab: null, label: 'Filed a suggestion' },
+    // The phone companion (companion-cloud.js). Counted by main.
+    { slug: 'action:companion.pit-call', tab: null, label: 'Answered a pit call from a phone' },
+    { slug: 'action:companion.command', tab: null, label: 'Installed a setup or switched overlays from a phone' },
   ];
 
   /** `tab:<id>` for every tab, in one place so nothing spells it by hand. */

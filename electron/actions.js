@@ -52,6 +52,7 @@ function tryRequire(rel) {
  * @param {() => void} [deps.resetLayout]
  * @param {(widgetId: string) => void} [deps.cycleWidgetMode]
  * @param {() => Promise<object>} [deps.toggleVrMfd]
+ * @param {() => Promise<object>} [deps.confirmPitCall]  confirm the newest call from a phone
  * @param {() => string} [deps.getActiveSim]  'lmu' | 'iracing' | 'r3e'; absent = LMU
  * @returns {{ list: () => object[], get: (id: string) => object|undefined,
  *            run: (id: string, dir?: number) => Promise<object> }}
@@ -260,6 +261,22 @@ function createActions(deps = {}) {
       sims: ['lmu'],
       kind: 'pulse',
       run: async () => deps.toggleVrMfd(),
+    });
+  }
+
+  if (deps.confirmPitCall) {
+    define({
+      id: 'companion.confirmPit',
+      label: 'Confirm pit call (from a phone)',
+      group: 'Pit wall',
+      kind: 'pulse',
+      // Answers the person who asked, and nothing else: no key is pressed and
+      // the pit menu is not touched. The notice says so.
+      run: async () => {
+        const res = await deps.confirmPitCall();
+        if (!res || !res.ok) return { ok: false, error: (res && res.error) || 'failed' };
+        return { ok: true, notice: `Confirmed: ${res.line}. Set the pit menu yourself.` };
+      },
     });
   }
 

@@ -13,6 +13,7 @@ return `{ok:true,…}` or `{ok:false,reason}`. Tables: RLS on, no direct writes,
  - stores to `pc_presence(pc_id, user_id, state, last_seen_at)`; `closing:true` marks it offline at once.
  - returns this user's pending, unexpired commands and marks them `delivered` (a delivered command not
    acknowledged within 60 s is offered again; the desktop must be idempotent by command id).
+ - two PCs on one account: commands (first offer and re-offer) go to the online PC that ranks highest, `onTrack` over `simRunning` over neither; equal rank, the first to sync.
 `pc_command_ack(p_id uuid, p_status text, p_result text) -> {ok}` — `done` | `failed` | `confirmed` | `declined`. Recipient only.
 `my_pcs() -> {ok, pcs:[{pc_id, state, age_sec, online}]}` — online = seen within 75 s and not closing. Newest first.
 
@@ -29,7 +30,7 @@ return `{ok:true,…}` or `{ok:false,reason}`. Tables: RLS on, no direct writes,
 A new `pit_call` to the same driver supersedes that sender's earlier unanswered one (`superseded`).
 `companion_commands(p_limit int default 30) -> {ok, commands:[{id, kind, payload, status, result, to_user, from_user, to_name, from_name, created_at, answered_at}]}` — sent by or to me, newest first.
 status: pending → delivered → done | failed | confirmed | declined; or expired | superseded.
-The driver confirms a `pit_call` on the PC; any teammate's phone sees `confirmed`.
+The driver confirms a `pit_call` on the PC; the sender and the driver see `confirmed` on their phones (other teammates do not see the call).
 A phone user who IS the recipient may also answer with `pc_command_ack`.
 The PC never changes the pit menu from a phone: it shows and speaks the call. Phones cannot run anything outside this table.
 

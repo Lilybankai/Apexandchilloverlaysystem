@@ -1,5 +1,1 @@
-import { Screen, Title } from '@/components/ui';
-
-export default function Page() {
-  return <Screen><Title>results</Title></Screen>;
-}
+export { ResultsScreen as default } from '@/features/results/ResultsScreen';

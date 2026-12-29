@@ -11,6 +11,8 @@ type Auth = {
   phase: Phase; demo: boolean; userId: string | null; email: string | null; name: string; entitlement: Entitlement | null;
   signIn: (email: string, password: string) => Promise<void>;
   startDemo: () => void; signOut: () => Promise<void>; recheck: () => Promise<void>;
+  /** After a rename, so every screen has the new name without a restart. */
+  setName: (name: string) => void;
 };
 const Ctx = createContext<Auth | null>(null);
 export const DEMO_USER = 'demo-user';
@@ -81,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut({ scope: 'local' });
       qc.clear();
     },
-    recheck,
+    recheck, setName,
   }), [demo, userId, session, name, ent, booted, qc, recheck]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

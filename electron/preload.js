@@ -227,6 +227,23 @@ contextBridge.exposeInMainWorld('apex', {
     return () => ipcRenderer.removeListener('team:relay', listener);
   },
 
+  /* ---- Phone companion ----
+   *
+   * Pit calls and messages from a phone, waiting on the panel. State is
+   * `{ enabled, pitCalls: [{ id, from, line, at }], messages: [{ id, from, text, at }] }`. */
+  companion: {
+    state: () => ipcRenderer.invoke('companion:state'),
+    /** `answer` is 'confirmed' or 'declined'. */
+    answer: (id, answer) => ipcRenderer.invoke('companion:answer', id, answer),
+    dismiss: (id) => ipcRenderer.invoke('companion:dismiss', id),
+    /** Returns an unsubscribe. */
+    onState: (fn) => {
+      const listener = (_evt, payload) => fn(payload);
+      ipcRenderer.on('companion:state', listener);
+      return () => ipcRenderer.removeListener('companion:state', listener);
+    },
+  },
+
   /* ---- Wheel / controller bindings ---- */
 
   /** Attached controllers + whether background reading works on this host. */

@@ -1079,6 +1079,11 @@ function defaultSettings() {
     // in our session). See electron/team-cloud.js resolveRelaySource and
     // src/telemetry/teammateRelay.ts. Linear THE-34.
     relaySource: 'auto',
+    // The phone companion (electron/companion-cloud.js): tell the cloud this
+    // PC is on and what it is doing, and pick up what the phone asks for.
+    companion: true,
+    // This install's id for the above, made on first use.
+    companionPcId: '',
     // The overlay skin: 'apex', or a partner code whose skin this account may
     // use (electron/partner-skins.js). A code that is no longer allowed is
     // simply not applied — the overlays fall back to Apex — so the choice can
@@ -1314,6 +1319,8 @@ function loadSettings() {
         : defaults.launchOnStartup,
     webRelay: typeof stored.webRelay === 'boolean' ? stored.webRelay : defaults.webRelay,
     relaySource: normalizeRelaySource(stored.relaySource),
+    companion: typeof stored.companion === 'boolean' ? stored.companion : defaults.companion,
+    companionPcId: isUuid(stored.companionPcId) ? stored.companionPcId : defaults.companionPcId,
     overlaySkin: normalizeOverlaySkin(stored.overlaySkin),
     offlineMode: typeof stored.offlineMode === 'boolean' ? stored.offlineMode : defaults.offlineMode,
     lastAuthEmail:
@@ -1609,6 +1616,8 @@ function saveSettings(settings) {
     console.error('[app] failed to save settings:', err.message);
   }
   activeSimCache = simOf(settings);
+  betaCache = betaOnThisChannel(settings);
+  if (companion) companion.setEnabled(settings.companion);
   publishLmuRoot(settings);
   // Every path that changes an overlay's on/off state ends here, so this is
   // the one place the day's enabled set has to be restated.
@@ -1691,6 +1700,12 @@ let shutdownFn = null; // resolves the running server's shutdown
 // registerIpc, next to the setup controller it asks "where are we?"; module
 // scope because requireServer hands it the provider's garage polls.
 let setupHistory = null;
+/** The phone companion's PC half (companion-cloud.js), once signed-in services start. */
+let companion = null;
+/** The Setups tab's community download-and-install, once registerIpc has built it. */
+let downloadCommunitySetup = null;
+/** Following beta or not, kept by saveSettings so the companion need not read the disk. */
+let betaCache = null;
 let starting = false;
 
 /** Absolute path to the overlay assets, both in dev and inside the package. */
@@ -2002,6 +2017,7 @@ const teamCloud = require('./team-cloud');
 const discordCloud = require('./discord-cloud');
 const resultsHarvest = require('./results-harvest');
 const irResultsUpload = require('./ir-results-upload');
+const { createCompanion, fileStore: companionStore, isUuid } = require('./companion-cloud');
 
 /**
  * The race memory behind the Positions/lap-time charts and the tyre
@@ -2133,6 +2149,87 @@ function collectForRelay() {
   } finally {
     stallWatch.mark('idle');
   }
+}
+
+/**
+ * What this PC is doing, for the phone. Runs every 3 s on track, so it reads
+ * only what is already in memory: no settings file, no snapshot build. The demo
+ * feed counts as no sim running.
+ */
+function companionState() {
+  const frame = status.running && status.feed === 'live' ? lastFeedFrame : null;
+  const session = (frame && frame.session) || {};
+  const rows = frame && Array.isArray(frame.standings) ? frame.standings : [];
+  // Our own car where the sim says which it is; never the car being watched.
+  const row = rows.find((r) => r && r.isOwn === true) ||
+    (feedOnTrack ? rows.find((r) => r && r.isPlayer) : null) || {};
+  return {
+    appVersion: app.getVersion(),
+    channel: betaCache ? 'beta' : 'stable',
+    sim: getActiveSim(),
+    simRunning: !!frame,
+    onTrack: feedOnTrack,
+    sessionType: session.type,
+    track: session.track,
+    car: row.vehicle || row.carName || row.manufacturer,
+    carClass: row.carClass,
+    overlaysOn: status.running,
+  };
+}
+
+/** Start the phone companion. Its only disk work here is once per install. */
+function startCompanion() {
+  let settings = loadSettings();
+  if (!settings.companionPcId) {
+    settings = { ...settings, companionPcId: require('node:crypto').randomUUID() };
+    saveSettings(settings);
+  }
+  betaCache = betaOnThisChannel(settings);
+  companion = createCompanion({
+    auth: authService,
+    pcId: settings.companionPcId,
+    enabled: settings.companion,
+    store: companionStore(path.join(app.getPath('userData'), 'companion-commands.json')),
+    collect: companionState,
+    // …or a teammate is driving the car this PC is watching.
+    isFast: () => feedOnTrack || teamCloud.isOverlayWanted(),
+    setupGate: () => {
+      // Installing writes files and may look for the game folder, on this
+      // thread. That waits for the garage; the server offers it again.
+      if (!simChosenThisRun || feedOnTrack) return 'later';
+      return getActiveSim() === 'lmu'
+        ? 'ready'
+        : 'Switch Apex to Le Mans Ultimate on the PC, then send it again.';
+    },
+    installSetup: (id) => downloadCommunitySetup(id),
+    overlays: {
+      isOn: () => status.running,
+      start: startServer,
+      stop: stopServer,
+      // The two gates the panel's Start button sits behind.
+      blocked: () => {
+        if (!billingService.entitledNow()) return 'Open Apex on the PC and sign in first.';
+        return simChosenThisRun ? '' : 'Pick a sim in Apex on the PC first.';
+      },
+    },
+    // Off track the layer is hidden, so the notice takes the race reminders'
+    // route, which brings it up for as long as the notice lasts.
+    notify: ({ text, dwellMs }) => sendIngameNotice({ kind: 'ok', text, dwellMs, race: !feedOnTrack }),
+    speak: (text, kind) => {
+      if (engineerService) engineerService.sayFromPitWall(text, kind);
+    },
+    note: (slug) => featureUsage.feature(slug),
+    onChange: (state) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('companion:state', state);
+    },
+  });
+  companion.start();
+}
+
+/** The driver confirms or declines a pit call: the panel's buttons and the bound one. */
+async function answerPitCall(id, answer) {
+  if (!companion) return { ok: false, error: 'no pit call is waiting' };
+  return companion.answer(id, answer);
 }
 
 /** Push a pruned snapshot of this frame to the Team tab, at most 1/s. */
@@ -2799,6 +2896,7 @@ function getActions() {
       cycleIngame,
       toggleIngameInteract,
       refreshOverlays: () => refreshOverlays('a binding'),
+      confirmPitCall: () => answerPitCall(null, 'confirmed'),
       toggleVrMfd: async () => {
         featureUsage.feature('action:vr.mfd');
         return vrOverlay.toggleMfd();
@@ -5314,6 +5412,9 @@ function registerIpc() {
       if (typeof partial.webRelay === 'boolean') {
         next.webRelay = partial.webRelay;
       }
+      if (typeof partial.companion === 'boolean') {
+        next.companion = partial.companion;
+      }
       if (partial.relaySource !== undefined) {
         next.relaySource = normalizeRelaySource(partial.relaySource);
       }
@@ -7015,8 +7116,12 @@ function registerIpc() {
    * running — a refreshsetups poke so the game's list updates without a
    * restart. The sim tree being missing degrades to library-only, reported.
    */
-  ipcMain.handle('setupcloud:download', async (_evt, payload) => {
-    const res = await authService.rpc('download_setup', { p_id: String(payload && payload.id) });
+  ipcMain.handle('setupcloud:download', (_evt, payload) =>
+    downloadCommunitySetup(String(payload && payload.id)),
+  );
+  // Shared with the phone's "Send to PC" (companion-cloud.js).
+  downloadCommunitySetup = async (setupId) => {
+    const res = await authService.rpc('download_setup', { p_id: setupId });
     if (!res.ok) return cloudFail(res, 'download');
     const body = res.body || {};
     if (!body.ok || !body.setup) return { ok: false, error: `Download refused (${body.reason || 'unknown'}).` };
@@ -7070,7 +7175,7 @@ function registerIpc() {
       console.error('[app] setup download failed:', err.message);
       return { ok: false, error: err.message };
     }
-  });
+  };
 
   ipcMain.handle('setupcloud:rate', async (_evt, payload) => {
     const p = payload || {};
@@ -7728,6 +7833,17 @@ function registerIpc() {
     const failure = applied.failed.find((f) => f.action === actionId);
     return { ok: !failure, error: failure ? failure.reason : undefined, settings: next };
   });
+
+  /* ---- Phone companion (electron/companion-cloud.js) ---- */
+  ipcMain.handle('companion:state', () =>
+    companion ? companion.stateForUi() : { enabled: true, pitCalls: [], messages: [] },
+  );
+  ipcMain.handle('companion:answer', (_evt, id, answer) =>
+    typeof id === 'string' ? answerPitCall(id, answer) : { ok: false, error: 'bad arguments' },
+  );
+  ipcMain.handle('companion:dismiss', (_evt, id) =>
+    companion ? companion.dismiss(String(id)) : { ok: false },
+  );
 
   /** Fire an action from the UI — used by the "test" button beside each row. */
   ipcMain.handle('actions:run', async (_evt, actionId, dir) => {
@@ -9454,6 +9570,8 @@ app.whenReady().then(async () => {
           try { serverModule.setTeammateRelay(relay); } catch { /* never the feed's problem */ }
         },
       });
+      // The phone companion: the same chain, the same reason.
+      startCompanion();
       // Communities + Discord channels. Same chain and the same reason: its
       // first read wants a live token. It costs two RPCs at sign-in and
       // nothing at all after that — there is no polling here, only the reads
@@ -9635,6 +9753,8 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', async () => {
+  // First, so the phone's "PC off" has the length of stopServer to get out.
+  if (companion) companion.shutdown();
   await stopServer();
   if (process.platform !== 'darwin') app.quit();
 });
@@ -9659,6 +9779,7 @@ app.on('will-quit', () => {
 });
 
 app.on('before-quit', () => {
+  if (companion) companion.shutdown(); // once only; never waited for
   // Best-effort synchronous-ish cleanup; the loop is unref'd so this is quick.
   void stopServer();
 });

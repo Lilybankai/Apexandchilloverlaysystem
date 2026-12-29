@@ -1,5 +1,1 @@
-import { Screen, Title } from '@/components/ui';
-
-export default function Page() {
-  return <Screen><Title>pc</Title></Screen>;
-}
+export { PcScreen as default } from '@/features/pc/PcScreen';

@@ -504,6 +504,7 @@ const PANEL_CONTRACT = {
   // more — it is no longer a setting; the panel always minimises to the tray.)
   'startup-toggle': 'input:checkbox',
   'webrelay-toggle': 'input:checkbox',
+  'companion-toggle': 'input:checkbox',
 
   // Settings — appearance (all three ride the live appearance channel)
   'bg-range': 'input:range',
@@ -841,6 +842,9 @@ const PANEL_CONTRACT = {
 
   // Floating
   toast: 'div',
+  // Pit calls and messages from a phone (companion-panel.js). Hidden until one
+  // arrives, so a lost id would look exactly like nobody having called.
+  'phone-calls': 'div',
 };
 
 /** The same contract for the account screens (shipped v0.21.0). */
@@ -1093,6 +1097,7 @@ verifyPage({
   // ids (the canvas is created inside #setup-canvas-wrap by the editor).
   jsFiles: [
     'control-panel.js',
+    'companion-panel.js',
     // The Overlays gallery: reaches only for the containers control-panel.js
     // hands it, but scanned so it never quietly starts to.
     'overlay-gallery.js',

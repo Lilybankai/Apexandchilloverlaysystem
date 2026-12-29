@@ -1,5 +1,1 @@
-import { Screen, Title } from '@/components/ui';
-
-export default function Page() {
-  return <Screen><Title>Schedule</Title></Screen>;
-}
+export { ScheduleScreen as default } from '@/features/compete/ScheduleScreen';

@@ -15,7 +15,9 @@
 //      driver_best_laps, driver_activity_days, pit_stops, lap_consumption,
 //      engineer_calls, app_sessions, feature_usage, overlay_usage,
 //      referral_attributions, billing_subscriptions, referral_requests,
-//      email_prefs, email_sends, email_outbox — hangs off it with
+//      email_prefs, email_sends, email_outbox, pc_presence, companion_commands,
+//      companion_devices, companion_prefs, companion_push_outbox,
+//      companion_relay_watch — hangs off it with
 //      ON DELETE CASCADE, so this
 //      one delete empties the lot. league_codes keeps its rows but SET NULLs
 //      the user references (a redeemed code stays burned), and so does

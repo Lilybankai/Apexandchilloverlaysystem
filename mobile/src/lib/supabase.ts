@@ -5,8 +5,8 @@ import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 
 /** The same project and publishable key the desktop and web pit wall ship. RLS is the boundary. */
-const URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://svtyxuhbsbbodsecbnsc.supabase.co';
-const KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_Q-0gsoTW_r-AzgKQ6NqNSQ_vGegMK8w';
+export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://svtyxuhbsbbodsecbnsc.supabase.co';
+export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_Q-0gsoTW_r-AzgKQ6NqNSQ_vGegMK8w';
 
 /**
  * The session holds a refresh token, so it belongs in the Keychain/Keystore.
@@ -34,7 +34,9 @@ const secure = {
   },
 };
 
-export const supabase = createClient(URL, KEY, {
+export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  // React Query does the retrying. Two layers of it left a screen loading for ages with no signal.
+  db: { retry: false },
   auth: {
     storage: Platform.OS === 'web' ? AsyncStorage : secure,
     storageKey: 'apex.session', autoRefreshToken: true, persistSession: true, detectSessionInUrl: false,

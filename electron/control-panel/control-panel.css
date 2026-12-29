@@ -753,6 +753,31 @@ html, body {
 
 .toast[data-show="true"] { opacity: 1; transform: translate(-50%, 0); }
 
+/* Pit calls and messages from a phone (companion-panel.js). */
+.phone-calls {
+  position: fixed;
+  right: 20px;
+  bottom: 22px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(340px, calc(100vw - 40px));
+}
+.phone-calls[hidden] { display: none; }
+.phone-call {
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--cyan);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+.phone-call__from { font-size: 12px; color: var(--text-2); }
+.phone-call__text { margin: 4px 0 10px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.phone-call__hint { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
+.phone-call__buttons { display: flex; gap: 8px; }
+
 /* =========================================================================
  * SPONSOR LOGOS
  * ========================================================================= */

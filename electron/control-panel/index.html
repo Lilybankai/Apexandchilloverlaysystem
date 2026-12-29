@@ -4705,6 +4705,21 @@
                 </span>
               </label>
 
+              <!-- The phone app (companion-cloud.js). Beside the web pit wall for
+                   the same reason: it is about what leaves this machine. -->
+              <label class="field field--toggle">
+                <span class="field__label">Phone companion</span>
+                <span class="switch">
+                  <input type="checkbox" id="companion-toggle" />
+                  <span class="switch__track"><span class="switch__thumb"></span></span>
+                </span>
+                <span class="field__hint">
+                  Lets the Apex phone app see this PC and send it setups and pit
+                  calls. Sends your app version, sim, track, car and whether you
+                  are on track.
+                </span>
+              </label>
+
             </div>
           </section>
         </div>
@@ -5460,6 +5475,9 @@
   </div>
 </div>
 
+<!-- Pit calls and messages from a phone (companion-panel.js), over every tab -->
+<div class="phone-calls" id="phone-calls" role="region" aria-label="From your phone or team" aria-live="polite" hidden></div>
+
 <!-- Toast for copy confirmation -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -5557,6 +5575,8 @@
 <!-- Settings ▸ Discord. Self-contained: it owns its own container ids and is
      driven entirely by pushes from electron/discord-cloud.js. -->
 <script src="discord-panel.js"></script>
+<!-- Pit calls and messages from the phone app -->
+<script src="companion-panel.js"></script>
 <!-- The guided walkthrough. Before onboarding.js, which launches it: a
      checklist row can be clicked the moment it paints. -->
 <script src="tour.js"></script>

@@ -55,6 +55,10 @@ async function shoot(spec, n) {
   await cmd('Page.navigate', { url: base + route + q });
   for (let i = 0; i < 300 && !(await ev('(document.body?.innerText||"").trim().length>10')); i++) await wait(100);
   await wait(1200);
+  // A build error leaves a white page with nothing in the console: never report that as a good shot.
+  const text = await ev('(document.body?.innerText||"").trim()');
+  if (!text) errs.push('BLANK PAGE: the bundle probably failed to build (see the dev server)');
+  else if (/^(Unable to resolve|Server Error|Metro error|SyntaxError)/i.test(text)) errs.push(`BUILD ERROR: ${text.slice(0, 300)}`);
   if (js) {
     const r = await ev(`(async()=>{const tap=(t)=>{const e=[...document.querySelectorAll('[role],button,a')].filter(x=>(x.getAttribute('aria-label')||x.innerText||'').includes(t)).pop();if(!e)throw new Error('no '+t);e.click();};const wait=(ms)=>new Promise(r=>setTimeout(r,ms));${js}})().then(()=>'ok',e=>'JS FAILED: '+e.message)`);
     if (r !== 'ok') errs.push(String(r));

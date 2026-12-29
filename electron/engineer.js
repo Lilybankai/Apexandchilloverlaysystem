@@ -2493,6 +2493,19 @@ class EngineerService {
   }
 
   /**
+   * A pit call or message sent from a phone (companion-cloud.js). Under the
+   * same rules as every readout: silent with the engineer off, the readouts
+   * dial at Quiet or "keep quiet" on, and it waits for a straight.
+   *
+   * @param {string} text
+   * @param {'pitCall'|'teamMessage'} kind
+   */
+  sayFromPitWall(text, kind) {
+    if (!text || !this.running || this.readoutsPreset() === 'off') return;
+    this.sayReadout(text, { kind, priority: 0 });
+  }
+
+  /**
    * The fuel-saving target's per-lap line (fuelTarget.ts), if a lap just
    * completed with one live. Same preset gate as {@link onCue} under the
    * `fuelTargetLap` tier, then the same busy/hold path as every readout.
