@@ -1,0 +1,56 @@
+{
+  "expo": {
+    "name": "Apex AIO",
+    "slug": "apex-aio",
+    "scheme": "apexaio",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#060a12",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "uk.co.apexandchillracing.aio",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "uk.co.apexandchillracing.aio",
+      "adaptiveIcon": {
+        "backgroundColor": "#060a12",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#060a12"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#26bbf4",
+          "defaultChannel": "default"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}
