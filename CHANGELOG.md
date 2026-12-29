@@ -5,7 +5,9 @@
      app until it is renamed.
 -->
 
-## Unreleased
+## 1.3.37 — 2026-12-29
+
+A calmer, tidier look across the app, and no class squares in the standings.
 
 ### Changed
 
@@ -26,10 +28,9 @@
   your chat overlay live, a card per platform that says whether it is linked,
   and each bot feature as a section you can open.
 
-- **Cleaner Setups, Fuel, Suggestions and Practice screens.** Setups puts your
+- **Cleaner Setups, Suggestions and Practice screens.** Setups puts your
   library and the community's setups in a tabbed rail beside the editor, with
-  Apply in a bar under the rows. Fuel fits the race on one screen and draws
-  the stint plan as a timeline. Suggestions keeps a list of what you sent and
+  Apply in a bar under the rows. Suggestions keeps a list of what you sent and
   the replies. Practice's headline numbers sit in one plain strip.
 
 - **A tidier Dashboard.** Get started is one line naming your next step (All
