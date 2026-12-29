@@ -483,6 +483,11 @@ const OVERLAY_CATALOG = [
  * way 'streaming' mounts chat in the Streamers tab. `ingameDefault: false`
  * means off on the training layer until the driver switches it on.
  */
+// iRacing (beta only — `betaSims`, COACHING_BETA_SIMS as a literal: this
+// array is built before that const exists) gets every card that reads the
+// ghost's gap, inputs and corners, but not Ghost HUD — it draws the reference
+// line in the world, and iRacing publishes no live position — nor Reference
+// Pace, whose benchmark sheet is LMU's.
 const TRAINING_CATALOG = [
   {
     id: 'ghosthud',
@@ -496,7 +501,8 @@ const TRAINING_CATALOG = [
   {
     id: 'traininginputs',
     label: 'Telemetry',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'Throttle, brake, speed and the gap against the reference lap by distance — with its next braking zone coming',
     ingameDefault: false,
@@ -505,7 +511,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingcorner',
     label: 'Corner Analysis',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'How the corner you just left went against the reference: time, speed through it, and what to change',
     ingameDefault: false,
@@ -514,7 +521,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingsectors',
     label: 'Lap Strip',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'Sectors against the reference, and every corner of the lap coloured by time won or lost',
     ingameDefault: false,
@@ -523,7 +531,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingcoach',
     label: 'Coach',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'Your pedals, speed and gear against the reference right now, with the last few seconds of inputs',
     ingameDefault: false,
@@ -532,7 +541,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingbrake',
     label: 'Brake Cue',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'A red light that comes on at the reference lap’s braking point',
     ingameDefault: false,
@@ -548,8 +558,6 @@ const TRAINING_CATALOG = [
     // `trainingWindowPlan`.
     id: 'trainingfocus',
     label: 'Focus',
-    // iRacing on beta only (COACHING_BETA_SIMS — a literal here: this array is
-    // built before that const exists).
     sims: ['lmu', 'r3e', 'iracing'],
     betaSims: ['iracing'],
     group: 'training',

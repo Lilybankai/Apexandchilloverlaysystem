@@ -497,7 +497,7 @@ async function main() {
     check('…and keyed exactly as R3eLaps keys the ghost', combo && `${combo.sim}|${combo.trackKey}|${combo.carClass}|${combo.condition}` === `r3e|${FIX.laps[3].record.trackKey}|${FIX.laps[3].record.carClass}|dry`);
     check('no combo without a layout id', TR.comboFromFrame({ ...r3eFrame, r3e: {} }, helpers) === null);
     check('the demo (connected false) is no combo', TR.comboFromFrame({ ...r3eFrame, connected: false }, helpers) === null);
-    check('iRacing is still no combo', TR.comboFromFrame({ ...r3eFrame, source: 'iracing' }, helpers) === null);
+    check('an iRacing frame without its ir- layout key is no combo', TR.comboFromFrame({ ...r3eFrame, source: 'iracing' }, helpers) === null);
     const lmuFrame = {
       source: 'lmu', connected: true,
       session: { type: 'practice', track: 'Autodromo Enzo e Dino Ferrari', trackLengthM: 4909 },

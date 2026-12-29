@@ -141,6 +141,13 @@ for (const fn of ['practiceOnThisChannel', 'trainingOnThisChannel']) {
 // channel itself — not just on iRacing being a beta sim — so promoting the sim
 // to stable could not open it. Prove both with the sim offered everywhere.
 check('practiceOnThisChannel: iRacing on beta on', gate('practiceOnThisChannel', { sim: 'iracing', updateChannel: 'beta' }) === true);
+check('trainingOnThisChannel: iRacing on beta on', gate('trainingOnThisChannel', { sim: 'iracing', updateChannel: 'beta' }) === true);
+{
+  const irBetaTraining = ids('TRAINING_CATALOG', { sim: 'iracing', updateChannel: 'beta' });
+  check('beta + iRacing: the training cards, never Ghost HUD or Reference Pace',
+    irBetaTraining.join() === 'traininginputs,trainingcorner,trainingsectors,trainingcoach,trainingbrake,trainingfocus', irBetaTraining.join());
+}
+check('every iRacing training card is beta only (betaSims)', run("TRAINING_CATALOG.filter((o) => (o.sims || []).includes('iracing')).every((o) => Array.isArray(o.betaSims) && o.betaSims.includes('iracing'))") === true);
 {
   const realOffered = SIMS.isOffered;
   ctx.SIM_FACTS = { ...SIMS, isOffered: (sim) => SIMS.SIMS.includes(sim) };

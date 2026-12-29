@@ -23,6 +23,12 @@
   want those. The in-game **Focus** card shows the same corners: switch to
   **Training** mode to see it.
   <!-- sims: iracing -->
+- **Training overlays on iRacing (beta).** **Training** mode now works in
+  iRacing, with **Telemetry**, **Corner Analysis**, **Lap Strip**, **Coach**
+  and **Brake Cue** racing your fastest clean lap, or a leaderboard lap you
+  pick under **Chase**. Ghost HUD is not available on iRacing, because iRacing
+  does not share where your car is on track while you drive.
+  <!-- sims: iracing -->
 
 ## 1.3.38-beta.1 — 2026-12-29
 

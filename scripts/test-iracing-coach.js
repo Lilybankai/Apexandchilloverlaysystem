@@ -24,6 +24,12 @@
  *                 server wires it; the real live-coach engine on the Red Bull
  *                 Ring laps: radio lines, a work list, an approach cue; the
  *                 Focus card and the live coach's switches offered on iRacing.
+ *   §4 training   the ghost: the Winton capture's own laps as the lap store,
+ *                 replayed with the ghost wanted — frames carry player.ghost,
+ *                 the fastest clean lap chased, corners scored; the Training
+ *                 reference's iRacing combo keyed as the laps and ghost are;
+ *                 no ghost when nothing wants one; the cards on beta, never
+ *                 Ghost HUD or Reference Pace.
  *
  * Run: npm run build && npm run test:iracing-coach
  */
@@ -400,6 +406,108 @@ async function main() {
       cue = C.approachCueAt(state, { lapD: ref.trace.d[k], speedKph: ref.trace.speedKph[k], lapNo: 99, inPit: false, trackLengthM: ref.record.trackLengthM }, []);
     }
     check('an approach cue is due before a work-list corner on the next lap', !!cue && typeof cue.text === 'string' && cue.text.length > 0, cue && `${cue.cornerId || ''} "${cue.text}"`);
+  }
+
+  /* ======================================================================= */
+  console.log('\n§4 Training — the ghost on iRacing, the combo, the cards');
+  /* ======================================================================= */
+  {
+    const { CaptureSource } = dist('iracing/captureSource.js');
+    const { IRacingProvider } = dist('iracing/iracingProvider.js');
+    const { GhostSelector } = dist('ghostSelector.js');
+    const { appendLap } = dist('lapLog.js');
+    const { writeTrace } = dist('lapTrace.js');
+    const cap1 = path.join(__dirname, 'fixtures', 'iracing-cap1');
+    const log = console.log;
+    async function replay(opts, onFrame, settle) {
+      const src = new CaptureSource(cap1);
+      const p = new IRacingProvider({ verbose: false }, { source: src, persistReferences: false, ...opts });
+      console.log = () => {};
+      p.start();
+      console.log = log;
+      let lastNow = 0;
+      let i = 0;
+      while (!src.done()) {
+        const t = src.peekTime();
+        const now = Number.isFinite(t) ? t : lastNow + 100;
+        lastNow = now;
+        const fr = p.poll(now, 100);
+        if (onFrame) onFrame(fr, i, p);
+        if (settle && ++i % 20 === 0) await settle();
+      }
+      p.stop();
+    }
+    // Pass 1: no ghost wanted. The driver's lap store is what this pass writes.
+    const winton = { lapDir: path.join(TMP, 'winton', 'laps'), traceDir: path.join(TMP, 'winton', 'traces') };
+    fs.mkdirSync(winton.lapDir, { recursive: true });
+    const recs = [];
+    const quietFrames = [];
+    let quietPublished = 0;
+    const quietSel = new GhostSelector({ dirs: { laps: winton.lapDir, traces: winton.traceDir }, publish: () => quietPublished++, catalog: async () => null });
+    await replay({
+      ghost: quietSel,
+      lapSink: (r) => { recs.push(r); appendLap(r, winton.lapDir); },
+      traceSink: (file) => writeTrace(file, winton.traceDir),
+    }, (fr) => { if (fr.connected) quietFrames.push(fr); });
+    check('nothing wants the ghost: none on any frame, nothing chosen', quietFrames.every((fr) => !fr.player.ghost) && quietPublished === 0, `${quietPublished} published`);
+    check('the frame names the layout by its board key (session.trackKey)', quietFrames.length > 0 && quietFrames.every((fr) => fr.session.trackKey === recs[0].trackKey) && /^ir-\d+$/.test(recs[0].trackKey), recs[0] && recs[0].trackKey);
+    const clean = recs.filter((r) => r.clean && r.lapMs > 0);
+    const fastest = clean.slice().sort((a, b) => a.lapMs - b.lapMs)[0];
+    check('the capture logged clean laps to chase', clean.length >= 2 && !!fastest, clean.map((r) => r.lapMs).join(' '));
+
+    // Pass 2: the ghost wanted, as the server's setGhostWanted would.
+    const published = [];
+    const sel = new GhostSelector({ dirs: { laps: winton.lapDir, traces: winton.traceDir }, publish: (lap) => published.push(lap), catalog: async () => null });
+    const frames = [];
+    let provider = null;
+    await replay({ ghost: sel, lapSink: null, traceSink: null }, (fr, i, p) => {
+      if (i === 0) { provider = p; p.setGhostWanted(true); }
+      if (fr.connected) frames.push(fr);
+    }, () => sel.settled());
+    await sel.settled();
+    const chased = published.filter(Boolean).pop();
+    check('the ghost chases the fastest clean local lap of the combo', chased && chased.lapId === fastest.id, chased && `${chased.lapId} ${chased.lapSec}`);
+    const ghosted = frames.filter((fr) => fr.player.ghost);
+    const active = ghosted.filter((fr) => fr.player.ghost.active);
+    check('frames carry player.ghost once the line is crossed', active.length > 50, `${ghosted.length} with a ghost, ${active.length} active`);
+    check('…never before the first line crossing (no mid-lap join)', !frames[0].player.ghost);
+    const gaps = active.map((fr) => fr.player.ghost.gapSec).filter(Number.isFinite);
+    check('the gap is a sane number of seconds', gaps.length > 50 && gaps.every((g) => Math.abs(g) < 30), gaps.length && `max |gap| ${Math.max(...gaps.map(Math.abs)).toFixed(2)} s`);
+    const verdicts = new Map();
+    for (const fr of active) {
+      const v = fr.player.ghost.corner && fr.player.ghost.corner.last;
+      if (v) verdicts.set(`${fr.session.type}:${v.seq}`, v);
+    }
+    check('Corner Analysis: the live lap scored corner by corner', verdicts.size >= 5, `${verdicts.size} corners scored`);
+
+    // The Training reference's combo, from a real frame of the replay.
+    const TR = require('../electron/trainingReference.js');
+    const helpers = {
+      trackKeyOf: dist('paceDelta.js').trackKeyOf,
+      conditionOf: dist('lapLog.js').conditionOf,
+      normalizeClass: dist('carClass.js').normalizeClass,
+    };
+    const drivenFrame = frames.find((fr) => fr.standings.some((r) => r.isOwn));
+    const combo = drivenFrame && TR.comboFromFrame(drivenFrame, helpers);
+    check('Training reference: the iRacing combo keyed as the laps and ghost are', combo && combo.sim === 'iracing' &&
+      `${combo.sim}|${combo.trackKey}|${combo.carClass}|${combo.condition}` === `iracing|${fastest.trackKey}|${fastest.carClass}|${fastest.condition || 'dry'}`,
+      combo && JSON.stringify(combo));
+    check('…named as the lap log names the circuit', combo && combo.track === fastest.track, combo && `${combo.track} / ${fastest.track}`);
+    check('no combo without the ir- key, or without our own row', drivenFrame &&
+      TR.comboFromFrame({ ...drivenFrame, session: { ...drivenFrame.session, trackKey: undefined } }, helpers) === null &&
+      TR.comboFromFrame({ ...drivenFrame, standings: drivenFrame.standings.map((r) => ({ ...r, isOwn: false })) }, helpers) === null);
+    const blank = drivenFrame && { ...drivenFrame, standings: [{ isOwn: true, carClass: 'BMW M2 Racing (G87)' }] };
+    check('blank-class series: the combo carries the car name, as the laps do', blank && TR.comboFromFrame(blank, helpers).carClass === 'BMW M2 Racing (G87)');
+    check('the provider takes a board reference to chase', provider && (() => { provider.setGhostReference(null); return true; })());
+
+    const G4 = mainGates();
+    const cards = G4.training('iracing', 'beta');
+    check('beta: iRacing gets Telemetry, Corner Analysis, Lap Strip, Coach, Brake Cue and Focus',
+      cards.join() === 'traininginputs,trainingcorner,trainingsectors,trainingcoach,trainingbrake,trainingfocus', cards.join());
+    check('…never Ghost HUD (no live position) or Reference Pace (LMU sheet)', !cards.includes('ghosthud') && !cards.includes('trainingrefpace'));
+    check('LMU and RaceRoom cards unchanged', G4.training('lmu', 'stable').join() === 'ghosthud,traininginputs,trainingcorner,trainingsectors,trainingcoach,trainingbrake,trainingfocus,trainingrefpace' &&
+      G4.training('r3e', 'stable').join() === 'ghosthud,traininginputs,trainingcorner,trainingsectors,trainingcoach,trainingbrake,trainingfocus',
+      `${G4.training('lmu', 'stable').join()} | ${G4.training('r3e', 'stable').join()}`);
   }
 
   fs.rmSync(TMP, { recursive: true, force: true });
