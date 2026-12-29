@@ -11,12 +11,14 @@
  *   node scripts/build-web.js            # → web/dist/
  *   node scripts/build-web.js --serve    # …and serve it on http://127.0.0.1:8790
  *
- * Two pages come out:
+ * Three pages come out:
  *   index.html — the account screens: auth.html with the web CSP, a viewport
  *                tag and the bridge script; auth.js runs against the bridge.
  *   board.html — web/src/board.html with the <section data-view="team"> and
  *                <section data-view="schedule"> blocks lifted out of
  *                index.html verbatim.
+ *   follow.html — a driver's guest link: no account, none of the desktop's
+ *                files. web/src/follow.* copied as they are.
  *
  * Plain Node, no dependencies, so the GitHub Pages workflow runs it without an
  * `npm install`. web/dist is gitignored — the workflow rebuilds it on deploy.
@@ -63,7 +65,10 @@ const PANEL_FILES = [
 const ASSETS = ['apex-aio-lockup.svg', 'apex-aio-icon.svg', 'icon.png'];
 
 /** Web-only sources, copied as they are. */
-const WEB_FILES = ['web-bridge.js', 'web-shell.js', 'web.css', 'manifest.webmanifest', 'CNAME'];
+const WEB_FILES = [
+  'web-bridge.js', 'web-shell.js', 'web.css', 'manifest.webmanifest', 'CNAME',
+  'follow.html', 'follow.js', 'follow.css',
+];
 
 const WEB_CSP =
   "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; " +
@@ -121,10 +126,10 @@ function buildAuthPage() {
   // IS the browser and navigates to Checkout, so say so.
   html = replaceOnce(
     html,
-    `        Checkout opens in your browser — your card is handled by Stripe, never
-        by the app.`,
-    `        You will be taken to Stripe's checkout page — your card is handled by
-        Stripe, never by this site.`,
+    `        Secure checkout by Stripe opens in your browser — your card never
+        touches the app.`,
+    `        You will be taken to Stripe's secure checkout page — your card never
+        touches this site.`,
     'checkout note',
   );
   // The web app has no "continue offline": a browser with no account has
@@ -138,37 +143,34 @@ function buildAuthPage() {
 
 /**
  * One <section class="view"> block out of the desktop's index.html, verbatim:
- * everything from its opening tag to the last </section> before the view
- * that follows it.
+ * everything from its opening tag to the last </section> before the next view,
+ * whichever that is. The tag comes back plain: `data-sims` is how the desktop
+ * hides a tab for the sim that is picked, and the web picks none.
  */
-function extractView(name, nextName) {
+function extractView(name) {
   const html = read(path.join(PANEL, 'index.html'));
-  const startTag = `<section class="view" data-view="${name}">`;
-  const nextTag = `<section class="view" data-view="${nextName}">`;
-  const start = html.indexOf(startTag);
-  const next = html.indexOf(nextTag, start);
-  if (start < 0 || next < 0) {
-    throw new Error(`build-web: could not find the ${name} view in electron/control-panel/index.html`);
-  }
-  const block = html.slice(start, next);
-  const end = block.lastIndexOf('</section>');
-  if (end < 0) throw new Error(`build-web: ${name} view has no closing </section>`);
-  return block.slice(0, end + '</section>'.length);
+  const open = new RegExp(`<section class="view" data-view="${name}"[^>]*>`).exec(html);
+  if (!open) throw new Error(`build-web: could not find the ${name} view in electron/control-panel/index.html`);
+  const start = open.index + open[0].length;
+  const next = html.indexOf('<section class="view" ', start);
+  const end = html.lastIndexOf('</section>', next < 0 ? html.length : next);
+  if (end < start) throw new Error(`build-web: ${name} view has no closing </section>`);
+  return `<section class="view" data-view="${name}">${html.slice(start, end)}</section>`;
 }
 
 function extractTeamView() {
   const startTag = '<section class="view" data-view="team">';
-  let block = extractView('team', 'fuel');
+  let block = extractView('team');
 
   // The only view on the page is active.
   block = replaceOnce(block, startTag, '<section class="view" data-view="team" data-active="true">', 'view tag');
 
-  // The one sentence that is desktop-specific: the board fills from THIS
+  // The one paragraph that is desktop-specific: the board fills from THIS
   // machine's overlay server there, and from the driver's own desktop here.
   block = replaceOnce(
     block,
-    'Waiting for telemetry. Start the overlay server on the Dashboard and join a session in Le Mans Ultimate — the pit wall lights up as soon as frames flow.',
-    'Waiting for telemetry. Open Apex on your racing PC, sign in with this account and join a session in Le Mans Ultimate — the pit wall lights up as soon as your car is relayed. (Settings ▸ Application ▸ Web pit wall must be on.)',
+    (/<p>Nothing to show yet\.[\s\S]*?<\/p>/.exec(block) || ['<p>Nothing to show yet.'])[0],
+    '<p>Nothing to show yet. Open Apex on your racing PC, sign in with this account and join a session. The pit wall fills in as soon as you are on track. (Settings ▸ Application ▸ Web pit wall must be on.) When a teammate is driving with Apex running, switch to <strong>Team</strong> to watch their car.</p>',
     'empty-state copy',
   );
   return block;
@@ -181,7 +183,7 @@ function extractTeamView() {
  * two views is active.
  */
 function extractScheduleView() {
-  return extractView('schedule', 'setups');
+  return extractView('schedule');
 }
 
 function buildBoardPage() {

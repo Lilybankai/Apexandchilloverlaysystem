@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <!-- Tighter than the board's: this page opens for anybody, and shows text a
+       stranger typed as their name. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src https://svtyxuhbsbbodsecbnsc.supabase.co; base-uri 'none'; form-action 'none';" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="theme-color" content="#060a12" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>Follow the car live | Apex AIO</title>
+  <!-- What a chat app shows for the link. The same for every link: the token is in
+       the fragment, which never reaches this server. -->
+  <meta name="description" content="Watch a sim racer's car live: where they are on the track, what place they are in and how close the race is." />
+  <meta property="og:title" content="Follow the car live" />
+  <meta property="og:description" content="Where they are on the track, what place they are in and how close the race is. Opens in your browser." />
+  <meta property="og:image" content="https://aio.apexandchillracing.co.uk/assets/icon.png" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <link rel="stylesheet" href="follow.css" />
+</head>
+<body data-view="loading">
+  <header class="top">
+    <img class="logo" src="assets/apex-aio-lockup.svg" alt="Apex AIO" width="119" height="30" />
+    <p class="pill" id="pill" hidden><i class="pill__dot"></i><span id="pill-text"></span></p>
+  </header>
+
+  <main>
+    <!-- Said out loud only when something worth hearing changes. -->
+    <p class="sr" id="say" role="status" aria-live="polite"></p>
+
+    <section class="hero">
+      <h1 class="who"><span id="driver">Follow the car live</span> <span class="who__num" id="number"></span></h1>
+      <p class="race" id="race"></p>
+      <p class="place" id="place"><span class="place__n" id="place-n"></span><span class="place__th" id="place-th"></span><span class="place__in" id="place-in"></span></p>
+      <p class="big" id="big"></p>
+      <p class="line" id="line"></p>
+    </section>
+
+    <section class="map" id="map-box" aria-label="Track map">
+      <svg id="map" role="img" aria-label="Track map"></svg>
+      <p class="map__wait" id="map-wait"></p>
+    </section>
+
+    <section class="road" id="road" aria-label="Gaps to the nearest cars in class">
+      <div class="road__side road__side--behind" id="behind"><b></b><span></span><em></em></div>
+      <div class="road__strip" aria-hidden="true"><i class="car" id="car-behind"></i><i class="car car--me"></i><i class="car" id="car-ahead"></i></div>
+      <div class="road__side road__side--ahead" id="ahead"><b></b><span></span><em></em></div>
+    </section>
+
+    <dl class="facts" id="facts">
+      <div id="f-left"><dt></dt><dd></dd><dd class="note"></dd></div>
+      <div id="f-last"><dt>Last lap</dt><dd></dd><dd class="note"></dd></div>
+      <div id="f-laps"><dt>Laps done</dt><dd></dd><dd class="note"></dd></div>
+      <div id="f-sky"><dt>Track</dt><dd></dd><dd class="note"></dd></div>
+    </dl>
+  </main>
+
+  <footer class="foot">
+    <p id="until"></p>
+    <p>Shown with <a href="https://apexandchillracing.co.uk" rel="noopener noreferrer">Apex AIO</a>, race tools for sim racers.</p>
+  </footer>
+
+  <noscript><p class="line">This page needs JavaScript to show the car.</p></noscript>
+  <script src="follow.js"></script>
+</body>
+</html>

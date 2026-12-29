@@ -48,3 +48,15 @@ Push `data`: `{url: '/team' | '/team/stints' | '/review?...' | '/results' | '/se
 ## Reads that need an RPC
 `my_results(p_limit int default 50) -> {ok, results:[{event_key, name, track, sim, event_type, started_at, entries, me:{pos,classPos,gridPos,carClass,car,laps,bestLapMs,status,totalMs}|null}]}`
 `event_result(p_event_key text) -> {ok, result:{…same head…, classification:[…]}}` — only for an event I took part in.
+
+## Answers from an alert (0059)
+Alert key `calls`: pit calls and messages from the team, with buttons to answer.
+`companion_next_answer(p_stint, 'ready'|'cannot')`, `companion_next_answers()`. A message may go `done` -> `confirmed`.
+
+## Lock-screen race (0058, `live-push`)
+`live_race_*`: one follow per phone, for my own car or a team I am a member of. Membership is checked again before every send.
+
+## Guest links (0060, `web/src/follow.html`)
+`guest_follow(p_token, p_map)` is the only function anonymous callers may use. It returns only the fields `guest_trim()` names.
+Signed in: `guest_link_create(p_hours|null) -> {ok, id, token, race_only, expires_at}`, `guest_links_mine()`, `guest_link_revoke(p_id)`.
+The token is shown once and kept as a hash. At most 3 alive and 20 made in 24 hours. It follows the driver who made it, never a teammate.

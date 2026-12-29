@@ -8,7 +8,9 @@ import { useCommands } from '@/lib/companion';
 import { ApiError, errorText } from '@/lib/data';
 import { ago, clock, dayLabel, known } from '@/lib/format';
 import { colors, gutter } from '@/theme';
+import { GuestLinkButton } from '../guest/GuestLinkButton';
 import { LockScreenButton } from '../lockscreen';
+import { useFollow } from '../lockscreen/follow';
 import { AskEngineer } from '../engineer/AskEngineer';
 import { BoxCall, Messages, type Target } from './BoxCall';
 import { RaceSoFar, SetupCard, Timing, TrackMap, Tyres, WeatherCard } from './Details';
@@ -70,6 +72,7 @@ export function PitWall() {
                     </View>
                   ) : <Quiet team={src.team} last={last} next={nextLine} userId={userId} now={now} />}
                   {wall.isError ? <Muted color={colors.amber}>{errorText(wall.error)}</Muted> : null}
+                  {src.team ? null : <GuestLinkButton />}
                   {picker}
                   <JoinTeam onJoined={src.setPick} />
                 </View>
@@ -100,6 +103,7 @@ function Live({ teamId, pinned, wall, trend, age, now, userId, failing, plan, pi
   const [repair, setRepair] = useState(true);
   const [changed, setChanged] = useState(false);
   const cmds = useCommands(useIsFocused());
+  const follow = useFollow(), onLock = !!follow && follow.team === teamId && follow.driver === (teamId ? pinned : null);
   const off = cmds.error instanceof ApiError && cmds.error.kind === 'not_deployed';
   const target: Target = { userId: a.user_id, name: a.name, me: a.user_id === userId };
   const damage = damageOf(car?.damage);
@@ -142,7 +146,12 @@ function Live({ teamId, pinned, wall, trend, age, now, userId, failing, plan, pi
         <BoxCall suggestion={suggestCall(p, { repair, swap: !!plan?.swap })} target={target} commands={cmds.data ?? []} off={off} now={now} stale={fresh === 'old'} changed={changed} onSent={() => setChanged(false)} pitLine={pitLine} />
         <Gaps p={p} trend={trend} timing={timing} onPress={() => setTiming(!timing)} />
         <AskEngineer p={p} age={age} trend={trend} target={target} off={off} />
-        <Pad bottom={14}><LockScreenButton teamId={teamId} driverId={teamId ? pinned : null} payload={p} name={a.name} ageSec={age} /></Pad>
+        <Pad bottom={14}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            <View style={{ flexGrow: 1, flexBasis: onLock ? '100%' : 150 }}><LockScreenButton teamId={teamId} driverId={teamId ? pinned : null} payload={p} name={a.name} ageSec={age} /></View>
+            {target.me ? <View style={{ flexGrow: 1, flexBasis: 150 }}><GuestLinkButton /></View> : null}
+          </View>
+        </Pad>
 
         {timing ? (
           <Pad top={10}>

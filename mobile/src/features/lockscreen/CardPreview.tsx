@@ -13,7 +13,7 @@ export function CardPreview({ card: c, now }: { card: Card; now: number }) {
   const stat = (label: string, value: string, flex = 1) => (
     <View style={{ flex }}>
       <Muted size={12} numberOfLines={1}>{label}</Muted>
-      <Num size={22} numberOfLines={1} adjustsFontSizeToFit>{value}</Num>
+      <Num size={20} numberOfLines={1} adjustsFontSizeToFit>{value}</Num>
     </View>
   );
   return (
@@ -30,7 +30,7 @@ export function CardPreview({ card: c, now }: { card: Card; now: number }) {
         {stat(c.unit === 'energy' ? 'Energy laps' : c.unit ? 'Fuel laps' : 'Laps left', c.laps)}
         {stat(`Ahead ${c.aheadCar}`.trim(), c.ahead)}
         {stat(`Behind ${c.behindCar}`.trim(), c.behind)}
-        {stat('Last lap', c.last, 1.3)}
+        {stat('Last lap', c.last, 1.5)}
       </View>
     </View>
   );

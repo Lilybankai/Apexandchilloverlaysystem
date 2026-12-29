@@ -41,6 +41,8 @@ Several screens shot at once share one browser, and background tabs run animatio
 2. Apply `0055_companion.sql`. (Done 2026-12-29.)
 3. Apply `0057_companion_push_key.sql`, which makes the sender's key inside the database vault. (Done 2026-12-29.)
 4. Deploy `companion-push`, with JWT verification left on. (Done 2026-12-29.)
-5. Release the desktop build that has Phone companion.
-6. `npx eas init` (sets `extra.eas.projectId`), then `npx eas credentials` for Apple and Google push, then `npx eas build`.
-7. The privacy policy wording is in `electron/control-panel/legal.html`; put the web copy live with the desktop release.
+5. Apply `0058_live_race.sql`, `0059_answer_from_alert.sql` and `0060_guest_links.sql`, then deploy `companion-push` and `live-push`, both with JWT verification left on.
+6. Deploy the web pages (a push to main that touches `web/`), which puts `follow.html` up. Look at the board and account pages first: that deploy had been failing since November.
+7. Release the desktop build that has Phone companion.
+8. `npx eas init` (sets `extra.eas.projectId`), then `npx eas credentials` for Apple and Google push, then `npx eas build`.
+9. The privacy policy wording is in `electron/control-panel/legal.html`; put the web copy live with the desktop release.
