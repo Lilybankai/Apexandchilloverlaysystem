@@ -34,7 +34,7 @@ const MAX_BODY_BYTES = 2048;
 const MAX_PER_SEC = 12;
 
 /** What a press answers while the "iRacing pit commands (beta)" setting is off. */
-export const IRPIT_OFF_ERROR = 'iRacing pit commands are off (Settings → iRacing pit commands, beta)';
+export const IRPIT_OFF_ERROR = 'iRacing pit commands are off: turn them on in Overlays → iRacing Pit → Pit commands';
 
 export type Corner = 'lf' | 'rf' | 'lr' | 'rr';
 const CORNERS: Corner[] = ['lf', 'rf', 'lr', 'rr'];
