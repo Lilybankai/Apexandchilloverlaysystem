@@ -689,8 +689,14 @@ const PANEL_CONTRACT = {
   'setup-body': 'div',
   'setup-tabs': 'nav',
   'setup-rows': 'div',
-  'setup-3d-toggle': 'button',
+  // The car's livery thumbnail in the car strip (the render's Hide toggle
+  // went with the render in the 1.3.36 redesign).
   'setup-canvas-wrap': 'div',
+  // The tabbed rail: Balance | Library | Community.
+  'setup-rail': 'aside',
+  'setup-rail-balance': 'button',
+  'setup-rail-library': 'button',
+  'setup-rail-community': 'button',
   'setup-macro-list': 'div',
   'setup-staged': 'div',
   'setup-staged-count': 'span',

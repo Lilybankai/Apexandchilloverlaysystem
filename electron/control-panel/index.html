@@ -31,6 +31,8 @@
   <link rel="stylesheet" href="engineer-panel.css" />
   <link rel="stylesheet" href="schedule-panel.css" />
   <link rel="stylesheet" href="peripherals-panel.css" />
+  <!-- Suggestions tab: the form beside the driver's own messages. -->
+  <link rel="stylesheet" href="suggestions-panel.css" />
   <!-- Training ▸ Chase picker (training-reference.js). -->
   <link rel="stylesheet" href="training-reference.css" />
   <!-- Get started checklist. Last, because its arrival flash ([data-pulse])
@@ -2096,17 +2098,9 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Setups</h1>
-            <p class="view__sub">
-              The live car — edits here land in the garage instantly, and garage changes appear here.
-            </p>
+            <p class="view__sub">The setup on the car right now. Edits land in the garage as you make them.</p>
           </div>
           <div class="su-ident">
-            <span id="setup-status" class="su-status" data-state="offline">OFFLINE</span>
-            <span id="setup-car" class="su-car"></span>
-            <span id="setup-class" class="su-class" hidden></span>
-            <span id="setup-sym" class="su-sym" hidden title="Symmetric setup — left and right corners move together">
-              <svg class="icon"><use href="#i-link" /></svg>Symmetric
-            </span>
             <!-- The walkthrough opens by itself the first time this tab is
                  used; this is how it comes back afterwards. -->
             <button id="setup-guide-open" class="btn btn--ghost btn--sm su-ident__help" type="button"
@@ -2116,10 +2110,30 @@
           </div>
         </div>
 
-        <!-- Three rails on a wide window: the car's own settings, the engineer,
-             and the league's setups side by side. The community list is a
-             column of its own rather than a footer nobody scrolls to; it
-             folds under the engineer, then to the bottom, as width runs out. -->
+        <!-- The car strip: which car, where, whether the garage is live, and
+             the one action that is about this car — saving it. The livery
+             thumbnail replaced the 300 px render that used to fill the rail. -->
+        <div class="card su-strip">
+          <div id="setup-canvas-wrap" class="su-thumb" aria-hidden="true">
+            <img class="su-thumb__img" src="assets/setup-car-sketch.jpg" alt="" />
+          </div>
+          <div class="su-strip__id">
+            <span id="setup-car" class="su-car"></span>
+            <span class="su-strip__meta">
+              <span id="setup-class" class="su-class" hidden></span>
+              <span id="setup-track" class="su-track"></span>
+              <span id="setup-sym" class="su-sym" hidden title="Symmetric setup — left and right corners move together">
+                <svg class="icon"><use href="#i-link" /></svg>Symmetric
+              </span>
+            </span>
+          </div>
+          <span id="setup-status" class="su-status" data-state="offline">OFFLINE</span>
+          <button id="setup-lib-save" class="btn btn--accent btn--sm su-strip__save" type="button" disabled>Save current setup</button>
+        </div>
+
+        <!-- Two rails: the car's own settings, and one tabbed rail beside them
+             (Balance | Library | Community) so your saves and the league's
+             setups sit next to the car instead of below it. -->
         <div class="su-page">
           <div class="su-page__main">
             <div id="setup-offline" class="su-offline">
@@ -2135,131 +2149,113 @@
             <div id="setup-body" class="su-body" hidden>
               <nav id="setup-tabs" class="seg su-tabs" aria-label="Setup pages"></nav>
               <div id="setup-rows" class="su-rows"></div>
+              <!-- Always visible: an Apply that only exists after you stage
+                   something is an Apply nobody discovers. It sits under the
+                   rows (sticky to the window's foot) because both the Balance
+                   sliders and a library tune stage into it, and either can be
+                   staged while the other rail tab is showing. -->
+              <div id="setup-staged" class="su-staged">
+                <span id="setup-staged-count" class="su-staged__count">Nothing staged. Balance moves and library tunes wait here for Apply.</span>
+                <button id="setup-revert" class="btn btn--ghost btn--sm" type="button" disabled>Revert</button>
+                <button id="setup-apply" class="btn btn--accent btn--sm" type="button" disabled>Apply</button>
+              </div>
             </div>
           </div>
 
-          <!-- The car and the engineer: hidden with the editor when the sim is
-               not in the garage, which is why they carry their own id — they no
-               longer live inside #setup-body. -->
-          <aside id="setup-side" class="su-side" hidden>
-            <div class="card su-card">
-              <div class="card__head">
-                <h2 class="card__title">Car</h2>
-                <button id="setup-3d-toggle" class="btn btn--ghost btn--sm" type="button">Hide</button>
-              </div>
-              <!-- A still, for now: the live three.js wireframe (removed in
-                   v0.67.0-beta.2, recoverable from git) drew the setup onto
-                   the car; this is its placeholder while that idea rests. -->
-              <div id="setup-canvas-wrap" class="su-canvas">
-                <img class="su-canvas__img" src="assets/setup-car-sketch.jpg" alt="" />
-              </div>
-            </div>
-            <div class="card su-card">
-              <div class="card__head">
-                <h2 class="card__title">Race engineer</h2>
-                <p class="card__desc">Each slider stages a balanced set of changes — nothing reaches the car until Apply.</p>
-              </div>
-              <div id="setup-macro-list" class="su-macros"></div>
-              <!-- Always visible: an Apply that only exists after you stage
-                   something is an Apply nobody discovers. It sits disabled
-                   until a macro stages changes, then lights up and pulses. -->
-              <div id="setup-staged" class="su-staged">
-                <span id="setup-staged-count" class="su-staged__count">Drag a slider to stage changes.</span>
-                <button id="setup-apply" class="btn btn--accent btn--sm" type="button" disabled>Apply</button>
-                <button id="setup-revert" class="btn btn--ghost btn--sm" type="button" disabled>Revert</button>
-              </div>
-            </div>
-          </aside>
+          <aside id="setup-rail" class="card su-rail" data-su-pane="balance">
+            <nav class="su-rseg" aria-label="Setup rail">
+              <button id="setup-rail-balance" class="su-rseg__b" type="button" data-pane="balance"
+                      title="Balanced changes from the race engineer — staged until Apply">Balance</button>
+              <button id="setup-rail-library" class="su-rseg__b" type="button" data-pane="library"
+                      title="Your saved setups">Library</button>
+              <button id="setup-rail-community" class="su-rseg__b" type="button" data-pane="community"
+                      title="Setups published by other drivers">Community</button>
+            </nav>
 
-          <!-- ================== COMMUNITY SETUPS ====================== -->
-          <!-- Published tunes from every driver in the league. Rows come from
-               browse_setups() and are filtered locally; with the sim running
-               the list follows the garage's own track and car. -->
-          <section class="card su-lib su-com" id="setup-community">
-            <div class="card__head su-lib__head">
-              <div>
-                <h2 class="card__title">Community setups</h2>
-                <p class="card__desc">
-                  League setups, best first — ranked by laps actually driven on them, then ratings.
-                  Downloads go straight into LMU&rsquo;s setup screen.
-                </p>
+            <!-- Balance: the engineer's macros. Hidden with the editor when the
+                 sim is not in the garage (setup-editor.js owns its `hidden`),
+                 and the rail falls back to Community. -->
+            <div id="setup-side" class="su-pane su-side" hidden>
+              <p class="su-pane__desc">Each slider stages a balanced set of changes. Nothing reaches the car until Apply.</p>
+              <div id="setup-macro-list" class="su-macros"></div>
+            </div>
+
+            <!-- ================== SETUP LIBRARY ========================= -->
+            <!-- Saved .svm tunes, app-owned. Rows and filter options are built
+                 from the library index at runtime; only the frame is static. -->
+            <section class="su-pane su-lib" id="setup-library">
+              <div class="su-lib__head">
+                <p class="su-pane__desc">Load a saved tune into the garage, or share the file with a teammate.</p>
+                <div class="su-lib__actions">
+                  <button id="setup-lib-import" class="btn btn--ghost btn--sm" type="button">Import</button>
+                </div>
               </div>
-              <div class="su-lib__actions">
+              <!-- Nudge to publish. Shown by setup-editor.js only when there are
+                   saved setups that have not been shared with the league yet. -->
+              <div id="setup-share-nudge" class="su-nudge" hidden>
+                <span class="su-nudge__icon"><svg class="icon"><use href="#i-sparkles" /></svg></span>
+                <div class="su-nudge__body">
+                  <p class="su-nudge__title" id="setup-nudge-title">Share your setups with the league</p>
+                  <p class="su-nudge__text" id="setup-nudge-text">
+                    Publishing a setup puts your name on the community board, earns ratings and downloads,
+                    and helps every driver go faster. It takes one click.
+                  </p>
+                </div>
+                <button id="setup-nudge-share" class="btn btn--accent btn--sm" type="button">Publish a setup</button>
+              </div>
+              <div class="su-lib__filters">
+                <select id="setup-lib-track" class="field__input" title="Filter by track"></select>
+                <select id="setup-lib-car" class="field__input" title="Filter by car class"></select>
+                <select id="setup-lib-sort" class="field__input" title="Sort">
+                  <option value="newest">Newest first</option>
+                  <option value="bestlap">Best lap</option>
+                  <option value="name">Name</option>
+                </select>
+                <nav id="setup-lib-session" class="seg" aria-label="Session filter"></nav>
+                <div id="setup-lib-colors" class="su-colors" title="Filter by colour"></div>
+              </div>
+              <ul id="setup-lib-list" class="su-lib__list"></ul>
+              <p id="setup-lib-empty" class="su-lib__empty">
+                Nothing saved yet. Get the car how you like it and hit &ldquo;Save current setup&rdquo;.
+              </p>
+            </section>
+
+            <!-- ================== COMMUNITY SETUPS ====================== -->
+            <!-- Published tunes from every driver in the league. Rows come from
+                 browse_setups() and are filtered locally; with the sim running
+                 the list follows the garage's own track and car. -->
+            <section class="su-pane su-lib su-com" id="setup-community">
+              <div class="su-lib__head">
+                <p class="su-pane__desc">Ranked by laps driven on them, then ratings. Downloads go straight into LMU&rsquo;s setup screen.</p>
+              </div>
+              <div class="su-com__bar">
                 <label class="su-com__follow" title="With LMU running, show only setups for the exact car and track you are in">
                   <input type="checkbox" id="setup-com-follow" checked />
                   Follow my car &amp; track
                 </label>
-                <button id="setup-com-feedback" class="btn btn--ghost btn--sm" type="button"
-                        title="Send the league feedback about the setups feature">
-                  <svg class="icon"><use href="#i-message-square-plus" /></svg>Feedback
-                </button>
-                <button id="setup-com-refresh" class="btn btn--ghost btn--sm" type="button">Refresh</button>
+                <span class="su-lib__actions">
+                  <button id="setup-com-feedback" class="btn btn--ghost btn--sm" type="button"
+                          title="Send the league feedback about the setups feature">Feedback</button>
+                  <button id="setup-com-refresh" class="btn btn--ghost btn--sm" type="button">Refresh</button>
+                </span>
               </div>
-            </div>
-            <div class="su-lib__filters">
-              <select id="setup-com-track" class="field__input" title="Filter by track"></select>
-              <select id="setup-com-car" class="field__input" title="Filter by car"></select>
-              <select id="setup-com-class" class="field__input" title="Filter by car class"></select>
-              <select id="setup-com-sort" class="field__input"
-                      title="Recommended ranks by proven pace first, then ratings, then how many drivers have taken it">
-                <option value="best">Recommended</option>
-                <option value="bestlap">Fastest verified lap</option>
-                <option value="stars">Best rated</option>
-                <option value="downloads">Most downloaded</option>
-                <option value="newest">Newest first</option>
-              </select>
-            </div>
-            <ul id="setup-com-list" class="su-lib__list"></ul>
-            <p id="setup-com-empty" class="su-lib__empty">Loading community setups…</p>
-          </section>
-
-          <!-- ================== SETUP LIBRARY ========================= -->
-          <!-- Saved .svm tunes, app-owned. Rows and filter options are built
-               from the library index at runtime; only the frame is static.
-               Last of the four: your own saves are the one list you can find
-               again by scrolling, because you put them there. -->
-          <section class="card su-lib" id="setup-library">
-            <div class="card__head su-lib__head">
-              <div>
-                <h2 class="card__title">Setup library</h2>
-                <p class="card__desc">
-                  Saved tunes per track and car — load one into the garage, or share the setup file with a teammate.
-                </p>
+              <div class="su-lib__filters">
+                <select id="setup-com-track" class="field__input" title="Filter by track"></select>
+                <select id="setup-com-car" class="field__input" title="Filter by car"></select>
+                <select id="setup-com-class" class="field__input" title="Filter by car class"></select>
+                <select id="setup-com-sort" class="field__input"
+                        title="Recommended ranks by proven pace first, then ratings, then how many drivers have taken it">
+                  <option value="best">Recommended</option>
+                  <option value="bestlap">Fastest verified lap</option>
+                  <option value="stars">Best rated</option>
+                  <option value="downloads">Most downloaded</option>
+                  <option value="newest">Newest first</option>
+                </select>
               </div>
-              <div class="su-lib__actions">
-                <button id="setup-lib-import" class="btn btn--ghost btn--sm" type="button">Import</button>
-                <button id="setup-lib-save" class="btn btn--accent btn--sm" type="button" disabled>Save current setup</button>
-              </div>
-            </div>
-            <!-- Nudge to publish. Shown by setup-editor.js only when there are
-                 saved setups that have not been shared with the league yet. -->
-            <div id="setup-share-nudge" class="su-nudge" hidden>
-              <span class="su-nudge__icon"><svg class="icon"><use href="#i-sparkles" /></svg></span>
-              <div class="su-nudge__body">
-                <p class="su-nudge__title" id="setup-nudge-title">Share your setups with the league</p>
-                <p class="su-nudge__text" id="setup-nudge-text">
-                  Publishing a setup puts your name on the community board, earns ratings and downloads,
-                  and helps every driver go faster. It takes one click.
-                </p>
-              </div>
-              <button id="setup-nudge-share" class="btn btn--accent btn--sm" type="button">Publish a setup</button>
-            </div>
-            <div class="su-lib__filters">
-              <select id="setup-lib-track" class="field__input" title="Filter by track"></select>
-              <select id="setup-lib-car" class="field__input" title="Filter by car class"></select>
-              <nav id="setup-lib-session" class="seg" aria-label="Session filter"></nav>
-              <div id="setup-lib-colors" class="su-colors" title="Filter by colour"></div>
-              <select id="setup-lib-sort" class="field__input" title="Sort">
-                <option value="newest">Newest first</option>
-                <option value="bestlap">Best lap</option>
-                <option value="name">Name</option>
-              </select>
-            </div>
-            <ul id="setup-lib-list" class="su-lib__list"></ul>
-            <p id="setup-lib-empty" class="su-lib__empty">
-              Nothing saved yet — get the car how you like it and hit “Save current setup”.
-            </p>
-          </section>
+              <ul id="setup-com-list" class="su-lib__list"></ul>
+              <p id="setup-com-empty" class="su-lib__empty">Loading community setups…</p>
+            </section>
+          </aside>
         </div>
 
         <!-- Publish-to-community dialog: notes, character tags (auto-suggested
@@ -3365,9 +3361,7 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Fuel</h1>
-            <p class="view__sub">
-              Plan a race before you start it — fuel or Virtual Energy, stints, pit stops, and what a lift-and-coast target would buy you.
-            </p>
+            <p class="view__sub">Plan a race before you start it: energy, stints, stops, and what saving would buy you.</p>
           </div>
           <button id="fuel-reset" class="btn btn--ghost btn--sm" type="button"
                   title="Clear the car, track and overrides. Race length stays.">
@@ -3375,114 +3369,115 @@
           </button>
         </div>
 
-        <div class="fuel-grid">
-          <div class="fuel-col">
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-circuit" /></svg>Track &amp; car</h2>
-                <p class="card__desc">Defaults for lap time and consumption follow this choice.</p>
+        <!-- The race brief: the choices drivers actually change, in one card
+             across the top. Everything else is an assumption, in the rail. -->
+        <section class="card fp-brief">
+          <div class="fp-brief__row fp-brief__row--car">
+            <label class="field">
+              <span class="field__label">Circuit</span>
+              <select class="field__input field__input--wide" id="fuel-circuit"></select>
+            </label>
+            <label class="field">
+              <span class="field__label">Layout</span>
+              <select class="field__input field__input--wide" id="fuel-layout"></select>
+            </label>
+            <label class="field" title="Hypercar and LMGT3 plan in Virtual Energy (%); the rest in litres.">
+              <span class="field__label">Class</span>
+              <select class="field__input field__input--wide" id="fuel-class"></select>
+            </label>
+            <label class="field">
+              <span class="field__label">Manufacturer</span>
+              <select class="field__input field__input--wide" id="fuel-maker"></select>
+            </label>
+            <label class="field">
+              <span class="field__label">Car</span>
+              <select class="field__input field__input--wide" id="fuel-car"></select>
+            </label>
+          </div>
+          <div class="fp-brief__row fp-brief__row--race">
+            <div class="field fp-length">
+              <span class="field__label">Race length</span>
+              <div class="fp-length__line">
+                <nav class="seg" id="fuel-mode-seg" aria-label="Race length mode">
+                  <button type="button" data-fuelmode="time" data-active="true">
+                    <svg class="icon"><use href="#i-clock" /></svg><span>Time</span>
+                  </button>
+                  <button type="button" data-fuelmode="laps">
+                    <svg class="icon"><use href="#i-list-ordered" /></svg><span>Laps</span>
+                  </button>
+                </nav>
+                <label class="fp-length__n" id="fuel-minutes-field" title="Race length in minutes">
+                  <input class="field__input" type="number" id="fuel-minutes" min="1" max="1440" step="5" aria-label="Minutes" />
+                  <span class="fp-unit">min</span>
+                </label>
+                <label class="fp-length__n" id="fuel-laps-field" hidden title="Race distance in laps">
+                  <input class="field__input" type="number" id="fuel-laps" min="1" max="500" step="1" aria-label="Laps" />
+                  <span class="fp-unit">laps</span>
+                </label>
               </div>
-              <div class="settings-grid">
-                <label class="field">
-                  <span class="field__label">Circuit</span>
-                  <select class="field__input field__input--wide" id="fuel-circuit"></select>
-                </label>
-                <label class="field">
-                  <span class="field__label">Layout</span>
-                  <select class="field__input field__input--wide" id="fuel-layout"></select>
-                </label>
-                <label class="field">
-                  <span class="field__label">Class</span>
-                  <select class="field__input field__input--wide" id="fuel-class"></select>
-                  <span class="field__hint">Hypercar and LMGT3 plan in Virtual Energy (%); the rest in litres.</span>
-                </label>
-                <div class="fuel-row2">
-                  <label class="field">
-                    <span class="field__label">Manufacturer</span>
-                    <select class="field__input field__input--wide" id="fuel-maker"></select>
-                  </label>
-                  <label class="field">
-                    <span class="field__label">Car</span>
-                    <select class="field__input field__input--wide" id="fuel-car"></select>
-                  </label>
-                </div>
-              </div>
-            </section>
+              <div class="fuel-chips" id="fuel-chips"></div>
+            </div>
+            <label class="field">
+              <span class="field__label">Lap time</span>
+              <span class="fuel-laptime">
+                <input class="field__input" type="number" id="fuel-laptime-min" min="0" max="59" step="1" aria-label="Minutes" />
+                <span class="fuel-laptime__sep">:</span>
+                <input class="field__input" type="number" id="fuel-laptime-sec" min="0" max="59.9" step="0.1" aria-label="Seconds" />
+              </span>
+              <span class="field__hint" id="fuel-laptime-hint"></span>
+            </label>
+            <label class="field">
+              <span class="field__label" id="fuel-consumption-label">Fuel per lap (L)</span>
+              <input class="field__input" type="number" id="fuel-consumption" min="0" max="20" step="0.01" />
+              <span class="field__hint" id="fuel-consumption-hint"></span>
+            </label>
+          </div>
+        </section>
 
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-flag" /></svg>Race</h2>
-              </div>
-              <div class="settings-grid">
-                <label class="field">
-                  <span class="field__label">Race length</span>
-                  <nav class="seg" id="fuel-mode-seg" aria-label="Race length mode">
-                    <button type="button" data-fuelmode="time" data-active="true">
-                      <svg class="icon"><use href="#i-clock" /></svg><span>Time</span>
-                    </button>
-                    <button type="button" data-fuelmode="laps">
-                      <svg class="icon"><use href="#i-list-ordered" /></svg><span>Laps</span>
-                    </button>
-                  </nav>
-                </label>
-                <label class="field" id="fuel-minutes-field">
-                  <span class="field__label">Minutes</span>
-                  <input class="field__input" type="number" id="fuel-minutes" min="1" max="1440" step="5" />
-                </label>
-                <div class="fuel-chips" id="fuel-chips"></div>
-                <label class="field" id="fuel-laps-field" hidden>
-                  <span class="field__label">Race distance (laps)</span>
-                  <input class="field__input" type="number" id="fuel-laps" min="1" max="500" step="1" />
-                </label>
-                <label class="field">
-                  <span class="field__label">Lap time</span>
-                  <span class="fuel-laptime">
-                    <input class="field__input" type="number" id="fuel-laptime-min" min="0" max="59" step="1" aria-label="Minutes" />
-                    <span class="fuel-laptime__sep">:</span>
-                    <input class="field__input" type="number" id="fuel-laptime-sec" min="0" max="59.9" step="0.1" aria-label="Seconds" />
-                  </span>
-                  <span class="field__hint" id="fuel-laptime-hint"></span>
-                </label>
-                <label class="field">
-                  <span class="field__label" id="fuel-consumption-label">Fuel per lap (L)</span>
-                  <input class="field__input" type="number" id="fuel-consumption" min="0" max="20" step="0.01" />
-                  <span class="field__hint" id="fuel-consumption-hint"></span>
-                </label>
-                <label class="field">
+        <div class="fuel-grid fp-grid">
+          <section class="card fp-plan">
+            <div class="fuel-empty" id="fuel-empty">
+              <svg class="icon"><use href="#i-fuel" /></svg>
+              <p>Select a track, class and car to build your strategy.</p>
+            </div>
+            <div id="fuel-result" hidden></div>
+          </section>
+
+          <!-- Assumptions: what the plan takes as given. The measured pit
+               figures carry their provenance underneath. -->
+          <aside class="fp-rail">
+            <details class="card fp-sec" open>
+              <summary class="fp-sec__h"><span class="fp-sec__t">Race rules</span><svg class="icon fp-sec__chev"><use href="#i-chevron-down" /></svg></summary>
+              <div class="fp-sec__b">
+                <label class="field" title="Extra laps of fuel carried in the final stint">
                   <span class="field__label">Safety margin (laps)</span>
                   <input class="field__input" type="number" id="fuel-safety" min="0" max="10" step="1" />
-                  <span class="field__hint">Extra laps of fuel carried in the final stint.</span>
                 </label>
-                <label class="field field--toggle">
+                <label class="field field--toggle" title="Adds one lap of fuel before the start">
                   <span class="field__label">Formation lap</span>
                   <span class="switch">
                     <input type="checkbox" id="fuel-formation" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">Adds one lap of fuel before the start.</span>
                 </label>
                 <label class="field" id="fuel-tank-field">
                   <span class="field__label">Tank capacity (L)</span>
                   <input class="field__input" type="number" id="fuel-tank" min="20" max="150" step="1" />
                   <span class="field__hint" id="fuel-tank-hint"></span>
                 </label>
-                <label class="field">
+                <div class="field" title="Fill to max runs long stints early; even stints balance lap counts">
                   <span class="field__label">Stint plan</span>
                   <nav class="seg" id="fuel-stint-seg" aria-label="Stint plan mode">
                     <button type="button" data-fuelstint="maxFirst" data-active="true"><span>Fill to max</span></button>
                     <button type="button" data-fuelstint="even"><span>Even stints</span></button>
                   </nav>
-                  <span class="field__hint">Fill to max runs long stints early; even stints balance lap counts.</span>
-                </label>
+                </div>
               </div>
-            </section>
+            </details>
 
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-timer" /></svg>Pit stops</h2>
-                <p class="card__desc">LMU rule: refuelling and tyre changes are sequential — a stop costs lane loss + refuel + tyres.</p>
-              </div>
-              <div class="settings-grid">
+            <details class="card fp-sec" open>
+              <summary class="fp-sec__h" title="LMU rule: refuelling and tyre changes are sequential, so a stop costs lane loss + refuel + tyres"><span class="fp-sec__t">Pit stops</span><svg class="icon fp-sec__chev"><use href="#i-chevron-down" /></svg></summary>
+              <div class="fp-sec__b">
                 <label class="field">
                   <span class="field__label">Pit lane loss (s)</span>
                   <input class="field__input" type="number" id="fuel-pit-loss" min="5" max="120" step="1" />
@@ -3498,26 +3493,14 @@
                   <input class="field__input" type="number" id="fuel-pit-tyres" min="0" max="120" step="1" />
                   <span class="field__hint fuel-src" id="fuel-pit-tyres-src"></span>
                 </label>
-                <label class="field">
+                <label class="field" title="0 = never change tyres">
                   <span class="field__label">Tyres every N stops</span>
                   <input class="field__input" type="number" id="fuel-pit-every" min="0" max="10" step="1" />
-                  <span class="field__hint">0 = never change tyres.</span>
                 </label>
                 <button id="fuel-pit-reset" class="btn btn--ghost btn--sm" type="button" hidden>Reset pit defaults</button>
               </div>
-            </section>
-          </div>
-
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-fuel" /></svg>Strategy</h2>
-            </div>
-            <div class="fuel-empty" id="fuel-empty">
-              <svg class="icon"><use href="#i-fuel" /></svg>
-              <p>Select a track, class and car to build your strategy.</p>
-            </div>
-            <div id="fuel-result" hidden></div>
-          </section>
+            </details>
+          </aside>
         </div>
       </div>
     </section>
@@ -3528,57 +3511,61 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Suggestions</h1>
-            <p class="view__sub">
-              Send an idea or report a bug right from the app. It goes straight
-              to the Apex AIO team with your app version attached.
-              If we reply, it pops up here the next time you open the app.
-            </p>
+            <p class="view__sub">Ideas and bugs go straight to the team, with your app version attached.</p>
           </div>
         </div>
 
-        <section class="card">
-          <div class="card__head">
-            <h2 class="card__title"><svg class="icon"><use href="#i-message-square-plus" /></svg>Send feedback</h2>
-          </div>
-          <div class="settings-grid">
-            <label class="field">
-              <span class="field__label">Type</span>
-              <select class="field__input" id="fb-kind">
-                <option value="idea">Idea / feature request</option>
-                <option value="bug">Bug report</option>
-                <option value="other">Something else</option>
-              </select>
-            </label>
-            <label class="field">
+        <div class="sg-grid">
+          <section class="card sg-form">
+            <!-- The kind as three chips. The select stays as the value the
+                 send path reads (control-panel.js); the chips drive it. -->
+            <nav class="seg sg-kind" id="fb-kind-seg" aria-label="What kind of message">
+              <button type="button" data-fbkind="idea" data-active="true">Idea</button>
+              <button type="button" data-fbkind="bug">Bug</button>
+              <button type="button" data-fbkind="other">Something else</button>
+            </nav>
+            <select class="field__input" id="fb-kind" hidden aria-hidden="true" tabindex="-1">
+              <option value="idea">Idea / feature request</option>
+              <option value="bug">Bug report</option>
+              <option value="other">Something else</option>
+            </select>
+            <label class="field sg-field">
               <span class="field__label">Message</span>
-              <textarea class="field__input" id="fb-message" rows="5"
+              <textarea class="field__input" id="fb-message" rows="6"
                         placeholder="What would you like to see, or what went wrong?"></textarea>
-              <span class="field__hint">Signed in only — so we can follow up if we need to.</span>
             </label>
             <!-- Bug reports only (THE-32): the two logs we otherwise ask
                  testers to dig out of %APPDATA%. Tail only, Windows user name
                  removed — see electron/problemReport.js. -->
-            <label class="field field--toggle" id="fb-logs-row" hidden>
+            <label class="field field--toggle sg-logs" id="fb-logs-row" hidden
+                   title="The end of the app's stall and updater logs, so we can see what happened. Your Windows user name is removed first.">
               <span class="field__label">Attach my logs</span>
               <span class="switch">
                 <input type="checkbox" id="fb-logs" checked />
                 <span class="switch__track"><span class="switch__thumb"></span></span>
               </span>
-              <span class="field__hint">The end of the app's stall and updater logs, so we can
-                see what happened. Your Windows user name is removed first.</span>
             </label>
-            <div class="field">
-              <!-- Wrapped so the column's stretch sizes the div, not the
-                   button: a full-width Send read as a banner. -->
-              <div>
-                <button class="btn btn--accent" id="fb-submit" type="button">
-                  <svg class="icon"><use href="#i-send" /></svg> Send
-                </button>
-              </div>
+            <div class="sg-send">
+              <button class="btn btn--accent" id="fb-submit" type="button">
+                <svg class="icon"><use href="#i-send" /></svg> Send
+              </button>
+              <span class="sg-note">Signed in only, so we can follow up.</span>
               <span class="field__hint" id="fb-status" data-state="idle"></span>
             </div>
-          </div>
-        </section>
+          </section>
+
+          <!-- What you sent from this PC, and the league's replies once you
+               have read them. Kept locally: the server only answers "what
+               have I not read yet". -->
+          <section class="card sg-hist">
+            <div class="sg-hist__h">
+              <h2 class="sg-hist__t">Your messages</h2>
+              <span class="sg-pill" id="fb-history-count" hidden></span>
+            </div>
+            <ul class="sg-hist__list" id="fb-history"></ul>
+            <p class="sg-hist__empty" id="fb-history-empty">Nothing sent from this PC yet. Replies from the team show up here.</p>
+          </section>
+        </div>
       </div>
     </section>
 

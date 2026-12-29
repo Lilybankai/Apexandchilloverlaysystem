@@ -343,85 +343,69 @@
 
 /* ================================ KPIs ================================== */
 
-.prx-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+/* One plain stat strip, not four dashboard tiles: a single card whose 1 px
+   gaps draw the dividers at any column count, numbers first, a quiet
+   sparkline in the corner. No icon squares, no per-tile colour wash. */
+.prx-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
 .prx-kpis[data-n="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .prx-kpis[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .prx-kpi {
-  --k: var(--cyan);
+  --k: var(--text-3);
   position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 4px 14px;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  min-height: 104px;
-  padding: 16px 16px 14px;
-  border: 1px solid color-mix(in srgb, var(--k) 28%, var(--line));
-  border-radius: 12px;
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--k) 14%, transparent), transparent 62%),
-    var(--panel);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  padding: 14px 16px 13px;
+  background: var(--panel);
 }
-.prx-kpi[data-kpi="theo"] { --k: #8b5cf6; }
-.prx-kpi[data-kpi="acc"] { --k: var(--ok); }
-.prx-kpi[data-kpi="cons"] { --k: #a855f7; }
-.prx-kpi[data-kpi="gap"] { --k: var(--bad); }
-.prx-kpi__icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 11px;
-  color: var(--k);
-  background: color-mix(in srgb, var(--k) 16%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 30%, transparent);
-}
-.prx-kpi__icon .icon { width: 22px; height: 22px; }
-.prx-kpi__body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.prx-kpi[data-kpi="best"] { --k: var(--cyan); }
+.prx-kpi__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .prx-kpi__label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-display);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-2);
+  font: 500 12px/1.2 var(--font-ui);
+  color: var(--text-3);
   white-space: nowrap;
   min-width: 0;
 }
 .prx-kpi__value {
-  font-family: var(--font-display);
-  font-size: 28px;
+  font-family: var(--font-mono);
+  font-size: 22px;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
   color: var(--text);
   white-space: nowrap;
 }
-.prx-kpi[data-kpi="best"] .prx-kpi__value { color: var(--cyan); text-shadow: 0 0 18px color-mix(in srgb, var(--cyan) 35%, transparent); }
-.prx-kpi__value[data-tone] { color: var(--tone); text-shadow: 0 0 18px color-mix(in srgb, var(--tone) 30%, transparent); }
-.prx-kpi__value small { font-size: 15px; font-weight: 500; color: var(--text-2); }
-.prx-kpi__sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12.5px; color: var(--text-2); }
+.prx-kpi[data-kpi="best"] .prx-kpi__value { color: var(--cyan); }
+.prx-kpi__value[data-tone] { color: var(--tone); }
+.prx-kpi__value small { font-size: 13px; font-weight: 500; color: var(--text-3); }
+.prx-kpi__sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12px; color: var(--text-3); }
 .prx-kpi__sub b[data-tone] { color: var(--tone); font-weight: 600; font-family: var(--font-mono); font-size: 12px; }
-.prx-kpi__band { font-family: var(--font-display); font-weight: 600; font-size: 13.5px; color: var(--band); }
+.prx-kpi__band { font-family: var(--font-ui); font-weight: 600; font-size: 12.5px; color: var(--band); }
 .prx-kpi__move { font-size: 12px; color: var(--tone); }
 .prx-kpi__chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 .prx-spark {
   position: absolute;
   right: 14px;
-  bottom: 16px;
-  width: 84px;
-  height: 30px;
+  top: 14px;
+  width: 64px;
+  height: 22px;
   overflow: visible;
   color: var(--k);
+  opacity: 0.8;
   pointer-events: none;
 }
-.prx-kpi:has(.prx-spark) .prx-kpi__sub,
-.prx-kpi:has(.prx-spark) .prx-kpi__chips { max-width: calc(100% - 84px); }
 .prx-spark polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; opacity: 0.9; }
 .prx-spark circle { fill: currentColor; }
 /* The accuracy card's "How it works" as a bare info icon. */
@@ -860,12 +844,9 @@
 /* ============================ RESPONSIVE ================================ */
 
 @media (max-width: 1480px) {
-  .prx-kpi { gap: 4px 12px; padding: 14px 12px 12px; }
-  .prx-kpi__icon { width: 38px; height: 38px; }
-  .prx-kpi__value { font-size: 25px; }
-  .prx-spark { width: 64px; right: 10px; }
-  .prx-kpi:has(.prx-spark) .prx-kpi__sub,
-  .prx-kpi:has(.prx-spark) .prx-kpi__chips { max-width: calc(100% - 62px); }
+  .prx-kpi { padding: 12px 12px 11px; }
+  .prx-kpi__value { font-size: 20px; }
+  .prx-spark { width: 48px; right: 10px; }
 }
 @media (max-width: 1280px) {
   /* Five cards as three over two, the two widened to fill the row. */
