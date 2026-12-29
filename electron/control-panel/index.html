@@ -36,6 +36,7 @@
   <link rel="stylesheet" href="peripherals-panel.css" />
   <!-- Suggestions tab: the form beside the driver's own messages. -->
   <link rel="stylesheet" href="suggestions-panel.css" />
+  <link rel="stylesheet" href="settings-panel.css" />
   <!-- Training ▸ Chase picker (training-reference.js). -->
   <link rel="stylesheet" href="training-reference.css" />
   <!-- Get started checklist. Last, because its arrival flash ([data-pulse])
@@ -2345,16 +2346,13 @@
          push-to-talk binding. Rendered by engineer-panel.js from main's
          engineer:status; no polling, pushes only. -->
     <section class="view" data-view="engineer" data-sims="lmu iracing r3e">
-      <div class="wrap">
+      <div class="wrap eng-page">
         <div class="view__head">
           <div>
             <h1 class="view__title">Engineer</h1>
             <p class="view__sub">
-              Your race engineer on the radio. Press a wheel button and ask — gaps,
-              fuel, last lap, sectors — or bind any of those to a button and hear it
-              without speaking. Common questions are answered instantly on this PC.
-              Your voice never leaves it: for anything else, only the written
-              question is sent to fetch the answer.
+              Your race engineer on the radio. Press a wheel button and ask, or bind a
+              readout to a button. Your voice never leaves this PC.
             </p>
           </div>
           <button id="eng-radio-check" class="btn btn--ghost btn--sm" type="button"
@@ -2363,92 +2361,110 @@
           </button>
         </div>
 
-        <div class="eng-grid">
-          <div class="eng-col">
-            <!-- ------------------ ON THE RADIO -------------------- -->
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-mic" /></svg>On the radio</h2>
-              </div>
-              <div class="settings-grid">
-                <label class="field field--toggle">
-                  <span class="field__label">Race engineer</span>
-                  <span class="switch">
-                    <input type="checkbox" id="eng-toggle" />
-                    <span class="switch__track"><span class="switch__thumb"></span></span>
-                  </span>
-                  <span class="field__hint">
-                    The kill switch. When off, nothing listens and nothing speaks.
-                    The microphone is only ever live for the few seconds after you
-                    press the button — never in the background.
-                  </span>
-                </label>
+        <!-- The status strip (2026-12-29 redesign, direction A): the three
+             things that decide whether the engineer can work at all — on or
+             off with its voice, the push-to-talk button, the microphone.
+             Each long explanation sits behind its (i), handled by the one
+             delegated listener in engineer-panel.js. -->
+        <div class="eng-strip">
+          <div class="eng-tile eng-tile--radio">
+            <div class="eng-tile__head">
+              <span class="eng-tile__title">On the radio<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the switch"><svg class="icon"><use href="#i-info" /></svg></span></span>
+              <span class="switch">
+                <input type="checkbox" id="eng-toggle" aria-label="Race engineer on the radio" />
+                <span class="switch__track"><span class="switch__thumb"></span></span>
+              </span>
+            </div>
+            <p class="eng-status" id="eng-status">Loading…</p>
+            <p class="eng-tile__sub" id="eng-voice-now"></p>
+            <span class="field__hint eng-more">
+              The kill switch. When off, nothing listens and nothing speaks.
+              The microphone is only ever live for the few seconds after you
+              press the button — never in the background.
+            </span>
+          </div>
 
-                <div class="field">
-                  <span class="field__label">Status</span>
-                  <p class="eng-status" id="eng-status">Loading…</p>
-                </div>
+          <div class="eng-tile">
+            <div class="eng-tile__head">
+              <span class="eng-tile__title"><svg class="icon"><use href="#i-steering-wheel" /></svg>Push-to-talk<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about push-to-talk"><svg class="icon"><use href="#i-info" /></svg></span></span>
+            </div>
+            <span class="eng-ptt-chip" id="eng-ptt-chip">Not bound</span>
+            <div class="eng-ptt-row">
+              <button class="btn btn--ghost btn--sm" id="eng-ptt-bind" type="button">Bind wheel button</button>
+              <button class="btn btn--ghost btn--sm" id="eng-ptt-clear" type="button" hidden>Clear</button>
+              <button class="btn btn--ghost btn--sm" id="eng-ask" type="button"
+                      title="Same as pressing the bound button — the engineer listens for one question.">Ask now</button>
+            </div>
+            <span class="field__hint eng-more">
+              Press it, wait for the chirp, ask. A keyboard key works too — bind
+              <strong>Ask the race engineer</strong> under Settings → Controls.
+              Last lap, sectors, gaps, fuel and track-limit points also have
+              their own rows there: bind one to a Stream Deck button and the
+              engineer speaks it with no microphone.
+            </span>
+          </div>
 
-                <div class="field">
-                  <span class="field__label">Push-to-talk</span>
-                  <div class="eng-ptt-row">
-                    <span class="eng-ptt-chip" id="eng-ptt-chip">Not bound</span>
-                    <button class="btn btn--ghost btn--sm" id="eng-ptt-bind" type="button">Bind wheel button</button>
-                    <button class="btn btn--ghost btn--sm" id="eng-ptt-clear" type="button" hidden>Clear</button>
-                  </div>
-                  <span class="field__hint">
-                    Press it, wait for the chirp, ask. A keyboard key works too — bind
-                    <strong>Ask the race engineer</strong> under Settings → Controls.
-                    Last lap, sectors, gaps, fuel and track-limit points also have
-                    their own rows there: bind one to a Stream Deck button and the
-                    engineer speaks it with no microphone.
-                    <button class="btn btn--ghost btn--sm" id="eng-ask" type="button"
-                            title="Same as pressing the bound button — the engineer listens for one question.">Ask now</button>
-                  </span>
-                </div>
+          <!-- Which microphone the engineer listens on (2026-10-23). The
+               list is SAPI's audio inputs, scanned by a short-lived
+               sidecar on the first visit and on demand. -->
+          <div class="eng-tile">
+            <div class="eng-tile__head">
+              <span class="eng-tile__title"><svg class="icon"><use href="#i-mic" /></svg>Microphone<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the microphone"><svg class="icon"><use href="#i-info" /></svg></span></span>
+            </div>
+            <select class="field__input field__input--wide" id="eng-mic" aria-label="Microphone">
+              <option value="">System default</option>
+            </select>
+            <div class="eng-mic-row">
+              <button class="btn btn--ghost btn--sm" id="eng-mic-scan" type="button"
+                      title="Look for microphones again — after plugging a headset in, for example.">Scan for devices</button>
+              <button class="btn btn--ghost btn--sm" id="eng-mic-test" type="button"
+                      title="Listen for a few seconds on the chosen microphone and show the level.">Test mic</button>
+              <span class="eng-mic-meter" id="eng-mic-meter" hidden><span id="eng-mic-meter-fill"></span></span>
+            </div>
+            <p class="eng-status" id="eng-mic-status"></p>
+            <button class="btn btn--ghost btn--sm" id="eng-mic-privacy" type="button" hidden>Open Windows microphone settings</button>
+            <span class="field__hint eng-more">
+              <strong>System default</strong> follows Windows' default recording
+              device (Sound settings › Input). Pick your headset here to keep the
+              engineer on it whatever Windows does — if it's unplugged, the
+              engineer uses the default until it's back.
+            </span>
+          </div>
+        </div>
 
-                <!-- Which microphone the engineer listens on (2026-10-23). The
-                     list is SAPI's audio inputs, scanned by a short-lived
-                     sidecar on the first visit and on demand. -->
-                <div class="field">
-                  <span class="field__label">Microphone</span>
-                  <select class="field__input field__input--wide" id="eng-mic">
-                    <option value="">System default</option>
-                  </select>
-                  <div class="eng-mic-row">
-                    <button class="btn btn--ghost btn--sm" id="eng-mic-scan" type="button"
-                            title="Look for microphones again — after plugging a headset in, for example.">Scan for devices</button>
-                    <button class="btn btn--ghost btn--sm" id="eng-mic-test" type="button"
-                            title="Listen for a few seconds on the chosen microphone and show the level.">Test mic</button>
-                    <span class="eng-mic-meter" id="eng-mic-meter" hidden><span id="eng-mic-meter-fill"></span></span>
-                  </div>
-                  <p class="eng-status" id="eng-mic-status"></p>
-                  <button class="btn btn--ghost btn--sm" id="eng-mic-privacy" type="button" hidden>Open Windows microphone settings</button>
-                  <span class="field__hint">
-                    <strong>System default</strong> follows Windows' default recording
-                    device (Sound settings › Input). Pick your headset here to keep the
-                    engineer on it whatever Windows does — if it's unplugged, the
-                    engineer uses the default until it's back.
-                  </span>
-                </div>
-
+        <div class="eng-body">
+          <div class="eng-main ovd__secs">
+            <!-- ------------------ WHAT IT CALLS -------------------- -->
+            <details class="ovd__sec eng-sec" open>
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">What it calls</span>
+                <span class="eng-sec__sum" data-eng-sum="calls"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
                 <label class="field">
-                  <span class="field__label">Radio calls</span>
+                  <span class="eng-row__text">
+                    <span class="field__label">Radio calls<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="What each setting calls"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">How much it says without being asked.</span>
+                  </span>
                   <select class="field__input" id="eng-readouts">
                     <option value="off">Quiet</option>
                     <option value="essential">Essential</option>
                     <option value="standard">Standard</option>
                   </select>
-                  <span class="field__hint" id="eng-readouts-hint"></span>
+                  <span class="field__hint eng-more" id="eng-readouts-hint"></span>
                 </label>
 
                 <label class="field field--toggle">
-                  <span class="field__label">Only talk on straights</span>
+                  <span class="eng-row__text">
+                    <span class="field__label">Only talk on straights<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about straights"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Flags and "box this lap" still get through.</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-straights" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">
+                  <span class="field__hint eng-more">
                     Calls wait for a straight — never in a braking zone, a corner or
                     side by side. Flags, blue flags, traffic and "box this lap" can't
                     wait that long, but still hold until you're off the brakes and the
@@ -2460,66 +2476,28 @@
                 </label>
 
                 <label class="field field--toggle">
-                  <span class="field__label">Traffic forecast</span>
+                  <span class="eng-row__text">
+                    <span class="field__label">Traffic forecast<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the traffic forecast"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">"Two Hypercars will come through this lap."</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-traffic-forecast" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">
+                  <span class="field__hint eng-more">
                     In multiclass sessions, as you start a lap: how many faster-class cars
-                    will catch you this lap — "Two Hypercars will come through this lap."
+                    will catch you this lap.
                   </span>
                 </label>
 
-                <label class="field field--toggle" id="eng-traffic-forecast-clear-field">
-                  <span class="field__label">Announce clear laps</span>
+                <label class="field field--toggle eng-row--sub" id="eng-traffic-forecast-clear-field">
+                  <span class="eng-row__text">
+                    <span class="field__label">Announce clear laps</span>
+                    <span class="field__hint">"Clear for the next three laps." Said when it changes.</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-traffic-forecast-clear" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
-                  </span>
-                  <span class="field__hint">
-                    Also say when no faster traffic will reach you — "Clear lap" or
-                    "Clear for the next three laps." Said when it changes, not every lap.
-                  </span>
-                </label>
-
-                <label class="field">
-                  <span class="field__label">Mature radio</span>
-                  <select class="field__input" id="eng-tone">
-                    <option value="clean">Off · clean language</option>
-                    <option value="banter">Banter · mild swearing</option>
-                    <option value="savage">Savage · strong language</option>
-                  </select>
-                  <span class="field__hint" id="eng-tone-hint"></span>
-                </label>
-
-                <!-- The driver's name (src/telemetry/driverAddress.ts): said now
-                     and then, never on a flag or anything to act on. -->
-                <label class="field">
-                  <span class="field__label">What should your engineer call you?</span>
-                  <input class="field__input" id="eng-driver-name" type="text" maxlength="24"
-                         autocomplete="off" spellcheck="false" placeholder="Optional · e.g. Carl" />
-                  <span class="field__hint">
-                    Used now and then — at the start, when you gain or lose a place,
-                    on a personal best, at the flag and in the odd reply. Never on flags,
-                    penalties or "box this lap". Letters only, up to three words. Leave
-                    it empty and the engineer never uses a name.
-                  </span>
-                </label>
-
-                <!-- iRacing's new-rival call (src/telemetry/irRivalBrief.ts). -->
-                <label class="field field--toggle" data-sims="iracing">
-                  <span class="field__label">Rival ratings</span>
-                  <span class="switch">
-                    <input type="checkbox" id="eng-rival-ratings" />
-                    <span class="switch__track"><span class="switch__thumb"></span></span>
-                  </span>
-                  <span class="field__hint">
-                    In an iRacing race, the first time a car in your class closes up
-                    within about a second, ahead or behind, the engineer says who it is —
-                    "Car behind is Smith, 2.3k, A-licence." Once per car. Ask
-                    <strong>"car ahead"</strong> or <strong>"car behind"</strong> any time
-                    for the same.
                   </span>
                 </label>
 
@@ -2527,13 +2505,16 @@
                      in a race, the pace needed to catch the car ahead in class
                      and, optionally, the class leader. Every sim. -->
                 <label class="field">
-                  <span class="field__label">Catch-pace calls</span>
+                  <span class="eng-row__text">
+                    <span class="field__label">Catch-pace calls<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about catch-pace calls"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">"P4, 8.2 ahead. You need three tenths a lap."</span>
+                  </span>
                   <select class="field__input" id="eng-catch-pace">
                     <option value="off">Off</option>
                     <option value="ahead">Car ahead in class</option>
                     <option value="both">Car ahead + class leader</option>
                   </select>
-                  <span class="field__hint">
+                  <span class="field__hint eng-more">
                     In a race, as you cross the line: the gap to the car ahead in your
                     class and the lap time that catches it by the flag — "P4, 8.2 ahead.
                     You need 1:42.3, three tenths a lap quicker" — or how many laps until
@@ -2543,125 +2524,217 @@
                   </span>
                 </label>
 
-                <div class="field">
-                  <span class="field__label">Catch-pace gap window</span>
-                  <div class="rate-row">
-                    <input class="field__input" id="eng-catch-min" type="number" min="1" max="30" step="0.1" aria-label="Smallest gap, seconds" />
-                    <span>to</span>
-                    <input class="field__input" id="eng-catch-max" type="number" min="2" max="100" step="1" aria-label="Largest gap, seconds" />
-                    <span>seconds</span>
-                  </div>
-                  <div class="rate-row">
-                    <select class="field__input" id="eng-catch-every" aria-label="How often">
-                      <option value="1">Every lap</option>
-                      <option value="2">Every 2 laps</option>
-                      <option value="3">Every 3 laps</option>
-                    </select>
-                    <select class="field__input" id="eng-catch-style" aria-label="Wording">
-                      <option value="coach">Engineer's wording</option>
-                      <option value="info">Info only · just the numbers</option>
-                    </select>
-                  </div>
-                  <span class="field__hint">
+                <div class="field eng-row--sub">
+                  <span class="eng-row__text">
+                    <span class="field__label">Gap window<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the gap window"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Only while the car ahead is this far up the road.</span>
+                  </span>
+                  <span class="eng-row__ctl">
+                    <span class="rate-row">
+                      <input class="field__input" id="eng-catch-min" type="number" min="1" max="30" step="0.1" aria-label="Smallest gap, seconds" />
+                      <span>to</span>
+                      <input class="field__input" id="eng-catch-max" type="number" min="2" max="100" step="1" aria-label="Largest gap, seconds" />
+                      <span>s</span>
+                    </span>
+                    <span class="rate-row">
+                      <select class="field__input" id="eng-catch-every" aria-label="How often">
+                        <option value="1">Every lap</option>
+                        <option value="2">Every 2 laps</option>
+                        <option value="3">Every 3 laps</option>
+                      </select>
+                      <select class="field__input" id="eng-catch-style" aria-label="Wording">
+                        <option value="coach">Engineer's wording</option>
+                        <option value="info">Info only · just the numbers</option>
+                      </select>
+                    </span>
+                  </span>
+                  <span class="field__hint eng-more">
                     Only called while the car is this far up the road (1 to 100 seconds).
                     Closer than the smaller number you are already in the fight; further
                     than the larger one it is not your race yet.
                   </span>
                 </div>
+              </div>
+            </details>
 
-                <label class="field" data-sims="lmu">
-                  <span class="field__label">Practice pace reminders</span>
-                  <select class="field__input" id="eng-pace-reminder">
-                    <option value="2">Frequent · every 2 laps</option>
-                    <option value="4">Balanced · every 4 laps</option>
-                    <option value="6">Quiet · every 6 laps</option>
+            <!-- ------------------ PERSONALITY -------------------- -->
+            <details class="ovd__sec eng-sec">
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">Personality</span>
+                <span class="eng-sec__sum" data-eng-sum="personality"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
+                <label class="field">
+                  <span class="eng-row__text">
+                    <span class="field__label">Mature radio<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="What changes"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Flags and "box this lap" always stay clean.</span>
+                  </span>
+                  <select class="field__input" id="eng-tone">
+                    <option value="clean">Off · clean language</option>
+                    <option value="banter">Banter · mild swearing</option>
+                    <option value="savage">Savage · strong language</option>
                   </select>
-                  <span class="field__hint">
-                    With <strong>Standard</strong> radio calls, the engineer checks
-                    your reference pace at this interval. Your first benchmark and
-                    every move into a faster pace band are still called immediately.
+                  <span class="field__hint eng-more" id="eng-tone-hint"></span>
+                </label>
+
+                <!-- The driver's name (src/telemetry/driverAddress.ts): said now
+                     and then, never on a flag or anything to act on. -->
+                <label class="field">
+                  <span class="eng-row__text">
+                    <span class="field__label">What should your engineer call you?<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="When the name is used"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Said now and then. Leave it empty for no name.</span>
+                  </span>
+                  <input class="field__input" id="eng-driver-name" type="text" maxlength="24"
+                         autocomplete="off" spellcheck="false" placeholder="Optional · e.g. Carl" />
+                  <span class="field__hint eng-more">
+                    Used now and then — at the start, when you gain or lose a place,
+                    on a personal best, at the flag and in the odd reply. Never on flags,
+                    penalties or "box this lap". Letters only, up to three words. Leave
+                    it empty and the engineer never uses a name.
                   </span>
                 </label>
 
-                <!-- The live practice coach (2026-11-03, electron/live-coach.js).
-                     Where the Practice tab is (data-sims); every channel since
-                     stable 1.3.27. -->
+                <!-- iRacing's new-rival call (src/telemetry/irRivalBrief.ts). -->
+                <label class="field field--toggle" data-sims="iracing">
+                  <span class="eng-row__text">
+                    <span class="field__label">Rival ratings<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about rival ratings"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">"Car behind is Smith, 2.3k, A-licence." Once per car.</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" id="eng-rival-ratings" />
+                    <span class="switch__track"><span class="switch__thumb"></span></span>
+                  </span>
+                  <span class="field__hint eng-more">
+                    In an iRacing race, the first time a car in your class closes up
+                    within about a second, ahead or behind, the engineer says who it is.
+                    Ask <strong>"car ahead"</strong> or <strong>"car behind"</strong> any time
+                    for the same.
+                  </span>
+                </label>
+              </div>
+            </details>
+
+            <!-- ------------------ PRACTICE COACH -------------------- -->
+            <!-- The live practice coach (2026-11-03, electron/live-coach.js).
+                 Where the Practice tab is (data-sims); every channel since
+                 stable 1.3.27. -->
+            <details class="ovd__sec eng-sec" data-sims="lmu r3e">
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">Practice coach</span>
+                <span class="eng-sec__sum" data-eng-sum="coach"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
                 <label class="field field--toggle" id="eng-live-coach-field" data-sims="lmu r3e">
-                  <span class="field__label">Live practice coach</span>
+                  <span class="eng-row__text">
+                    <span class="field__label">Live practice coach<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the live coach"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Works on your costliest corners. Never in qualifying or a race.</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-live-coach" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">
+                  <span class="field__hint eng-more">
                     In practice and test days, the engineer works on the corners costing
                     you the most, lap after lap, and what to change there — "corner four,
                     brake about ten metres later" — tells you what got better, and sums
                     up the run when you pit. The same corners show on the in-game Focus
-                    card. Never in qualifying or a race.
+                    card.
                   </span>
                 </label>
 
                 <!-- Coach v2 (2026-11-04): with the switch above. -->
-                <label class="field field--toggle" id="eng-live-coach-approach-field" data-sims="lmu r3e">
-                  <span class="field__label">Coach cues before corners</span>
+                <label class="field field--toggle eng-row--sub" id="eng-live-coach-approach-field" data-sims="lmu r3e">
+                  <span class="eng-row__text">
+                    <span class="field__label">Cues before corners</span>
+                    <span class="field__hint">"Corner five, brake ten metres later", said on the straight before.</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-live-coach-approach" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">
-                    A few words on the straight before each corner you're working on —
-                    "corner five, brake ten metres later" — finished before you get
-                    there, or not said at all.
-                  </span>
                 </label>
 
-                <label class="field" id="eng-live-coach-corners-field" data-sims="lmu r3e">
-                  <span class="field__label">Corners to work on</span>
+                <label class="field eng-row--sub" id="eng-live-coach-corners-field" data-sims="lmu r3e">
+                  <span class="eng-row__text">
+                    <span class="field__label">Corners to work on</span>
+                    <span class="field__hint">When one is fixed, the next costliest takes its place.</span>
+                  </span>
                   <select class="field__input" id="eng-live-coach-corners">
                     <option value="1">One · the costliest corner</option>
                     <option value="2">Two corners</option>
                     <option value="3">Three corners</option>
                   </select>
-                  <span class="field__hint">
-                    How many corners the coach works on at once. When one is fixed,
-                    the next costliest takes its place.
-                  </span>
                 </label>
 
+                <label class="field" data-sims="lmu">
+                  <span class="eng-row__text">
+                    <span class="field__label">Practice pace reminders<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about pace reminders"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">How often it checks your reference pace.</span>
+                  </span>
+                  <select class="field__input" id="eng-pace-reminder">
+                    <option value="2">Frequent · every 2 laps</option>
+                    <option value="4">Balanced · every 4 laps</option>
+                    <option value="6">Quiet · every 6 laps</option>
+                  </select>
+                  <span class="field__hint eng-more">
+                    With <strong>Standard</strong> radio calls, the engineer checks
+                    your reference pace at this interval. Your first benchmark and
+                    every move into a faster pace band are still called immediately.
+                  </span>
+                </label>
+              </div>
+            </details>
+
+            <!-- ------------------ VOLUME -------------------- -->
+            <details class="ovd__sec eng-sec">
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">Volume</span>
+                <span class="eng-sec__sum" data-eng-sum="volume"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
                 <label class="field">
-                  <span class="field__label">Radio volume</span>
-                  <div class="rate-row">
+                  <span class="eng-row__text">
+                    <span class="field__label">Radio volume</span>
+                    <span class="field__hint">Against your sim audio, from the next line. <strong>Radio check</strong> plays one.</span>
+                  </span>
+                  <span class="rate-row">
                     <input class="field__range" id="eng-volume" type="range" min="0" max="100" step="5" />
                     <span class="rate-value"><span id="eng-volume-echo">100</span> %</span>
-                  </div>
-                  <span class="field__hint">
-                    How loud the engineer is against your sim audio. Takes effect
-                    from the next line spoken — use <strong>Radio check</strong> to hear it.
                   </span>
                 </label>
               </div>
-            </section>
+            </details>
 
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title">Advanced questions</h2>
-              </div>
-              <div class="settings-grid">
+            <!-- ------------------ ADVANCED QUESTIONS -------------------- -->
+            <details class="ovd__sec eng-sec">
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">Advanced questions</span>
+                <span class="eng-sec__sum" data-eng-sum="advanced"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
                 <div class="field">
-                  <span class="field__label">Status</span>
-                  <p class="eng-status" id="eng-stt-status">Checking…</p>
-                  <span class="field__hint">
+                  <span class="eng-row__text">
+                    <span class="field__label">Status<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="What advanced questions are"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="eng-status" id="eng-stt-status">Checking…</span>
+                  </span>
+                  <button class="btn btn--sm" id="eng-stt-download" type="button" hidden>Download</button>
+                  <span class="field__hint eng-more">
                     Ask anything the phrase list can't answer — "should I pit under
                     this safety car?" — and the engineer works it out from your live
                     race. You get 300 advanced questions a month; the phrase list is
                     always unlimited and always free.
                   </span>
-                  <button class="btn btn--sm" id="eng-stt-download" type="button" hidden>Download</button>
                 </div>
                 <div class="field" id="eng-stt-small-wrap" hidden>
-                  <span class="field__label">Better ears</span>
-                  <p class="eng-status" id="eng-stt-small-status">Checking…</p>
-                  <span class="field__hint">
+                  <span class="eng-row__text">
+                    <span class="field__label">Better ears<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about better ears"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="eng-status" id="eng-stt-small-status">Checking…</span>
+                  </span>
+                  <span class="field__hint eng-more">
                     A larger listening model that hears short radio calls —
                     "tyres", "temps", "box" — far more reliably, especially over
                     engine noise. It downloads itself in the background the first
@@ -2669,42 +2742,22 @@
                     on. Everything stays on your PC.
                   </span>
                 </div>
-                <div class="field" id="eng-last-call-wrap" hidden>
-                  <span class="field__label">Last advanced question</span>
-                  <p class="eng-last-q" id="eng-last-q"></p>
-                  <p class="eng-last-a" id="eng-last-a"></p>
-                  <div class="eng-rate-row" id="eng-rate-row">
-                    <button class="btn btn--ghost btn--sm" id="eng-rate-useful" type="button">Useful</button>
-                    <button class="btn btn--ghost btn--sm" id="eng-rate-wrong" type="button">Wrong</button>
-                    <span class="eng-rate-done" id="eng-rate-done" hidden>Saved — thank you.</span>
-                  </div>
-                  <span class="field__hint">
-                    Rate the reply when you're safely in the pits — it tells us
-                    which answers to make better.
-                  </span>
-                </div>
-                <div class="field">
-                  <span class="field__hint">
-                    Advanced answers are new and won't always be right. To improve
-                    them we keep your questions, the race data sent with them and
-                    the engineer's replies for now, and will delete them all once
-                    it's tuned.
-                  </span>
-                </div>
+                <p class="field__hint eng-sec__note">
+                  Advanced answers are new and won't always be right. To improve
+                  them we keep your questions, the race data sent with them and
+                  the engineer's replies for now, and will delete them all once
+                  it's tuned.
+                </p>
               </div>
-            </section>
-
+            </details>
           </div>
 
-          <div class="eng-col">
+          <div class="eng-rail">
             <!-- ---------------------- VOICES ----------------------- -->
             <section class="card">
               <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-volume-2" /></svg>Voices</h2>
-                <p class="card__desc">
-                  Pick a voice. <strong>Sample</strong> plays a short clip; downloads
-                  are one-off (63–121&nbsp;MB) and work offline.
-                </p>
+                <h2 class="card__title">Voice</h2>
+                <p class="card__desc">Sample plays a clip. Downloads are one-off and work offline.</p>
               </div>
               <div id="eng-voices" class="eng-voices"></div>
               <!-- Only shown when there is something to reclaim; the panel
@@ -2716,28 +2769,43 @@
                 </button>
               </p>
             </section>
+
+            <!-- The last advanced question and its reply, rated from here.
+                 Hidden by renderLastCall() until there is one. -->
+            <section class="card" id="eng-last-call-wrap" hidden>
+              <div class="card__head">
+                <h2 class="card__title">Last call</h2>
+              </div>
+              <div class="eng-callout">
+                <p class="eng-last-q" id="eng-last-q"></p>
+                <p class="eng-last-a" id="eng-last-a"></p>
+              </div>
+              <div class="eng-rate-row" id="eng-rate-row">
+                <button class="btn btn--ghost btn--sm" id="eng-rate-useful" type="button">Useful</button>
+                <button class="btn btn--ghost btn--sm" id="eng-rate-wrong" type="button">Wrong</button>
+                <span class="eng-rate-done" id="eng-rate-done" hidden>Saved — thank you.</span>
+              </div>
+              <p class="field__hint">Rate it when you're safely in the pits.</p>
+            </section>
+
+            <!-- ------------------ WHAT YOU CAN ASK ----------------- -->
+            <!-- In the rail since the 2026-12-29 redesign: the list scrolls
+                 inside its card, so it never makes the page long again. -->
+            <section class="card eng-say-card">
+              <div class="card__head eng-say-head">
+                <h2 class="card__title">What you can ask</h2>
+                <p class="card__desc">
+                  Say a phrase on its own or inside a sentence. It only answers what
+                  the telemetry can prove.
+                </p>
+              </div>
+              <input type="search" class="field__input eng-say-filter" id="eng-say-filter"
+                     placeholder="Filter phrases…" spellcheck="false" aria-label="Filter phrases" />
+              <div id="eng-grammar" class="eng-say"></div>
+              <p class="eng-say-empty" id="eng-say-empty" hidden>Nothing matches — the engineer can't answer that one yet.</p>
+            </section>
           </div>
         </div>
-
-        <!-- ------------------ WHAT YOU CAN ASK ----------------- -->
-        <!-- Full width, below the rails: 28 phrases in a 380px column was a
-             wall; grouped and columnar it reads like the radio card it is. -->
-        <section class="card eng-say-card">
-          <div class="card__head eng-say-head">
-            <div>
-              <h2 class="card__title"><svg class="icon"><use href="#i-message-square-plus" /></svg>What you can ask</h2>
-              <p class="card__desc">
-                Say any phrase on its own or inside a sentence — “mate, what's the
-                gap ahead right now” works. The engineer only answers what the
-                telemetry can prove, and says so when it can't.
-              </p>
-            </div>
-            <input type="search" class="field__input eng-say-filter" id="eng-say-filter"
-                   placeholder="Filter phrases…" spellcheck="false" />
-          </div>
-          <div id="eng-grammar" class="eng-say"></div>
-          <p class="eng-say-empty" id="eng-say-empty" hidden>Nothing matches — the engineer can't answer that one yet.</p>
-        </section>
       </div>
     </section>
 
@@ -4264,10 +4332,17 @@
           </div>
         </div>
 
-        <!-- The four settings sections. Same pattern as the Streamers tab:
-             a .seg nav up top, one pane visible at a time, the choice
-             remembered in localStorage. One long two-column scroll of eight
-             unrelated cards was the pre-0.84 layout, and it read as a wall. -->
+        <!-- The settings sections: one pane visible at a time, the choice
+             remembered in localStorage. Since the 2026-12-29 redesign the nav
+             is a side column with a search box over it (settings-panel.js):
+             typing filters the rows of every pane at once. -->
+        <div class="set-layout">
+        <aside class="set-side">
+          <label class="set-search">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input type="search" id="settings-search" placeholder="Search settings"
+                   aria-label="Search settings" spellcheck="false" autocomplete="off" />
+          </label>
         <nav class="seg settings-seg" id="settings-seg" aria-label="Settings sections">
           <button type="button" data-settingspane="general" data-active="true">
             <svg class="icon"><use href="#i-settings" /></svg><span>General</span>
@@ -4281,13 +4356,23 @@
           <button type="button" data-settingspane="discord">
             <svg class="icon"><use href="#i-message-circle" /></svg><span>Discord</span>
           </button>
+          <span class="set-nav-group">You</span>
           <button type="button" data-settingspane="account">
             <svg class="icon"><use href="#i-user" /></svg><span>Account</span>
           </button>
+          <!-- Shown by settings-panel.js only while one of the pane's cards is:
+               a partner code, or an application to make or follow. -->
+          <button type="button" data-settingspane="partner" id="settings-partner-btn" hidden>
+            <svg class="icon"><use href="#i-sparkles" /></svg><span>Partner &amp; referral</span>
+          </button>
         </nav>
+        </aside>
+        <div class="set-main">
+        <p class="set-empty" id="settings-search-empty" hidden>No setting matches that.</p>
 
         <!-- ==================== GENERAL ==================== -->
         <div class="settings-pane" data-settingspane="general" data-active="true">
+        <h2 class="set-group" data-sims="lmu">System checks</h2>
         <!-- ------------------ TELEMETRY PLUGIN ------------------ -->
         <!-- First card on the first tab, because when this is wrong NOTHING
              else in the app works and the symptom gives no clue: the delta,
@@ -4301,8 +4386,7 @@
               <svg class="icon"><use href="#i-activity" /></svg>Telemetry plugin
             </h2>
             <p class="card__desc">
-              Le Mans Ultimate needs a small plugin to share live data with Apex.
-              Apex installs and switches it on for you — you want three ticks below.
+              Shares live data from Le Mans Ultimate. Apex installs it for you: you want three ticks.
             </p>
           </div>
           <ul class="binding-list" id="plugin-checks"><!-- rows injected by JS --></ul>
@@ -4330,8 +4414,7 @@
               <svg class="icon"><use href="#i-folder" /></svg>Game folder
             </h2>
             <p class="card__desc">
-              Apex normally finds Le Mans Ultimate through Steam. If it can't, choose
-              the game folder — it's needed to install setups and write key bindings.
+              Found through Steam. Needed to install setups and write key bindings.
             </p>
           </div>
           <ul class="binding-list" id="lmu-path-checks"><!-- rows injected by JS --></ul>
@@ -4349,6 +4432,7 @@
           </div>
         </section>
 
+        <h2 class="set-group">Preferences</h2>
         <div class="two-col">
           <!-- ---------------------- UPDATES ---------------------- -->
           <!-- League staff only, like the Admin tab: hidden until admin:whoami
@@ -4385,50 +4469,6 @@
                   </button>
                 </span>
               </div>
-            </div>
-          </section>
-
-          <!-- ---------------------- ADVANCED ---------------------- -->
-          <!-- The overlay server's knobs. Drivers never need to know there is a
-               server, so the card is named for what it is to them: the
-               settings most people never touch. -->
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-sliders-horizontal" /></svg>Advanced</h2>
-              <p class="card__desc">
-                Only change the port if another app is using it — your OBS links will change.
-              </p>
-            </div>
-            <div class="settings-grid">
-              <label class="field">
-                <span class="field__label">Port</span>
-                <input class="field__input" id="port-input" type="number" min="1" max="65535" step="1" />
-                <span class="field__hint">Your OBS links start 127.0.0.1:<span id="port-echo">17080</span></span>
-              </label>
-
-              <label class="field">
-                <span class="field__label">Update rate</span>
-                <div class="rate-row">
-                  <input class="field__range" id="rate-range" type="range" min="1" max="120" step="1" />
-                  <span class="rate-value"><span id="rate-echo">30</span> Hz</span>
-                </div>
-                <span class="field__hint">Higher = smoother pedal trace, a little more CPU</span>
-              </label>
-
-              <label class="field field--toggle">
-                <span class="field__label">Demo mode</span>
-                <span class="switch">
-                  <input type="checkbox" id="demo-toggle" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint">Show sample data so you can try the overlays without the game running.</span>
-              </label>
-
-              <!-- A "Track limits threshold" slider lived here from v0.22.0. It
-                   tuned the overlay's own off-track detection, which existed only
-                   because nothing published LMU's real track-limit points. The
-                   overlay now reads the sim's own charges out of its trace log, so
-                   there is no threshold left to tune. -->
             </div>
           </section>
 
@@ -4479,6 +4519,50 @@
             </div>
           </section>
         </div>
+
+          <!-- ---------------------- ADVANCED ---------------------- -->
+          <!-- The overlay server's knobs. Drivers never need to know there is a
+               server, so the card is named for what it is to them: the
+               settings most people never touch. -->
+          <details class="ovd__sec set-block set-adv">
+            <summary class="ovd__sec-head">
+              <span class="ovd__sec-title">Advanced</span>
+              <span class="set-sum" id="settings-adv-sum"></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="settings-grid set-adv__body">
+              <p class="field__hint">Only change the port if another app is using it — your OBS links will change.</p>
+              <label class="field">
+                <span class="field__label">Port</span>
+                <input class="field__input" id="port-input" type="number" min="1" max="65535" step="1" />
+                <span class="field__hint">Your OBS links start 127.0.0.1:<span id="port-echo">17080</span></span>
+              </label>
+
+              <label class="field">
+                <span class="field__label">Update rate</span>
+                <div class="rate-row">
+                  <input class="field__range" id="rate-range" type="range" min="1" max="120" step="1" />
+                  <span class="rate-value"><span id="rate-echo">30</span> Hz</span>
+                </div>
+                <span class="field__hint">Higher = smoother pedal trace, a little more CPU</span>
+              </label>
+
+              <label class="field field--toggle">
+                <span class="field__label">Demo mode</span>
+                <span class="switch">
+                  <input type="checkbox" id="demo-toggle" />
+                  <span class="switch__track"><span class="switch__thumb"></span></span>
+                </span>
+                <span class="field__hint">Show sample data so you can try the overlays without the game running.</span>
+              </label>
+
+              <!-- A "Track limits threshold" slider lived here from v0.22.0. It
+                   tuned the overlay's own off-track detection, which existed only
+                   because nothing published LMU's real track-limit points. The
+                   overlay now reads the sim's own charges out of its trace log, so
+                   there is no threshold left to tune. -->
+            </div>
+          </details>
         </div>
 
         <!-- ==================== DISPLAY & AUDIO ==================== -->
@@ -4802,39 +4886,51 @@
                performed server-side — see electron/main.js auth:deleteAccount. -->
           <section class="card" id="privacy-card">
             <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-shield" /></svg>Account &amp; privacy</h2>
-              <p class="card__desc">
-                The documents that govern the app, and — if you ever want it —
-                the way out with all your data.
-              </p>
+              <h2 class="card__title"><svg class="icon"><use href="#i-shield" /></svg>Legal</h2>
+              <p class="card__desc">The documents that govern the app. They ship inside it.</p>
             </div>
             <div class="settings-grid">
               <div class="field">
-                <span class="field__label">Legal</span>
-                <span class="field__hint">The Terms of Use and Privacy Policy ship inside the app.</span>
+                <span class="field__label">Terms and privacy</span>
                 <span class="lmu-bind__actions">
                   <button class="btn btn--ghost btn--sm" id="legal-terms-btn" type="button">Terms of Use</button>
                   <button class="btn btn--ghost btn--sm" id="legal-privacy-btn" type="button">Privacy Policy</button>
-                </span>
-              </div>
-              <div class="field" id="delete-account-field" hidden>
-                <span class="field__label">Delete account</span>
-                <span class="field__hint">
-                  Permanently erases your account and everything it owns on our
-                  servers — profile, laps, traces, setups, ratings, engineer
-                  questions, usage and billing records — and cancels any
-                  subscription. It cannot be undone.
-                </span>
-                <span class="lmu-bind__actions">
-                  <button class="btn btn--ghost btn--sm btn--danger" id="delete-account-btn" type="button">
-                    <svg class="icon"><use href="#i-trash-2" /></svg>Delete account &amp; data
-                  </button>
                 </span>
               </div>
             </div>
           </section>
         </div>
 
+        <!-- ------------------ DANGER ZONE ------------------ -->
+        <!-- Last on the pane, on its own, since 2026-12-29: it used to sit
+             between Legal and the referral cards. Hidden with its row while
+             signed out (renderAuth hides #delete-account-field). The sheet
+             (#delacct) and the server call are unchanged. -->
+        <section class="card set-danger">
+          <div class="card__head">
+            <h2 class="card__title"><svg class="icon"><use href="#i-alert" /></svg>Danger zone</h2>
+          </div>
+          <div class="field" id="delete-account-field" hidden>
+            <span class="field__label">Delete account</span>
+            <span class="field__hint">
+              Permanently erases your account and everything it owns on our
+              servers — profile, laps, traces, setups, ratings, engineer
+              questions, usage and billing records — and cancels any
+              subscription. It cannot be undone.
+            </span>
+            <span class="lmu-bind__actions">
+              <button class="btn btn--ghost btn--sm btn--danger" id="delete-account-btn" type="button">
+                <svg class="icon"><use href="#i-trash-2" /></svg>Delete account &amp; data
+              </button>
+            </span>
+          </div>
+        </section>
+        </div>
+
+        <!-- ==================== PARTNER & REFERRAL ==================== -->
+        <!-- Moved off Account in the 2026-12-29 redesign. The nav button is
+             shown only while one of these cards is (settings-panel.js). -->
+        <div class="settings-pane" data-settingspane="partner">
         <!-- ------------------ PARTNER REFERRAL LINK ------------------ -->
         <!-- Only exists for drivers who have been issued a code (they are
              admin-issued, so this is a handful of people). Hidden entirely for
@@ -4988,6 +5084,8 @@
           <p class="ref-apply__state" id="ref-apply-state" hidden></p>
         </section>
         </div>
+        </div><!-- /set-main -->
+        </div><!-- /set-layout -->
       </div>
     </section>
 
@@ -5301,6 +5399,9 @@
 <!-- Settings ▸ Discord. Self-contained: it owns its own container ids and is
      driven entirely by pushes from electron/discord-cloud.js. -->
 <script src="discord-panel.js"></script>
+<!-- Settings search and the side nav's Partner button. After control-panel.js,
+     whose apexNav it uses to change pane. -->
+<script src="settings-panel.js"></script>
 <!-- The guided walkthrough. Before onboarding.js, which launches it: a
      checklist row can be clicked the moment it paints. -->
 <!-- The Dashboard: Recent sessions, the engineer card, the date line -->

@@ -93,6 +93,7 @@
   const micMeterFill = $('#eng-mic-meter-fill');
   const micStatus = $('#eng-mic-status');
   const micPrivacy = $('#eng-mic-privacy');
+  const voiceNow = $('#eng-voice-now'); // the status strip's "which voice" line
 
   /** What each preset means, spelled out under the picker. */
   const READOUT_HINTS = {
@@ -227,7 +228,7 @@
     // Say which mic problem, not just that there is one — the detail (and
     // the fix) sits under Microphone below.
     if (s.micAvailable === false) {
-      return ["Running, but the engineer can't hear you — see Microphone below.", 'warn'];
+      return ["Running, but the engineer can't hear you — see Microphone.", 'warn'];
     }
     if (s.radioQuiet) {
       return ['Live, radio quiet — flags, penalties and box calls only until you say "talk to me" or the session changes.', 'live'];
@@ -608,11 +609,16 @@
     if (voices.length) voicesEl.replaceChildren(...voices.map((v) => voiceRow(v, s)));
     else showVoicesError();
     renderReclaim(s);
+    if (voiceNow) {
+      const on = voices.find((v) => v.selected);
+      voiceNow.textContent = on ? `Voice: ${on.label}` : '';
+    }
 
     renderMic(s);
     renderStt(s);
     renderSttSmall(s);
     renderLastCall(s);
+    renderSummaries(s);
 
     if (!grammarEl.childElementCount && s.grammar) renderGrammar(s.grammar);
   }
@@ -735,6 +741,94 @@
     rateRow.hidden = rated;
     rateDone.hidden = !rated;
     if (rated) rateDone.textContent = call.rating === 'useful' ? 'Marked useful.' : 'Marked wrong.';
+  }
+
+  /* ---- folding sections ------------------------------------------------------ */
+
+  /*
+   * Each folding section shows one line when it is closed — "Standard ·
+   * straights only · traffic on" — so a driver can read the whole setup
+   * without opening anything. Read off the controls themselves, so a change
+   * shows before the status push comes back; the advanced line needs the
+   * status (the download and the month's allowance).
+   */
+  const READOUT_NAMES = { off: 'Quiet', essential: 'Essential', standard: 'Standard' };
+  const TONE_NAMES = { clean: 'Clean', banter: 'Banter', savage: 'Savage' };
+  const CATCH_NAMES = { ahead: 'catch-pace on', both: 'catch-pace + leader' };
+
+  function setSum(key, text) {
+    const el = document.querySelector(`[data-eng-sum="${key}"]`);
+    if (el) el.textContent = text;
+  }
+
+  function renderSummaries(s) {
+    const sim = (document.documentElement && document.documentElement.dataset.sim) || 'lmu';
+    const on = (el) => !!(el && el.checked === true);
+    const calls = [READOUT_NAMES[readouts.value] || 'Standard'];
+    if (straights) calls.push(on(straights) ? 'straights only' : 'any time');
+    if (trafficForecast) calls.push(on(trafficForecast) ? 'traffic on' : 'traffic off');
+    if (catchMode && CATCH_NAMES[catchMode.value]) calls.push(CATCH_NAMES[catchMode.value]);
+    setSum('calls', calls.join(' · '));
+
+    const person = [TONE_NAMES[toneSelect && toneSelect.value] || 'Clean'];
+    const name = driverName && typeof driverName.value === 'string' ? driverName.value.trim() : '';
+    person.push(name ? `calls you "${name}"` : 'no name');
+    if (sim === 'iracing' && rivalRatings) person.push(on(rivalRatings) ? 'rival ratings on' : 'rival ratings off');
+    setSum('personality', person.join(' · '));
+
+    const coach = [];
+    if (liveCoachToggle) {
+      if (on(liveCoachToggle)) {
+        const n = liveCoachCorners ? parseInt(liveCoachCorners.value, 10) : NaN;
+        coach.push('On');
+        if (n > 0) coach.push(n === 1 ? '1 corner' : `${n} corners`);
+        if (on(liveCoachApproach)) coach.push('cues before corners');
+      } else {
+        coach.push('Off');
+      }
+    }
+    if (sim === 'lmu' && paceReminder && /^\d+$/.test(String(paceReminder.value))) {
+      coach.push(`pace check every ${paceReminder.value} laps`);
+    }
+    setSum('coach', coach.join(' · '));
+
+    if (volume && /^\d+$/.test(String(volume.value))) setSum('volume', `${volume.value} % of sim audio`);
+
+    const st = s || last;
+    if (st) {
+      let adv = '';
+      if (st.progress && st.progress.voiceId === 'stt') adv = 'Downloading…';
+      else if (!st.sttInstalled) adv = `${st.sttSizeMb || 148} MB to download`;
+      else if (st.budget && typeof st.budget.remaining === 'number') adv = `${st.budget.remaining} left this month`;
+      else adv = 'Ready';
+      setSum('advanced', adv);
+    }
+  }
+
+  /*
+   * The (i) beside a label opens the long explanation under its row. One
+   * delegated listener for the whole tab. Most rows are <label>s, so the
+   * click is cancelled: otherwise opening the text would also flip the
+   * switch the label belongs to.
+   */
+  function toggleMore(e) {
+    const btn = e.target && e.target.closest ? e.target.closest('.eng-i') : null;
+    if (!btn) return;
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    const box = btn.closest('.field, .eng-tile');
+    if (!box) return;
+    const open = !box.hasAttribute('data-more');
+    box.toggleAttribute('data-more', open);
+    btn.setAttribute('aria-expanded', String(open));
+  }
+
+  const engView = document.querySelector('[data-view="engineer"]');
+  if (engView) {
+    engView.addEventListener('click', toggleMore);
+    engView.addEventListener('keydown', toggleMore);
+    engView.addEventListener('change', () => renderSummaries(null));
+    engView.addEventListener('input', () => renderSummaries(null));
   }
 
   /* ---- the phrase reference ------------------------------------------------- */

@@ -9,6 +9,12 @@
 
 ### Changed
 
+- **Cleaner Engineer and Settings screens.** Engineer puts the switch,
+  push-to-talk and microphone in a strip at the top, folds the rest into
+  sections that show a summary when closed, and keeps the voices and what you
+  can ask beside them. Settings gets a search box, a side menu, a Partner &
+  referral section of its own, and Delete account at the bottom of Account.
+
 - **Leaderboard and Streamers, redesigned.** The Leaderboard (LMU, iRacing and
   RaceRoom) puts its filters in a bar above a denser board with sector times,
   gap bars and how old each lap is, plus one panel about your lap: your gap to
