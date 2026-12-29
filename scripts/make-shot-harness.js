@@ -451,7 +451,23 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
       });
       return { laps: 142, cleanLaps: 124, distanceM: 731000, drivingMs: 22320000, tracks: 3, bests: [], byDay };
     })() : { laps: 0, cleanLaps: 0, distanceM: 0, drivingMs: 0, tracks: 0, bests: [], days: [] }),
-    lapsPace: P({ rows: [], best: null, credit: {}, sheetUpdated: '' }), lapsScore: P([]),
+    // ?board=1 also scores: the board's laps against a 2:16.950 GT3 reference
+    // at Spa, and two own bests on the Leaderboard's "bests vs reference".
+    lapsPace: () => Promise.resolve(q.get('board') === null ? { rows: [], best: null, credit: {}, sheetUpdated: '' } : (function () {
+      const mk = (track, cls, car, lapMs, refMs, bandId, bandLabel) => ({ ok: true, track, circuitName: track, via: 'only', carClass: cls, sheetClass: cls, car, lapMs, refMs, percent: (lapMs / refMs) * 100, bandId, bandLabel });
+      const rows = [
+        mk('Spa-Francorchamps', 'GT3', 'Porsche 911 GT3 R', 138940, 136950, 'competitive', 'Competitive'),
+        mk('Autodromo Nazionale Monza', 'GT3', 'Ferrari 296 GT3', 109402, 107300, 'good', 'Good'),
+        { ok: false, track: 'Circuit de la Sarthe', carClass: 'HYPERCAR', lapMs: 212880, detail: 'No reference for this layout.' },
+      ];
+      return { rows, best: rows[0], credit: { title: "Ohne Speed's LMU laptimes spreadsheet", contributors: ['the community'], updated: '27 Nov 2026', sheetUrl: 'x', discordUrl: 'x', youtubeUrl: 'x' }, sheetUpdated: '' };
+    })()),
+    lapsScore: (laps) => Promise.resolve(q.get('board') === null ? [] : (laps || []).map((l) => {
+      const percent = (l.lapMs / 136950) * 100;
+      return { ok: true, lapMs: l.lapMs, refMs: 136950, percent, sheetClass: 'GT3', track: l.track, circuitName: l.track, via: 'only',
+        bandId: percent < 100.5 ? 'alien' : percent < 101.5 ? 'competitive' : percent < 102.5 ? 'good' : 'midpack',
+        bandLabel: percent < 100.5 ? 'Alien' : percent < 101.5 ? 'Competitive' : percent < 102.5 ? 'Good' : 'Midpack' };
+    })),
     setup: { state: P({ connected: false }), write: P({ ok: false }), writeBatch: P({ ok: false }),
       carImage: P({ ok: false }), libList: P([]), libSave: P({ ok: false }), libUpdate: P({ ok: false }),
       libDelete: P({ ok: true }), libExport: P({ ok: false }), libClip: P({ ok: false }), libImport: P({ ok: false }),
@@ -488,7 +504,12 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
       } : {
         dry: [
           ['Ohne Speed', 138100, 'Ferrari 296 GT3', null],
+          ['Max Hartley', 138388, 'Porsche 911 GT3 R', null],
+          ['Jess Okoro', 138605, 'BMW M4 GT3', null],
           ['Carl', 138940, 'Porsche 911 GT3 R', null],
+          ['Lena Brandt', 139077, 'McLaren 720S GT3 Evo', null],
+          ['Kai Lindqvist', 139519, 'Aston Martin Vantage AMR GT3', null],
+          ['Rui Sato', 139804, 'Lexus RC F GT3', null],
           ['Rain Man', 141220, 'Ferrari 296 GT3', 'legacy'],
         ],
         damp: [
@@ -508,9 +529,9 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
         car,
         lap_ms: ms,
         gap_ms: i === 0 ? null : ms - sets[cond][0][1],
-        set_at: new Date().toISOString(),
+        set_at: new Date(Date.now() - (i * 7 + 3) * 3600e3 * 4).toISOString(),
         is_you: name === 'Carl',
-        has_trace: cond === 'dry' && name !== 'Carl',
+        has_trace: cond === 'dry' && name !== 'Rain Man',
         // iRacing traces carry no driven line (no live world position).
         has_line: cond === 'dry' && !(query && query.sim === 'iracing'),
         condition: cond,
@@ -519,6 +540,19 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
       }));
       return { ok: true, rows };
     })()),
+    // Sector splits for the dry board's traced laps (lap_traces s1..s3), keyed
+    // the way the panel pairs them: driver id + lap time. Split roughly
+    // 30/43/27 with a little per-driver variation, so the best-sector purple
+    // lands on different rows.
+    leaderboardSectors: (query) => window.apex.leaderboardRows(query).then((res) => ({
+      ok: true,
+      rows: (res.rows || []).filter((r) => r.has_trace || r.is_you).map((r, i) => {
+        const w = [[0.305, 0.428], [0.302, 0.432], [0.307, 0.426], [0.303, 0.430]][i % 4];
+        const s1 = Math.round(r.lap_ms * w[0]);
+        const s2 = Math.round(r.lap_ms * w[1]);
+        return { driver_id: r.driver_id, lap_ms: r.lap_ms, s1_ms: s1, s2_ms: s2, s3_ms: r.lap_ms - s1 - s2 };
+      }),
+    })),
     lapsSyncState: P({ status: 'idle', pending: 0, sent: 0 }), lapsSync: P({}), onLapSync: noopUnsub,
     auth: { getState: P({ signedIn: true, configured: true, user: { id: 'x', email: 'driver@example.com', displayName: 'Driver', initials: 'D', emailConfirmed: true }, primarySims: [], lastEmail: '' }),
       signIn: P({ ok: true }), register: P({ ok: true }), resendConfirmation: P({ ok: true }),
@@ -926,10 +960,37 @@ const STUB = `// __shot-stub.js — fake window.apex so the panel renders in a p
             fitBurn: false, fitRefuel: false, fitKFuel: false, fitTyre: false },
         ],
       } }) },
-    chatLink: { status: P({ twitchChannel: '', twitchLinked: false, youTubeConfigured: true, youTubeLinked: false }),
+    // ?bot=1: Twitch linked for the bot and reading its channel, YouTube not
+    // linked, and a StreamBot with a few commands, timers, alerts and a goal —
+    // the Streamers tab as a streamer who has set it up sees it.
+    chatLink: { status: P(q.get('bot') === null
+      ? { twitchChannel: '', twitchLinked: false, youTubeConfigured: true, youTubeLinked: false }
+      : { twitchChannel: 'chillracer_tv', twitchLinked: true, twitchConfigured: true, twitchAuthed: true, twitchAccount: 'chillracer_tv',
+          youTubeConfigured: true, youTubeLinked: false }),
       setTwitchChannel: P({ ok: true }), linkYouTube: P({ ok: true }), unlinkYouTube: P({ ok: true }),
       linkTwitch: P({ ok: true }), unlinkTwitch: P({ ok: true }), onChange: noopUnsub },
-    streamBot: { get: P({ enabled: false, platforms: {}, commands: [], timers: [], alerts: { templates: {} }, goals: [], youtubeBudget: {} }),
+    streamBot: { get: P(q.get('bot') === null
+      ? { enabled: false, platforms: {}, commands: [], timers: [], alerts: { templates: {} }, goals: [], youtubeBudget: {} }
+      : { enabled: true, platforms: { twitch: true, youtube: false },
+          commands: [
+            { id: 'c1', name: 'discord', response: 'Join the league: discord.gg/your-invite', cooldownSec: 60, enabled: true },
+            { id: 'c2', name: 'specs', response: 'Wheel, pedals and headset in the panel below the stream', cooldownSec: 60, enabled: true },
+            { id: 'c3', name: 'setup', response: 'Setups are on the league Discord, #setups', cooldownSec: 30, enabled: false },
+          ],
+          timers: [
+            { id: 't1', text: 'Follow for race nights every Thursday', intervalMin: 15, onlyWhileLive: true, platforms: { twitch: true, youtube: false }, enabled: true },
+            { id: 't2', text: 'League Discord: discord.gg/your-invite', intervalMin: 30, onlyWhileLive: true, platforms: { twitch: true, youtube: false }, enabled: true },
+          ],
+          alerts: {
+            sub: { enabled: true, template: 'Thanks {user} for the Tier {tier} sub!' },
+            resub: { enabled: true, template: '{user} resubbed, {months} months strong!' },
+            gift: { enabled: true, template: '{user} gifted {count} subs!' },
+            membership: { enabled: false, template: 'Welcome to the members, {user}!' },
+            superchat: { enabled: true, template: 'Thanks {user} for the {amount} Super Chat!' },
+          },
+          goals: [{ id: 'g1', label: 'Sub goal', type: 'twitch_subs', current: 34, target: 50, announceEveryN: 5, enabled: true }],
+          youtubeBudget: { sessionCap: 0, dailyCap: 0, minTimerIntervalMin: 1 },
+          usage: { usedSession: 0, usedToday: 0, sessionCap: 0, dailyCap: 0 } }),
       update: P({ ok: true }), setEnabled: P({ ok: true }), goalAdjust: P({ ok: true }), onChange: noopUnsub },
     // The boot block calls these last. Missing, they throw and take the rest of
     // boot down with them — including anything added to the end of it later.

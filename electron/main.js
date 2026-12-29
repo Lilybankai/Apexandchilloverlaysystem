@@ -6249,6 +6249,37 @@ function registerIpc() {
     return { ok: true, rows: Array.isArray(res.body) ? res.body : [] };
   });
 
+  /**
+   * Sector splits for one board's laps, for the Leaderboard's S1/S2/S3 columns.
+   *
+   * The ranking RPC carries no sectors, but `lap_traces` keeps s1_ms..s3_ms for
+   * every board lap whose trace was uploaded (all three or none, enforced at
+   * submit) and is readable by anyone signed in. Only the four small columns
+   * are asked for — never `data`, which is tens of KB a row. The renderer pairs
+   * a split with a board row only when driver AND lap time match, the same
+   * test `has_trace` uses, so a split from an older, slower lap can never sit
+   * beside a newer time. Traces exist for the dry board only.
+   */
+  ipcMain.handle('leaderboard:sectors', async (_evt, query) => {
+    const q = query || {};
+    const trackId = typeof q.trackId === 'string' ? q.trackId : '';
+    const carClass = typeof q.carClass === 'string' ? q.carClass : '';
+    if (!/^[0-9a-f-]{36}$/i.test(trackId) || !carClass) return { ok: false, rows: [] };
+    const res = await authService.select(
+      'lap_traces',
+      [
+        'select=driver_id,lap_ms,s1_ms,s2_ms,s3_ms',
+        `track_id=eq.${encodeURIComponent(trackId)}`,
+        `car_class=eq.${encodeURIComponent(carClass)}`,
+        `sim=eq.${encodeURIComponent(boardSim(q.sim))}`,
+        's1_ms=not.is.null',
+        'limit=500',
+      ].join('&'),
+    );
+    if (!res.ok) return { ok: false, rows: [] };
+    return { ok: true, rows: Array.isArray(res.body) ? res.body : [] };
+  });
+
   /** Where the lap uploader has got to, for the Dashboard's sync line. */
   ipcMain.handle('laps:syncState', () => lapUpload.stateForUi());
 

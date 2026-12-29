@@ -1,0 +1,603 @@
+/* ==========================================================================
+ * boards-panel.css — the Leaderboard tab, on all three sims.
+ * --------------------------------------------------------------------------
+ * One stylesheet for the one board component (createLeaderboard in
+ * control-panel.js), so the LMU, iRacing and RaceRoom tabs cannot drift.
+ *
+ * The shape follows the Overlays gallery: filters in a toolbar above the
+ * content (search plus chips, selection as a cyan tint rather than the brand
+ * gradient), a dense timing table as the hero, and one quiet side panel about
+ * YOUR lap. Every rule is scoped to `.lbbar` / `.lbbody` so nothing here
+ * reaches the shared kit in control-panel.css or hub.css, and loaded after
+ * hub.css so the older board rules there lose where the two overlap.
+ * ========================================================================== */
+
+/* ------------------------------- toolbar -------------------------------- */
+
+.lbbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.lbbar__track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 4px 0 11px;
+  min-width: 0;
+  max-width: 340px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--cyan);
+}
+.lbbar__track:focus-within { border-color: var(--cyan); }
+.lbbar__track .icon { flex: 0 0 auto; width: 16px; height: 16px; }
+
+.lbbar__select {
+  min-width: 0;
+  height: 34px;
+  padding: 0 26px 0 6px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.lbbar__select option { background: var(--panel-2); color: var(--text); font-family: var(--font-ui); }
+.lbbar__select:disabled { color: var(--text-3); cursor: default; }
+.lbbar__track .lbbar__select { max-width: 300px; }
+
+.lbbar__car {
+  height: 36px;
+  max-width: 230px;
+  padding: 0 28px 0 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+}
+.lbbar__car:focus-visible { border-color: var(--cyan); }
+
+.lbbar__sp { flex: 1 1 0; min-width: 0; }
+
+.lbbar__find { flex: 0 1 220px; min-width: 160px; }
+.lbbar__find .icon { width: 15px; height: 15px; }
+.lbbar__find .ovg__search-input::-webkit-search-cancel-button { filter: invert(0.6); }
+
+/* Class chips: the gallery's chip, mixed case, cyan tint when chosen. */
+.lbbar .clschips { margin: 0; gap: 6px; }
+.lbbar__chips { padding-left: 12px; border-left: 1px solid var(--line-2); }
+.lbbar .clschip {
+  padding: 6px 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.lbbar .clschip:hover { color: var(--text); border-color: var(--text-3); }
+.lbbar .clschip[data-active="true"] {
+  color: #fff;
+  border-color: var(--cyan);
+  background: rgba(38, 187, 244, 0.14);
+}
+.lbbar .clschip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.lbbar__chips .field__hint { font-size: 12px; color: var(--text-3); }
+
+/* Dry / Damp / Wet: a segmented control — separate boards, one at a time. */
+.lbbar__cond { padding-left: 12px; border-left: 1px solid var(--line-2); }
+.lbbar .lbseg {
+  gap: 0;
+  padding: 2px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+}
+.lbbar .lbseg .clschip {
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.lbbar .lbseg .clschip[data-active="true"] {
+  border-color: rgba(38, 187, 244, 0.5);
+  background: rgba(38, 187, 244, 0.14);
+}
+
+/* ------------------------------- layout --------------------------------- */
+/*
+ * The board and the "your lap" panel. Beside each other when the page is wide
+ * enough for a timing table AND a side column; otherwise the two small cards
+ * sit above the board (your lap first — it is the question anyone opening the
+ * tab is asking) and your bests list drops below it.
+ */
+.lbbody > .lbmain,
+.lbbody > .lbyou { min-width: 0; }
+
+.lbbody {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "you ref"
+    "main main"
+    "bests bests"
+    "credit credit";
+  align-items: start;
+}
+/* The container the layout asks about: the page column, not the window. */
+.lbshell { container-type: inline-size; }
+.lbbody > .lbmain { grid-area: main; }
+.lbbody .lbyou { display: contents; }
+.lbbody .lbyou__card { grid-area: you; }
+.lbbody .lbref { grid-area: ref; }
+.lbbody .lbbests { grid-area: bests; }
+.lbbody .lbcredit { grid-area: credit; }
+
+/* No reference card (iRacing, RaceRoom; or LMU with no scored lap yet). */
+.lbbody--noref,
+.lbbody:has(.lbref[hidden]) {
+  grid-template-areas:
+    "you you"
+    "main main"
+    "bests bests"
+    "credit credit";
+}
+
+@container (min-width: 1180px) {
+  .lbbody {
+    grid-template-columns: minmax(0, 1fr) 310px;
+    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas:
+      "main you"
+      "main ref"
+      "main bests"
+      "main credit"
+      "main .";
+  }
+  .lbbody--noref,
+  .lbbody:has(.lbref[hidden]) {
+    grid-template-areas:
+      "main you"
+      "main bests"
+      "main credit"
+      "main ."
+      "main .";
+  }
+}
+
+/* --------------------------- the timing table --------------------------- */
+
+.lbbody .lbmain {
+  /* #  Driver  Car  Lap  Gap  S1 S2 S3  Pace  Set  Compare */
+  --lb-cols: 26px minmax(92px, 1fr) minmax(0, 1.15fr) 84px 118px 52px 52px 52px 52px 30px 74px;
+  padding: 14px 0 6px;
+}
+.lbbody .lbmain[data-sectors="false"] {
+  --lb-cols: 26px minmax(110px, 1fr) minmax(0, 1.3fr) 84px 132px 52px 30px 74px;
+}
+.lbbody .lbmain.lbmain--nopace {
+  --lb-cols: 26px minmax(92px, 1fr) minmax(0, 1.15fr) 84px 118px 52px 52px 52px 30px 74px;
+}
+.lbbody .lbmain.lbmain--nopace[data-sectors="false"] {
+  --lb-cols: 26px minmax(110px, 1fr) minmax(0, 1.3fr) 84px 140px 30px 74px;
+}
+
+.lbbody .lbmain .card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 18px 4px;
+}
+.lbbody .lbtable__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.lbbody .lbmain .card__meta { font-family: var(--font-ui); font-size: 12px; }
+
+.lbbody .lbtable__hint {
+  margin: 0 18px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.lbbody .lbtable__head,
+.lbbody .lbrow--board {
+  display: grid;
+  grid-template-columns: var(--lb-cols);
+  column-gap: 8px;
+  align-items: center;
+}
+
+.lbbody .lbtable__head {
+  margin: 10px 0 0;
+  padding: 0 14px 7px 15px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.lbbody .lbtable__head > * { text-align: left; white-space: nowrap; }
+.lbbody .lbtable__head > .lbhead__num,
+.lbbody .lbtable__head > .lbhead__sec,
+.lbbody .lbtable__head > .lbhead__pace { text-align: right; }
+.lbbody .lbtable__head > .lbhead__age { text-align: right; }
+/* Over the gap's number, which sits 10px in from its column. */
+.lbbody .lbtable__head > :nth-child(5) { padding-left: 10px; }
+
+.lbbody .lbmain[data-sectors="false"] .lbhead__sec,
+.lbbody .lbmain[data-sectors="false"] .lbrow__sec,
+.lbbody .lbmain--nopace .lbhead__pace,
+.lbbody .lbmain--nopace .lbrow__score { display: none; }
+
+.lbbody .lblist { margin: 0; }
+
+.lbbody .lbrow--board {
+  padding: 8px 14px 8px 12px;
+  border-radius: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: transparent;
+  font-size: 13px;
+  min-height: 41px;
+}
+.lbbody .lbrow--board:nth-child(odd) { background: transparent; }
+.lbbody .lbrow--board:last-child { border-bottom: 0; }
+.lbbody .lbrow--board[data-pick="true"]:hover { background: var(--panel-2); }
+
+.lbbody .lbrow--board > * { min-width: 0; }
+
+.lbbody .lbrow--board .lbrow__pos {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: right;
+  padding-right: 2px;
+}
+.lbbody .lbrow--board .lbrow__driver {
+  color: var(--text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lbbody .lbrow--board .lbrow__car {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.lbbody .lbrow--board .lbrow__time {
+  text-align: right;
+  font-weight: 600;
+  justify-self: end;
+}
+
+/* Gap: the number, then a bar on the same scale for every row. */
+.lbbody .lbrow--board .lbrow__gap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+  text-align: left;
+  color: var(--bad);
+}
+.lbbody .lbrow__gapv {
+  flex: 0 0 50px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  text-align: right;
+}
+.lbbody .lbrow__gapbar {
+  flex: 1 1 auto;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+.lbbody .lbrow__gapbar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bad) 70%, transparent);
+}
+.lbbody .lbrow--board:first-child .lbrow__gapv { color: var(--text-3); }
+
+.lbbody .lbrow__sec {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: right;
+}
+.lbbody .lbrow__sec[data-best="true"] { color: #b47cff; }
+.lbbody .lbrow__sec[data-none="true"] { color: var(--text-3); }
+
+.lbbody .lbrow--board .lbrow__score { text-align: right; font-size: 12px; }
+
+.lbbody .lbrow__age {
+  font-size: 11.5px;
+  color: var(--text-3);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lbbody .lbrow--board .lbrow__cmp { display: flex; justify-content: flex-end; }
+
+/* Your row: the rail and a tint, as before; the name in cyan. */
+.lbbody .lbrow--board[data-you="true"] {
+  background: rgba(38, 187, 244, 0.07);
+  border-left-color: var(--cyan);
+}
+.lbbody .lbrow--board[data-you="true"] .lbrow__driver { color: var(--cyan); }
+.lbbody .lbrow--board[data-selected="true"] {
+  background: var(--panel-3);
+  border-left-color: var(--band);
+}
+
+.lbbody .lbrow--none {
+  display: block;
+  padding: 14px 18px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.lbbody .lbmain .weekempty,
+.lbbody .lbmain .lbwelcome { margin: 12px 18px 12px; }
+.lbbody .lbmain .lbnote { margin: 8px 18px 4px; padding: 0; }
+
+/* -------------------------- the "your lap" panel ------------------------ */
+
+.lbbody .lbyou__card,
+.lbbody .lbref,
+.lbbody .lbbests { padding: 16px 18px; }
+
+.lbbody .lbyou__eyebrow {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lbbody .lbyou__none {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.lbbody .lbyou__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.lbbody .lbyou__time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--text);
+}
+.lbbody .lbyou__pos {
+  padding: 2px 9px;
+  border: 1px solid rgba(38, 187, 244, 0.45);
+  border-radius: 999px;
+  background: rgba(38, 187, 244, 0.1);
+  color: var(--cyan);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lbbody .lbyou__gap {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.lbbody .lbyou__gapv {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--bad);
+}
+
+.lbbody .lbyou__secs {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.lbbody .lbyou__sec {
+  display: grid;
+  grid-template-columns: 24px 1fr 62px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.lbbody .lbyou__secn { color: var(--text-3); }
+.lbbody .lbyou__secbar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+.lbbody .lbyou__secbar i { display: block; height: 100%; border-radius: 999px; background: var(--bad); }
+.lbbody .lbyou__sec[data-state="ahead"] .lbyou__secbar i { background: var(--ok); }
+.lbbody .lbyou__secv {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--bad);
+}
+.lbbody .lbyou__sec[data-state="ahead"] .lbyou__secv { color: var(--ok); }
+.lbbody .lbyou__sec[data-state="flat"] .lbyou__secv { color: var(--text-3); }
+
+/* The panel's one action: solid cyan, dark text — the gallery's primary. */
+.lbbody .lbyou__cmp {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--cyan);
+  color: #04121c;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lbbody .lbyou__cmp:hover { filter: brightness(1.08); }
+.lbbody .lbyou__cmp:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.lbbody .lbyou__cmp:disabled { opacity: 0.6; cursor: default; }
+
+/* Side-card titles: mixed case, the gallery's section title. */
+.lbbody .lbside__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+/* The reference card: the RankBar, with the gradient numeral kept quiet. */
+.lbbody .lbref .card__head { margin-bottom: 0; }
+.lbbody .lbref .rankhero { margin-top: 10px; }
+.lbbody .lbref .rankhero__pct {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 600;
+  background: none;
+  color: var(--text);
+}
+.lbbody .lbref .rankhero__times { font-size: 13px; margin-top: 8px; }
+
+/* Your bests vs reference: a collapsible list. */
+.lbbody .lbbests__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+  cursor: pointer;
+}
+.lbbody .lbbests__head::-webkit-details-marker { display: none; }
+.lbbody .lbbests__head:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; border-radius: 4px; }
+.lbbody .lbbests__chev { color: var(--text-3); transition: transform 0.15s ease; }
+.lbbody .lbbests[open] .lbbests__chev { transform: rotate(180deg); }
+.lbbody .lbbests .lblist { margin-top: 10px; }
+.lbbody .lbbests .weekempty { margin-top: 10px; }
+.lbbody .lbbests .lbrow:nth-child(odd) { background: transparent; }
+.lbbody .lbbests .lbrow { border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: 0; }
+.lbbody .lbbests .lbrow:last-child { border-bottom: 0; }
+
+/* Beside the board the list is a 310px column: two lines a row. */
+@container (min-width: 1180px) {
+  .lbbody .lbbests .lbrow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name score"
+      "mid time";
+    gap: 2px 10px;
+    padding: 8px 4px 8px 7px;
+  }
+  .lbbody .lbbests .lbrow__name { grid-area: name; font-size: 12.5px; }
+  .lbbody .lbbests .lbrow__mid { grid-area: mid; }
+  .lbbody .lbbests .lbrow__mid .chip { font-size: 10px; }
+  .lbbody .lbbests .lbrow__time { grid-area: time; font-size: 12px; color: var(--text-2); text-align: right; }
+  .lbbody .lbbests .lbrow__score { grid-area: score; }
+}
+
+/* The credit: fine print with three text links, always shown with the scores. */
+.lbbody .lbcredit {
+  padding: 0 4px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+.lbbody .lbcredit__text { margin: 0; }
+.lbbody .lbcredit__text strong { color: var(--text-2); font-weight: 600; }
+.lbbody .lbcredit__links { display: flex; gap: 14px; margin-top: 4px; }
+.lbbody .lbcredit__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cyan);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lbbody .lbcredit__link:hover { text-decoration: underline; }
+.lbbody .lbcredit__link:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: 3px; }
+
+/* Stacked layout with the "your lap" card alone on its row (no reference card
+   beside it): lay the card out across the row — your time, where the time
+   goes, and the action — instead of stretching a column-shaped card to 1100px. */
+@container (max-width: 1179px) {
+  .lbbody--noref .lbyou__card,
+  .lbbody:has(.lbref[hidden]) .lbyou__card {
+    display: grid;
+    grid-template-columns: minmax(210px, auto) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "eye secs cmp"
+      "head secs cmp"
+      "gap secs cmp";
+    column-gap: 28px;
+    align-items: center;
+  }
+  .lbbody--noref .lbyou__eyebrow,
+  .lbbody:has(.lbref[hidden]) .lbyou__eyebrow { grid-area: eye; }
+  .lbbody--noref .lbyou__head,
+  .lbbody:has(.lbref[hidden]) .lbyou__head { grid-area: head; }
+  .lbbody--noref .lbyou__gap,
+  .lbbody:has(.lbref[hidden]) .lbyou__gap { grid-area: gap; }
+  .lbbody--noref .lbyou__none,
+  .lbbody:has(.lbref[hidden]) .lbyou__none { grid-area: head / head / gap / cmp; }
+  .lbbody--noref .lbyou__secs,
+  .lbbody:has(.lbref[hidden]) .lbyou__secs {
+    grid-area: secs;
+    max-width: 460px;
+    margin: 0;
+    padding: 2px 0 2px 24px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+  .lbbody--noref .lbyou__cmp,
+  .lbbody:has(.lbref[hidden]) .lbyou__cmp {
+    grid-area: cmp;
+    width: auto;
+    margin: 0;
+    padding: 9px 18px;
+  }
+}

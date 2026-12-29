@@ -9,6 +9,13 @@
 
 ### Changed
 
+- **Leaderboard and Streamers, redesigned.** The Leaderboard (LMU, iRacing and
+  RaceRoom) puts its filters in a bar above a denser board with sector times,
+  gap bars and how old each lap is, plus one panel about your lap: your gap to
+  P1 sector by sector, the reference grade and your bests. Streamers shows
+  your chat overlay live, a card per platform that says whether it is linked,
+  and each bot feature as a section you can open.
+
 - **Cleaner Setups, Fuel, Suggestions and Practice screens.** Setups puts your
   library and the community's setups in a tabbed rail beside the editor, with
   Apply in a bar under the rows. Fuel fits the race on one screen and draws

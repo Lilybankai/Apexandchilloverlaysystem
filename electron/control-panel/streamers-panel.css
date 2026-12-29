@@ -1,0 +1,223 @@
+/* ==========================================================================
+ * streamers-panel.css — the Streamers tab.
+ * --------------------------------------------------------------------------
+ * The Overlays widget page applied to the chat bot: the chat overlay, live, on
+ * the left (the page reuses `.ovd__body`, `.ovd__stage`, `.ovd__secs` from
+ * hub.css), the bot's master switch and one card per platform on the right,
+ * and each feature as a collapsible section below. Scoped to the view so the
+ * shared kit is untouched; loaded after hub.css.
+ * ========================================================================== */
+
+[data-view="streamers"] .stw { margin-bottom: 14px; }
+
+/* The stage is shorter than a widget page's: the chat column is narrow and
+   the platform cards beside it set the row's height. */
+[data-view="streamers"] .stw__stage { height: clamp(300px, 44vh, 460px); }
+[data-view="streamers"] .stw__stage[data-state="off"] .ovd__fit { display: none; }
+
+/* The Stream Chat widget's own card (OBS, in game, the link), under its preview. */
+[data-view="streamers"] .stw__widgets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+/* ------------------------------ StreamBot bar --------------------------- */
+
+[data-view="streamers"] .stw-bot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+[data-view="streamers"] .stw-bot:has(input:checked) {
+  border-color: rgba(38, 187, 244, 0.5);
+  background: linear-gradient(160deg, rgba(38, 187, 244, 0.1), rgba(38, 187, 244, 0.02)), var(--panel);
+}
+[data-view="streamers"] .stw-bot:focus-within { outline: 2px solid var(--cyan); outline-offset: 2px; }
+[data-view="streamers"] .stw-bot__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+[data-view="streamers"] .stw-bot__title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+[data-view="streamers"] .stw-bot__status { font-size: 12px; line-height: 1.4; color: var(--text-3); }
+[data-view="streamers"] .stw-bot:has(input:checked) .stw-bot__status { color: var(--text-2); }
+
+/* ---------------------------- platform cards ---------------------------- */
+
+[data-view="streamers"] .stw-accts { display: flex; flex-direction: column; gap: 10px; }
+
+[data-view="streamers"] .stw-acct {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+/* Linked: the destination card's "on" look from the Overlays widget page. */
+[data-view="streamers"] .stw-acct[data-linked="true"] {
+  border-color: rgba(38, 187, 244, 0.5);
+  background: linear-gradient(160deg, rgba(38, 187, 244, 0.1), rgba(38, 187, 244, 0.02)), var(--panel);
+}
+
+[data-view="streamers"] .stw-acct__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+[data-view="streamers"] .stw-acct__titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+[data-view="streamers"] .stw-acct__title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+/* The link state, in words, with a dot: grey not linked, green linked. */
+[data-view="streamers"] .stw-acct__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+[data-view="streamers"] .stw-acct__state::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+[data-view="streamers"] .stw-acct[data-linked="true"] .stw-acct__state { color: var(--text-2); }
+[data-view="streamers"] .stw-acct[data-linked="true"] .stw-acct__state::before {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(53, 208, 127, 0.18);
+}
+
+[data-view="streamers"] .stw-acct__speak {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+[data-view="streamers"] .stw-acct__speak-label { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+
+[data-view="streamers"] .stw-acct__link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+[data-view="streamers"] .stw-acct__note { font-size: 12px; color: var(--text-2); }
+[data-view="streamers"] .stw-acct__code {
+  padding: 8px 10px;
+  border: 1px solid rgba(38, 187, 244, 0.4);
+  border-radius: var(--radius-sm);
+  background: rgba(38, 187, 244, 0.08);
+  color: var(--text);
+  font-size: 12.5px;
+}
+[data-view="streamers"] .stw-acct__warn {
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 176, 32, 0.35);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 176, 32, 0.07);
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* In-card fields: mixed-case labels, a hint under. */
+[data-view="streamers"] .stw-field { display: flex; flex-direction: column; gap: 5px; }
+[data-view="streamers"] .stw-field__label,
+[data-view="streamers"] .stw-num__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+[data-view="streamers"] .stw-field__label #chat-twitch-status { font-weight: 400; color: var(--ok); }
+[data-view="streamers"] .stw-field .field__input { max-width: 260px; }
+[data-view="streamers"] .stw-field__hint { font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
+
+/* In-content buttons: mixed case, like the gallery's. Scoped to this view. */
+[data-view="streamers"] .stw .btn,
+[data-view="streamers"] .stw__secs .btn,
+[data-view="streamers"] .stw-howto {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+
+/* ------------------------------ sections -------------------------------- */
+
+[data-view="streamers"] .stw-sec .ovd__sec-head { gap: 12px; }
+[data-view="streamers"] .stw-sec__t { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1 1 auto; }
+[data-view="streamers"] .stw-sec__meta {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The first live goal's progress, in its section's header. */
+[data-view="streamers"] .stw-sec__bar {
+  flex: 0 0 120px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+[data-view="streamers"] .stw-sec__bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--cyan); }
+
+[data-view="streamers"] .stw-sec .ovd__sec-body { gap: 12px; }
+[data-view="streamers"] .stw-sec .sb-rows { margin: 0; }
+[data-view="streamers"] .stw-sec .sb-head span { text-transform: none; letter-spacing: 0; font-family: var(--font-ui); font-size: 11.5px; }
+[data-view="streamers"] .stw-sec .sb-row__label { font-family: var(--font-ui); font-size: 12.5px; }
+[data-view="streamers"] .stw-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+[data-view="streamers"] .stw-add .icon { width: 14px; height: 14px; }
+
+/* The usage meter only shows against a cap; a flat cyan when it does. */
+[data-view="streamers"] .stw-sec .sb-budget { margin: 0; }
+[data-view="streamers"] .stw-sec .sb-budget__fill { background: var(--cyan); }
+[data-view="streamers"] .stw-sec .sb-budget__fill[data-warn="true"] { background: var(--bad); }
+
+/* Three small numbers side by side instead of three stacked form rows. */
+[data-view="streamers"] .stw-nums {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px 16px;
+}
+[data-view="streamers"] .stw-num { display: flex; flex-direction: column; gap: 5px; }
+[data-view="streamers"] .stw-num .field__input { max-width: 130px; }
+
+/* Rows inside a section: a flat list with hairlines, not a box in a box. */
+[data-view="streamers"] .stw-sec .sb-rows { gap: 0; }
+[data-view="streamers"] .stw-sec .sb-row {
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 0;
+  background: transparent;
+}
+[data-view="streamers"] .stw-sec .sb-row:last-child { border-bottom: 0; }
+[data-view="streamers"] .stw-sec .sb-head { padding: 0 0 6px; border-bottom: 1px solid var(--line); }
+[data-view="streamers"] .stw-sec .sb-empty { padding: 4px 0; }
+
+/* Once linked, how linking works is no longer news. */
+[data-view="streamers"] .stw-acct[data-linked="true"] > .stw-field__hint:last-child { display: none; }

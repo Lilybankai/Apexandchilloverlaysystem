@@ -30,6 +30,9 @@
   <link rel="stylesheet" href="practice-habits.css" />
   <link rel="stylesheet" href="engineer-panel.css" />
   <link rel="stylesheet" href="schedule-panel.css" />
+  <!-- Leaderboard (all three sims) and Streamers: each screen's own sheet. -->
+  <link rel="stylesheet" href="boards-panel.css" />
+  <link rel="stylesheet" href="streamers-panel.css" />
   <link rel="stylesheet" href="peripherals-panel.css" />
   <!-- Suggestions tab: the form beside the driver's own messages. -->
   <link rel="stylesheet" href="suggestions-panel.css" />
@@ -1320,236 +1323,211 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Streamers</h1>
-            <p class="view__sub">
-              Chat on screen and a <strong>StreamBot</strong> in your Twitch and
-              YouTube chats — !commands, timed messages, sub alerts and goals,
-              speaking as your own account.
-            </p>
+            <p class="view__sub">Your chat on screen, and a bot that answers in it as you.</p>
           </div>
           <!-- The walkthrough opens by itself the first time this tab is
                used; this is how it comes back afterwards. -->
-          <button id="streamer-guide-open" class="btn btn--ghost btn--sm" type="button"
+          <button id="streamer-guide-open" class="btn btn--ghost btn--sm stw-howto" type="button"
                   title="A short walkthrough of what this tab can do">
             <svg class="icon"><use href="#i-graduation-cap" /></svg>How it works
           </button>
         </div>
 
-        <nav class="seg streamers-seg" id="streamers-seg" aria-label="Streamer sections">
-          <button type="button" data-streamerspane="accounts" data-active="true">
-            <svg class="icon"><use href="#i-user" /></svg><span>Accounts</span>
-          </button>
-          <button type="button" data-streamerspane="overlay">
-            <svg class="icon"><use href="#i-message-circle" /></svg><span>Chat overlay</span>
-          </button>
-          <button type="button" data-streamerspane="commands">
-            <svg class="icon"><use href="#i-keyboard" /></svg><span>Commands</span>
-          </button>
-          <button type="button" data-streamerspane="timers">
-            <svg class="icon"><use href="#i-clock" /></svg><span>Timers</span>
-          </button>
-          <button type="button" data-streamerspane="alerts">
-            <svg class="icon"><use href="#i-sparkles" /></svg><span>Alerts</span>
-          </button>
-          <button type="button" data-streamerspane="goals">
-            <svg class="icon"><use href="#i-target" /></svg><span>Goals</span>
-          </button>
-        </nav>
-
-        <!-- ------------------------- ACCOUNTS ------------------------- -->
-        <div class="streamers-pane" data-streamerspane="accounts" data-active="true">
-
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">StreamBot</h2>
-              <p class="card__desc">
-                The bot types as <strong>your own account</strong> — link Twitch
-                below (and relink YouTube if asked) to let it speak.
-              </p>
+        <!-- The Overlays widget page, applied to the bot: the chat overlay,
+             live, on the left; on the right the bot's master switch and one
+             card per platform with its real link state; below, each feature
+             as a collapsible section with a count in its header. The sections
+             are the navigation — the old six-tab seg bar went with them. -->
+        <div class="ovd__body stw">
+          <div class="ovd__left stw__left">
+            <!-- Live preview: the real Stream Chat OBS page in an iframe while
+                 the overlays run (preview=1, so it is not counted as in use),
+                 exactly as the Overlays widget page shows a widget. -->
+            <div class="ovd__stage stw__stage" id="stw-stage" data-state="off">
+              <div class="ovd__fit" id="stw-fit">
+                <iframe class="ovd__frame" id="stw-frame" title="Stream chat, live" tabindex="-1"
+                        aria-hidden="true" sandbox="allow-scripts allow-same-origin"
+                        referrerpolicy="no-referrer" hidden></iframe>
+              </div>
+              <p class="ovd__off" id="stw-off">Press Start at the top to see your chat live.</p>
             </div>
-            <div class="settings-grid">
-              <label class="field field--toggle">
-                <span class="field__label">Bot enabled</span>
-                <span class="switch">
-                  <input type="checkbox" id="sb-enabled" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint" id="sb-status">Off</span>
-              </label>
-              <label class="field field--toggle">
-                <span class="field__label">Speak on Twitch</span>
-                <span class="switch">
-                  <input type="checkbox" id="sb-platform-twitch" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint">Commands, timers and alerts in Twitch chat</span>
-              </label>
-              <label class="field field--toggle">
-                <span class="field__label">Speak on YouTube</span>
-                <span class="switch">
-                  <input type="checkbox" id="sb-platform-youtube" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint">Commands, timers and alerts in YouTube live chat</span>
-              </label>
-            </div>
-          </section>
+            <p class="ovd__caption">Your chat overlay, as OBS and the in-game layer draw it.</p>
 
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">Streaming chat</h2>
-              <p class="card__desc">
-                Show your Twitch and YouTube chat on screen with the
-                <strong>Chat</strong> overlay, and link the accounts the bot posts as.
-              </p>
-            </div>
-            <div class="settings-grid">
-              <label class="field">
-                <span class="field__label">Twitch channel</span>
-                <input class="field__input" id="chat-twitch-input" type="text"
-                       placeholder="your_channel" autocomplete="off" spellcheck="false" />
-                <span class="field__hint">
-                  Read anonymously — no sign-in needed, just your channel name.
-                  <span id="chat-twitch-status"></span>
-                </span>
-              </label>
+            <!-- The Stream Chat widget's own controls (OBS, in game, the link):
+                 group:'streaming' cards render here instead of the Overlays tab. -->
+            <ul class="overlay-list stw__widgets" id="streamers-widget-list"><!-- cards injected by JS --></ul>
+          </div>
 
-              <label class="field">
-                <span class="field__label">Twitch account (for the bot)</span>
-                <div class="chat-yt-row">
-                  <button class="btn btn--ghost" id="chat-tw-link" type="button">Link Twitch</button>
+          <div class="ovd__side stw__side">
+            <!-- StreamBot: the master switch, and what it is doing right now. -->
+            <label class="stw-bot">
+              <span class="switch">
+                <input type="checkbox" id="sb-enabled" />
+                <span class="switch__track"><span class="switch__thumb"></span></span>
+              </span>
+              <span class="stw-bot__text">
+                <span class="stw-bot__title">StreamBot</span>
+                <span class="stw-bot__status" id="sb-status">Off</span>
+              </span>
+            </label>
+
+            <!-- One card per platform. The state line says linked / not linked
+                 in words, and the card turns cyan when the account is linked —
+                 the state used to be grey hint text under a button. -->
+            <div class="stw-accts">
+              <section class="stw-acct" id="stw-twitch" data-linked="false">
+                <header class="stw-acct__head">
+                  <span class="stw-acct__titles">
+                    <span class="stw-acct__title">Twitch</span>
+                    <span class="stw-acct__state" id="stw-twitch-state">Not linked</span>
+                  </span>
+                  <label class="stw-acct__speak" title="Commands, timers and alerts in Twitch chat">
+                    <span class="stw-acct__speak-label">Bot speaks here</span>
+                    <span class="switch">
+                      <input type="checkbox" id="sb-platform-twitch" />
+                      <span class="switch__track"><span class="switch__thumb"></span></span>
+                    </span>
+                  </label>
+                </header>
+                <label class="stw-field">
+                  <span class="stw-field__label">Channel <span id="chat-twitch-status"></span></span>
+                  <input class="field__input" id="chat-twitch-input" type="text"
+                         placeholder="your_channel" autocomplete="off" spellcheck="false" />
+                  <span class="stw-field__hint">Chat is read anonymously: just your channel name.</span>
+                </label>
+                <div class="stw-acct__link">
+                  <button class="btn btn--ghost btn--sm" id="chat-tw-link" type="button">Link Twitch</button>
                   <button class="btn btn--ghost btn--sm" id="chat-tw-unlink" type="button" hidden>Unlink</button>
-                  <span class="field__hint" id="chat-tw-status"></span>
+                  <span class="stw-acct__note" id="chat-tw-status"></span>
                 </div>
-                <span class="field__hint" id="chat-tw-code" hidden></span>
-                <span class="field__hint">
-                  Sign in once so the bot can type as you. Opens twitch.tv/activate
-                  with a short code; your login stays on this PC.
-                </span>
-              </label>
+                <span class="stw-acct__code" id="chat-tw-code" hidden></span>
+                <span class="stw-field__hint">The bot types as your account. Linking opens
+                  twitch.tv/activate with a short code; your login stays on this PC.</span>
+              </section>
 
-              <label class="field">
-                <span class="field__label">YouTube account</span>
-                <div class="chat-yt-row">
-                  <button class="btn btn--ghost" id="chat-yt-link" type="button">Link YouTube</button>
+              <section class="stw-acct" id="stw-youtube" data-linked="false">
+                <header class="stw-acct__head">
+                  <span class="stw-acct__titles">
+                    <span class="stw-acct__title">YouTube</span>
+                    <span class="stw-acct__state" id="stw-youtube-state">Not linked</span>
+                  </span>
+                  <label class="stw-acct__speak" title="Commands, timers and alerts in YouTube live chat">
+                    <span class="stw-acct__speak-label">Bot speaks here</span>
+                    <span class="switch">
+                      <input type="checkbox" id="sb-platform-youtube" />
+                      <span class="switch__track"><span class="switch__thumb"></span></span>
+                    </span>
+                  </label>
+                </header>
+                <div class="stw-acct__link">
+                  <button class="btn btn--ghost btn--sm" id="chat-yt-link" type="button">Link YouTube</button>
                   <button class="btn btn--ghost btn--sm" id="chat-yt-unlink" type="button" hidden>Unlink</button>
-                  <span class="field__hint" id="chat-yt-status"></span>
+                  <span class="stw-acct__note" id="chat-yt-status"></span>
                 </div>
-                <span class="field__hint" id="chat-yt-relink" hidden>
-                  Relink YouTube to let the bot reply there — the earlier sign-in
-                  was read-only.
+                <span class="stw-acct__warn" id="chat-yt-relink" hidden>
+                  Relink YouTube to let the bot reply there. The earlier sign-in was read-only.
                 </span>
-                <span class="field__hint">
-                  One-time Google sign-in to read (and, for the bot, post to) your
-                  live chat. Opens in your browser; your login stays on this PC.
-                </span>
-              </label>
+                <span class="stw-field__hint">One Google sign-in reads your live chat (and lets
+                  the bot post). Opens in your browser; your login stays on this PC.</span>
+              </section>
             </div>
-          </section>
-
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">YouTube usage</h2>
-              <p class="card__desc">
-                A simple tally of what the bot has posted to YouTube — it posts
-                freely by default. Set optional caps below if you want it to
-                pace itself; when a cap runs low, timers pause first, then
-                command replies — alerts always get the last word.
-              </p>
-            </div>
-            <div class="sb-budget">
-              <div class="sb-budget__bar"><span class="sb-budget__fill" id="sb-budget-bar"></span></div>
-              <span class="field__hint" id="sb-budget-text">—</span>
-            </div>
-            <div class="settings-grid">
-              <label class="field">
-                <span class="field__label">Cap per stream (optional)</span>
-                <input class="field__input" id="sb-budget-session" type="number" min="0" max="100000" step="1" placeholder="0" />
-                <span class="field__hint">0 = no cap (default)</span>
-              </label>
-              <label class="field">
-                <span class="field__label">Cap per day (optional)</span>
-                <input class="field__input" id="sb-budget-daily" type="number" min="0" max="100000" step="1" placeholder="0" />
-                <span class="field__hint">0 = no cap (default) — the count resets daily</span>
-              </label>
-              <label class="field">
-                <span class="field__label">Minutes between timed messages (YouTube)</span>
-                <input class="field__input" id="sb-budget-mininterval" type="number" min="1" max="1440" step="1" placeholder="1" />
-                <span class="field__hint">Default 1 — raise it to space out timed messages</span>
-              </label>
-            </div>
-          </section>
+          </div>
         </div>
 
-        <!-- ----------------------- CHAT OVERLAY ------------------------ -->
-        <div class="streamers-pane" data-streamerspane="overlay">
-          <ul class="overlay-list" id="streamers-widget-list"><!-- cards injected by JS --></ul>
-        </div>
+        <!-- The five features, one collapsible section each. Which are open is
+             remembered (apex.panel.streamersPane). -->
+        <div class="ovd__secs stw__secs" id="streamers-sections">
+          <details class="ovd__sec stw-sec" data-streamerspane="commands">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">Commands</span><span class="stw-sec__meta" id="stw-meta-commands"></span></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">A viewer types <strong>!discord</strong>, the bot answers with your
+                link. The cooldown stops a busy chat turning it into spam.</p>
+              <ul class="sb-rows" id="sb-cmd-list"></ul>
+              <button class="btn btn--ghost btn--sm stw-add" id="sb-cmd-add" type="button">
+                <svg class="icon"><use href="#i-plus" /></svg>Add a command
+              </button>
+            </div>
+          </details>
 
-        <!-- ------------------------- COMMANDS -------------------------- -->
-        <div class="streamers-pane" data-streamerspane="commands">
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">!commands</h2>
-              <p class="card__desc">
-                A viewer types <strong>!discord</strong>, the bot answers with your
-                link. Cooldown stops a busy chat from turning it into spam.
-              </p>
+          <details class="ovd__sec stw-sec" data-streamerspane="timers">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">Timed messages</span><span class="stw-sec__meta" id="stw-meta-timers"></span></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">Recurring lines (socials, the Discord invite, a sponsor shout)
+                posted while you are live.</p>
+              <ul class="sb-rows" id="sb-timer-list"></ul>
+              <button class="btn btn--ghost btn--sm stw-add" id="sb-timer-add" type="button">
+                <svg class="icon"><use href="#i-plus" /></svg>Add a timed message
+              </button>
             </div>
-            <ul class="sb-rows" id="sb-cmd-list"></ul>
-            <div class="sponsor-actions">
-              <button class="btn btn--ghost" id="sb-cmd-add" type="button">Add command</button>
-            </div>
-          </section>
-        </div>
+          </details>
 
-        <!-- -------------------------- TIMERS --------------------------- -->
-        <div class="streamers-pane" data-streamerspane="timers">
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">Timed messages</h2>
-              <p class="card__desc">
-                Recurring lines — socials, the Discord invite, a sponsor shout —
-                posted while you are live.
-              </p>
-            </div>
-            <ul class="sb-rows" id="sb-timer-list"></ul>
-            <div class="sponsor-actions">
-              <button class="btn btn--ghost" id="sb-timer-add" type="button">Add timed message</button>
-            </div>
-          </section>
-        </div>
-
-        <!-- -------------------------- ALERTS --------------------------- -->
-        <div class="streamers-pane" data-streamerspane="alerts">
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">Chat alerts</h2>
-              <p class="card__desc">
-                The bot's thank-you lines for subs, gifts, members and Super
+          <details class="ovd__sec stw-sec" data-streamerspane="alerts">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">Alerts</span><span class="stw-sec__meta" id="stw-meta-alerts"></span></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">The bot's thank-you lines for subs, gifts, members and Super
                 Chats. Placeholders: <code>{user}</code> <code>{tier}</code>
-                <code>{months}</code> <code>{count}</code> <code>{amount}</code>.
-              </p>
+                <code>{months}</code> <code>{count}</code> <code>{amount}</code>.</p>
+              <ul class="sb-rows" id="sb-alert-list"></ul>
             </div>
-            <ul class="sb-rows" id="sb-alert-list"></ul>
-          </section>
-        </div>
+          </details>
 
-        <!-- -------------------------- GOALS ---------------------------- -->
-        <div class="streamers-pane" data-streamerspane="goals">
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">Goals</h2>
-              <p class="card__desc">
-                Set a sub or member goal; the bot counts events as they happen and
+          <details class="ovd__sec stw-sec" data-streamerspane="goals">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">Goals</span><span class="stw-sec__meta" id="stw-meta-goals"></span></span>
+              <span class="stw-sec__bar" id="stw-goal-bar" hidden><i></i></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">A sub or member goal: the bot counts events as they happen and
                 announces progress in chat. Placeholders: <code>{label}</code>
-                <code>{current}</code> <code>{target}</code>.
-              </p>
+                <code>{current}</code> <code>{target}</code>.</p>
+              <ul class="sb-rows" id="sb-goal-list"></ul>
+              <button class="btn btn--ghost btn--sm stw-add" id="sb-goal-add" type="button">
+                <svg class="icon"><use href="#i-plus" /></svg>Add a goal
+              </button>
             </div>
-            <ul class="sb-rows" id="sb-goal-list"></ul>
-            <div class="sponsor-actions">
-              <button class="btn btn--ghost" id="sb-goal-add" type="button">Add goal</button>
+          </details>
+
+          <details class="ovd__sec stw-sec" data-streamerspane="usage">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">YouTube usage</span><span class="stw-sec__meta" id="sb-budget-text">—</span></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">A tally of what the bot has posted to YouTube. It posts freely by
+                default; set a cap if you want it to pace itself. When a cap runs low, timers
+                pause first, then command replies. Alerts always get the last word.</p>
+              <div class="sb-budget">
+                <div class="sb-budget__bar"><span class="sb-budget__fill" id="sb-budget-bar"></span></div>
+              </div>
+              <div class="stw-nums">
+                <label class="stw-num">
+                  <span class="stw-num__label">Cap per stream</span>
+                  <input class="field__input" id="sb-budget-session" type="number" min="0" max="100000" step="1" placeholder="0" />
+                  <span class="stw-field__hint">0 = no cap</span>
+                </label>
+                <label class="stw-num">
+                  <span class="stw-num__label">Cap per day</span>
+                  <input class="field__input" id="sb-budget-daily" type="number" min="0" max="100000" step="1" placeholder="0" />
+                  <span class="stw-field__hint">0 = no cap; resets daily</span>
+                </label>
+                <label class="stw-num">
+                  <span class="stw-num__label">Minutes between timed messages</span>
+                  <input class="field__input" id="sb-budget-mininterval" type="number" min="1" max="1440" step="1" placeholder="1" />
+                  <span class="stw-field__hint">YouTube only. Default 1</span>
+                </label>
+              </div>
             </div>
-          </section>
+          </details>
         </div>
 
         <!-- ================== HOW IT WORKS ========================== -->
@@ -1590,92 +1568,59 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Leaderboard</h1>
-            <p class="view__sub">
-              The league's best laps, ranked — and how yours compare to the pace
-              an alien runs in your class.
-            </p>
+            <p class="view__sub">The league's best clean laps, per class and surface.</p>
           </div>
         </div>
 
         <!-- ==================== LEAGUE BOARD ====================
-             Leaderboard.jsx's sidebar + table. The kit's sidebar filters on
-             Track / Session / Car class / Weather; session is not stored on a
-             best lap (a PB is a PB), so the three that ARE — track, class and
-             the weather the lap was set in — get the space, plus the car, which
-             the kit shows as a heading and which is asked for here as a filter.
+             A board is keyed (track, class, surface) the way `submit_lap`
+             stores it, so a driver's entry is their best in that class
+             whichever car set it; the car narrows the set, it does not split
+             the board. Weather is a real axis: a wet lap is slower than a dry
+             one and would never have reached a mixed board at all. -->
+        <!-- Filters as a toolbar above the board, the Overlays gallery's shape:
+             track, class chips, the surface (only when this track and class
+             hold laps on more than one), the car, and a driver search that
+             narrows the rows shown without touching the ranking. -->
+        <div class="lbbar" role="toolbar" aria-label="Board filters">
+          <label class="lbbar__track" title="Track">
+            <svg class="icon"><use href="#i-circuit" /></svg>
+            <select class="lbbar__select" id="board-track" aria-label="Track"></select>
+          </label>
+          <div class="clschips lbbar__chips" id="board-classes" aria-label="Car class"></div>
+          <!-- A wet lap is never ranked against a dry one: each surface is its
+               own board, so this is a switch between boards, not a sort. -->
+          <div class="lbbar__cond" id="board-cond-field" hidden>
+            <div class="clschips lbseg" id="board-conditions" aria-label="Conditions"></div>
+          </div>
+          <span class="lbbar__sp"></span>
+          <select class="lbbar__select lbbar__car" id="board-car" aria-label="Car"
+                  title="Narrows the board. Rankings are per class, so All cars is the real board."></select>
+          <label class="ovg__search lbbar__find">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input class="ovg__search-input" id="board-find" type="search" placeholder="Find a driver"
+                   autocomplete="off" spellcheck="false" aria-label="Find a driver" />
+          </label>
+        </div>
 
-             Weather is a real axis and not a label, because a wet lap is slower
-             than a dry one and would never have reached the board at all: the
-             driver's stored best only moves when a lap BEATS it. Three boards
-             per track and class, and a driver holds one time on each.
-
-             The car narrows the set; it does not split the board. A board is
-             keyed (track, class, surface) the way `submit_lap` stores it, so a
-             driver's entry is their best in that class whichever car set it.
-             Splitting per car in a league this size would put one name on each
-             board. -->
-        <div class="lbgrid">
-          <aside class="card lbside">
-            <label class="field">
-              <span class="field__label">Track</span>
-              <select class="field__input" id="board-track"></select>
-            </label>
-
-            <div class="field">
-              <span class="field__label">Car class</span>
-              <div class="clschips" id="board-classes"></div>
-            </div>
-
-            <!-- Only the surfaces this track and class actually hold laps on:
-                 a Damp chip on a circuit nobody has driven in the damp is an
-                 empty board with an invitation to open it. -->
-            <div class="field" id="board-cond-field" hidden>
-              <span class="field__label">Conditions</span>
-              <div class="clschips" id="board-conditions"></div>
-              <span class="field__hint">
-                Each surface is its own board — a wet lap is never ranked
-                against a dry one.
-              </span>
-            </div>
-
-            <label class="field">
-              <span class="field__label">Car</span>
-              <select class="field__input" id="board-car"></select>
-              <span class="field__hint">
-                Narrows the board. Rankings are per class, so leaving this on
-                <em>All cars</em> is the real board.
-              </span>
-            </label>
-
-            <div class="dbnote">
-              <svg class="icon"><use href="#i-database" /></svg>
-              <span>Best clean laps, uploaded from every member's app.</span>
-            </div>
-          </aside>
-
-          <section class="card lbmain">
+        <div class="lbshell">
+        <div class="lbbody">
+          <section class="card lbmain" data-sectors="false">
             <div class="card__head">
-              <h2 class="card__title" id="board-title">Leaderboard</h2>
+              <h2 class="card__title lbtable__title" id="board-title">Leaderboard</h2>
               <span class="card__meta" id="board-count"></span>
             </div>
 
-            <!-- Click a driver to open their lap in the card below. The hint is
-                 on the card rather than in a tooltip because a row that turns
-                 out to be a button is only discoverable by accident — and it is
-                 hidden by the renderer when nothing on the board can be scored,
-                 because promising a click that does nothing is what made this
-                 look broken in v0.56.0. Above the column headings, so those stay
-                 next to the rows they name. -->
-            <p class="card__desc lbmain__hint" id="board-hint">
-              Click any lap for the full breakdown against the reference times.
-            </p>
+            <!-- The invitation to click a row, hidden by the renderer when
+                 nothing on the board can be scored: promising a click that does
+                 nothing is what made this look broken in v0.56.0. -->
+            <p class="lbtable__hint" id="board-hint">Click a lap to score it against the reference.</p>
 
-            <!-- The last column is the Compare button: your best lap here laid
-                 over that driver's in Review. Headed by nothing, because a
-                 heading over a column of identical buttons says less than the
-                 buttons do. -->
-            <div class="lbhead lbhead--board">
-              <span>Pos</span><span>Driver</span><span>Car</span><span>Lap</span><span>Gap</span><span>Pace</span><span></span>
+            <!-- Columns: sectors appear only when a lap on the board carries
+                 splits (data-sectors on the card); Pace is LMU's reference
+                 grade; Set is the lap's age; the last column is Compare. -->
+            <div class="lbhead lbtable__head" id="board-head">
+              <span>#</span><span>Driver</span><span>Car</span><span class="lbhead__num">Lap</span><span>Gap</span><span class="lbhead__sec">S1</span><span class="lbhead__sec">S2</span><span class="lbhead__sec">S3</span><span class="lbhead__pace" title="Lap as a % of the reference">Pace</span><span class="lbhead__age" title="How long ago the lap was set">Set</span><span></span>
             </div>
 
             <ul class="lblist" id="board-list"></ul>
@@ -1689,188 +1634,145 @@
 
             <p class="weekempty" id="board-empty">Loading the league boards…</p>
           </section>
+
+          <!-- ==================== YOUR LAP ====================
+               One place for "how far off am I?": where your lap sits on this
+               board and what it is short of P1 (built from the board rows), the
+               reference grade of whichever lap is selected, and your best lap
+               at every track against the reference (local, no account). -->
+          <aside class="lbyou">
+            <section class="card lbyou__card" id="board-you" hidden></section>
+
+            <!-- The kit's RankBar. Renamed after whichever driver is selected
+                 on the board: the card answers about one lap at a time. -->
+            <section class="card card--rank lbref" id="lb-rank" hidden>
+              <div class="card__head">
+                <h2 class="lbside__title" id="lb-rank-title">Against the reference</h2>
+              </div>
+
+              <div class="rankhero">
+                <span class="rankhero__pct" id="lb-pct">—</span>
+                <span class="chip" id="lb-band">—</span>
+              </div>
+
+              <div class="rankhero__times">
+                <span id="lb-lap">—</span>
+                <span id="lb-gap"></span>
+              </div>
+
+              <div class="rankbar">
+                <div class="rankbar__head">
+                  <span class="rankbar__label">Pace rank</span>
+                  <span class="rankbar__rank" id="lb-rank-name">—</span>
+                </div>
+                <div class="rankbar__track">
+                  <span class="rankbar__dot" id="lb-dot" hidden></span>
+                </div>
+                <div class="rankbar__zones">
+                  <span data-zone="ok">OK</span>
+                  <span data-zone="good">GOOD</span>
+                  <span data-zone="mid">102%</span>
+                  <span data-zone="alien">ALIEN</span>
+                </div>
+              </div>
+
+              <p class="rankhero__note" id="lb-note"></p>
+            </section>
+
+            <!-- Your best clean lap at each track and class, as a percentage of
+                 the reference. Scored from ~/.apex-overlay/laps against
+                 overlay/js/data/reference-times.json: no account, no network. -->
+            <details class="card lbbests" open>
+              <summary class="lbbests__head">
+                <span class="lbside__title">Your bests vs reference</span>
+                <svg class="icon lbbests__chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <ul class="lblist" id="pace-list"></ul>
+              <p class="weekempty" id="pace-empty">
+                No scored laps yet. Drive a clean lap in a class the reference
+                covers and it appears here.
+              </p>
+            </details>
+
+            <!-- ATTRIBUTION. Every reference number on this page is Ohne Speed's
+                 work, so this is part of the feature rather than a footnote: it
+                 is rendered from the same payload as the scores, and there is no
+                 state in which the scores show and this does not. -->
+            <div class="lbcredit" id="pace-credit" hidden>
+              <p class="lbcredit__text">
+                Reference times and the Alien → Offline bands:
+                <strong id="pace-credit-title">Ohne Speed's LMU laptimes spreadsheet</strong>,
+                with times from <span id="pace-credit-people">the community</span>.
+                Apex AIO System only reads them.
+                <span class="credit__meta" id="pace-credit-updated"></span>
+              </p>
+              <div class="lbcredit__links">
+                <button class="lbcredit__link" id="pace-credit-sheet" type="button">Sheet</button>
+                <button class="lbcredit__link" id="pace-credit-discord" type="button">Discord</button>
+                <button class="lbcredit__link" id="pace-credit-youtube" type="button">YouTube</button>
+              </div>
+            </div>
+          </aside>
         </div>
-
-        <!-- ==================== YOUR POSITION ====================
-             Leaderboard.jsx's right-hand card, one substitution deep: the kit
-             shows a league position (#37 in gradient display type, a band chip,
-             your lap, the gap to P1, a RankBar and a "0.24s from 102% pace"
-             note). The league's boards do not exist, so the position becomes
-             the percentage and the gap becomes the gap to the reference. Every
-             other element is the kit's, unchanged — including the note, which
-             the kit already writes in terms of % pace. -->
-        <section class="card bar-accent card--rank" id="lb-rank" hidden>
-          <div class="card__head">
-            <!-- Renamed after whichever driver is selected on the board above:
-                 the card answers about one lap, and which lap that is has to be
-                 readable from the card itself. -->
-            <h2 class="card__title" id="lb-rank-title">Your pace</h2>
-          </div>
-
-          <div class="rankhero">
-            <span class="rankhero__pct" id="lb-pct">—</span>
-            <span class="chip" id="lb-band">—</span>
-          </div>
-
-          <div class="rankhero__times">
-            <span id="lb-lap">—</span>
-            <span id="lb-gap"></span>
-          </div>
-
-          <div class="rankbar">
-            <div class="rankbar__head">
-              <span class="rankbar__label">Pace rank</span>
-              <span class="rankbar__rank" id="lb-rank-name">—</span>
-            </div>
-            <div class="rankbar__track">
-              <span class="rankbar__dot" id="lb-dot" hidden></span>
-            </div>
-            <div class="rankbar__zones">
-              <span data-zone="ok">OK</span>
-              <span data-zone="good">GOOD</span>
-              <span data-zone="mid">102%</span>
-              <span data-zone="alien">ALIEN</span>
-            </div>
-          </div>
-
-          <p class="rankhero__note" id="lb-note"></p>
-        </section>
-
-        <!-- ================= PACE VS REFERENCE =================
-             Leaderboard.jsx's main table, per track and class instead of per
-             driver. Local-only, like the week card: scored from
-             ~/.apex-overlay/laps against the times shipped in
-             overlay/js/data/reference-times.json — no account, no network. -->
-        <section class="card">
-          <div class="card__head">
-            <h2 class="card__title">
-              <svg class="icon"><use href="#i-target" /></svg>Pace vs reference
-            </h2>
-            <p class="card__desc">
-              Your best clean lap at each track and class, as a percentage of the
-              reference. 100% is alien race pace; 107% is the traditional cutoff.
-            </p>
-          </div>
-
-          <!-- Column headings, from Leaderboard.jsx's `.lbhead`. The list below
-               is scanned down the percentage column, and an unlabelled column of
-               numbers ending in % could be read as a gap just as easily. -->
-          <div class="lbhead">
-            <span>Track</span><span>Class</span><span>Best lap</span><span>Pace</span>
-          </div>
-
-          <ul class="lblist" id="pace-list"></ul>
-
-          <p class="weekempty" id="pace-empty">
-            No scored laps yet. Drive a clean lap in a class the reference covers
-            and it will appear here.
-          </p>
-
-          <!-- ATTRIBUTION. Every number above is Ohne Speed's work, so this is
-               part of the feature rather than a footnote: it is rendered from
-               the same payload as the scores, and there is no state in which the
-               scores show and this does not. -->
-          <div class="credit" id="pace-credit" hidden>
-            <span class="credit__icon"><svg class="icon"><use href="#i-info" /></svg></span>
-            <p class="credit__text">
-              Reference lap times and the Alien → Offline bands come from
-              <strong id="pace-credit-title">Ohne Speed's LMU laptimes spreadsheet</strong>,
-              with times contributed by <span id="pace-credit-people">the community</span>.
-              Apex AIO System only reads them.
-              <span class="credit__meta" id="pace-credit-updated"></span>
-            </p>
-            <div class="credit__links">
-              <button class="btn btn--ghost btn--sm" id="pace-credit-sheet" type="button">Spreadsheet</button>
-              <button class="btn btn--ghost btn--sm" id="pace-credit-discord" type="button">Discord</button>
-              <button class="btn btn--ghost btn--sm" id="pace-credit-youtube" type="button">YouTube</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- Best-lap database and League boards both used to sit here. They are
-             built now — the card above IS them — so they came off the list, as
-             did Sector compare and Pedal trace compare (Review's lap view). A
-             roadmap that still promises what is already on the screen teaches
-             people to stop reading it. -->
-        <div class="soon__label">On the roadmap</div>
-        <div class="ovgrid">
-          <div class="card ovcard">
-            <div class="ovcard__head">
-              <span class="ovIcon"><svg class="icon"><use href="#i-trending-up" /></svg></span>
-              <span class="ovcard__name">Weekly league round</span>
-            </div>
-            <p class="ovcard__desc">A board that resets, so a fast week counts for something.</p>
-          </div>
         </div>
       </div>
     </section>
 
     <!-- ==================== IRACING LEADERBOARD ======================== -->
     <!-- The LMU board's twin, painted by the same code (createLeaderboard in
-         control-panel.js) against iRacing's boards. Same sidebar, same
-         columns, same Compare; what is missing is everything built on Ohne
-         Speed's reference sheet — the Pace column, click-to-score, the pace
-         card and its credit — because those times are LMU laps at LMU
-         layouts and grading an iRacing lap against them would be a wrong
-         number that looks right. -->
+         control-panel.js) against iRacing's boards. What is missing is
+         everything built on Ohne Speed's reference sheet — the Pace column,
+         click-to-score, the reference card and its credit — because those
+         times are LMU laps at LMU layouts. -->
     <section class="view" data-view="iracingboard" data-sims="iracing">
       <div class="wrap">
         <div class="view__head">
           <div>
             <h1 class="view__title">Leaderboard <span class="chip view__simchip" data-tone="cyan">iRacing</span></h1>
-            <p class="view__sub">
-              The league's best iRacing laps, ranked — its own boards, kept
-              apart from LMU's.
-            </p>
+            <p class="view__sub">The league's best clean iRacing laps, kept apart from LMU's.</p>
           </div>
         </div>
 
-        <div class="lbgrid">
-          <aside class="card lbside">
-            <label class="field">
-              <span class="field__label">Track</span>
-              <select class="field__input" id="irboard-track"></select>
-            </label>
+        <!-- Filters as a toolbar above the board, the Overlays gallery's shape:
+             track, class chips, the surface (only when this track and class
+             hold laps on more than one), the car, and a driver search that
+             narrows the rows shown without touching the ranking. -->
+        <div class="lbbar" role="toolbar" aria-label="Board filters">
+          <label class="lbbar__track" title="Track">
+            <svg class="icon"><use href="#i-circuit" /></svg>
+            <select class="lbbar__select" id="irboard-track" aria-label="Track"></select>
+          </label>
+          <div class="clschips lbbar__chips" id="irboard-classes" aria-label="Car class"></div>
+          <!-- A wet lap is never ranked against a dry one: each surface is its
+               own board, so this is a switch between boards, not a sort. -->
+          <div class="lbbar__cond" id="irboard-cond-field" hidden>
+            <div class="clschips lbseg" id="irboard-conditions" aria-label="Conditions"></div>
+          </div>
+          <span class="lbbar__sp"></span>
+          <select class="lbbar__select lbbar__car" id="irboard-car" aria-label="Car"
+                  title="Narrows the board. Rankings are per class, so All cars is the real board."></select>
+          <label class="ovg__search lbbar__find">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input class="ovg__search-input" id="irboard-find" type="search" placeholder="Find a driver"
+                   autocomplete="off" spellcheck="false" aria-label="Find a driver" />
+          </label>
+        </div>
 
-            <div class="field">
-              <span class="field__label">Car class</span>
-              <div class="clschips" id="irboard-classes"></div>
-            </div>
-
-            <div class="field" id="irboard-cond-field" hidden>
-              <span class="field__label">Conditions</span>
-              <div class="clschips" id="irboard-conditions"></div>
-              <span class="field__hint">
-                Each surface is its own board — a wet lap is never ranked
-                against a dry one.
-              </span>
-            </div>
-
-            <label class="field">
-              <span class="field__label">Car</span>
-              <select class="field__input" id="irboard-car"></select>
-              <span class="field__hint">
-                Narrows the board. Rankings are per class, so leaving this on
-                <em>All cars</em> is the real board.
-              </span>
-            </label>
-
-            <div class="dbnote">
-              <svg class="icon"><use href="#i-database" /></svg>
-              <span>Best clean iRacing laps, uploaded from every member's app.</span>
-            </div>
-          </aside>
-
-          <!-- lbmain--nopace: the Pace column's heading and cells are kept in
-               the DOM (the columns are positional) and hidden by the sheet. -->
-          <section class="card lbmain lbmain--nopace">
+        <div class="lbshell">
+        <div class="lbbody lbbody--noref">
+          <!-- lbmain--nopace: the Pace heading and cells stay in the DOM and
+               are hidden by the sheet — no reference pace on this sim. -->
+          <section class="card lbmain lbmain--nopace" data-sectors="false">
             <div class="card__head">
-              <h2 class="card__title" id="irboard-title">Leaderboard</h2>
+              <h2 class="card__title lbtable__title" id="irboard-title">Leaderboard</h2>
               <span class="card__meta" id="irboard-count"></span>
             </div>
 
-            <div class="lbhead lbhead--board" id="irboard-head">
-              <span>Pos</span><span>Driver</span><span>Car</span><span>Lap</span><span>Gap</span><span>Pace</span><span></span>
+            <!-- Columns: sectors appear only when a lap on the board carries
+                 splits (data-sectors on the card); Pace is LMU's reference
+                 grade; Set is the lap's age; the last column is Compare. -->
+            <div class="lbhead lbtable__head" id="irboard-head">
+              <span>#</span><span>Driver</span><span>Car</span><span class="lbhead__num">Lap</span><span>Gap</span><span class="lbhead__sec">S1</span><span class="lbhead__sec">S2</span><span class="lbhead__sec">S3</span><span class="lbhead__pace" title="Lap as a % of the reference">Pace</span><span class="lbhead__age" title="How long ago the lap was set">Set</span><span></span>
             </div>
 
             <ul class="lblist" id="irboard-list"></ul>
@@ -1884,13 +1786,16 @@
             <div class="lbwelcome" id="irboard-welcome" hidden>
               <span class="lbwelcome__icon"><svg class="icon"><use href="#i-trophy" /></svg></span>
               <p class="lbwelcome__title">No iRacing laps on the boards yet</p>
-              <p class="lbwelcome__text">
-                Drive a clean lap in iRacing with Apex running and it is uploaded
+              <p class="lbwelcome__text">Drive a clean lap in iRacing with Apex running and it is uploaded
                 here on its own. Each circuit and class gets its own board, with
-                dry, damp and wet kept apart, exactly as on LMU's.
-              </p>
+                dry, damp and wet kept apart, exactly as on LMU's.</p>
             </div>
           </section>
+
+          <aside class="lbyou">
+            <section class="card lbyou__card" id="irboard-you" hidden></section>
+          </aside>
+        </div>
         </div>
       </div>
     </section>
@@ -1898,64 +1803,57 @@
     <!-- ==================== RACEROOM LEADERBOARD ======================= -->
     <!-- The iRacing board's twin for RaceRoom (migration 0051), painted by
          the same createLeaderboard. One board per track LAYOUT and class; no
-         reference pace (Ohne Speed's sheet is LMU's). RaceRoom publishes no
-         track wetness, so its laps are dry boards only. -->
+         reference pace. RaceRoom publishes no track wetness, so its laps are
+         dry boards only. -->
     <section class="view" data-view="r3eboard" data-sims="r3e">
       <div class="wrap">
         <div class="view__head">
           <div>
             <h1 class="view__title">Leaderboard <span class="chip view__simchip" data-tone="cyan">RaceRoom</span></h1>
-            <p class="view__sub">
-              The league's best RaceRoom laps, ranked — its own boards, kept
-              apart from LMU's and iRacing's.
-            </p>
+            <p class="view__sub">The league's best clean RaceRoom laps, one board per layout and class.</p>
           </div>
         </div>
 
-        <div class="lbgrid">
-          <aside class="card lbside">
-            <label class="field">
-              <span class="field__label">Track</span>
-              <select class="field__input" id="r3eboard-track"></select>
-            </label>
+        <!-- Filters as a toolbar above the board, the Overlays gallery's shape:
+             track, class chips, the surface (only when this track and class
+             hold laps on more than one), the car, and a driver search that
+             narrows the rows shown without touching the ranking. -->
+        <div class="lbbar" role="toolbar" aria-label="Board filters">
+          <label class="lbbar__track" title="Track">
+            <svg class="icon"><use href="#i-circuit" /></svg>
+            <select class="lbbar__select" id="r3eboard-track" aria-label="Track"></select>
+          </label>
+          <div class="clschips lbbar__chips" id="r3eboard-classes" aria-label="Car class"></div>
+          <!-- A wet lap is never ranked against a dry one: each surface is its
+               own board, so this is a switch between boards, not a sort. -->
+          <div class="lbbar__cond" id="r3eboard-cond-field" hidden>
+            <div class="clschips lbseg" id="r3eboard-conditions" aria-label="Conditions"></div>
+          </div>
+          <span class="lbbar__sp"></span>
+          <select class="lbbar__select lbbar__car" id="r3eboard-car" aria-label="Car"
+                  title="Narrows the board. Rankings are per class, so All cars is the real board."></select>
+          <label class="ovg__search lbbar__find">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input class="ovg__search-input" id="r3eboard-find" type="search" placeholder="Find a driver"
+                   autocomplete="off" spellcheck="false" aria-label="Find a driver" />
+          </label>
+        </div>
 
-            <div class="field">
-              <span class="field__label">Car class</span>
-              <div class="clschips" id="r3eboard-classes"></div>
-            </div>
-
-            <div class="field" id="r3eboard-cond-field" hidden>
-              <span class="field__label">Conditions</span>
-              <div class="clschips" id="r3eboard-conditions"></div>
-              <span class="field__hint">
-                Each surface is its own board — a wet lap is never ranked
-                against a dry one.
-              </span>
-            </div>
-
-            <label class="field">
-              <span class="field__label">Car</span>
-              <select class="field__input" id="r3eboard-car"></select>
-              <span class="field__hint">
-                Narrows the board. Rankings are per class, so leaving this on
-                <em>All cars</em> is the real board.
-              </span>
-            </label>
-
-            <div class="dbnote">
-              <svg class="icon"><use href="#i-database" /></svg>
-              <span>Best clean RaceRoom laps, uploaded from every member's app.</span>
-            </div>
-          </aside>
-
-          <section class="card lbmain lbmain--nopace">
+        <div class="lbshell">
+        <div class="lbbody lbbody--noref">
+          <!-- lbmain--nopace: the Pace heading and cells stay in the DOM and
+               are hidden by the sheet — no reference pace on this sim. -->
+          <section class="card lbmain lbmain--nopace" data-sectors="false">
             <div class="card__head">
-              <h2 class="card__title" id="r3eboard-title">Leaderboard</h2>
+              <h2 class="card__title lbtable__title" id="r3eboard-title">Leaderboard</h2>
               <span class="card__meta" id="r3eboard-count"></span>
             </div>
 
-            <div class="lbhead lbhead--board" id="r3eboard-head">
-              <span>Pos</span><span>Driver</span><span>Car</span><span>Lap</span><span>Gap</span><span>Pace</span><span></span>
+            <!-- Columns: sectors appear only when a lap on the board carries
+                 splits (data-sectors on the card); Pace is LMU's reference
+                 grade; Set is the lap's age; the last column is Compare. -->
+            <div class="lbhead lbtable__head" id="r3eboard-head">
+              <span>#</span><span>Driver</span><span>Car</span><span class="lbhead__num">Lap</span><span>Gap</span><span class="lbhead__sec">S1</span><span class="lbhead__sec">S2</span><span class="lbhead__sec">S3</span><span class="lbhead__pace" title="Lap as a % of the reference">Pace</span><span class="lbhead__age" title="How long ago the lap was set">Set</span><span></span>
             </div>
 
             <ul class="lblist" id="r3eboard-list"></ul>
@@ -1964,16 +1862,21 @@
 
             <p class="weekempty" id="r3eboard-empty">Loading the league boards…</p>
 
+            <!-- No RaceRoom lap on any board yet: the first-run state of a
+                 whole sim, not an empty board, so it says what fills it. -->
             <div class="lbwelcome" id="r3eboard-welcome" hidden>
               <span class="lbwelcome__icon"><svg class="icon"><use href="#i-trophy" /></svg></span>
               <p class="lbwelcome__title">No RaceRoom laps on the boards yet</p>
-              <p class="lbwelcome__text">
-                Drive a clean lap in RaceRoom with Apex running and it is uploaded
+              <p class="lbwelcome__text">Drive a clean lap in RaceRoom with Apex running and it is uploaded
                 here on its own. Each track layout and class gets its own board,
-                exactly as on LMU's.
-              </p>
+                exactly as on LMU's.</p>
             </div>
           </section>
+
+          <aside class="lbyou">
+            <section class="card lbyou__card" id="r3eboard-you" hidden></section>
+          </aside>
+        </div>
         </div>
       </div>
     </section>
