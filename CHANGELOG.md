@@ -5,6 +5,17 @@
      app until it is renamed.
 -->
 
+## Unreleased
+
+### Changed
+
+- **Leaderboard and Streamers, redesigned.** The Leaderboard (LMU, iRacing and
+  RaceRoom) puts its filters in a bar above a denser board with sector times,
+  gap bars and how old each lap is, plus one panel about your lap: your gap to
+  P1 sector by sector, the reference grade and your bests. Streamers shows
+  your chat overlay live, a card per platform that says whether it is linked,
+  and each bot feature as a section you can open.
+
 ## 1.3.36-beta.2 — 2026-12-29
 
 Gets your PC ready for the Apex phone app, which is on its way.

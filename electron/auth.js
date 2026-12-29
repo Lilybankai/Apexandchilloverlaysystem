@@ -534,6 +534,23 @@ async function rpc(fn, body) {
 }
 
 /**
+ * Read rows from a table as the signed-in driver, through PostgREST — the
+ * table's own row-level security decides what comes back, exactly as it would
+ * for an RPC that selected the same rows. `query` is the PostgREST query string
+ * (`select=a,b&col=eq.x`); callers build it with encodeURIComponent on every
+ * value. Same contract as rpc().
+ *
+ * @returns `{ ok: true, body }`, or `{ ok: false, error, signedOut?, status }`.
+ */
+async function select(table, query) {
+  const token = await accessToken();
+  if (!token) return { ok: false, signedOut: true, error: 'Not signed in.' };
+  const res = await api(`/rest/v1/${table}?${query || ''}`, { method: 'GET', token });
+  if (!res.ok && res.status === 401) return { ...res, signedOut: true };
+  return res;
+}
+
+/**
  * Call a Supabase Edge Function as the signed-in driver. Same contract and
  * same reasoning as rpc() above — this module owns the URL, the key and the
  * token refresh, so the billing module doesn't grow its own copy of any of it.
@@ -580,6 +597,7 @@ module.exports = {
   signOut,
   accessToken,
   rpc,
+  select,
   functionsInvoke,
   // Exported for the offline test script.
   parseRecoveryToken,

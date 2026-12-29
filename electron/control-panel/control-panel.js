@@ -473,6 +473,52 @@
    */
   let lastOverlays = [];
 
+  /*
+   * The Streamers tab's live preview: the real Stream Chat OBS page in an
+   * iframe, as the Overlays widget page shows any widget — only while the
+   * overlays run AND the tab is on screen, so a hidden tab never holds a chat
+   * socket open. preview=1 keeps it out of the "overlays in use" count,
+   * autohide=0 draws it on the sim's menus too, audio=off keeps the panel quiet.
+   * Read from the DOM rather than from showView's state, so calling this from
+   * renderStatus at start-up cannot touch a binding declared further down.
+   */
+  const STREAM_PREVIEW_SIZE = [420, 560];
+  function renderStreamPreview() {
+    const stage = document.getElementById('stw-stage');
+    const frame = document.getElementById('stw-frame');
+    const fit = document.getElementById('stw-fit');
+    const off = document.getElementById('stw-off');
+    if (!stage || !frame || !fit || !off) return;
+    const view = document.querySelector('[data-view="streamers"]');
+    const onScreen = !!view && view.getAttribute('data-active') === 'true';
+    const chat = lastOverlays.find((o) => o && o.group === 'streaming' && o.url);
+    const want = lastStatus.running && onScreen && chat
+      ? `${chat.url}${chat.url.includes('?') ? '&' : '?'}preview=1&autohide=0&audio=off`
+      : '';
+    if (frame.dataset.src !== want) {
+      frame.dataset.src = want;
+      // about:blank rather than no src: a stopped server must drop the old
+      // page's socket, not leave it retrying.
+      frame.src = want || 'about:blank';
+    }
+    frame.hidden = !want;
+    off.hidden = !!want;
+    off.textContent = !lastStatus.running || !chat
+      ? 'Press Start at the top to see your chat live.'
+      : 'Open the Streamers tab to see your chat live.';
+    stage.dataset.state = want ? 'live' : 'off';
+    if (want) {
+      const [w, h] = STREAM_PREVIEW_SIZE;
+      const box = stage.getBoundingClientRect();
+      const sc = Math.min(1, Math.max(120, (box.width || 560) - 48) / w, Math.max(120, (box.height || 480) - 48) / h);
+      frame.style.width = `${w}px`;
+      frame.style.height = `${h}px`;
+      frame.style.transform = sc < 1 ? `scale(${sc})` : '';
+      fit.style.width = `${Math.round(w * sc)}px`;
+      fit.style.height = `${Math.round(h * sc)}px`;
+    }
+  }
+
   function syncIngameControls() {
     // Editing needs a live in-game layer: server running + display enabled.
     const canEdit = !!lastStatus.running && lastIngameEnabled;
@@ -513,6 +559,7 @@
     renderShellStatus(status, feed);
     if (overlayGallery) overlayGallery.status(status);
     if (trainingGallery) trainingGallery.status(status);
+    renderStreamPreview();
     if (vrGallery) vrGallery.status(status);
     // The partner's skin designer previews real widgets: it needs the server.
     window.ApexSkinDesigner?.status?.(status);
@@ -1938,6 +1985,7 @@
       }
     }
     if (overlayGallery) overlayGallery.render(galleryItems);
+    renderStreamPreview();
     if (trainingGallery) trainingGallery.render(trainingItems);
     combinedUrl.value = combined;
   }
@@ -2904,7 +2952,7 @@
    */
   function renderLbRank() {
     const focus = lmuBoard.focus() || { row: selectedPaceRow(lastPaceData), who: null };
-    setText('#lb-rank-title', focus.who ? `${focus.who}'s pace` : 'Your pace');
+    setText('#lb-rank-title', focus.who ? `${focus.who} vs the reference` : 'Against the reference');
     renderRankCard(
       {
         card: '#lb-rank',
@@ -3020,6 +3068,10 @@
     const pick = { trackId: '', carClass: '', car: '', condition: 'dry' };
     /** Guards against an older request overwriting a newer one. */
     let request = 0;
+    /** Guards a slow sector reply from painting over a newer board. */
+    let sectorRequest = 0;
+    /** The "Find a driver" box: narrows the rows shown, never the ranking. */
+    let findText = '';
 
     /**
      * The wetness marker for one board row, or null when the row needs none.
@@ -3252,8 +3304,6 @@
       // board comes to exist (cfg.emptyText).
       const side = ids.side ? $(ids.side) : null;
       if (side) side.hidden = nothingYet && !welcome;
-      const listCard = ids.main ? $(ids.main) : null;
-      if (listCard) listCard.style.gridColumn = nothingYet && !welcome ? '1 / -1' : '';
 
       const empty = $(ids.empty);
       if (empty) {
@@ -3278,9 +3328,47 @@
         }
       }
 
-      entries = (result && result.ok ? rows : []).map((row) => ({ row, scored: null }));
+      entries = (result && result.ok ? rows : []).map((row) => ({ row, scored: null, sectors: null }));
       renderList();
       if (scoring) scoreRows();
+      fetchSectors();
+    }
+
+    /**
+     * The S1/S2/S3 columns. The ranking carries no sectors; `lap_traces` does,
+     * for every board lap whose trace was uploaded, and a split is paired with
+     * a row only when driver AND lap time match — the `has_trace` test — so a
+     * split from an older lap can never sit beside a newer time. Traces exist
+     * for the dry board only, so damp and wet boards never ask. The columns
+     * appear only when at least one row on the board has splits.
+     */
+    function fetchSectors() {
+      const ticket = ++sectorRequest;
+      const main = ids.main ? $(ids.main) : null;
+      if (main) main.setAttribute('data-sectors', 'false');
+      if (!entries.length || pick.condition !== 'dry' || !window.apex.leaderboardSectors) return;
+      if (!entries.some((e) => e.row.has_trace || e.row.is_you)) return;
+      window.apex
+        .leaderboardSectors({ trackId: pick.trackId, carClass: pick.carClass, sim })
+        .then((res) => {
+          if (ticket !== sectorRequest || !res || !res.ok || !Array.isArray(res.rows)) return;
+          const byKey = new Map();
+          for (const r of res.rows) {
+            const s1 = Number(r.s1_ms);
+            const s2 = Number(r.s2_ms);
+            const s3 = Number(r.s3_ms);
+            if (!(s1 > 0 && s2 > 0 && s3 > 0)) continue;
+            byKey.set(`${r.driver_id}|${r.lap_ms}`, [s1, s2, s3]);
+          }
+          let any = false;
+          for (const entry of entries) {
+            entry.sectors = byKey.get(`${entry.row.driver_id}|${entry.row.lap_ms}`) || null;
+            if (entry.sectors) any = true;
+          }
+          if (main) main.setAttribute('data-sectors', String(any));
+          if (any) renderList();
+        })
+        .catch(() => {});
     }
 
     /**
@@ -3393,6 +3481,28 @@
       if (!opened) say('That lap could not be opened in Review.');
     }
 
+    /** "6h", "3d", "5w" — how old a board lap is, from `set_at`. */
+    function ageOf(iso) {
+      const at = Date.parse(iso || '');
+      if (!Number.isFinite(at)) return '';
+      const mins = Math.max(0, Math.floor((Date.now() - at) / 60000));
+      if (mins < 60) return `${Math.max(1, mins)}m`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return `${hours}h`;
+      const days = Math.floor(hours / 24);
+      if (days < 14) return `${days}d`;
+      if (days < 70) return `${Math.floor(days / 7)}w`;
+      return `${Math.floor(days / 30)}mo`;
+    }
+
+    function cell(cls, text, title) {
+      const el = document.createElement('span');
+      el.className = cls;
+      if (text != null) el.textContent = text;
+      if (title) el.title = title;
+      return el;
+    }
+
     function renderList() {
       const list = $(ids.list);
       if (!list) return;
@@ -3403,9 +3513,25 @@
         cmpNote.textContent = '';
       }
 
+      // The gap bar's scale: the board's largest gap, but never more than 4% of
+      // P1's lap — one lap from a driver who spun would otherwise squash every
+      // other bar to a sliver. Gaps past the cap fill the bar.
+      const p1 = entries.length ? entries[0].row : null;
+      const maxGap = entries.reduce((m, e) => Math.max(m, Number(e.row.gap_ms) || 0), 0);
+      const gapScale = p1 ? Math.max(1, Math.min(maxGap, p1.lap_ms * 0.04)) : 1;
+      // The quickest split in each sector, among the rows that have splits.
+      const bestSec = [0, 1, 2].map((i) =>
+        entries.reduce((m, e) => (e.sectors && (m === 0 || e.sectors[i] < m) ? e.sectors[i] : m), 0),
+      );
+
+      const needle = findText.trim().toLowerCase();
+      let shown = 0;
       const focusKey = focus ? focus.key : '';
       for (const entry of entries) {
         const { row, scored } = entry;
+        if (needle && !(row.is_you ? 'you' : '').includes(needle)
+          && !String(row.display_name || '').toLowerCase().includes(needle)) continue;
+        shown += 1;
         const li = document.createElement('li');
         li.className = 'lbrow lbrow--board';
         // The kit marks your own row rather than only your position card: on a
@@ -3432,24 +3558,15 @@
           li.title = scored.detail || 'This lap has no reference to score against.';
         }
 
-        const pos = document.createElement('span');
-        pos.className = 'lbrow__pos';
-        pos.textContent = String(row.rank);
+        const pos = cell('lbrow__pos', String(row.rank));
 
-        const driver = document.createElement('span');
-        driver.className = 'lbrow__driver';
         // createElement, never innerHTML: display names are user-supplied.
-        driver.textContent = row.is_you ? 'You' : row.display_name || 'Driver';
-        driver.title = row.display_name || '';
+        const driver = cell('lbrow__driver', row.is_you ? 'You' : row.display_name || 'Driver', row.display_name || '');
 
-        const car = document.createElement('span');
-        car.className = 'lbrow__car';
-        car.textContent = row.car || '';
-        car.title = row.car || '';
-
+        const car = cell('lbrow__car', row.car || '', row.car || '');
         // The surface marker rides in the car cell rather than in a column of its
-        // own: the row is already seven columns wide, and a column that is empty
-        // on every dry board would be six characters of permanent whitespace.
+        // own: a column that is empty on every dry board would be permanent
+        // whitespace.
         const chip = wetChip(row);
         if (chip) {
           const tag = document.createElement('span');
@@ -3459,30 +3576,39 @@
           car.append(' ', tag);
         }
 
-        const lap = document.createElement('span');
-        lap.className = 'lbrow__time';
+        const lap = cell('lbrow__time', formatLapTime(row.lap_ms));
         // P1 gets the kit's purple: it is the quickest in a genuinely comparable
         // set, which is the one place that highlight means anything.
         if (row.rank === 1) lap.setAttribute('data-fastest', 'true');
-        lap.textContent = formatLapTime(row.lap_ms);
         // The conditions it was set in (migration 0043): a session letter
         // beside the time, and the card on hover/focus. A server without 0043
         // returns none, and the time is left exactly as it was.
         window.APEX_BOARD_CONDITIONS?.decorate(lap, row, lap.textContent);
 
-        const gap = document.createElement('span');
-        gap.className = 'lbrow__gap';
-        gap.textContent = typeof row.gap_ms === 'number' ? `+${(row.gap_ms / 1000).toFixed(3)}` : '—';
+        // The gap, and a bar that makes the spread readable without doing sums.
+        const gap = cell('lbrow__gap');
+        const gapMs = typeof row.gap_ms === 'number' ? row.gap_ms : 0;
+        gap.append(cell('lbrow__gapv', gapMs ? `+${(gapMs / 1000).toFixed(3)}` : '—'));
+        const bar = cell('lbrow__gapbar');
+        const fill = document.createElement('i');
+        fill.style.width = `${Math.min(100, (gapMs / gapScale) * 100).toFixed(1)}%`;
+        bar.append(fill);
+        gap.append(bar);
 
-        // The grade, on the row. It used to be behind a click, which made an
-        // unscorable row indistinguishable from a broken one: you clicked, nothing
-        // happened, and the only explanation was a grey line under the board. A
-        // percentage in its own column answers the question without the click, and
-        // an em dash is visibly "no score" rather than a button that ignored you.
-        // Boards without scoring keep the cell (the columns are positional) and
-        // the stylesheet hides it with its heading — see `.lbmain--nopace`.
-        const score = document.createElement('span');
-        score.className = 'lbrow__score';
+        // Sectors: from the lap's uploaded trace, when there is one.
+        const secs = [0, 1, 2].map((i) => {
+          const v = entry.sectors ? entry.sectors[i] : 0;
+          const el = cell('lbrow__sec', v ? (v / 1000).toFixed(3) : '—');
+          if (v && v === bestSec[i]) el.setAttribute('data-best', 'true');
+          if (!v) el.setAttribute('data-none', 'true');
+          return el;
+        });
+
+        // The grade, on the row: a percentage in its own column answers the
+        // question without a click, and an em dash is visibly "no score".
+        // Boards without scoring keep the cell and the stylesheet hides it with
+        // its heading — see `.lbmain--nopace`.
+        const score = cell('lbrow__score');
         if (scored && scored.ok) {
           score.textContent = `${scored.percent.toFixed(1)}%`;
           if (scored.assumed) score.textContent += ' ?';
@@ -3490,14 +3616,16 @@
           score.textContent = scored ? '—' : '';
         }
 
+        const age = cell('lbrow__age', ageOf(row.set_at),
+          row.set_at ? new Date(row.set_at).toLocaleString() : '');
+
         // Compare, on the rows that can be compared with. A board lap carries its
         // driving trace (has_trace) when it was set on a build that recorded one,
         // and opens in Review laid under YOUR best lap here — so it is offered on
         // everyone's row but yours (your board lap IS your best lap). A lap set
         // before the driven line was captured still compares on every channel
         // and the delta; only the map is one line, and the title says so.
-        const cmp = document.createElement('span');
-        cmp.className = 'lbrow__cmp';
+        const cmp = cell('lbrow__cmp');
         if (row.has_trace && !row.is_you) {
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -3527,9 +3655,17 @@
               : 'No telemetry on the board for this lap';
         }
 
-        li.append(pos, driver, car, lap, gap, score, cmp);
+        li.append(pos, driver, car, lap, gap, ...secs, score, age, cmp);
         list.append(li);
       }
+      if (needle && !shown && entries.length) {
+        const none = document.createElement('li');
+        none.className = 'lbrow lbrow--none';
+        none.textContent = `No driver called "${findText.trim()}" on this board.`;
+        list.append(none);
+      }
+
+      renderYou();
 
       // Why a board full of times has no scores, on the one screen where the
       // question comes up. Every row fails for the same reason when it fails at
@@ -3553,6 +3689,81 @@
       // rather than as a limitation; the note above takes over instead.
       const hint = ids.hint ? $(ids.hint) : null;
       if (hint) hint.hidden = !scoring || none || !entries.length;
+    }
+
+    /**
+     * The "your lap" panel beside the board: where your lap sits, what it is
+     * short of P1 and where (per sector, when both laps carry splits), and the
+     * one action worth taking — laying your lap over P1's. Built from the board
+     * rows alone; nothing here is fetched separately.
+     */
+    function renderYou() {
+      const card = ids.you ? $(ids.you) : null;
+      if (!card) return;
+      card.textContent = '';
+      if (!entries.length) {
+        card.hidden = true;
+        return;
+      }
+      card.hidden = false;
+      const mine = entries.find((e) => e.row.is_you);
+      const top = entries[0];
+      const eyebrow = cell('lbyou__eyebrow', mine && mine.row.car ? `Your best · ${mine.row.car}` : 'Your lap');
+      card.append(eyebrow);
+      if (!mine) {
+        card.append(
+          cell(
+            'lbyou__none',
+            pick.condition !== 'dry'
+              ? `No ${conditionLabel(pick.condition).toLowerCase()} lap of yours on this board yet.`
+              : 'No lap of yours on this board yet. Drive a clean one here and it appears on its own.',
+          ),
+        );
+        return;
+      }
+      const head = cell('lbyou__head');
+      head.append(cell('lbyou__time', formatLapTime(mine.row.lap_ms)));
+      head.append(cell('lbyou__pos', `P${mine.row.rank} of ${entries.length}`));
+      card.append(head);
+
+      const line = cell('lbyou__gap');
+      if (mine === top) {
+        line.textContent = entries.length > 1 ? 'Fastest on this board.' : 'The only lap on this board so far.';
+      } else {
+        const g = cell('lbyou__gapv', `+${((mine.row.lap_ms - top.row.lap_ms) / 1000).toFixed(3)}`);
+        line.append(g, document.createTextNode(` to P1 · ${top.row.display_name || 'Driver'}`));
+      }
+      card.append(line);
+
+      // Where the time goes: your splits against P1's, when both laps have them.
+      if (mine !== top && mine.sectors && top.sectors) {
+        const deltas = [0, 1, 2].map((i) => mine.sectors[i] - top.sectors[i]);
+        const worst = Math.max(1, ...deltas.map((d) => Math.abs(d)));
+        const wrap = cell('lbyou__secs');
+        deltas.forEach((d, i) => {
+          const r = cell('lbyou__sec');
+          r.setAttribute('data-state', d > 0 ? 'behind' : d < 0 ? 'ahead' : 'flat');
+          r.append(cell('lbyou__secn', `S${i + 1}`));
+          const bar = cell('lbyou__secbar');
+          const fill = document.createElement('i');
+          fill.style.width = `${Math.round((Math.abs(d) / worst) * 100)}%`;
+          bar.append(fill);
+          r.append(bar);
+          r.append(cell('lbyou__secv', `${d > 0 ? '+' : d < 0 ? '−' : ''}${(Math.abs(d) / 1000).toFixed(3)}`));
+          wrap.append(r);
+        });
+        card.append(wrap);
+      }
+
+      if (mine !== top && top.row.has_trace) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'lbyou__cmp';
+        btn.textContent = 'Compare with P1';
+        btn.title = `Lay your best lap here over ${top.row.display_name || 'P1'}'s in Review`;
+        btn.addEventListener('click', () => void compareRow(top.row, btn));
+        card.append(btn);
+      }
     }
 
     function refresh() {
@@ -3624,6 +3835,13 @@
           refresh();
         });
       }
+      const findBox = ids.find ? $(ids.find) : null;
+      if (findBox) {
+        findBox.addEventListener('input', () => {
+          findText = findBox.value;
+          renderList();
+        });
+      }
     }
 
     return {
@@ -3653,10 +3871,13 @@
       refnote: '#board-refnote',
       cmpnote: '#board-cmpnote',
       hint: '#board-hint',
-      // Scoped: the iRacing board's markup uses the same classes.
-      side: '[data-view="leaderboard"] .lbside',
+      find: '#board-find',
+      you: '#board-you',
+      // Scoped: the iRacing board's markup uses the same classes. With no laps
+      // on any board the toolbar goes — filters for nothing.
+      side: '[data-view="leaderboard"] .lbbar',
       main: '[data-view="leaderboard"] .lbmain',
-      head: '[data-view="leaderboard"] .lbhead--board',
+      head: '#board-head',
     },
     emptyText:
       'No laps yet. Drive a clean lap in Le Mans Ultimate with Apex AIO running and the boards appear here.',
@@ -3687,6 +3908,9 @@
       cmpnote: '#irboard-cmpnote',
       welcome: '#irboard-welcome',
       head: '#irboard-head',
+      find: '#irboard-find',
+      you: '#irboard-you',
+      main: '[data-view="iracingboard"] .lbmain',
     },
     notes: { filter: 'action:irboard.filter', compare: 'action:irboard.compare' },
   });
@@ -3713,6 +3937,9 @@
       cmpnote: '#r3eboard-cmpnote',
       welcome: '#r3eboard-welcome',
       head: '#r3eboard-head',
+      find: '#r3eboard-find',
+      you: '#r3eboard-you',
+      main: '[data-view="r3eboard"] .lbmain',
     },
     notes: { filter: 'action:r3eboard.filter', compare: 'action:r3eboard.compare' },
   });
@@ -8433,6 +8660,8 @@
       if (target === 'training') void trainingGallery.shown();
       else trainingGallery.left();
     }
+    // Streamers: the chat preview connects only while the tab is on screen.
+    renderStreamPreview();
     if (target === 'iracingboard') iracingBoard.refreshFilters();
     if (target === 'r3eboard') r3eBoard.refreshFilters();
     if (target === 'admin') {
@@ -9114,8 +9343,43 @@
   /** Whether the operator is mid-edit, so a push doesn't clobber their typing. */
   let chatTwitchEditing = false;
 
+  /**
+   * The platform cards' header line — linked or not, in words — and the cyan
+   * "linked" state on the card itself. The bot speaks through the LINKED
+   * account, so that is what the card reports; reading Twitch chat needs only
+   * the channel name, and says so when that is all there is.
+   */
+  function renderAccountCards(state) {
+    const tw = $('#stw-twitch');
+    const twState = $('#stw-twitch-state');
+    if (tw && twState) {
+      const linked = !!(state.twitchConfigured && state.twitchAuthed);
+      tw.setAttribute('data-linked', String(linked));
+      twState.textContent = !state.twitchConfigured
+        ? 'Sign-in unavailable · chat is still read'
+        : linked
+          ? `Linked · ${state.twitchAccount || 'your account'}`
+          : state.twitchChannel
+            ? `Not linked · reading ${state.twitchChannel}`
+            : 'Not linked';
+    }
+    const yt = $('#stw-youtube');
+    const ytState = $('#stw-youtube-state');
+    if (yt && ytState) {
+      const linked = !!(state.youTubeConfigured && state.youTubeLinked);
+      yt.setAttribute('data-linked', String(linked));
+      const who = state.youTubeAccount ? ` · ${state.youTubeAccount}` : '';
+      ytState.textContent = !state.youTubeConfigured
+        ? 'Sign-in unavailable'
+        : linked
+          ? `Linked${who}${state.youTubeNeedsRelink ? ' · read-only' : ''}`
+          : 'Not linked';
+    }
+  }
+
   function renderChatState(state) {
     if (!state) return;
+    renderAccountCards(state);
     if (chatTwitchInput && !chatTwitchEditing) {
       chatTwitchInput.value = state.twitchChannel || '';
     }
@@ -9133,10 +9397,8 @@
       } else if (state.youTubeLinked) {
         chatYtLink.hidden = true;
         chatYtUnlink.hidden = false;
-        const who = state.youTubeAccount ? ` (${state.youTubeAccount})` : '';
-        chatYtStatus.textContent = state.youTubeLive
-          ? `Linked${who} · live chat found`
-          : `Linked${who} · waiting for a live stream`;
+        // Who is linked is on the card's header line; this says what it found.
+        chatYtStatus.textContent = state.youTubeLive ? 'Live chat found' : 'Waiting for a live stream';
       } else {
         chatYtLink.hidden = false;
         chatYtUnlink.hidden = true;
@@ -9152,11 +9414,13 @@
       if (!state.twitchConfigured) {
         chatTwLink.hidden = true;
         chatTwUnlink.hidden = true;
-        chatTwStatus.textContent = "Twitch sign-in isn't available right now — reading your chat still works.";
+        // The card's header line says it ("Sign-in unavailable · chat is still read").
+        chatTwStatus.textContent = '';
       } else if (state.twitchAuthed) {
         chatTwLink.hidden = true;
         chatTwUnlink.hidden = false;
-        chatTwStatus.textContent = `Linked (${state.twitchAccount || 'your account'})`;
+        // Who is linked is on the card's header line.
+        chatTwStatus.textContent = '';
       } else {
         chatTwLink.hidden = false;
         chatTwUnlink.hidden = true;
@@ -9245,43 +9509,87 @@
 
   window.apex.chatLink.onChange(renderChatState);
 
-  // --- Streamers: sub-panes + the StreamBot editor --------------------------
+  // --- Streamers: sections + the StreamBot editor ---------------------------
   /*
-   * Same shape as the Admin tab: one .seg control, panes display:none'd rather
-   * than unbuilt. The bot editor edits plain local arrays and commits WHOLE
-   * sections over IPC (streamBot:update validates and echoes back) — no
-   * per-row patch grammar, and the echo is skipped while the operator is
-   * typing so a push can't clobber a half-written command.
+   * Each feature is a collapsible section (the Overlays widget page's shape),
+   * and which ones are open is remembered. The bot editor edits plain local
+   * arrays and commits WHOLE sections over IPC (streamBot:update validates and
+   * echoes back) — no per-row patch grammar, and the echo is skipped while the
+   * operator is typing so a push can't clobber a half-written command.
    */
 
   const STREAMERS_PANE_KEY = 'apex.panel.streamersPane';
-
-  function showStreamersPane(name) {
-    const panes = Array.from(document.querySelectorAll('.streamers-pane[data-streamerspane]'));
-    const known = panes.some((p) => p.dataset.streamerspane === name);
-    const target = known ? name : 'accounts';
-    for (const pane of panes) {
-      pane.setAttribute('data-active', String(pane.dataset.streamerspane === target));
-    }
-    for (const btn of document.querySelectorAll('#streamers-seg button[data-streamerspane]')) {
-      btn.setAttribute('data-active', String(btn.dataset.streamerspane === target));
-    }
-    const content = $('#content');
-    if (content) content.scrollTop = 0;
+  const streamerSections = Array.from(document.querySelectorAll('#streamers-sections .stw-sec[data-streamerspane]'));
+  {
+    let open = ['commands'];
     try {
-      localStorage.setItem(STREAMERS_PANE_KEY, target);
+      const saved = localStorage.getItem(STREAMERS_PANE_KEY);
+      // Older builds stored ONE pane name ('accounts', 'commands', …); a list
+      // is comma-separated. Either way, unknown names are simply ignored.
+      const names = saved === null ? [] : saved.split(',').filter(Boolean);
+      if (names.some((n) => streamerSections.some((d) => d.dataset.streamerspane === n))) open = names;
+      // A saved list with every section closed is a choice too.
+      else if (saved === '') open = [];
     } catch {
-      /* storage disabled — the pane just won't persist */
+      /* storage disabled — Commands opens, nothing persists */
+    }
+    for (const sec of streamerSections) {
+      sec.open = open.includes(sec.dataset.streamerspane);
+      sec.addEventListener('toggle', () => {
+        const names = streamerSections.filter((d) => d.open).map((d) => d.dataset.streamerspane);
+        try {
+          localStorage.setItem(STREAMERS_PANE_KEY, names.join(','));
+        } catch {
+          /* the sections just won't persist */
+        }
+      });
     }
   }
 
-  for (const btn of document.querySelectorAll('#streamers-seg button[data-streamerspane]')) {
-    btn.addEventListener('click', () => showStreamersPane(btn.dataset.streamerspane));
+  /** "None yet", "4 · 3 on" — the count in a section's header. */
+  function setStreamMeta(id, text) {
+    const el = $(id);
+    if (el) el.textContent = text;
   }
-  try {
-    showStreamersPane(localStorage.getItem(STREAMERS_PANE_KEY) || 'accounts');
-  } catch {
-    /* defaults to accounts */
+
+  function renderStreamMetas() {
+    if (!bot) return;
+    const cmds = bot.commands || [];
+    const cmdOn = cmds.filter((c) => c.enabled).length;
+    setStreamMeta('#stw-meta-commands', cmds.length ? `${cmds.length} · ${cmdOn} on` : 'None yet');
+
+    const timers = bot.timers || [];
+    const live = timers.filter((t) => t.enabled && t.text);
+    const mins = live.map((t) => Number(t.intervalMin) || 0).filter((m) => m > 0);
+    const lo = mins.length ? Math.min(...mins) : 0;
+    const hi = mins.length ? Math.max(...mins) : 0;
+    setStreamMeta(
+      '#stw-meta-timers',
+      !timers.length
+        ? 'None yet'
+        : !live.length
+          ? `${timers.length} · all off`
+          : `${live.length} · every ${lo === hi ? lo : `${lo}–${hi}`} min`,
+    );
+
+    const alerts = Object.keys(SB_ALERT_LABELS).filter((k) => bot.alerts && bot.alerts[k]);
+    const alertsOn = alerts.filter((k) => bot.alerts[k].enabled).length;
+    setStreamMeta('#stw-meta-alerts', alerts.length ? `${alertsOn} of ${alerts.length} on` : '');
+
+    const goals = bot.goals || [];
+    const goal = goals.find((g) => g.enabled && g.label) || null;
+    setStreamMeta(
+      '#stw-meta-goals',
+      goal ? `${goal.label} ${goal.current || 0} / ${goal.target || 0}` : goals.length ? `${goals.length} · all off` : 'None yet',
+    );
+    const goalBar = $('#stw-goal-bar');
+    if (goalBar) {
+      goalBar.hidden = !goal || !(goal.target > 0);
+      const fill = goalBar.firstElementChild;
+      if (fill && goal && goal.target > 0) {
+        fill.style.width = `${Math.min(100, Math.round(((goal.current || 0) / goal.target) * 100))}%`;
+      }
+    }
   }
 
   const sbEnabled = $('#sb-enabled');
@@ -9316,6 +9624,7 @@
   const botCommitPending = new Set();
 
   function commitBotSection(section) {
+    renderStreamMetas();
     if (botCommitTimers.has(section)) clearTimeout(botCommitTimers.get(section));
     botCommitPending.add(section);
     botCommitTimers.set(
@@ -9684,6 +9993,7 @@
     if (sbBudgetMin && document.activeElement !== sbBudgetMin) sbBudgetMin.value = bot.youtubeBudget.minTimerIntervalMin;
     renderBotStatus();
     renderBotBudget();
+    renderStreamMetas();
   }
 
   async function refreshStreamBot() {
@@ -9734,6 +10044,7 @@
       if (!bot) return;
       bot.commands.push({ id: sbNewId(), name: '', response: '', cooldownSec: 10, enabled: true });
       renderCommands();
+      renderStreamMetas();
       const first = sbCmdList && sbCmdList.querySelector('li:last-child input');
       if (first) first.focus();
     });
@@ -9750,6 +10061,7 @@
         enabled: true,
       });
       renderTimers();
+      renderStreamMetas();
       const first = sbTimerList && sbTimerList.querySelector('li:last-child input');
       if (first) first.focus();
     });
@@ -9768,6 +10080,7 @@
         templates: { progress: '{label}: {current}/{target}!', complete: 'GOAL COMPLETE — {label} hit {target}! 🏁' },
       });
       renderGoals();
+      renderStreamMetas();
       const first = sbGoalList && sbGoalList.querySelector('li:last-child input');
       if (first) first.focus();
     });
