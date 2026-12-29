@@ -19,7 +19,7 @@
   can ask beside them. Settings gets a search box, a side menu, a Partner &
   referral section of its own, and Delete account at the bottom of Account.
 
-- **Leaderboard and Streamers, redesigned.** The Leaderboard (LMU, iRacing and
+- **Leaderboard and Streamers, redesigned.** The Leaderboard (LMU and
   RaceRoom) puts its filters in a bar above a denser board with sector times,
   gap bars and how old each lap is, plus one panel about your lap: your gap to
   P1 sector by sector, the reference grade and your bests. Streamers shows
