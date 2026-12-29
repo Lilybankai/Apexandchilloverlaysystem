@@ -39,7 +39,7 @@ export async function ask(key: string, question: string, o: Moment & { driver: s
   if (!summary) return done({ state: 'failed', fail: 'server' });
   try {
     const { data, error } = await supabase.functions.invoke<Reply>('engineer', {
-      // Named so "is Carl all right on fuel?" is understood. Never used to address anyone: the reader may not be the driver.
+      // Named so "is Reed all right on fuel?" is understood. Never used to address anyone: the reader may not be the driver.
       body: { question, summary, ...(previous ? { previous } : {}), driverName: firstName(o.driver), nameOk: false },
       timeout: TIMEOUT_MS,
     });

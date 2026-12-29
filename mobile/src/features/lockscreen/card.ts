@@ -17,7 +17,7 @@ export type Card = {
   live: boolean; over: boolean;
   /** "P4", in class. */
   pos: string; cls: string;
-  /** "Carl in #46" */
+  /** "Reed in #46" */
   who: string; track: string;
   /** "Box in 3 laps" */
   call: string; tone: CardTone;

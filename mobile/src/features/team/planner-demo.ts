@@ -11,7 +11,7 @@ function saturday(now: number): string {
   return d.toISOString();
 }
 function nextRace(now: number): Bundle {
-  const drivers = [['n-you', DEMO_ME, 'You'], ['n-carl', 'demo-carl', 'Carl'], ['n-dev', 'demo-dev', 'Dev'], ['n-mara', null, 'Mara'], ['n-ollie', 'demo-ollie', 'Ollie']] as const;
+  const drivers = [['n-you', DEMO_ME, 'You'], ['n-carl', 'demo-carl', 'Reed'], ['n-dev', 'demo-dev', 'Dev'], ['n-mara', null, 'Mara'], ['n-ollie', 'demo-ollie', 'Ollie']] as const;
   // Hour by hour from 16:00. Ollie has not said yet.
   const free: Record<string, string> = { 'n-you': 'YYYYYYYYNNNNNNNNYYYYYYYY', 'n-carl': 'YYYYYYMMNNNNNNYYYYYYYYYY', 'n-dev': 'NNYYYYYYYYYYNNNNNNNNYYYY', 'n-mara': 'NNNNNNMYYYYYYYYYYYNNNNNN' };
   const b: Bundle = {
