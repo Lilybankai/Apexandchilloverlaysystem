@@ -1,0 +1,58 @@
+/* One vw is a hundredth of a picture's width, so every size draws the same. Colours are src/theme. */
+* { box-sizing: border-box; margin: 0; }
+body { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #060a12; color: #f4f6fb; --head: 11.4vw; --top: 9vw; --under: calc(var(--top) + var(--head) * 2.4); }
+.long { --top: 14vw; }
+.ipad { --head: 8.6vw; --top: 6vw; }
+h1 { position: absolute; z-index: 3; left: 7vw; top: var(--top); font: 700 var(--head)/0.98 Display; letter-spacing: -0.01em; white-space: nowrap; }
+img { position: absolute; z-index: 2; border-radius: 5vw; box-shadow: 0 0 0 0.3vw #313850, 0 4vw 12vw #000a; }
+.ipad img { border-radius: 3vw; }
+
+.road { position: absolute; inset: 0; width: 100%; height: 100%; }
+.road path { fill: none; vector-effect: non-scaling-stroke; }
+.tar { stroke: #16234a; stroke-width: 20vw; }
+.dash { stroke: #3a5fae; stroke-width: 0.6vw; stroke-dasharray: 4vw 4vw; }
+.line { stroke: url(#g); stroke-width: 1.8vw; transform: translateY(5%); }
+
+/* The whole screen, off the bottom edge. */
+.tall img { width: 84vw; left: 8vw; top: var(--under); }
+
+/* A sheet filling the bottom, the answer to it above. */
+.sheet .call { width: 100vw; left: 0; bottom: 0; border-radius: 6vw 6vw 0 0; }
+.sheet .confirmed { width: 92vw; left: 4vw; border-radius: 3vw; top: calc(var(--under) + 1vw); }
+.sheet.long .confirmed { top: calc(var(--under) + 14vw); }
+
+/* The app's own preview of the card, on its own wallpaper colour. */
+.lock { background: #16243a; }
+.lock .road { display: none; }
+.lock h1 { top: auto; bottom: var(--top); }
+.lock .clock { box-shadow: none; border-radius: 0; width: 80vw; left: 10vw; top: 11vh; }
+.lock .card { width: 94vw; left: 3vw; top: 37vh; border-radius: 6.4vw; box-shadow: 0 4vw 12vw #000a; }
+
+/* Three answers, stepping down the page. */
+.answers img { padding: 4.5vw 5vw; background: #0c111c; width: 88vw; border-radius: 4vw; }
+.answers .end { left: 4vw; top: calc(var(--under) + 3vh); }
+.answers .ahead { left: 8vw; top: calc(var(--under) + 27vh); }
+.answers .rain { left: 4vw; top: calc(var(--under) + 51vh); }
+
+/* A block lifted out over its screen. */
+.pulled .stints { width: 84vw; left: 8vw; top: calc(var(--under) + 20.5vw); }
+.pulled.ipad .stints { top: calc(var(--under) + 15vw); }
+.pulled .next { width: 96vw; left: 2vw; top: var(--under); border-radius: 3vw; }
+
+/* From the top of the screen down, words underneath. */
+.hung img { width: 84vw; left: 8vw; top: 5vw; height: 130vw; object-fit: cover; object-position: top; }
+.hung.long img { width: 92vw; left: 4vw; height: 158vw; }
+.hung.ipad img { width: 92vw; left: 4vw; height: 89vw; }
+.hung h1 { top: auto; bottom: var(--top); }
+
+/* A stack of rows, the one that was sent in front. */
+.rows img { padding: 3vw 4.5vw; background: #060a12; border-radius: 4vw; }
+.rows .sent { width: 94vw; left: 3vw; top: calc(var(--under) + 3vh); }
+.rows .quali { width: 86vw; left: 7vw; top: calc(var(--under) + 28vh); }
+.rows .base { width: 78vw; left: 11vw; top: calc(var(--under) + 50vh); }
+
+/* The table above the words, one rival below. */
+.split img { padding: 4vw; background: #060a12; width: 92vw; left: 4vw; }
+.split .table { top: 5vw; }
+.split h1 { top: 50%; transform: translateY(-50%); }
+.split .versus { bottom: 5vw; }

@@ -5,7 +5,7 @@
  *
  *   1. the parser (electron/referenceSheet.js) — the ONE CSV → table code, used
  *      by the bake and by the app. Run against a captured copy of the real sheet
- *      (scripts/fixtures/ohne-sheet.csv, 2026-12-01): it must reproduce the
+ *      (scripts/fixtures/ohne-sheet.csv, 2026-12-22): it must reproduce the
  *      shipped table exactly, whether it places rows with reference-tracks.js
  *      (the bake) or with the maps the shipped table carries (the app);
  *   2. the validator — the gate a fetched sheet passes before a driver's scores
@@ -103,11 +103,11 @@ check(
   JSON.stringify(real.data.doc.credit) === JSON.stringify(BAKED.doc.credit),
   real.data.doc.credit.author,
 );
-check('198 entries placed', real.data.stats.placed === 198, real.data.stats.placed);
-check('the banner date is read', real.data.doc.sheetUpdated === '2026.12.01. 14:20 CET', real.data.doc.sheetUpdated);
+check('216 entries placed', real.data.stats.placed === 216, real.data.stats.placed);
+check('the banner date is read', real.data.doc.sheetUpdated === '2026.12.22. 10:28 CET', real.data.doc.sheetUpdated);
 check(
   '...and made machine-readable, keeping the sheet\'s offset',
-  real.data.doc.sheetUpdatedAt === '2026-12-01T14:20:00+01:00',
+  real.data.doc.sheetUpdatedAt === '2026-12-22T10:28:00+01:00',
   real.data.doc.sheetUpdatedAt,
 );
 check('the ladder keeps an open top rung (null, not Infinity)', real.data.bands[real.data.bands.length - 1].maxPercent === null);
@@ -131,7 +131,7 @@ check('quoted fields with commas and quotes', JSON.stringify(sheet.parseCsv('a,"
 check('lap time text → ms', sheet.timeToMs('1:58.5') === 118500 && sheet.timeToMs(' 0:53.05 ') === 53050);
 check('a non-time is 0', sheet.timeToMs('#DIV/0!') === 0 && sheet.timeToMs('') === 0);
 check('CEST is +02:00', sheet.parseSheetDate('2026.07.01. 09:05 CEST') === '2026-07-01T09:05:00+02:00');
-check('no zone = the sheet\'s own CET', sheet.parseSheetDate('2026.12.05.') === '2026-12-05T00:00:00+01:00');
+check('no zone = the sheet\'s own CET', sheet.parseSheetDate('2026.12.26.') === '2026-12-26T00:00:00+01:00');
 check('an unreadable date is empty, never guessed', sheet.parseSheetDate('last Tuesday') === '' &&
   sheet.parseSheetDate('2026.13.40.') === '');
 
@@ -153,7 +153,7 @@ console.log('\nParser — what must fail loudly');
   const r = sheet.buildReferenceTable(csv, TRACK_TABLES);
   check('a new circuit on the sheet is an unplaced row', kinds(r) === 'unplaced', kinds(r));
   check('...naming the label', r.problems[0].labels.includes('Brand New Raceway'));
-  check('...while everything else still parses (for the CLI to print)', r.data.stats.placed === 198);
+  check('...while everything else still parses (for the CLI to print)', r.data.stats.placed === 216);
 }
 {
   const csv = editCsv((rows, cols) => {
@@ -174,7 +174,7 @@ const ok = (built, ctx) => sheet.validateReferenceTable(built, ctx || { baked: B
   check('accepts the real sheet', v.ok, kinds(v));
 }
 {
-  const csv = withDate(bahrainGt3Race(msText(BAKED.times.bahrain_gp.LMGT3.raceMs - 400)), '2026.12.05. 10:00 CET');
+  const csv = withDate(bahrainGt3Race(msText(BAKED.times.bahrain_gp.LMGT3.raceMs - 400)), '2026.12.26. 10:00 CET');
   const v = ok(sheet.buildReferenceTable(csv, BAKED_TABLES));
   check('accepts a newer sheet with a re-timed row', v.ok, kinds(v));
 }
@@ -216,7 +216,7 @@ const ok = (built, ctx) => sheet.validateReferenceTable(built, ctx || { baked: B
   const v = ok(sheet.buildReferenceTable(withDate(CSV, '2026.11.20. 09:00 CET'), BAKED_TABLES));
   check('rejects a sheet older than the shipped one', !v.ok && kinds(v) === 'older', kinds(v));
   const newer = clone(BAKED);
-  newer.doc.sheetUpdatedAt = '2026-12-03T09:00:00+01:00';
+  newer.doc.sheetUpdatedAt = '2026-12-24T09:00:00+01:00';
   const v2 = ok(sheet.buildReferenceTable(CSV, BAKED_TABLES), { baked: BAKED, current: newer });
   check('rejects a sheet older than the FETCHED one in use (no rollback)', !v2.ok && kinds(v2) === 'older', kinds(v2));
 }
@@ -251,17 +251,17 @@ function writeCache(mutate) {
   const credit = refPace.referenceCredit();
   const { updated, ...rest } = credit;
   check('credit is the shipped credit, field for field', JSON.stringify(rest) === JSON.stringify(BAKED.doc.credit));
-  check('...plus the sheet date a driver reads', updated === '1 Dec 2026', updated);
+  check('...plus the sheet date a driver reads', updated === '22 Dec 2026', updated);
 }
 {
   writeCache((t) => {
-    t.doc.sheetUpdated = '2026.12.05. 10:00 CET';
-    t.doc.sheetUpdatedAt = '2026-12-05T10:00:00+01:00';
+    t.doc.sheetUpdated = '2026.12.26. 10:00 CET';
+    t.doc.sheetUpdatedAt = '2026-12-26T10:00:00+01:00';
     t.times.bahrain_gp.LMGT3.raceMs = 117000;
   });
   check('a newer fetched sheet wins', refPace.referenceTableInfo().source === 'cache');
   check('...and scores use its times', refMs() === 117000, refMs());
-  check('...with the credit unchanged and the new date', refPace.referenceCredit().updated === '5 Dec 2026' &&
+  check('...with the credit unchanged and the new date', refPace.referenceCredit().updated === '26 Dec 2026' &&
     refPace.referenceCredit().author === 'Ohne Speed');
 }
 {
@@ -286,12 +286,12 @@ function writeCache(mutate) {
 }
 {
   writeCache((t) => {
-    t.doc.sheetUpdatedAt = '2026-12-05T10:00:00+01:00';
+    t.doc.sheetUpdatedAt = '2026-12-26T10:00:00+01:00';
     delete t.times.bahrain_gp.LMGT3;
   });
   check('a newer cache missing a shipped combo is not used', refPace.referenceTableInfo().source === 'baked');
   writeCache((t) => {
-    t.doc.sheetUpdatedAt = '2026-12-05T10:00:00+01:00';
+    t.doc.sheetUpdatedAt = '2026-12-26T10:00:00+01:00';
     t.circuits = t.circuits.filter((c) => c.id !== 'bahrain');
   });
   check('...nor one missing a layout the install now maps', refPace.referenceTableInfo().source === 'baked');
@@ -344,7 +344,7 @@ async function updaterTests() {
   await step('the same sheet as shipped: nothing written', (r) => r.ok && !r.changed && !fs.existsSync(cacheFile));
 
   const tweaked = BAKED.times.bahrain_gp.LMGT3.raceMs - 300;
-  body = withDate(bahrainGt3Race(msText(tweaked)), '2026.12.05. 10:00 CET');
+  body = withDate(bahrainGt3Race(msText(tweaked)), '2026.12.26. 10:00 CET');
   await step('a newer sheet: written and used at once', (r) => r.ok && r.changed &&
     refPace.referenceTableInfo().source === 'cache' && refMs() === tweaked);
   check('the cache is whole JSON with the credit', JSON.parse(fs.readFileSync(cacheFile, 'utf8')).doc.credit.author === 'Ohne Speed');
@@ -359,12 +359,12 @@ async function updaterTests() {
   body = '<html>We are sorry, but you do not have access</html>';
   await step('a non-sheet body is refused; the table stays', (r) => !r.ok && r.reason === 'header' && refMs() === tweaked);
 
-  body = withDate(bahrainGt3Race('9:59.00'), '2026.12.06. 10:00 CET');
+  body = withDate(bahrainGt3Race('9:59.00'), '2026.12.27. 10:00 CET');
   await step('wild times are refused; the table stays', (r) => !r.ok && r.reason === 'wild-time' && refMs() === tweaked);
 
   body = withDate(editCsv((rows, cols) => {
     for (const r of rows) if (r[cols.track] === 'Bahrain (wec)') r[cols.track] = 'Bahrain GP';
-  }), '2026.12.06. 10:00 CET');
+  }), '2026.12.27. 10:00 CET');
   await step('a renamed track is refused; the table stays', (r) => !r.ok && r.reason === 'unplaced' && refMs() === tweaked);
 
   {

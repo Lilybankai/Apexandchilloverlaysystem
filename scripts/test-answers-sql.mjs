@@ -240,7 +240,7 @@ for (let i = 1; i <= 4; i++) await q(`insert into planner.stints (id, event_id, 
 const notice = (user, kind, key) => q(`insert into planner.notifications (user_id, event_id, kind, title, body, url, dedupe_key) values ($1,$2,$3,'t','Marsh is in the car.','/',$4)`, [user, EV, kind, key]);
 await notice(U.sam, 'next_up', `next_up:${S[1]}`); // names the stint before
 d = await due();
-check('the planner alert finds its stint', d.length === 1 && d[0].data.act === 'next' && d[0].data.id === S[2] && d[0].data.to === U.sam && d[0].data.url === '/team/stints', d);
+check('the planner alert finds its stint', d.length === 1 && d[0].data.act === 'next' && d[0].data.id === S[2] && d[0].data.to === U.sam && d[0].data.url.split('?')[0] === '/team/stints', d);
 check('it can be answered for the length of the stint before', Date.parse(d[0].data.until) - Date.now() > 58 * 60e3);
 await sent(d);
 await notice(U.sam, 'get_ready', `get_ready:${S[2]}`);

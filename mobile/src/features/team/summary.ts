@@ -19,7 +19,7 @@ export type Summary = {
   position: number | null;
   /** Small line: Your team is racing, P4 */
   line: string;
-  /** Big line: You're in next / Carl is driving */
+  /** Big line: You're in next / Reed is driving */
   headline: string;
   /** Clock time of my next stint, or time left; null when unknown. */
   clock: string | null;
@@ -51,7 +51,7 @@ export function useTeamSummary(): Summary | null {
   const relay = useQuery({
     queryKey: ['team', 'lite', userId, team?.id ?? 'me'], enabled: ready && !!userId, refetchInterval: mine ? 60_000 : 15_000, staleTime: 10_000, retry: false,
     queryFn: () => source<Lite | null>({
-      demo: () => { const p = demoPayload(Date.now()); return { user_id: 'demo-carl', published_at: new Date().toISOString(), driver: 'Carl', cls: p.car!.classPosition!, pos: p.car!.position!, wear: 1, type: 'race' }; },
+      demo: () => { const p = demoPayload(Date.now()); return { user_id: 'demo-carl', published_at: new Date().toISOString(), driver: 'Reed', cls: p.car!.classPosition!, pos: p.car!.position!, wear: 1, type: 'race' }; },
       live: async () => {
         if (mine) return ownLite(userId!);
         const q = supabase.from('team_relay')

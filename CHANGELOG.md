@@ -47,6 +47,35 @@
   **Schedule** has fewer badges, and its reminder options sit behind one
   **Reminders** button. On **Team**, an old relay now says how old in minutes,
   hours or days instead of a long count of seconds.
+## 1.3.37-beta.1 — 2026-12-29
+
+A stint planner for endurance races, and a security fix.
+
+### Added
+
+- **Stint plan in the Team tab.** Set up an endurance race, see when everybody
+  can drive, and let Apex share the stints out fairly. During the race it shows
+  who is in, who is next and how late you are running, and any stop can be
+  undone. In Le Mans Ultimate, Apex can record the stops for you. The same plan
+  is on its way to the phone app, with alerts.
+
+### Fixed
+
+- **Websites can no longer reach Apex on your PC.** A web page open in your
+  browser could send commands to the overlay server, such as a change to your
+  pit menu, or read your live telemetry. Only Apex and programs on your own PC
+  can now. Your overlays and OBS sources work as before.
+
+## 1.3.36 — 2026-12-29
+
+A security fix for everyone.
+
+### Fixed
+
+- **Websites can no longer reach Apex on your PC.** A web page open in your
+  browser could send commands to the overlay server, such as a change to your
+  pit menu, or read your live telemetry. Only Apex and programs on your own PC
+  can now. Your overlays and OBS sources work as before.
 
 ## 1.3.36-beta.2 — 2026-12-29
 

@@ -14,7 +14,7 @@ const make = (f: (p: any) => void = () => {}): Card => { const p = base(); f(p);
 test('the demo reads as the pit wall does', () => {
   const c = make();
   assert.equal(c.pos, 'P4');
-  assert.equal(c.who, 'Carl in #46');
+  assert.equal(c.who, 'Reed in #46');
   assert.match(c.call, /^(Box (this lap|in \d+ laps?)|No stop needed)$/);
   assert.match(c.last, /^\d:\d\d\.\d{3}$/);
   assert.match(c.ahead, /^\d+\.\dL?$/);

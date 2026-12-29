@@ -13,3 +13,10 @@ export function normalise(raw: unknown): Prefs | null {
     alerts: Object.fromEntries(KEYS.map((k) => [k, a[k] === true])) as Record<AlertKey, boolean>,
   };
 }
+/** Keys added after the first release, newest first. */
+export const LATER = ['plan', 'calls'] as const satisfies AlertKey[];
+/** Settings saved before a key existed mean on, except that quiet stays quiet about the plan. */
+export function withLater(raw: unknown, p: Prefs | null): Prefs | null {
+  const a = (raw as { alerts?: Record<string, unknown> } | null)?.alerts;
+  return p && { ...p, alerts: { ...p.alerts, calls: a?.calls !== false, plan: typeof a?.plan === 'boolean' ? a.plan : p.role !== 'quiet' } };
+}

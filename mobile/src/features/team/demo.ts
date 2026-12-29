@@ -1,4 +1,4 @@
-/** The demo race: Spa 6 Hours, Carl in #46, P4, energy running out. Ticks on its own clock. Pure. */
+/** The demo race: Spa 6 Hours, Reed in #46, P4, energy running out. Ticks on its own clock. Pure. */
 import type { History, Payload, RelayRow, Row, Tyre } from './model';
 import type { Bundle, Stint } from './planner-calc';
 import { SPA } from './demo-track.ts';
@@ -7,7 +7,7 @@ export type Team = { id: string; name: string; invite_code: string; role: string
 export const DEMO_ME = 'demo-user';
 export const DEMO_TEAMS: Team[] = [{
   id: 'demo-team', name: 'Apex Endurance', invite_code: 'APX-7KQ4MD', role: 'owner',
-  members: [{ user_id: DEMO_ME, name: 'You', role: 'owner' }, { user_id: 'demo-carl', name: 'Carl', role: 'member' }, { user_id: 'demo-dev', name: 'Dev', role: 'member' }, { user_id: 'demo-ollie', name: 'Ollie', role: 'member' }],
+  members: [{ user_id: DEMO_ME, name: 'You', role: 'owner' }, { user_id: 'demo-carl', name: 'Reed', role: 'member' }, { user_id: 'demo-dev', name: 'Dev', role: 'member' }, { user_id: 'demo-ollie', name: 'Ollie', role: 'member' }],
 }];
 
 const LENGTH = 6 * 3600, LEFT = 2 * 3600 + 45 * 60 + 52, LAP = 139.4;
@@ -20,7 +20,7 @@ const FIELD: [string, string, string, number, number][] = [
   // number, driver, class, seconds ahead of us now (+ = ahead), seconds a lap they lose to us
   ['7', 'Moreau', 'Hypercar', 912, -9], ['12', 'Tanaka', 'Hypercar', 871, -9], ['8', 'Hartley', 'Hypercar', 804, -8.6],
   ['33', 'Keller', 'LMGT3', 41.2, -0.1], ['77', 'Voss', 'LMGT3', 18.4, 0.1], ['92', 'Lindqvist', 'LMGT3', 3.8, 0.55],
-  ['46', 'Carl', 'LMGT3', 0, 0], ['31', 'Okafor', 'LMGT3', -11.2, 0.05], ['59', 'Brandt', 'LMGT3', -14.9, 0.2],
+  ['46', 'Reed', 'LMGT3', 0, 0], ['31', 'Okafor', 'LMGT3', -11.2, 0.05], ['59', 'Brandt', 'LMGT3', -14.9, 0.2],
   ['21', 'Rossi', 'LMGT3', -38.6, 0.3], ['95', 'Mercer', 'LMGT3', -61.3, 0.4], ['54', 'Castel', 'LMGT3', -84, 0.5],
 ];
 const tyre = (wear: number, temp: number, brake: number, kpa: number): Tyre => ({
@@ -49,13 +49,13 @@ export function demoPayload(now: number): Payload {
       ...(num === '59' ? { penalties: 1, penaltyKind: 'drive-through' } : {}),
     };
   });
-  // Carl's last lap in the design.
+  // Reed's last lap in the design.
   rows[6]!.lastLapSec = 139.4;
   return {
     source: 'lmu',
     session: { type: 'race', phase: 'green', track: 'Spa-Francorchamps', trackConfig: 'Endurance', timeRemainingSec: Math.max(0, LEFT - t), numCars: 12, currentLap: Math.floor(progress) + 1, onTrack: true },
     car: {
-      driverName: 'Carl', carNumber: '46', carClass: 'LMGT3', position: 7, classPosition: 4, lapsCompleted: Math.floor(progress), inPit: false, pitStops: 2 + stopped,
+      driverName: 'Reed', carNumber: '46', carClass: 'LMGT3', position: 7, classPosition: 4, lapsCompleted: Math.floor(progress), inPit: false, pitStops: 2 + stopped,
       lap: { current: (progress % 1) * LAP, last: 139.4, best: 138.6 }, pit: { phase: 'none', working: false, elapsedSec: -1 },
       damage: stopped ? { aero: 0, suspension: [0, 0, 0, 0], worst: 0, hasDamage: false, repairSeconds: -1 } : { aero: 0.13, suspension: [0, 0.02, 0, 0], worst: 0.13, hasDamage: true, repairSeconds: 14 },
       tyres: { frontLeft: tyre(wear(0.61, 0.014), 94, 412, 178), frontRight: tyre(wear(0.48, 0.019), 101, 436, 181), rearLeft: tyre(wear(0.66, 0.012), 90, 318, 174), rearRight: tyre(wear(0.57, 0.015), 93, 325, 175) },
@@ -95,7 +95,7 @@ function demoHistory(): History {
 }
 export function demoRows(now: number, historyRev: number | null): RelayRow[] {
   return [{
-    user_id: 'demo-carl', name: 'Carl', age_sec: 1, payload: demoPayload(now - 1000),
+    user_id: 'demo-carl', name: 'Reed', age_sec: 1, payload: demoPayload(now - 1000),
     map_shape: { key: 'demo-spa', revision: 1, lengthM: 6980, points: SPA }, history: historyRev === 83 ? null : demoHistory(),
   }];
 }
@@ -109,7 +109,7 @@ export function demoBundle(): Bundle {
   const avail = (driver_id: string, v: string) => [...v].map((value, hour_index) => ({ event_id: 'demo-event', driver_id, hour_index, value: value as 'Y' | 'M' | 'N' }));
   return {
     event: { id: 'demo-event', team_id: 'demo-planner', name: 'Spa 6 Hours', car_number: '46', start_at_utc: iso(0), actual_start_at_utc: iso(0), length_min: 360, planned_stint_min: 67, min_drivers_per_hour: 2, max_continuous_min: 180, strategy: 'singles', status: 'live' },
-    drivers: [['d-you', DEMO_ME, 'You'], ['d-carl', 'demo-carl', 'Carl'], ['d-dev', 'demo-dev', 'Dev'], ['d-ollie', 'demo-ollie', 'Ollie']].map(([id, user_id, display_name], sort) => ({ id: id!, user_id: user_id!, display_name: display_name!, sort })),
+    drivers: [['d-you', DEMO_ME, 'You'], ['d-carl', 'demo-carl', 'Reed'], ['d-dev', 'demo-dev', 'Dev'], ['d-ollie', 'demo-ollie', 'Ollie']].map(([id, user_id, display_name], sort) => ({ id: id!, user_id: user_id!, display_name: display_name!, sort })),
     availability: [...avail('d-you', 'YYYYYY'), ...avail('d-carl', 'YYYYYY'), ...avail('d-dev', 'YYYYYM'), ...avail('d-ollie', 'YYYYNN')],
     stints: [
       st(1, 'd-dev', 1, { status: 'done', actual_start_at: iso(0), actual_end_at: iso(66), laps: 28, tyre_change: 'new4' }),

@@ -12,6 +12,7 @@ const ROLES = [{ key: 'driver', label: 'Driver' }, { key: 'engineer', label: 'En
 const ALERTS: { key: AlertKey; title: string; sub: string }[] = [
   { key: 'calls', title: 'Pit calls and messages', sub: 'From your team, with buttons to answer' },
   { key: 'next_up', title: "I'm in next", sub: 'From the stint plan, before the swap' },
+  { key: 'plan', title: 'Stint plan', sub: 'When it is sent or your start moves, and when your hours are wanted' },
   { key: 'pit_window', title: 'Pit window opens', sub: 'Under 4 laps of fuel or energy left' },
   { key: 'fuel_off', title: 'Fuel is off target', sub: 'Half a lap or more short of the flag' },
   { key: 'damage_rain', title: 'Damage or rain', sub: 'With the repair time or the minutes' },

@@ -5,37 +5,35 @@ import { useAuth } from '@/lib/auth';
 import { PRESETS, unwrap, type AlertKey, type Prefs, type Role } from '@/lib/companion';
 import { ApiError, rpc, source } from '@/lib/data';
 import { readPref, writePref } from '@/lib/store';
-import { normalise } from './prefs-core';
+import { LATER, normalise, withLater } from './prefs-core';
 
 type Reply<T> = { ok: true } & T | { ok: false; reason: string };
 type Data = { prefs: Prefs; deployed: boolean };
 let demoPrefs: Prefs = { role: 'driver', alerts: { ...PRESETS.driver } };
 
-/** `calls` came later than the rest, so settings saved without it mean on. */
-const read = (raw: unknown): Prefs | null => {
-  const p = normalise(raw);
-  const calls = { calls: (raw as { alerts?: { calls?: unknown } } | null)?.alerts?.calls !== false };
-  return p && { ...p, alerts: { ...p.alerts, ...calls } };
-};
+const read = (raw: unknown): Prefs | null => withLater(raw, normalise(raw));
 const put = async (p: Prefs) => {
   const save = (alerts: object) => rpc<Reply<object>>('companion_prefs_set', { p_role: p.role, p_alerts: alerts });
-  let r = await save(p.alerts);
-  if (!r.ok && r.reason === 'bad_alerts') {
-    // A server from before `calls` refuses the lot over it.
-    const { calls: _calls, ...rest } = p.alerts as Record<string, boolean>;
-    r = await save(rest);
+  const alerts: Record<string, boolean> = { ...p.alerts };
+  let r = await save(alerts);
+  // A server from before one of these keys refuses the lot over it.
+  for (const k of LATER) {
+    if (r.ok || r.reason !== 'bad_alerts') break;
+    delete alerts[k];
+    r = await save(alerts);
   }
   unwrap(r);
 };
 const missing = (e: unknown) => e instanceof ApiError && e.kind === 'not_deployed';
 
-export function useAlertPrefs() {
+const prefsKey = (userId: string | null | undefined) => ['alert-prefs', userId];
+
+/** The one copy of the switches on this phone. Any screen that needs one reads it here, so a change shows everywhere at once. */
+export function useAlertPrefsQuery() {
   const { userId } = useAuth();
-  const qc = useQueryClient();
-  const key = ['alert-prefs', userId];
   const localKey = `alertPrefs.${userId}`;
-  const query = useQuery({
-    queryKey: key, enabled: !!userId,
+  return useQuery({
+    queryKey: prefsKey(userId), enabled: !!userId,
     queryFn: () => source<Data>({
       demo: () => ({ prefs: demoPrefs, deployed: true }),
       live: async () => {
@@ -53,6 +51,14 @@ export function useAlertPrefs() {
       },
     }),
   });
+}
+
+export function useAlertPrefs() {
+  const { userId } = useAuth();
+  const qc = useQueryClient();
+  const key = prefsKey(userId);
+  const localKey = `alertPrefs.${userId}`;
+  const query = useAlertPrefsQuery();
 
   const latest = useRef(0);
   const confirmed = useRef<Data | null>(null);
