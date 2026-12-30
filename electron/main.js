@@ -1124,6 +1124,9 @@ function defaultSettings() {
     companion: true,
     // This install's id for the above, made on first use.
     companionPcId: '',
+    // The phone's button board (electron/board-link.js). Off until the driver
+    // turns it on: it is the one thing on a phone that can change the pit menu.
+    buttonBoard: false,
     // The overlay skin: 'apex', or a partner code whose skin this account may
     // use (electron/partner-skins.js). A code that is no longer allowed is
     // simply not applied — the overlays fall back to Apex — so the choice can
@@ -1365,6 +1368,7 @@ function loadSettings() {
     relaySource: normalizeRelaySource(stored.relaySource),
     companion: typeof stored.companion === 'boolean' ? stored.companion : defaults.companion,
     companionPcId: isUuid(stored.companionPcId) ? stored.companionPcId : defaults.companionPcId,
+    buttonBoard: stored.buttonBoard === true,
     overlaySkin: normalizeOverlaySkin(stored.overlaySkin),
     offlineMode: typeof stored.offlineMode === 'boolean' ? stored.offlineMode : defaults.offlineMode,
     lastAuthEmail:
@@ -1663,6 +1667,8 @@ function saveSettings(settings) {
   activeSimCache = simOf(settings);
   betaCache = betaOnThisChannel(settings);
   if (companion) companion.setEnabled(settings.companion);
+  boardView = boardViewOf(settings);
+  if (boardLink) boardLink.setEnabled(boardOn(settings));
   publishLmuRoot(settings);
   // Every path that changes an overlay's on/off state ends here, so this is
   // the one place the day's enabled set has to be restated.
@@ -1747,6 +1753,10 @@ let shutdownFn = null; // resolves the running server's shutdown
 let setupHistory = null;
 /** The phone companion's PC half (companion-cloud.js), once signed-in services start. */
 let companion = null;
+/** The phone's button board (board-link.js), started with it. */
+let boardLink = null;
+/** The settings its buttons read, kept by saveSettings: it asks once a second. */
+let boardView = {};
 /** The Setups tab's community download-and-install, once registerIpc has built it. */
 let downloadCommunitySetup = null;
 /** Following beta or not, kept by saveSettings so the companion need not read the disk. */
@@ -2078,6 +2088,8 @@ const discordCloud = require('./discord-cloud');
 const resultsHarvest = require('./results-harvest');
 const irResultsUpload = require('./ir-results-upload');
 const { createCompanion, fileStore: companionStore, isUuid } = require('./companion-cloud');
+const { createBoardLink, phoneStore } = require('./board-link');
+const boardState = require('./board-state');
 
 /**
  * The race memory behind the Positions/lap-time charts and the tyre
@@ -2284,6 +2296,82 @@ function startCompanion() {
     },
   });
   companion.start();
+}
+
+/** Beta only for now, and the driver's own switch. */
+const boardOn = (settings) => settings.buttonBoard === true && betaOnThisChannel(settings);
+
+function boardViewOf(settings) {
+  const modes = settings.widgetModes || {};
+  return {
+    enabled: settings.ingameEnabled === true,
+    tyres: modes.tyres,
+    irpit: modes.irpit,
+    r3epit: modes.r3epit,
+    dashPct: !!settings.speedoClassic && settings.speedoClassic.info === 'pct',
+    background: settings.panelOpacity,
+  };
+}
+
+/** What the buttons on a phone read. Once a second while one is open, from memory only. */
+function boardStateNow() {
+  const sim = simChosenThisRun ? getActiveSim() : null;
+  const frame = status.running && status.feed === 'live' ? lastFeedFrame : null;
+  let cursor = null;
+  let irRow = '';
+  try {
+    if (sim === 'lmu') cursor = require('../dist/server/pitCursor.js').getCursor();
+    if (sim === 'iracing' && frame && frame.player && frame.player.pitService) {
+      const ir = require('../dist/server/irPitCursor.js');
+      const at = ir.irPitCursorRow(frame.player.pitService);
+      const row = ir.irPitCursorRows(frame.player.pitService).find((x) => x.id === at);
+      irRow = row ? boardState.rowName(row.label) : '';
+    }
+  } catch {
+    /* dist not built: those buttons just read nothing */
+  }
+  return {
+    sim,
+    onTrack: feedOnTrack,
+    r: boardState.readings({
+      frame, onTrack: feedOnTrack, sim, cursor, irRow, view: boardView,
+      layer: { running: status.running, enabled: boardView.enabled, editing: ingameEditing, interacting: ingameInteractive },
+    }),
+    race: boardState.strip(frame, feedOnTrack),
+  };
+}
+
+/** Start the phone's button board. Nothing connects until it is on and a phone is allowed. */
+function startBoard() {
+  const settings = loadSettings();
+  boardView = boardViewOf(settings);
+  boardLink = createBoardLink({
+    auth: authService,
+    pcId: settings.companionPcId,
+    url: authService.SUPABASE_URL,
+    apiKey: authService.SUPABASE_KEY,
+    WebSocket: require('ws'),
+    store: phoneStore(path.join(app.getPath('userData'), 'board-phones.json')),
+    enabled: boardOn(settings),
+    state: boardStateNow,
+    refuse: (id) => {
+      const action = boardState.BOARD_ACTIONS.has(id) ? getActions().get(id) : null;
+      if (!action) return 'This PC does not have that button';
+      if (!billingService.entitledNow()) return 'Open Apex on the PC and sign in first';
+      if (!simChosenThisRun) return 'Pick a sim in Apex on the PC first';
+      return actionOnThisSim(action) ? '' : 'Not for the game that is open';
+    },
+    run: runAction,
+    say: boardState.sayWhy,
+    onChange: (state) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('board:state', boardForUi(state));
+    },
+  });
+  void boardLink.start();
+}
+function boardForUi(state) {
+  const s = state || (boardLink ? boardLink.stateForUi() : { enabled: false, connected: false, code: null, phones: [], full: false });
+  return { ...s, offered: !!boardLink && !!betaCache };
 }
 
 /** The driver confirms or declines a pit call: the panel's buttons and the bound one. */
@@ -2797,6 +2885,14 @@ function cycleIngame() {
   if (overlayWin && !overlayWin.isDestroyed()) setIngameEdit(true);
 }
 
+/** On or off, whatever it is now. Leaves edit mode either way. */
+function setOverlaysShown(on) {
+  if (on && !status.running) return { ok: false, error: 'The overlays are stopped on your PC' };
+  if (ingameEditing) setIngameEdit(false);
+  if (loadSettings().ingameEnabled !== on) setIngameEnabled(on);
+  return { ok: true };
+}
+
 /**
  * The Look picker's state: whether to show it at all, the options and the one
  * in force — plus where the admin editor's live preview can load a widget from
@@ -2961,6 +3057,8 @@ function getActions() {
       },
       engineerSpeak: (intent) => getEngineer().speakIntent(intent),
       cycleIngame,
+      showOverlays: () => setOverlaysShown(true),
+      hideOverlays: () => setOverlaysShown(false),
       toggleIngameInteract,
       refreshOverlays: () => refreshOverlays('a binding'),
       confirmPitCall: () => answerPitCall(null, 'confirmed'),
@@ -5520,6 +5618,9 @@ function registerIpc() {
       if (typeof partial.companion === 'boolean') {
         next.companion = partial.companion;
       }
+      if (typeof partial.buttonBoard === 'boolean') {
+        next.buttonBoard = partial.buttonBoard;
+      }
       if (partial.relaySource !== undefined) {
         next.relaySource = normalizeRelaySource(partial.relaySource);
       }
@@ -7998,6 +8099,12 @@ function registerIpc() {
     companion ? companion.dismiss(String(id)) : { ok: false },
   );
 
+  /* ---- The phone's button board (electron/board-link.js) ---- */
+  ipcMain.handle('board:state', () => boardForUi());
+  ipcMain.handle('board:allow', () => (boardLink ? boardLink.allow() : { ok: false, error: 'Not ready yet. Try again.' }));
+  ipcMain.handle('board:cancel', () => (boardLink ? boardLink.cancelCode() : { ok: false }));
+  ipcMain.handle('board:forget', (_evt, id) => (boardLink ? boardLink.forget(String(id)) : { ok: false }));
+
   /** Fire an action from the UI — used by the "test" button beside each row. */
   ipcMain.handle('actions:run', async (_evt, actionId, dir) => {
     if (typeof actionId !== 'string') return { ok: false, error: 'bad action id' };
@@ -9737,6 +9844,7 @@ app.whenReady().then(async () => {
       });
       // The phone companion: the same chain, the same reason.
       startCompanion();
+      startBoard();
       // Communities + Discord channels. Same chain and the same reason: its
       // first read wants a live token. It costs two RPCs at sign-in and
       // nothing at all after that — there is no polling here, only the reads
@@ -9924,6 +10032,7 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', async () => {
   // First, so the phone's "PC off" has the length of stopServer to get out.
   if (companion) companion.shutdown();
+  if (boardLink) boardLink.shutdown();
   await stopServer();
   if (process.platform !== 'darwin') app.quit();
 });
@@ -9949,6 +10058,7 @@ app.on('will-quit', () => {
 
 app.on('before-quit', () => {
   if (companion) companion.shutdown(); // once only; never waited for
+  if (boardLink) boardLink.shutdown();
   // Best-effort synchronous-ish cleanup; the loop is unref'd so this is quick.
   void stopServer();
 });

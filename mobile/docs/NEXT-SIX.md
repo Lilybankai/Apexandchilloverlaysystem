@@ -22,4 +22,4 @@ Rules for all of them
 - Migrations: idempotent, RLS on, no direct client access, `security definer` with a pinned `search_path`,
   `auth.uid()` checked, execute revoked from public/anon and granted by name, `on delete cascade` from auth.users,
   old rows pruned, rate limits on writes. Nobody applies one to the live project; tests run on the throwaway local database.
-- The phone never changes the car or its pit menu.
+- The phone never changes the car or its pit menu (since then the button board can, on phones the driver allowed: BOARD-LINK.md).

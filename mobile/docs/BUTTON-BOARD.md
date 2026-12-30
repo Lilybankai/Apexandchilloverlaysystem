@@ -1,5 +1,7 @@
 # Button board: is it worth it?
 
+> Built since this was written. How it works now: BOARD-LINK.md. This note is why.
+
 **Yes, as a beta, starting with Le Mans Ultimate (LMU).** The PC already has one list of named actions, shared by keyboard, wheel and Stream Deck keys. Missing: a fast, private way for a press to reach it, and a few one-touch pit actions. Prototype: `/board`, demo mode only (`apexaio://board`, or `/board?demo=1` on the web). It sends nothing.
 
 ## What the PC can do today

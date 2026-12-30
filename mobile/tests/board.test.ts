@@ -19,7 +19,7 @@ test('every button is a real desktop action, of the same kind, in the same sims'
   const { createActions } = createRequire(import.meta.url)(path.join(root, 'electron', 'actions.js'));
   const list: { id: string; kind: string; sims?: string[] }[] = createActions({
     loadSettings: f, applySettings: f, cycleIngame: f, toggleIngameInteract: f, refreshOverlays: f, resetLayout: f, cycleWidgetMode: f,
-    toggleVrMfd: f, confirmPitCall: f, rescanWheels: f, engineerAsk: f, engineerSpeak: f,
+    toggleVrMfd: f, confirmPitCall: f, rescanWheels: f, engineerAsk: f, engineerSpeak: f, showOverlays: f, hideOverlays: f,
   }).list();
   for (const a of ACTIONS) {
     const real = list.find((r) => r.id === a.id);

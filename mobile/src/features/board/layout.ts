@@ -12,13 +12,13 @@ export const makeKey = (id: number, action: string, colour: Colour = 'white', wi
   ({ id, action, colour, span: wide || actionFor(action)?.step ? 2 : 1, hold: !!actionFor(action)?.hold });
 
 type Ready = { name: string; keys: Record<Sim, [string, Colour, 'wide'?][]> };
-const overlays = (last: string): Ready['keys']['lmu'] => [['overlay.toggle', 'cyan', 'wide'], ['overlay.refresh', 'white'], ['widget.tyres.mode', 'cyan'], ['dash.infoToggle', 'cyan'], [last, 'violet'], ['overlay.background', 'white'], ['overlay.resetLayout', 'white']];
+const overlays = (last: string): Ready['keys']['lmu'] => [['overlay.show', 'cyan'], ['overlay.hide', 'white'], ['overlay.toggle', 'cyan'], ['overlay.refresh', 'white'], ['widget.tyres.mode', 'cyan'], ['dash.infoToggle', 'cyan'], [last, 'violet'], ['overlay.resetLayout', 'white'], ['overlay.background', 'white']];
 const radio: Ready['keys']['lmu'] = [['engineer.ask', 'violet', 'wide'], ['engineer.call.flags', 'amber'], ['engineer.call.gapAhead', 'cyan'], ['engineer.call.gapBehind', 'cyan'], ['engineer.call.position', 'cyan'],
   ['engineer.call.fuel', 'green'], ['engineer.call.lapsLeft', 'green'], ['engineer.call.tyres', 'white'], ['engineer.call.damage', 'white'], ['engineer.call.lastLap', 'white'], ['engineer.call.trackLimits', 'white']];
 const cursor: [string, Colour][] = [['pit.rowUp', 'cyan'], ['pit.valueInc', 'green'], ['pit.rowDown', 'cyan'], ['pit.valueDec', 'amber']];
 export const READY: Ready[] = [
   { name: 'Pit stop', keys: {
-    lmu: [['pit.request', 'cyan', 'wide'], ['pit.clearService', 'white'], ['pit.tyreCompound', 'white'], ['pit.serveStopGo', 'amber'], ['pit.virtualEnergy', 'green'], ['companion.confirmPit', 'violet']],
+    lmu: [['pit.request', 'cyan', 'wide'], ['pit.tyreCompound', 'white'], ['pit.virtualEnergy', 'green'], ['pit.fuelFull', 'green'], ['companion.confirmPit', 'violet'], ['pit.clearService', 'white'], ['pit.serveStopGo', 'amber']],
     iracing: [['irpit.tyresAll', 'cyan'], ['irpit.tyresNone', 'white'], ['irpit.fuelToFinish', 'green'], ['irpit.fuel', 'green'], ['irpit.fastRepair', 'amber'], ['irpit.compound', 'cyan'], ['irpit.tearoff', 'white'], ['irpit.pressure.all', 'white'], ['irpit.clear', 'white']],
     r3e: [],
   } },

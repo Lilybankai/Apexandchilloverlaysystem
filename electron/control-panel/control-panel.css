@@ -819,6 +819,14 @@ html, body {
 .phone-call__text { margin: 4px 0 10px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
 .phone-call__hint { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
 .phone-call__buttons { display: flex; gap: 8px; }
+.board-switch { display: flex; }
+.board-body { display: grid; gap: 10px; margin-top: 10px; justify-items: start; }
+.board-body[hidden] { display: none; }
+.board-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.board-phone { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.board-code { width: 100%; display: grid; gap: 8px; }
+.board-code__text { font-size: 26px; font-weight: 700; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; user-select: text; overflow-wrap: anywhere; }
+.board-problem { color: var(--text); }
 
 /* =========================================================================
  * SPONSOR LOGOS

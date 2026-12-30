@@ -4659,9 +4659,28 @@
                 <span class="field__hint">
                   Lets the Apex phone app see this PC and send it setups and pit
                   calls. Sends your app version, sim, track, car and whether you
-                  are on track.
+                  are on track. The button board is a separate switch, off until
+                  you turn it on.
                 </span>
               </label>
+
+              <!-- The phone as a button box (board-link.js, board-panel.js).
+                   Beta: shown once main says it is offered. -->
+              <div class="field" id="board-card" hidden>
+                <label class="field--toggle board-switch">
+                  <span class="field__label">Button board (beta)</span>
+                  <span class="switch">
+                    <input type="checkbox" id="board-toggle" />
+                    <span class="switch__track"><span class="switch__thumb"></span></span>
+                  </span>
+                </label>
+                <span class="field__hint">
+                  Use your phone as a button box: pit menu, overlays and radio.
+                  Only phones you allow here can press anything, and your
+                  teammates never can.
+                </span>
+                <div id="board-body" class="board-body" hidden></div>
+              </div>
 
             </div>
           </section>
@@ -5582,6 +5601,7 @@
 <script src="discord-panel.js"></script>
 <!-- Pit calls and messages from the phone app -->
 <script src="companion-panel.js"></script>
+<script src="board-panel.js"></script>
 <!-- Settings search and the side nav's Partner button. After control-panel.js,
      whose apexNav it uses to change pane. -->
 <script src="settings-panel.js"></script>

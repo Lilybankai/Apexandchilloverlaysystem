@@ -58,10 +58,11 @@ export function Opener({ label, hint, onPress, children }: { label: string; hint
   );
 }
 
-export function Sheet({ title, open, onClose, search, children }: { title: string; open: boolean; onClose: () => void; search?: { value: string; set: (s: string) => void; label: string }; children: ReactNode }) {
+/** `turns`: for a screen that may lie on its side. An iPhone holds a sheet upright unless told. */
+export function Sheet({ title, open, onClose, search, turns, children }: { title: string; open: boolean; onClose: () => void; turns?: boolean; search?: { value: string; set: (s: string) => void; label: string }; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent supportedOrientations={turns ? ['portrait', 'landscape'] : undefined}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,4,9,0.7)' }} />
         <View accessibilityViewIsModal style={[wide, { height: '82%', backgroundColor: colors.panel, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.line }]}>

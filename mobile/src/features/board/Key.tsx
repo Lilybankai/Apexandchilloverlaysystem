@@ -5,8 +5,8 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming
 import { Icon, Num, Strong } from '@/components/ui';
 import { colors, fonts, radius } from '@/theme';
 import { ICONS, type Action } from './actions';
-import type { Reading } from './demo-pc';
 import type { Colour, Key as BoardKey } from './layout';
+import type { Reading } from './link';
 import type { Mark } from './press';
 
 export const HUE: Record<Colour, string> = { white: colors.text2, cyan: colors.cyan, violet: colors.violetText, amber: colors.amber, green: colors.green };

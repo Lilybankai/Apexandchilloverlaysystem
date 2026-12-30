@@ -1,10 +1,12 @@
 /** The live strip: what matters most just now, and the made-up race behind the demo. Pure. */
+import type { LiveRace } from './link.ts';
+
 export type Flag = { kind: 'yellow' | 'blue'; words: string; detail: string };
 export type Race = {
-  lap: number; fuelLaps: number; gapAhead: number;
+  lap: number | null; fuelLaps: number | null; gapAhead: number | null;
   /** Seconds since each thing began: news is large, then settles. */
-  pit: { inLaps: number; since: number } | null;
-  damage: { repairSec: number; words: string; since: number } | null;
+  pit: { inLaps: number | null; since: number } | null;
+  damage: { repairSec: number | null; words: string; since: number } | null;
   flag: Flag | null;
 };
 export type Strip = { kind: 'calm' | 'pit' | 'damage' | 'flag'; grown: boolean };
@@ -17,7 +19,28 @@ export function strip(r: Race): Strip {
   if (r.pit) return { kind: 'pit', grown: r.pit.since < PIT_NEWS_SEC };
   return { kind: 'calm', grown: false };
 }
-export const pitWords = (inLaps: number) => (inLaps <= 0 ? 'Box this lap' : `Box in ${inLaps} ${inLaps === 1 ? 'lap' : 'laps'}`);
+export const pitWords = (inLaps: number | null) => (inLaps === null ? 'Box soon' : inLaps <= 0 ? 'Box this lap' : `Box in ${inLaps} ${inLaps === 1 ? 'lap' : 'laps'}`);
+export const damageWords = (repairSec: number | null) => (repairSec === null ? 'Damage' : `${Math.round(repairSec)} s to repair`);
+
+/** When each piece of news first arrived. The PC says what is true, not since when. */
+export type News = { pit: { from: number; now: boolean } | null; damage: { from: number; words: string; repairSec: number } | null };
+export const NO_NEWS: News = { pit: null, damage: null };
+export function hear(n: News, r: LiveRace | null, at: number): News {
+  const pit = r?.pit, damage = r?.damage;
+  // "This lap" is news of its own. A repair time that falls is the work being done, not new damage.
+  const boxNow = pit?.inLaps != null && pit.inLaps <= 0, sec = damage?.repairSec ?? 0;
+  const oldPit = n.pit && (n.pit.now || !boxNow) ? n.pit : null;
+  const oldDamage = n.damage && damage && n.damage.words === damage.words && sec <= n.damage.repairSec + 1 ? n.damage : null;
+  return {
+    pit: pit ? oldPit ?? { from: at, now: boxNow } : null,
+    damage: damage ? { from: oldDamage?.from ?? at, words: damage.words, repairSec: sec } : null,
+  };
+}
+export const withNews = (r: LiveRace, n: News, now: number): Race => ({
+  ...r,
+  pit: r.pit && { ...r.pit, since: (now - (n.pit?.from ?? now)) / 1000 },
+  damage: r.damage && { ...r.damage, since: (now - (n.damage?.from ?? now)) / 1000 },
+});
 
 export const SCENES = ['auto', 'calm', 'pit', 'yellow', 'blue', 'damage'] as const;
 export type Scene = (typeof SCENES)[number];

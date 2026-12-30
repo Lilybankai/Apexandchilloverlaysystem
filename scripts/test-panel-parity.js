@@ -508,6 +508,9 @@ const PANEL_CONTRACT = {
   'startup-toggle': 'input:checkbox',
   'webrelay-toggle': 'input:checkbox',
   'companion-toggle': 'input:checkbox',
+  'board-card': 'div',
+  'board-toggle': 'input:checkbox',
+  'board-body': 'div',
 
   // Settings — appearance (all three ride the live appearance channel)
   'bg-range': 'input:range',
@@ -1107,6 +1110,7 @@ verifyPage({
   jsFiles: [
     'control-panel.js',
     'companion-panel.js',
+    'board-panel.js',
     // The Overlays gallery: reaches only for the containers control-panel.js
     // hands it, but scanned so it never quietly starts to.
     'overlay-gallery.js',

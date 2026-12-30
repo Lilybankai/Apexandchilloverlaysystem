@@ -10,7 +10,8 @@
  *   pit_call       shown and spoken; the DRIVER confirms or declines it
  *   message        shown and spoken
  *
- * Nothing here can change the car: a pit call never touches the pit menu.
+ * Nothing here can change the car: a pit call never touches the pit menu. The
+ * phone's button board can, and is a separate thing (board-link.js).
  *
  * ## Rules this file keeps
  *   • Once per id. A command is remembered on disk before it is acted on, so an

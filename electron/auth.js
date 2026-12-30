@@ -604,4 +604,7 @@ module.exports = {
   publicUser,
   PRIMARY_SIMS,
   MIN_PASSWORD,
+  // For the one connection that is not a request: the button board's.
+  SUPABASE_URL,
+  SUPABASE_KEY,
 };

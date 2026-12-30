@@ -32,7 +32,7 @@ A new `pit_call` to the same driver supersedes that sender's earlier unanswered 
 status: pending → delivered → done | failed | confirmed | declined; or expired | superseded.
 The driver confirms a `pit_call` on the PC; the sender and the driver see `confirmed` on their phones (other teammates do not see the call).
 A phone user who IS the recipient may also answer with `pc_command_ack`.
-The PC never changes the pit menu from a phone: it shows and speaks the call. Phones cannot run anything outside this table.
+A pit call never changes the pit menu: the PC shows it and speaks it. Phones cannot run anything outside this table. The button board does press pit buttons. It is a separate link with its own switch and its own list: BOARD-LINK.md.
 
 ## Alerts
 `companion_prefs_get() -> {ok, prefs:{role, alerts}|null}` / `companion_prefs_set(p_role text, p_alerts jsonb) -> {ok}`

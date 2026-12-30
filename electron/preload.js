@@ -254,6 +254,23 @@ contextBridge.exposeInMainWorld('apex', {
     },
   },
 
+  /* ---- The phone's button board (electron/board-link.js) ----
+   *
+   * `{ offered, enabled, connected, code: { text, until } | null,
+   *    phones: [{ id, name, at, here }], full }`. */
+  board: {
+    state: () => ipcRenderer.invoke('board:state'),
+    allow: () => ipcRenderer.invoke('board:allow'),
+    cancel: () => ipcRenderer.invoke('board:cancel'),
+    forget: (id) => ipcRenderer.invoke('board:forget', id),
+    /** Returns an unsubscribe. */
+    onState: (fn) => {
+      const listener = (_evt, payload) => fn(payload);
+      ipcRenderer.on('board:state', listener);
+      return () => ipcRenderer.removeListener('board:state', listener);
+    },
+  },
+
   /* ---- Wheel / controller bindings ---- */
 
   /** Attached controllers + whether background reading works on this host. */

@@ -47,6 +47,7 @@ function tryRequire(rel) {
  * @param {() => object} deps.loadSettings
  * @param {(partial: object) => void} deps.applySettings  persist + push a change
  * @param {() => void} [deps.cycleIngame]
+ * @param {() => object} [deps.showOverlays]  and hideOverlays: { ok, error? }
  * @param {() => void} [deps.toggleIngameInteract]
  * @param {() => boolean} [deps.refreshOverlays]
  * @param {() => void} [deps.resetLayout]
@@ -188,6 +189,17 @@ function createActions(deps = {}) {
         return { ok: true };
       },
     });
+  }
+
+  // One way each, for a button that must do what it says whatever the layer is
+  // doing now: the phone's button board, or a Stream Deck with a key for each.
+  if (deps.showOverlays && deps.hideOverlays) {
+    for (const [id, label, run] of [
+      ['overlay.show', 'Show overlay', deps.showOverlays],
+      ['overlay.hide', 'Hide overlay', deps.hideOverlays],
+    ]) {
+      define({ id, label, group: 'Overlay', kind: 'pulse', run: async () => run() });
+    }
   }
 
   if (deps.toggleIngameInteract) {
@@ -416,6 +428,20 @@ function createActions(deps = {}) {
         const c = controller();
         if (!c) return { ok: false, error: 'pit control unavailable' };
         return c.setPitRow({ name: 'VIRTUAL ENERGY:' }, { delta: dir < 0 ? -1 : 1 });
+      },
+    });
+
+    // Both rows to full in one press: the answer that always gets the car to the
+    // end of the stint. See MfdController.restorePitFuel.
+    define({
+      id: 'pit.fuelFull',
+      label: 'Fill up (energy and fuel to full)',
+      group: 'Pit strategy',
+      kind: 'pulse',
+      run: async () => {
+        const c = controller();
+        if (!c) return { ok: false, error: 'pit control unavailable' };
+        return c.restorePitFuel();
       },
     });
 

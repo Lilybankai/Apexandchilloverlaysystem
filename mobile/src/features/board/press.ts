@@ -1,4 +1,4 @@
-/** The rules for one press, on both ends. Pure, and what the desktop would have to keep to as well. */
+/** The rules for one press, on both ends. Pure. The desktop keeps to the same ones. */
 export type Press = { id: string; action: string; dir: 1 | -1; at: number };
 /** A press older than this when it reaches the PC is thrown away, never done late. */
 export const PRESS_LIVES_MS = 1500;

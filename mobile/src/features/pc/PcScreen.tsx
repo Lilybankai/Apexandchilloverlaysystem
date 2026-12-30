@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useIsFocused } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { BackHeader, Body, Card, Empty, Loading, Medium, Muted, Num, Screen, Strong, SwitchRow } from '@/components/ui';
+import { BackHeader, Body, Card, Empty, Icon, icons, LinkRow, Loading, Medium, Muted, Num, Screen, Strong, SwitchRow } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useSendCommand, type Command, type Pc } from '@/lib/companion';
 import { ApiError, errorText, isDemo } from '@/lib/data';
@@ -84,6 +84,7 @@ export function PcScreen() {
             <>
               {pcs.isError ? <Muted size={14} color={colors.amber} style={{ marginBottom: 10 }}>{offline ? 'No connection.' : 'Could not refresh.'} Showing what was known at {hhmm(new Date(pcs.dataUpdatedAt))}.</Muted> : null}
               {pcs.data.map((p) => <PcCard key={p.pc_id} pc={p} now={now} seenAt={pcs.dataUpdatedAt - p.age_sec * 1000} commands={commands} only={online === 1} moving={focused} me={userId} />)}
+              <LinkRow title="Button board" sub="Pit, overlay and radio buttons for your PC" right={<Icon d={icons.chevron} size={20} color={colors.cyan} />} onPress={() => router.push('/board')} />
             </>
           )}
 
@@ -110,10 +111,10 @@ export function PcScreen() {
         <Line>Put a setup into Le Mans Ultimate.</Line>
         <Line>Turn the overlays on and off.</Line>
         <Line>Show and speak a box call or a message to you or a teammate.</Line>
-        <Muted style={{ marginTop: 8 }}>It cannot drive the pit menu, change your car or your settings, open files or start programs.</Muted>
+        <Muted style={{ marginTop: 8 }}>It cannot open files or start programs. It presses pit and overlay buttons only if you allow this phone on your PC.</Muted>
 
         <Head>Turn it off</Head>
-        <Muted style={{ paddingBottom: gutter }}>On your PC, open Settings, then Application, and switch off Phone companion. Your PC stops answering this phone straight away.</Muted>
+        <Muted style={{ paddingBottom: gutter }}>On your PC, open Settings, then Application, and switch off Phone companion. Your PC stops answering this phone straight away. The button board has its own switch there.</Muted>
       </View>
     </Screen>
   );

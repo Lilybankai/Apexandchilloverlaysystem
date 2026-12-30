@@ -1,5 +1,6 @@
 /** A made-up PC for the demo: takes a press, changes its own pretend pit menu, and says what it now reads. Pure. */
 import type { Sim } from './actions.ts';
+import type { Reading } from './link.ts';
 
 const LMU_ROWS = ['Traction control', 'TC slip', 'ABS', 'Brake bias', 'Motor map'];
 const IR_ROWS = ['Fuel', 'Tyres', 'Tear-off', 'Fast repair'];
@@ -27,6 +28,7 @@ export function run(s: PcState, id: string, dir: 1 | -1, sim: Sim): { state: PcS
     case 'pit.tyreCompound': return to({ tyre: clamp(s.tyre + dir, 0, COMPOUND.lmu.length - 1) });
     case 'pit.virtualEnergy': return to({ energy: clamp(s.energy + dir, 0, 100) });
     case 'pit.fuelRatio': return to({ ratio: clamp(s.ratio + dir, 50, 120) });
+    case 'pit.fuelFull': return to({ energy: 100 });
     case 'pit.clearService': return to(cleared);
     case 'pit.serveStopGo': return to({ ...cleared, requested: true });
     case 'irpit.fuelToFinish': return to({ fuel: 57 });
@@ -46,6 +48,8 @@ export function run(s: PcState, id: string, dir: 1 | -1, sim: Sim): { state: PcS
       if (sim === 'lmu') return to({ aids: s.aids.map((v, i) => (i === s.row ? clamp(v + d, 0, 60) : v)) });
       return to([{ fuel: clamp(s.fuel + d, 0, 100) }, { tyres: d > 0 }, { tearoff: d > 0 }, { repair: d > 0 }][s.row]!);
     }
+    case 'overlay.show': return to({ overlay: 0 });
+    case 'overlay.hide': return to({ overlay: 1 });
     case 'overlay.toggle': return to({ overlay: turn(s.overlay, 3) });
     case 'overlay.interact': return to({ mouse: !s.mouse });
     case 'overlay.background': return to({ background: clamp(s.background + dir * 5, 0, 100) });
@@ -56,7 +60,6 @@ export function run(s: PcState, id: string, dir: 1 | -1, sim: Sim): { state: PcS
   }
 }
 
-export type Reading = { value?: string; on?: boolean };
 /** What a button shows between presses. Only what the PC says, never what the phone hoped. */
 export function reading(s: PcState, id: string, sim: Sim): Reading {
   const irRow = [`${s.fuel} L`, s.tyres ? 'All four' : 'Keep', s.tearoff ? 'Yes' : 'No', s.repair ? 'Yes' : 'No'];
@@ -74,6 +77,8 @@ export function reading(s: PcState, id: string, sim: Sim): Reading {
     case 'irpit.tearoff': return { on: s.tearoff };
     case 'pit.rowUp': case 'pit.rowDown': return { value: (sim === 'lmu' ? LMU_ROWS : IR_ROWS)[s.row] };
     case 'pit.valueInc': case 'pit.valueDec': return { value: sim === 'lmu' ? String(s.aids[s.row]) : irRow[s.row] };
+    case 'overlay.show': return { on: s.overlay !== 1 };
+    case 'overlay.hide': return { on: s.overlay === 1 };
     case 'overlay.toggle': return { on: s.overlay !== 1, value: OVERLAY[s.overlay] };
     case 'overlay.interact': return { on: s.mouse };
     case 'overlay.background': return { value: `${s.background}%` };
