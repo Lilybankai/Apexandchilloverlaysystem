@@ -5,6 +5,22 @@
      app until it is renamed.
 -->
 
+## 1.3.38-beta.3 — 2026-12-30
+
+The stint plan now follows the car while the race is on.
+
+### Added
+
+- **Live times in the stint plan.** Once the plan is linked to the race, the PC
+  of whoever is driving works out when the car has to stop, from the fuel or
+  energy left and the pace, and says so about once a minute. The current stint,
+  every later one and the "Get ready" alert move with it, on the desktop and on
+  the phone. The plan also shows how many laps are left in the stint.
+- **Link shorter races to a plan.** A race of 15 minutes or more can be linked
+  by hand under Team, Stint plan, so you can try it without a full endurance
+  race. Each driver opens the Stint plan once on their own PC first. Longer
+  races that match the plan's track and car number still link by themselves.
+
 ## 1.3.38-beta.2 — 2026-12-30
 
 Practice and Training come to iRacing, and the iRacing pit buttons are simpler: seven rows in the order of iRacing's own pit box.
