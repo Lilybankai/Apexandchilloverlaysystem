@@ -5,7 +5,9 @@
      app until it is renamed.
 -->
 
-## Unreleased
+## 1.3.38-beta.2 — 2026-12-30
+
+Practice and Training come to iRacing, and the iRacing pit buttons are simpler: seven rows in the order of iRacing's own pit box.
 
 ### Changed
 
