@@ -29,11 +29,14 @@ function Root({ fonts }: { fonts: boolean }) {
   useEffect(() => { if (up) void SplashScreen.hideAsync(); }, [up]);
   // Seen only if the splash has gone early: never an empty screen.
   if (!up) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.cyan} /></View>;
+  // Named outright: left to itself, the router falls back to the unguarded page with the shortest name.
+  const home = phase === 'ready' ? '(tabs)' : phase === 'locked' ? 'locked' : 'sign-in';
   return (
     <>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-        <Stack.Protected guard={phase === 'ready'}>
+        {/* Every page belongs in one of these. One left out is where a signed-out phone would land. */}
+        <Stack.Protected guard={phase === 'ready'} redirectTo={home}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="alerts" />
           <Stack.Screen name="people" />
@@ -41,13 +44,13 @@ function Root({ fonts }: { fonts: boolean }) {
           <Stack.Screen name="results" />
           <Stack.Screen name="stats" />
           <Stack.Screen name="fuel" />
+          <Stack.Screen name="board" />
         </Stack.Protected>
-        {/* Before account: with the tabs guarded off, the first screen allowed is where a locked member lands. */}
-        <Stack.Protected guard={phase === 'locked'}><Stack.Screen name="locked" /></Stack.Protected>
-        <Stack.Protected guard={phase === 'ready' || phase === 'locked'}>
+        <Stack.Protected guard={phase === 'locked'} redirectTo={home}><Stack.Screen name="locked" /></Stack.Protected>
+        <Stack.Protected guard={phase === 'ready' || phase === 'locked'} redirectTo={home}>
           <Stack.Screen name="account" />
         </Stack.Protected>
-        <Stack.Protected guard={phase === 'signed_out'}>
+        <Stack.Protected guard={phase === 'signed_out'} redirectTo={home}>
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="reset-password" />
         </Stack.Protected>

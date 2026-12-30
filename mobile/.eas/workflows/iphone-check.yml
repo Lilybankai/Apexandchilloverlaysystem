@@ -22,8 +22,9 @@ jobs:
           ID=uk.co.apexandchillracing.aio
           PHONE=$(xcrun simctl list devices available | grep -E '^ +iPhone [0-9]+' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl list devices available | grep "$PHONE" | tee out/phone.txt
+          xcrun simctl shutdown all; sleep 3
           xcrun simctl boot "$PHONE" || echo "already on"; xcrun simctl bootstatus "$PHONE" -b
-          xcrun simctl install "$PHONE" "$APP" || exit 1
+          xcrun simctl install "$PHONE" "$APP" || { sleep 5; xcrun simctl install "$PHONE" "$APP"; } || exit 1
           xcrun simctl spawn "$PHONE" log stream --level debug --predicate 'process == "ApexAIO"' > out/log.txt 2>&1 &
           LOG=$!
           sleep 3
