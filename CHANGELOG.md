@@ -3,6 +3,12 @@
 <!-- Unreleased — move under the next version heading when it is cut. The
      parser only reads "## x.y.z" headings, so nothing below is shown in the
      app until it is renamed.
+     ### Added
+     - **Your phone as a button box (beta).** Pit stop, overlay and radio
+       buttons in the Apex phone app, for your own PC. Turn it on under
+       Settings, Application, Button board, then type the code it shows on
+       your phone. It is off until you do, and only phones you allow can press
+       anything.
 -->
 
 ## 1.3.38-beta.3 — 2026-12-30
