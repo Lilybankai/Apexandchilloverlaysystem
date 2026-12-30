@@ -46,3 +46,17 @@ Several screens shot at once share one browser, and background tabs run animatio
 7. Release the desktop build that has Phone companion.
 8. `npx eas init` (sets `extra.eas.projectId`), then `npx eas credentials` for Apple and Google push, then `npx eas build`.
 9. The privacy policy wording is in `electron/control-panel/legal.html`; put the web copy live with the desktop release.
+
+## Updates over the air
+
+Changes to screens, words and logic can reach phones without a new build. Phones look for one when the app opens and use it the next time it opens.
+
+- Test phones (the Android link): `npx eas-cli update --channel preview --environment preview --message "what changed"`
+- TestFlight and the stores: `npx eas-cli update --channel production --environment production --message "what changed"`
+- Undo the last one: `npx eas-cli update:rollback`
+
+**A new build is needed, not an update,** when a package with native code is added or updated, or `app.json`, a config plugin or `modules/` changes. Raise `version` in `app.json` in the same commit: updates only reach builds with the same version, and that is what keeps new code off an old app. To check: `npx eas-cli fingerprint:compare --build-id <the build on the phones>`.
+
+iPhone build 3 and Android builds from before this change have no update support, so they need one last ordinary install.
+
+`npx eas-cli workflow:run .eas/workflows/iphone-check.yml` opens the iPhone app on a virtual iPhone and keeps its log and pictures. Run it before sending a build to Apple.

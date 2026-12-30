@@ -1,8 +1,9 @@
 {
   "cli": { "appVersionSource": "remote" },
   "build": {
-    "preview": { "distribution": "internal", "environment": "preview", "android": { "buildType": "apk" } },
-    "production": { "environment": "production", "autoIncrement": true }
+    "preview": { "distribution": "internal", "environment": "preview", "channel": "preview", "android": { "buildType": "apk" } },
+    "simulator": { "distribution": "internal", "environment": "production", "ios": { "simulator": true } },
+    "production": { "environment": "production", "channel": "production", "autoIncrement": true }
   },
   "submit": { "production": { "ios": { "ascAppId": "6854271075" } } }
 }

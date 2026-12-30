@@ -4,6 +4,8 @@
     "slug": "apex-aio",
     "scheme": "apexaio",
     "version": "1.0.0",
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": { "url": "https://u.expo.dev/e0ad84bf-be70-4f3e-b343-029de827250a" },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",

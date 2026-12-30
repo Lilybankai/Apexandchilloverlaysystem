@@ -2,11 +2,11 @@ import { Barlow_400Regular, Barlow_500Medium, Barlow_600SemiBold } from '@expo-g
 import { BarlowSemiCondensed_600SemiBold, BarlowSemiCondensed_700Bold } from '@expo-google-fonts/barlow-semi-condensed';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState, Platform } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NotificationsBridge } from '@/features/alerts/NotificationsBridge';
 import { AnswersBridge } from '@/features/answers/AnswersBridge';
@@ -27,7 +27,8 @@ function Root({ fonts }: { fonts: boolean }) {
   const { phase } = useAuth();
   const up = fonts && phase !== 'loading';
   useEffect(() => { if (up) void SplashScreen.hideAsync(); }, [up]);
-  if (!up) return null;
+  // Seen only if the splash has gone early: never an empty screen.
+  if (!up) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.cyan} /></View>;
   return (
     <>
       <StatusBar style="light" />
@@ -55,6 +56,21 @@ function Root({ fonts }: { fonts: boolean }) {
       {/* Signed out as well: it takes the last account's figures off the home screen. */}
       <WidgetBridge />
     </>
+  );
+}
+
+/** Plain parts only: whatever broke may be in the shared ones. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => { void SplashScreen.hideAsync(); }, []);
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, gap: 14 }}>
+      <Text style={{ color: colors.text, fontSize: 24, fontWeight: '700' }}>Something went wrong</Text>
+      <Text style={{ color: colors.text2, fontSize: 16 }}>Try again. If it keeps happening, send us a screenshot of this.</Text>
+      <Text selectable style={{ color: colors.muted, fontSize: 13 }}>{error.message}</Text>
+      <Pressable accessibilityRole="button" onPress={() => void retry()} style={{ minHeight: 48, justifyContent: 'center' }}>
+        <Text style={{ color: colors.cyan, fontSize: 17, fontWeight: '600' }}>Try again</Text>
+      </Pressable>
+    </ScrollView>
   );
 }
 

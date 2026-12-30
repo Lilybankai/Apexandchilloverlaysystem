@@ -1,0 +1,39 @@
+# Opens the iPhone app on a virtual iPhone at Expo and keeps the log and pictures.
+#   npx eas-cli workflow:run .eas/workflows/iphone-check.yml
+name: iPhone check
+jobs:
+  build:
+    type: build
+    params: { platform: ios, profile: simulator }
+  look:
+    needs: [build]
+    runs_on: macos-medium
+    steps:
+      - uses: eas/download_build
+        id: app
+        with: { build_id: "${{ needs.build.outputs.build_id }}", extensions: [app] }
+      - name: Open it and watch
+        env: { APP: "${{ steps.app.outputs.artifact_path }}" }
+        run: |
+          mkdir -p out
+          ID=uk.co.apexandchillracing.aio
+          PHONE=$(xcrun simctl list devices available | grep -E '^ +iPhone' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl list devices available | grep "$PHONE" | tee out/phone.txt
+          xcrun simctl boot "$PHONE"; xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl install "$PHONE" "$APP"
+          xcrun simctl spawn "$PHONE" log stream --level debug --predicate 'process == "ApexAIO"' > out/log.txt 2>&1 &
+          LOG=$!
+          sleep 3
+          xcrun simctl launch "$PHONE" $ID | tee out/launch.txt
+          PID=$(grep -oE '[0-9]+$' out/launch.txt)
+          for t in 1 2 4 8 15; do sleep $t; xcrun simctl io "$PHONE" screenshot "out/open-$t.png"; done
+          ps -p "$PID" > out/alive.txt || echo "not running" > out/alive.txt
+          sample "$PID" 3 -file out/sample.txt || true
+          xcrun simctl terminate "$PHONE" $ID; sleep 2
+          xcrun simctl launch "$PHONE" $ID; sleep 10; xcrun simctl io "$PHONE" screenshot out/second-open.png
+          kill $LOG || true
+          cp ~/Library/Logs/DiagnosticReports/ApexAIO* out/ 2>/dev/null || true
+          grep -iE 'error|exception|fault|fatal' out/log.txt | grep -vi 'nw_\|boringssl' | head -80 || true
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with: { name: iphone-check, type: other, path: "out/**/*" }
