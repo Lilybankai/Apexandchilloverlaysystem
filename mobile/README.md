@@ -59,4 +59,4 @@ Changes to screens, words and logic can reach phones without a new build. Phones
 
 iPhone build 3 and Android builds from before this change have no update support, so they need one last ordinary install.
 
-`npx eas-cli workflow:run .eas/workflows/iphone-check.yml` opens the iPhone app on a virtual iPhone and keeps its log and pictures. Run it before sending a build to Apple.
+`.eas/workflows/iphone-check.yml` opens the iPhone app on a virtual iPhone and keeps its log and pictures. The two commands are at the top of the file. Run it before sending a build to Apple.

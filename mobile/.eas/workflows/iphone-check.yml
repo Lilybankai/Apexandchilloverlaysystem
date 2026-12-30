@@ -1,17 +1,18 @@
-# Opens the iPhone app on a virtual iPhone at Expo and keeps the log and pictures.
-#   npx eas-cli workflow:run .eas/workflows/iphone-check.yml
+# Opens a simulator build of the iPhone app on a virtual iPhone at Expo and keeps the log and pictures.
+#   npx eas-cli build --platform ios --profile simulator
+#   npx eas-cli workflow:run .eas/workflows/iphone-check.yml -F build_id=<that build>
 name: iPhone check
+on:
+  workflow_dispatch:
+    inputs:
+      build_id: { type: string, required: true }
 jobs:
-  build:
-    type: build
-    params: { platform: ios, profile: simulator }
   look:
-    needs: [build]
     runs_on: macos-medium
     steps:
       - uses: eas/download_build
         id: app
-        with: { build_id: "${{ needs.build.outputs.build_id }}", extensions: [app] }
+        with: { build_id: "${{ inputs.build_id }}", extensions: [app] }
       - name: Open it and watch
         env: { APP: "${{ steps.app.outputs.artifact_path }}" }
         run: |
