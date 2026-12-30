@@ -32,6 +32,12 @@ jobs:
           for t in 1 2 4 8 15; do sleep $t; xcrun simctl io "$PHONE" screenshot "out/open-$t.png"; done
           ps -p "$PID" > out/alive.txt || echo "not running" > out/alive.txt
           sample "$PID" 3 -file out/sample.txt || true
+          # What the app has on screen, drawn or not: every view and controller.
+          perl -e 'alarm 100; exec @ARGV' xcrun lldb --batch -p "$PID" \
+            -o 'expr -l objc -- @import UIKit' \
+            -o "expr -l objc -O -- [[[[(id)[UIApplication sharedApplication] connectedScenes] anyObject] keyWindow] recursiveDescription]" \
+            -o "expr -l objc -O -- [(id)[[[[(id)[UIApplication sharedApplication] connectedScenes] anyObject] keyWindow] rootViewController] _printHierarchy]" \
+            -o detach > out/views.txt 2>&1
           xcrun simctl terminate "$PHONE" $ID; sleep 2
           xcrun simctl launch "$PHONE" $ID; sleep 10; xcrun simctl io "$PHONE" screenshot out/second-open.png
           kill $LOG || true
