@@ -16,11 +16,13 @@ jobs:
       - name: Open it and watch
         env: { APP: "${{ steps.app.outputs.artifact_path }}" }
         run: |
+          set +e
           mkdir -p out
+          xcrun simctl list devices available > out/phones.txt
           ID=uk.co.apexandchillracing.aio
-          PHONE=$(xcrun simctl list devices available | grep -E '^ +iPhone' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          PHONE=$(xcrun simctl list devices available | grep -E '^ +iPhone [0-9]+' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl list devices available | grep "$PHONE" | tee out/phone.txt
-          xcrun simctl boot "$PHONE"; xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl boot "$PHONE" || echo "already on"; xcrun simctl bootstatus "$PHONE" -b
           xcrun simctl install "$PHONE" "$APP"
           xcrun simctl spawn "$PHONE" log stream --level debug --predicate 'process == "ApexAIO"' > out/log.txt 2>&1 &
           LOG=$!
