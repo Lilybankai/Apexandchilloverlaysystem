@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useAuth } from '@/lib/auth';
 import { alertPath } from './links';
+import { sendWaitingPrefs } from './prefs';
 import { onTokenChange, syncPush } from './push';
 
 if (Platform.OS !== 'web') {
@@ -23,10 +24,11 @@ function NativeBridge() {
   const response = Notifications.useLastNotificationResponse();
 
   useEffect(() => {
-    void syncPush();
+    const sync = () => { void syncPush(); if (userId) void sendWaitingPrefs(userId); };
+    sync();
     const stop = onTokenChange();
     // Covers permission changed in the phone's settings, and a first try made with no signal.
-    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void syncPush(); });
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') sync(); });
     return () => { stop(); sub.remove(); };
   }, [userId]);
 

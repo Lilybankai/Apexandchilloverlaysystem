@@ -65,6 +65,7 @@ export default function Alerts() {
           </View>
           <PhoneState deployed={data.deployed} />
           {saveError ? <Body accessibilityRole="alert" color={colors.amber} style={{ marginTop: 12 }}>{`That was not saved. ${errorText(saveError)}`}</Body> : null}
+          {data.unsent && data.deployed ? <Muted accessibilityRole="alert" style={{ marginTop: 12 }}>Saved on this phone. It reaches your account when you have signal.</Muted> : null}
           <View style={{ marginTop: 12 }}>
             {ALERTS.map((a) => <SwitchRow key={a.key} title={a.title} sub={a.sub} value={data.prefs.alerts[a.key]} onChange={(v) => flip(a.key, v)} />)}
           </View>

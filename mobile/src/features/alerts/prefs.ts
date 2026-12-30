@@ -1,14 +1,15 @@
 /** The alert switches, saved to the account; kept on the phone while the server has nowhere to put them. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
 import { useAuth } from '@/lib/auth';
 import { PRESETS, unwrap, type AlertKey, type Prefs, type Role } from '@/lib/companion';
 import { ApiError, rpc, source } from '@/lib/data';
 import { readPref, writePref } from '@/lib/store';
+import { outbox } from './outbox';
 import { LATER, normalise, withLater } from './prefs-core';
 
 type Reply<T> = { ok: true } & T | { ok: false; reason: string };
-type Data = { prefs: Prefs; deployed: boolean };
+/** `unsent`: chosen here, and not on the account yet. */
+type Data = { prefs: Prefs; deployed: boolean; unsent?: boolean };
 let demoPrefs: Prefs = { role: 'driver', alerts: { ...PRESETS.driver } };
 
 const read = (raw: unknown): Prefs | null => withLater(raw, normalise(raw));
@@ -26,28 +27,48 @@ const put = async (p: Prefs) => {
 };
 const missing = (e: unknown) => e instanceof ApiError && e.kind === 'not_deployed';
 
+const boxes = new Map<string, ReturnType<typeof outbox<Prefs>>>();
+function boxOf(userId: string) {
+  let b = boxes.get(userId);
+  if (!b) {
+    const key = `alertsToSend.${userId}`;
+    b = outbox<Prefs>({
+      read: async () => read(await readPref<unknown>(key, null)), write: (v) => writePref(key, v), send: put,
+      // Out of signal, signed out or not switched on yet can all come right later. The rest cannot.
+      refused: (e) => !(e instanceof ApiError) || e.kind === 'server',
+    });
+    boxes.set(userId, b);
+  }
+  return b;
+}
+/** Send a choice that has not reached the account. Quiet: the switch already shows it. */
+export async function sendWaitingPrefs(userId: string) {
+  if (await boxOf(userId).waiting()) await boxOf(userId).flush().catch(() => {});
+}
+
 const prefsKey = (userId: string | null | undefined) => ['alert-prefs', userId];
+const first = (): Prefs => ({ role: 'driver', alerts: { ...PRESETS.driver } });
 
 /** The one copy of the switches on this phone. Any screen that needs one reads it here, so a change shows everywhere at once. */
 export function useAlertPrefsQuery() {
   const { userId } = useAuth();
-  const localKey = `alertPrefs.${userId}`;
   return useQuery({
     queryKey: prefsKey(userId), enabled: !!userId,
     queryFn: () => source<Data>({
       demo: () => ({ prefs: demoPrefs, deployed: true }),
       live: async () => {
-        const local = read(await readPref<unknown>(localKey, null));
-        try {
-          const saved = read(unwrap(await rpc<Reply<{ prefs: unknown }>>('companion_prefs_get')).prefs);
-          if (saved) return { prefs: saved, deployed: true };
-          // Choices made before the server could hold them move up the first time it can.
-          if (local) await put(local);
-          return { prefs: local ?? { role: 'driver', alerts: { ...PRESETS.driver } }, deployed: true };
-        } catch (e) {
-          if (missing(e)) return { prefs: local ?? { role: 'driver', alerts: { ...PRESETS.driver } }, deployed: false };
-          throw e;
+        const box = boxOf(userId!);
+        // What was chosen here wins over the account until the account has it.
+        const mine = await box.waiting();
+        if (mine) {
+          try { await box.flush(); }
+          catch (e) {
+            const kept = await box.waiting();
+            if (kept) return { prefs: kept, deployed: !missing(e), unsent: true };
+          }
         }
+        try { return { prefs: read(unwrap(await rpc<Reply<{ prefs: unknown }>>('companion_prefs_get')).prefs) ?? first(), deployed: true }; }
+        catch (e) { if (missing(e)) return { prefs: first(), deployed: false }; throw e; }
       },
     }),
   });
@@ -57,36 +78,31 @@ export function useAlertPrefs() {
   const { userId } = useAuth();
   const qc = useQueryClient();
   const key = prefsKey(userId);
-  const localKey = `alertPrefs.${userId}`;
   const query = useAlertPrefsQuery();
 
-  const latest = useRef(0);
-  const confirmed = useRef<Data | null>(null);
   const save = useMutation({
-    // One write at a time and in order, so quick taps cannot land out of order.
-    scope: { id: 'alert-prefs' },
-    mutationFn: ({ prefs }: { prefs: Prefs; n: number }) => source<Data>({
-      demo: () => { demoPrefs = prefs; return { prefs, deployed: true }; },
-      live: async () => {
-        try { await put(prefs); return { prefs, deployed: true }; }
-        catch (e) { if (!missing(e)) throw e; await writePref(localKey, prefs); return { prefs, deployed: false }; }
-      },
+    mutationFn: (prefs: Prefs) => source<void>({
+      demo: () => { demoPrefs = prefs; },
+      live: async () => { const box = boxOf(userId!); void box.put(prefs); await box.flush(); },
     }),
-    onSuccess: (d, { n }) => { confirmed.current = d; if (n === latest.current) qc.setQueryData(key, d); },
-    // Every write carries every switch, so only the last one failing leaves the screen wrong.
-    onError: (_e, { n }) => { if (n === latest.current && confirmed.current) qc.setQueryData(key, confirmed.current); },
+    onSuccess: () => { qc.setQueryData<Data>(key, (d) => d && { ...d, deployed: true, unsent: false }); },
+    onError: async (e) => {
+      const kept = userId ? await boxOf(userId).waiting() : null;
+      if (kept) qc.setQueryData<Data>(key, (d) => d && { ...d, deployed: !missing(e), unsent: true });
+      else void qc.invalidateQueries({ queryKey: key });
+    },
   });
   const change = (prefs: Prefs) => {
     const now = qc.getQueryData<Data>(key);
     if (!now) return;
-    if (!save.isPending) confirmed.current = now;
     void qc.cancelQueries({ queryKey: key });
     qc.setQueryData<Data>(key, { ...now, prefs });
-    save.mutate({ prefs, n: ++latest.current });
+    save.mutate(prefs);
   };
   return {
     ...query,
-    saveError: save.error,
+    /** Only a refusal: a choice that is merely waiting for signal is not lost. */
+    saveError: query.data?.unsent ? null : save.error,
     pickRole: (role: Exclude<Role, 'custom'>) => change({ role, alerts: { ...PRESETS[role] } }),
     flip: (k: AlertKey, on: boolean) => { const p = qc.getQueryData<Data>(key)?.prefs; if (p) change({ role: 'custom', alerts: { ...p.alerts, [k]: on } }); },
   };
