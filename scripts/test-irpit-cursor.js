@@ -9,7 +9,8 @@
  * records it, and the "sim" is a pit-service object this script edits by hand
  * to play the read-back.
  *
- *  1. the rows the cursor walks, and that it survives the list changing shape
+ *  1. the rows the cursor walks (seven by default, per-tyre with the switch),
+ *     and that it survives the list changing shape
  *  2. the gate: commands off, not in the car — refused, nothing sent
  *  3. a hidden panel: the first press only reveals it; an encoder spin is one reveal
  *  4. every row: the exact pit command(s) each + and − sends, and the no-ops
@@ -18,6 +19,8 @@
  *  7. units and the compound list off the telemetry (irPit.ts)
  *  8. the actions: one set of four for LMU and iRacing, routed by the active sim
  *  9. the widget: highlight, which half of a tyre row, reveal, gallons
+ * 10. the simple rows (2026-12-29): the tyre cycle and CUSTOM, PRESSURE moving
+ *     all four, half-gallon fuel steps, fast repair with none left, settings
  *
  * Run: `npm run test:irpit-cursor` (after `npm run build`).
  */
@@ -84,6 +87,7 @@ const service = () => ({
   autoFuel: false,
   pressuresKpa: menu.pressuresKpa.slice(),
   ...(menu.compounds ? { compounds: menu.compounds.slice(), compoundIdx: menu.compoundIdx } : {}),
+  ...(menu.imperial ? { imperial: true } : {}),
   status: 'none',
   active: false,
   elapsedSec: -1,
@@ -95,7 +99,7 @@ const tick = (source = 'iracing', inCar = true) => {
     source,
     connected: true,
     standings: [{ isPlayer: true, inPit: menu.inPit }],
-    player: inCar ? { pitService: service() } : {},
+    player: inCar ? { pitService: service(), ...(menu.repair ? { repair: { ...menu.repair } } : {}) } : {},
     fuel: { addToFinishLiters: menu.addToFinishL },
   };
   C.stampIrPit(frame);
@@ -130,32 +134,73 @@ const fresh = (over) => {
   tick();
   take();
 };
+/** The same, with "Every tyre on its own row" on. */
+const freshPT = (over) => {
+  fresh(over);
+  K.setIrPitPerTyreRows(true);
+};
 
 /* -------------------------------------------------------------------------- */
 console.log('\n1) the rows');
 {
+  K._resetIrPitCursor();
   reset();
   const ids = (s) => K.irPitCursorRows(s).map((r) => r.id).join(' ');
   check(
-    'panel order: fuel, add to finish, tyres, each tyre then its pressure, tear-off, fast repair, clear',
-    ids(service()) === 'fuel finish tyres lf lf.p rf rf.p lr lr.p rr rr.p tearoff fastRepair clear',
+    'default: seven rows in the black box\'s order — fuel, add to finish, fast repair, tyres, pressure, tear-off',
+    ids(service()) === 'fuel finish fastRepair tyres pressure tearoff',
+    ids(service()),
+  );
+  check('default: no CLEAR ALL (a live probe caught it wiping 26.5 L by accident)', !/clear/.test(ids(service())));
+  check('default: PRESSURE is never straight after a tyre-change row', !/\b(lf|rf|lr|rr) /.test(ids(service())));
+  reset({ compounds: ['Dry', 'Wet'], compoundIdx: 0 });
+  check('a car with two compounds gains a COMPOUND row after PRESSURE', /tyres pressure compound tearoff$/.test(ids(service())), ids(service()));
+  check('…which makes the default list seven rows', K.irPitCursorRows(service()).length === 7);
+  reset({ compounds: ['Hard'], compoundIdx: 0 });
+  check('one compound: no row to choose from', !/compound/.test(ids(service())));
+  reset({ pressuresKpa: [-1, -1, -1, -1] });
+  check('no pressure published at all: no PRESSURE row', !/pressure/.test(ids(service())), ids(service()));
+
+  K.setIrPitPerTyreRows(true);
+  reset();
+  check(
+    'every tyre on its own row: each tyre then its pressure, and CLEAR ALL at the end',
+    ids(service()) === 'fuel finish fastRepair lf lf.p rf rf.p lr lr.p rr rr.p tearoff clear',
     ids(service()),
   );
   reset({ compounds: ['Dry', 'Wet'], compoundIdx: 0 });
-  check('a car with two compounds gains a COMPOUND row after TYRES', /tyres compound lf /.test(ids(service())), ids(service()));
-  reset({ compounds: ['Hard'], compoundIdx: 0 });
-  check('one compound: no row to choose from', !/compound/.test(ids(service())));
+  check('per-tyre: COMPOUND after the tyres', /rr\.p compound tearoff clear$/.test(ids(service())), ids(service()));
   reset({ pressuresKpa: [165, -1, 160, 160] });
-  check('a pressure the sim does not publish is not a stop', !/rf\.p/.test(ids(service())) && /lf\.p/.test(ids(service())), ids(service()));
+  check('per-tyre: a pressure the sim does not publish is not a stop', !/rf\.p/.test(ids(service())) && /lf\.p/.test(ids(service())), ids(service()));
+  K.setIrPitPerTyreRows(false);
 
   fresh();
   check('starts on FUEL', K.irPitCursorRow(service()) === 'fuel');
-  check('▲ from the top wraps to CLEAR ALL', up().row === 'clear');
+  check('▲ from the top wraps to TEAR-OFF', up().row === 'tearoff');
   check('▼ from the bottom wraps to FUEL', down().row === 'fuel');
   check('moving sends nothing', take() === '');
+  freshPT();
+  check('per-tyre: ▲ from the top wraps to CLEAR ALL', up().row === 'clear');
+  check('per-tyre: ▼ from the bottom wraps to FUEL', down().row === 'fuel');
   goto('rf.p');
   menu.pressuresKpa[1] = -1;
   check('its row vanishing leaves the cursor beside where it was, not at the top', K.irPitCursorRow(service()) === 'lr', K.irPitCursorRow(service()));
+
+  // The switch turned off under the cursor: the list shrinks from 13 to 6.
+  freshPT();
+  goto('clear');
+  K.setIrPitPerTyreRows(false);
+  check('switch off while on CLEAR ALL: clamped to the last row, TEAR-OFF', K.irPitCursorRow(service()) === 'tearoff', K.irPitCursorRow(service()));
+  check('…and a press acts on that row, not past the end', (plus(), take()) === `${IR_PIT.WS}:0`);
+  freshPT();
+  goto('lf.p');
+  K.setIrPitPerTyreRows(false);
+  check('switch off while on LF PRESSURE: lands on PRESSURE (same place in the list)', K.irPitCursorRow(service()) === 'pressure', K.irPitCursorRow(service()));
+  check('the stamped cursor is a row that exists', cursorOf(tick()).row === 'pressure');
+  fresh();
+  goto('tyres');
+  K.setIrPitPerTyreRows(true);
+  check('switch on while on TYRES: clamped beside it, on a real row', K.irPitCursorRows(service()).some((r) => r.id === K.irPitCursorRow(service())), K.irPitCursorRow(service()));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -226,7 +271,7 @@ console.log('\n3) a hidden panel is revealed before anything changes');
   K.setIrPitPanelMode('always');
   tick();
   r = down();
-  check("panel mode 'always': ▼ acts at once", r.ok && !r.revealed && r.row === 'tyres');
+  check("panel mode 'always': ▼ acts at once", r.ok && !r.revealed && r.row === 'fastRepair', JSON.stringify(r));
   take();
 }
 
@@ -264,24 +309,22 @@ console.log('\n4) every row, the exact commands');
   r = plus();
   check('ADD TO FINISH + before it is known: refused with the reason, nothing sent', !r.ok && /not known/.test(r.error) && take() === '', JSON.stringify(r));
 
-  // TYRES
+  // TYRES (the cycle has its own section, 10)
   fresh();
   goto('tyres');
   plus();
-  check('TYRES +: ClearTires, then LF RF LR RR', take() === `${IR_PIT.ClearTires}:0 ${IR_PIT.LF}:0 ${IR_PIT.RF}:0 ${IR_PIT.LR}:0 ${IR_PIT.RR}:0`);
+  check('TYRES + from NONE: ALL FOUR — ClearTires, then LF RF LR RR', take() === `${IR_PIT.ClearTires}:0 ${IR_PIT.LF}:0 ${IR_PIT.RF}:0 ${IR_PIT.LR}:0 ${IR_PIT.RR}:0`);
   fresh({ on: ['lf', 'rf', 'lr', 'rr'] });
   goto('tyres');
-  r = plus();
-  check('TYRES + with all four already booked: nothing to send', r.ok && take() === '');
   minus();
-  check('TYRES −: ClearTires', take() === `${IR_PIT.ClearTires}:0`);
+  check('TYRES − from ALL FOUR: NONE — ClearTires', take() === `${IR_PIT.ClearTires}:0`);
   fresh();
   goto('tyres');
   r = minus();
   check('TYRES − with none booked: nothing to send', r.ok && take() === '');
 
-  // one tyre
-  fresh({ on: ['lf', 'rf'] });
+  // one tyre (every tyre on its own row)
+  freshPT({ on: ['lf', 'rf'] });
   goto('lr');
   plus();
   check('LR TYRE + (was keep): LR, keep its pressure', take() === `${IR_PIT.LR}:0`);
@@ -294,16 +337,16 @@ console.log('\n4) every row, the exact commands');
   r = minus();
   check('RR TYRE − (already keep): nothing to send', r.ok && take() === '');
 
-  // pressures
-  fresh();
+  // pressures (every tyre on its own row)
+  freshPT();
   goto('lf.p');
   plus();
   check('LF PRESSURE +: LF at 172 kPa (165 + 7)', take() === `${IR_PIT.LF}:172`);
-  fresh();
+  freshPT();
   goto('rr.p');
   minus();
   check('RR PRESSURE −: RR at 153 kPa (160 − 7)', take() === `${IR_PIT.RR}:153`);
-  fresh({ pressuresKpa: [199.9, 199.9, 199.9, 199.9] });
+  freshPT({ pressuresKpa: [199.9, 199.9, 199.9, 199.9] });
   goto('rf.p');
   plus();
   check('a fractional read-back steps to whole kPa', take() === `${IR_PIT.RF}:207`);
@@ -313,6 +356,10 @@ console.log('\n4) every row, the exact commands');
   goto('tearoff');
   plus();
   check('TEAR-OFF +: WS', take() === `${IR_PIT.WS}:0`);
+  r = minus();
+  check('TEAR-OFF − straight after + (the sim has not shown it yet): ClearWS — the undo is not lost', r.ok && take() === `${IR_PIT.ClearWS}:0`);
+  fresh();
+  goto('tearoff');
   r = minus();
   check('TEAR-OFF − while off: nothing to send', r.ok && take() === '');
   fresh({ on: ['tearoff', 'fastRepair'] });
@@ -329,8 +376,8 @@ console.log('\n4) every row, the exact commands');
   plus();
   check('FAST REPAIR +: FR', take() === `${IR_PIT.FR}:0`);
 
-  // clear
-  fresh({ on: ['lf', 'fuel'], fuelAddL: 30 });
+  // clear (every tyre on its own row only)
+  freshPT({ on: ['lf', 'fuel'], fuelAddL: 30 });
   goto('clear');
   r = minus();
   check('CLEAR ALL −: does nothing', r.ok && take() === '');
@@ -376,7 +423,37 @@ console.log('\n5) a burst: an encoder spun faster than the sim answers');
   check('still inside the burst: steps from the last target (17), not the stale read-back', take() === `${IR_PIT.Fuel}:17`);
   now += K.BURST_MS + 1;
   plus();
-  check('buttons went still: the read-back is the truth again (10 → 11)', take() === `${IR_PIT.Fuel}:11`);
+  check('a press after the burst window, the read-back STILL behind: steps from the target (17 → 18), no step lost', take() === `${IR_PIT.Fuel}:18`);
+  menu.fuelAddL = 18; // the sim catches up
+  tick();
+  now += K.BURST_MS + 1;
+  plus();
+  check('read-back caught up: steps from it (18 → 19)', take() === `${IR_PIT.Fuel}:19`);
+  now += K.VERIFY_MS + 1;
+  plus();
+  check('a target the sim never showed (refused): after the verify wait the read-back is the truth (18 → 19)', take() === `${IR_PIT.Fuel}:19`);
+
+  // Steady presses at the tester's pace (2 a second), the read-back always a
+  // beat behind: every press counts (2026-12-29 "didn't land where expected").
+  fresh({ on: ['fuel'], fuelAddL: 10 });
+  for (let i = 0; i < 4; i++) {
+    plus();
+    now += 250;
+    tick(); // nothing yet
+    now += 250;
+  }
+  check('four presses half a second apart with a lagging read-back: 11 12 13 14', take() === `${IR_PIT.Fuel}:11 ${IR_PIT.Fuel}:12 ${IR_PIT.Fuel}:13 ${IR_PIT.Fuel}:14`);
+
+  // A final figure still queued behind the rate cap is not overwritten.
+  fresh({ on: ['fuel'], fuelAddL: 10 });
+  plus();
+  now += 10;
+  plus();
+  plus();
+  now += K.BURST_MS + 5; // the queued 13 has not gone yet (no flush ran)
+  plus();
+  K.flushIrPitCursor();
+  check('a press after a pause while the last figure is still queued: steps from it (13 → 14), not from the read-back', /2:14$/.test(take()));
 
   // Spin up then straight back down.
   fresh({ on: ['fuel'], fuelAddL: 10 });
@@ -405,7 +482,7 @@ console.log('\n5) a burst: an encoder spun faster than the sim answers');
   take();
 
   // Pressures merge the same way, each corner on its own.
-  fresh();
+  freshPT();
   goto('lf.p');
   plus();
   now += 10;
@@ -445,7 +522,7 @@ console.log('\n6) read-back');
   check('the flag clears by itself', !cursorOf(tick()).rejected);
 
   // Pressure at the car's limit.
-  fresh();
+  freshPT();
   goto('lf.p');
   plus();
   take();
@@ -453,7 +530,7 @@ console.log('\n6) read-back');
   check('a pressure at the car\'s limit: flagged on the pressure row', cursorOf(tick()).rejected === true && cursorOf(tick()).row === 'lf.p');
 
   // No tyre change allowed on this car / session.
-  fresh();
+  freshPT();
   goto('lf');
   plus();
   take();
@@ -467,7 +544,7 @@ console.log('\n6) read-back');
   now += K.VERIFY_MS + 1;
   check('a no-op press is not a refusal', !cursorOf(tick()).rejected);
   // CLEAR with nothing booked is sent (harmless) but cannot change anything.
-  fresh();
+  freshPT();
   goto('clear');
   plus();
   now += K.VERIFY_MS + 1;
@@ -540,9 +617,11 @@ console.log('\n7) units and compounds off the telemetry');
     check('iRacing: pit.rowDown moves the cursor', r.ok && r.row === 'finish', JSON.stringify(r));
     r = await acts.run('pit.rowUp');
     check('iRacing: pit.rowUp moves it back', r.ok && r.row === 'fuel');
+    menu.fuelAddL = 11; // the sim took the +
+    tick();
     now += 1000;
     r = await acts.run('pit.valueDec');
-    check('iRacing: pit.valueDec lowers it (Fuel 9)', r.ok && take() === `${IR_PIT.Fuel}:9`, JSON.stringify(r));
+    check('iRacing: pit.valueDec lowers it (Fuel 10)', r.ok && take() === `${IR_PIT.Fuel}:10`, JSON.stringify(r));
     C.setIracingPitCommands(false);
     r = await acts.run('pit.valueInc');
     check('iRacing, commands off: the press answers with where to turn them on', !r.ok && /pit commands are off/.test(r.error));
@@ -624,6 +703,7 @@ console.log('\n7) units and compounds off the telemetry');
     check('…and it goes away again after the hold', section.attrs['data-autohide'] === 'true');
 
     K.setIrPitPanelMode('always');
+    K.setIrPitPerTyreRows(true);
     goto('lf');
     draw();
     check('on a tyre: the row reads LF TYRE and marks the change half', selected().length === 1 && label(selected()[0]) === 'LF TYRE' && selected()[0].attrs['data-part'] === 'tyre');
@@ -634,6 +714,55 @@ console.log('\n7) units and compounds off the telemetry');
     draw();
     const lf = rowsEl().find((r) => r.attrs['data-part'] === undefined && /^LF /.test(label(r)));
     check('moving off puts its label back', label(selected()[0]) === 'RF TYRE' && !!lf && label(lf) === 'LF TYRE');
+    const shown = () => rowsEl().filter((r) => r.attrs.hidden === undefined && r.children.length > 2).map(label);
+    check(
+      'per-tyre: the panel shows exactly the rows the buttons walk',
+      shown().join() === 'FUEL,ADD TO FINISH,FAST REPAIR,LF TYRE,RF TYRE,LR TYRE,RR TYRE,TEAR-OFF,CLEAR ALL',
+      shown().join(),
+    );
+    K.setIrPitPerTyreRows(false);
+    goto('fuel');
+    draw();
+    check(
+      'default: TYRES and PRESSURE instead of the tyre rows, and no CLEAR ALL',
+      shown().join() === 'FUEL,ADD TO FINISH,FAST REPAIR,TYRES,PRESSURE,TEAR-OFF',
+      shown().join(),
+    );
+    const groups = all(mount).filter((n) => n.className === 'mfd__group-title').map((n) => n.textContent);
+    check('grouped like the black box: Fuel, Tyres, Service', groups.slice(groups.indexOf('Fuel'), groups.indexOf('Fuel') + 3).join() === 'Fuel,Tyres,Service', groups.join());
+    const valueOf = (name) => {
+      const row = rowsEl().find((x) => label(x) === name && x.children.length > 2);
+      return row ? row.children[1].textContent : '(no row)';
+    };
+    menu.on = new Set(['fuel', 'lf', 'rf']);
+    draw();
+    check('TYRES reads the choice as a word: FRONTS', valueOf('TYRES') === 'FRONTS', valueOf('TYRES'));
+    menu.on = new Set(['fuel', 'lf']);
+    draw();
+    check('…and CUSTOM for a mix with no name', valueOf('TYRES') === 'CUSTOM', valueOf('TYRES'));
+    draw();
+    check('PRESSURE with a CUSTOM pick names the corners it moves', valueOf('PRESSURE') === 'LF 165 kPa', valueOf('PRESSURE'));
+    menu.on = new Set(['fuel']);
+    draw();
+    check('PRESSURE with no tyres ticked: all four, the spread, metric', valueOf('PRESSURE') === 'ALL FOUR 160–165 kPa', valueOf('PRESSURE'));
+    draw({ imperial: true });
+    check('PRESSURE: in psi on English units', valueOf('PRESSURE') === 'ALL FOUR 23.2–23.9 psi', valueOf('PRESSURE'));
+    menu.on = new Set(['fuel', 'lr', 'rr']);
+    draw({ imperial: true });
+    check('PRESSURE with REARS: only the rears, so one figure', valueOf('PRESSURE') === 'REARS 23.2 psi', valueOf('PRESSURE'));
+    menu.on = new Set(['fuel']);
+    menu.pressuresKpa = [165, 165, 165, 165];
+    draw();
+    check('PRESSURE: one figure when all four match', valueOf('PRESSURE') === 'ALL FOUR 165 kPa', valueOf('PRESSURE'));
+    menu.pressuresKpa = [165, 165, 160, 160];
+    menu.repair = { fastRepairsLeft: 0, fastRepairsUsed: 1 };
+    draw();
+    check('FAST REPAIR with none left says so', valueOf('FAST REPAIR') === 'NONE LEFT', valueOf('FAST REPAIR'));
+    menu.repair = { fastRepairsLeft: 2, fastRepairsUsed: 0 };
+    draw();
+    check('…and the count otherwise', valueOf('FAST REPAIR') === 'NO (2 left)', valueOf('FAST REPAIR'));
+    delete menu.repair;
+    menu.on = new Set(['fuel']);
 
     C.setIracingPitCommands(false);
     draw();
@@ -643,7 +772,7 @@ console.log('\n7) units and compounds off the telemetry');
     // The booking row (it has controls), not the stall view's FUEL readout.
     const fuelRow = rowsEl().find((r) => label(r) === 'FUEL' && r.children.length > 2);
     draw({ imperial: true });
-    check('English units: gallons beside the litres', fuelRow.children[1].textContent === '+38 L · 10.0 gal', fuelRow.children[1].textContent);
+    check('English units: gallons first, as the sim shows them, the litres beside', fuelRow.children[1].textContent === '+10.0 gal · 38 L', fuelRow.children[1].textContent);
     draw();
     check('metric: litres alone', fuelRow.children[1].textContent === '+38 L', fuelRow.children[1].textContent);
 
@@ -666,6 +795,219 @@ console.log('\n7) units and compounds off the telemetry');
     check('the MFD selected-row style exists for it to borrow', /\.mfd__row\[data-selected="true"\]\s*\{/.test(css));
     check('the half-of-a-tyre-row ring is styled', /#widget-irpit \.mfd__row\[data-selected="true"\]\[data-part="tyre"\] \.irpit__toggle/.test(css));
     check('a hidden row really hides', /#widget-irpit \.mfd__row\[hidden\] \{ display: none; \}/.test(css));
+  }
+
+  /* ------------------------------------------------------------------------ */
+  console.log('\n10) the simple rows');
+  {
+    const T = IR_PIT;
+    const set = (...cs) => `${T.ClearTires}:0` + cs.map((c) => ` ${T[c]}:0`).join('');
+    /** Book the tyres in the "sim" and let a quiet moment pass. */
+    const sim = (on) => {
+      menu.on = new Set([...[...menu.on].filter((x) => !['lf', 'rf', 'lr', 'rr'].includes(x)), ...on]);
+      now += K.VERIFY_MS + 1;
+      tick();
+    };
+    const word = () => {
+      const i = K.irPitTyreChoice(service());
+      return i < 0 ? 'CUSTOM' : K.TYRE_CYCLE[i].label;
+    };
+
+    // The cycle, forward, the sim answering each step.
+    fresh();
+    goto('tyres');
+    check('the read-back names the choice: NONE', word() === 'NONE');
+    plus();
+    check('+ from NONE: ALL FOUR', take() === set('LF', 'RF', 'LR', 'RR'));
+    sim(['lf', 'rf', 'lr', 'rr']);
+    plus();
+    check('+ from ALL FOUR: FRONTS', take() === set('LF', 'RF') && (sim(['lf', 'rf']), word() === 'FRONTS'));
+    plus();
+    check('+ from FRONTS: REARS', take() === set('LR', 'RR') && (sim(['lr', 'rr']), word() === 'REARS'));
+    plus();
+    check('+ from REARS: LEFTS', take() === set('LF', 'LR') && (sim(['lf', 'lr']), word() === 'LEFTS'));
+    plus();
+    check('+ from LEFTS: RIGHTS', take() === set('RF', 'RR') && (sim(['rf', 'rr']), word() === 'RIGHTS'));
+    let r = plus();
+    check('+ at RIGHTS: the end of the list, nothing sent (no wrap)', r.ok && take() === '');
+    minus();
+    check('− from RIGHTS: back to LEFTS', take() === set('LF', 'LR'));
+    sim([]);
+    r = minus();
+    check('− at NONE: nothing sent, so a run of − always ends on NONE', r.ok && take() === '');
+
+    // CUSTOM: a mix the cycle has no word for.
+    fresh({ on: ['lf'] });
+    goto('tyres');
+    check('only LF ticked (set in the sim\'s own box): CUSTOM', word() === 'CUSTOM');
+    plus();
+    check('+ from CUSTOM: the next named choice, ALL FOUR', take() === set('LF', 'RF', 'LR', 'RR'));
+    fresh({ on: ['lf', 'rf', 'lr'] });
+    goto('tyres');
+    check('three tyres: CUSTOM too', word() === 'CUSTOM');
+    minus();
+    check('− from CUSTOM: the previous named choice, NONE', take() === `${T.ClearTires}:0`);
+    fresh({ on: ['lf', 'rr'] });
+    check('a diagonal pair is not a named choice either: CUSTOM', word() === 'CUSTOM');
+
+    // A burst through the cycle before the sim answers.
+    fresh();
+    goto('tyres');
+    plus();
+    now += 20;
+    plus();
+    now += 20;
+    plus();
+    now += K.MIN_GAP_MS;
+    K.flushIrPitCursor();
+    check('three quick + from NONE: ALL FOUR at once, then one merged REARS (not ALL FOUR three times)', take() === `${set('LF', 'RF', 'LR', 'RR')} ${set('LR', 'RR')}`);
+
+    // PRESSURE with no tyres ticked: all four together, each keeping its split.
+    fresh();
+    goto('pressure');
+    plus();
+    check('PRESSURE +: all four up 7 kPa, the front/rear split kept (172 172 167 167)', take() === `${T.LF}:172 ${T.RF}:172 ${T.LR}:167 ${T.RR}:167`);
+    menu.pressuresKpa = [172, 172, 167, 167];
+    now += K.VERIFY_MS + 1;
+    tick();
+    minus();
+    check('PRESSURE −: all four down 7 from the read-back', take() === `${T.LF}:165 ${T.RF}:165 ${T.LR}:160 ${T.RR}:160`);
+    fresh();
+    goto('pressure');
+    plus();
+    now += 20;
+    plus();
+    now += K.MIN_GAP_MS;
+    K.flushIrPitCursor();
+    check('two quick PRESSURE + (read-back stale): +7 then +14 on every corner', take() === `${T.LF}:172 ${T.RF}:172 ${T.LR}:167 ${T.RR}:167 ${T.LF}:179 ${T.RF}:179 ${T.LR}:174 ${T.RR}:174`);
+    menu.pressuresKpa = [179, 179, 174, 174];
+    tick();
+    now += K.BURST_MS + 1;
+    plus();
+    check('the sim caught up: the next + steps from the read-back (186 …)', take() === `${T.LF}:186 ${T.RF}:186 ${T.LR}:181 ${T.RR}:181`);
+    // Only the tyres TYRES has ticked: a driver on Fronts stays on Fronts.
+    fresh({ on: ['lf', 'rf'] });
+    goto('pressure');
+    plus();
+    check('PRESSURE + on FRONTS: only LF and RF move', take() === `${T.LF}:172 ${T.RF}:172`);
+    fresh({ on: ['lf', 'rf'] });
+    goto('pressure');
+    minus();
+    now += 20;
+    menu.on = new Set(['lf', 'rf', 'lr', 'rr']); // the sim ticks more mid-burst
+    minus();
+    now += K.MIN_GAP_MS;
+    K.flushIrPitCursor();
+    check('…and the burst keeps to the corners it started with', take() === `${T.LF}:158 ${T.RF}:158 ${T.LF}:151 ${T.RF}:151`);
+    fresh({ on: ['lf', 'rr'] });
+    goto('pressure');
+    plus();
+    check('PRESSURE + on a CUSTOM pick (LF + RR): the ticked ones', take() === `${T.LF}:172 ${T.RR}:167`);
+    fresh({ on: ['rf', 'rr'] });
+    check('irPitPressureCorners: RIGHTS', K.irPitPressureCorners(service()).join() === 'rf,rr');
+    fresh();
+    check('irPitPressureCorners: none ticked = all four', K.irPitPressureCorners(service()).join() === 'lf,rf,lr,rr');
+    fresh({ pressuresKpa: [165, -1, 160, 160] });
+    goto('pressure');
+    plus();
+    check('a corner whose pressure is not published is left alone', take() === `${T.LF}:172 ${T.LR}:167 ${T.RR}:167`);
+    fresh();
+    goto('pressure');
+    plus();
+    take();
+    now += K.VERIFY_MS + 1;
+    check('PRESSURE at the car\'s limit: flagged on the PRESSURE row', cursorOf(tick()).rejected === true && cursorOf(tick()).row === 'pressure');
+
+    // Fuel in the sim's unit: half gallons when iRacing shows gallons.
+    const G = K.L_PER_GAL;
+    fresh({ on: ['fuel'], fuelAddL: 37.9, imperial: true }); // 10.0 gal
+    plus();
+    check('English units: FUEL + is half a gallon (10.0 → 10.5 gal = 39.7 L, sent as 40)', take() === `${T.Fuel}:40`);
+    menu.fuelAddL = 40;
+    now += K.VERIFY_MS + 1;
+    tick();
+    plus();
+    check('…the next from the read-back 40 L (10.57 gal ≈ 10.5): 11.0 gal = 42 L', take() === `${T.Fuel}:42`);
+    fresh({ on: ['fuel'], fuelAddL: 37.9, imperial: true });
+    minus();
+    check('English units: FUEL − to 9.5 gal = 36 L', take() === `${T.Fuel}:36`);
+    fresh({ on: ['fuel'], fuelAddL: 1.9, imperial: true }); // 0.5 gal
+    minus();
+    check('English units: − from half a gallon unticks fuel', take() === `${T.ClearFuel}:0`);
+    fresh({ on: ['fuel'], fuelAddL: 10, imperial: true });
+    for (let i = 0; i < 4; i++) {
+      plus();
+      now += 15;
+    }
+    now += K.MIN_GAP_MS;
+    K.flushIrPitCursor();
+    const lastFuel = sent.length ? sent[sent.length - 1].param : -1;
+    take();
+    check('four quick half-gallon steps from 2.6 gal land on 4.5 gal (17 L)', lastFuel === Math.round(9 * (G / 2)), String(lastFuel));
+    fresh({ on: ['fuel'], fuelAddL: 12 });
+    plus();
+    check('metric stays one litre', take() === `${T.Fuel}:13`);
+
+    // Fast repair: a request iRacing ignores when there are none left.
+    fresh({ repair: { fastRepairsLeft: 0, fastRepairsUsed: 1 } });
+    goto('fastRepair');
+    r = plus();
+    check('FAST REPAIR + with none left: refused with the reason, nothing sent', !r.ok && /no fast repairs left/.test(r.error) && take() === '', JSON.stringify(r));
+    fresh({ repair: { fastRepairsLeft: 0, fastRepairsUsed: 0, fastRepairsUnlimited: true } });
+    goto('fastRepair');
+    plus();
+    check('unlimited fast repairs: + sends FR', take() === `${T.FR}:0`);
+    fresh({ repair: { fastRepairsLeft: 1, fastRepairsUsed: 0 } });
+    goto('fastRepair');
+    plus();
+    check('one left: + sends FR', take() === `${T.FR}:0`);
+    now += 50;
+    r = minus();
+    check('− straight after (the sim has not shown the +): ClearFR, so the last press wins', take() === `${T.ClearFR}:0`);
+    now += K.VERIFY_MS + 1;
+    check('…and the undo is not called a refusal', !cursorOf(tick()).rejected);
+    fresh({ on: ['fastRepair'], repair: { fastRepairsLeft: 0, fastRepairsUsed: 1 } });
+    goto('fastRepair');
+    minus();
+    check('booked with none left: − still clears it', take() === `${T.ClearFR}:0`);
+
+    // The planner's new intents.
+    const plan = (intent) => {
+      try {
+        return C.planPitIntent(intent, { service: service() });
+      } catch (e) {
+        return String(e && e.message);
+      }
+    };
+    reset();
+    check('pressuresSet: one message per corner given', JSON.stringify(plan({ kind: 'pressuresSet', kpa: [170.4, -1, 160, 160.6] })) === JSON.stringify([{ cmd: T.LF, param: 170 }, { cmd: T.LR, param: 160 }, { cmd: T.RR, param: 161 }]));
+    check('pressuresSet with nothing to set: refused', typeof plan({ kind: 'pressuresSet', kpa: [-1, -1, -1, -1] }) === 'string');
+    check('fastRepair off when already off: nothing, unless forced', plan({ kind: 'fastRepair', on: false }).length === 0 && plan({ kind: 'fastRepair', on: false, force: true }).length === 1);
+
+    // The layout stamp and the setting's path from the panel to the server.
+    K._resetIrPitCursor();
+    C.setIracingPitCommands(false);
+    let f = tick();
+    check('perTyreRows stamped false by default, even with commands off (the mirror follows it)', f.player.pitService.perTyreRows === false);
+    K.setIrPitPerTyreRows(true);
+    f = tick();
+    check('…and true with the switch', f.player.pitService.perTyreRows === true);
+    K.setIrPitPerTyreRows('yes');
+    check('only a real true turns it on', tick().player.pitService.perTyreRows === false);
+    C.setIracingPitCommands(true);
+    const main = fs.readFileSync(path.join(root, 'electron', 'main.js'), 'utf8');
+    check('main.js: the setting defaults off', /iracingPitPerTyre: false,/.test(main));
+    check('main.js: stored as a strict boolean', /iracingPitPerTyre: stored\.iracingPitPerTyre === true,/.test(main));
+    check('main.js: updateSettings takes it', /typeof partial\.iracingPitPerTyre === 'boolean'/.test(main));
+    check('main.js: pushed to the server', /serverModule\.setIrPitPerTyreRows\(settings\.iracingPitPerTyre === true\)/.test(main));
+    check('main.js: re-pushed when it changes', /next\.iracingPitPerTyre !== current\.iracingPitPerTyre/.test(main));
+    const index = fs.readFileSync(path.join(root, 'src', 'server', 'index.ts'), 'utf8');
+    check('the server exports the switch', /export \{ setIrPitPerTyreRows \} from '\.\/irPitCursor'/.test(index));
+    const html = fs.readFileSync(path.join(root, 'electron', 'control-panel', 'index.html'), 'utf8');
+    const block = html.slice(html.indexOf('data-ov-for="irpit"'), html.indexOf('data-ov-for="irpit"') + 4000);
+    check('the switch sits on the iRacing Pit card, next to pit commands', /id="irpit-commands-toggle"[\s\S]*id="irpit-pertyre-toggle"/.test(block) && /Every tyre on its own row/.test(block));
+    const cp = fs.readFileSync(path.join(root, 'electron', 'control-panel', 'control-panel.js'), 'utf8');
+    check('the panel loads and saves it', /irPitPerTyreToggle\.checked = settings\.iracingPitPerTyre === true/.test(cp) && /updateSettings\(\{ iracingPitPerTyre: irPitPerTyreToggle\.checked \}\)/.test(cp));
   }
 
   C.setIrPitBroadcaster(null);

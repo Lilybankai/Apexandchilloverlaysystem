@@ -502,7 +502,6 @@
   function kpiHtml(o) {
     return `
       <div class="prx-kpi" data-kpi="${o.key}"${o.title ? ` title="${esc(o.title)}"` : ''}>
-        <span class="prx-kpi__icon">${o.icon}</span>
         <div class="prx-kpi__body">
           <span class="prx-kpi__label">${esc(o.label)}${o.after || ''}</span>
           <span class="prx-kpi__value"${o.tone ? ` data-tone="${o.tone}"` : ''}>${o.value}</span>
@@ -531,7 +530,6 @@
     // Best lap: every valid lap's time, the best the lowest point lifted highest.
     out.push(kpiHtml({
       key: 'best',
-      icon: '<svg class="icon"><use href="#i-trophy" /></svg>',
       label: 'Best lap',
       value: esc(lapFromSec(r.bestLapSec)),
       sub: best ? `<span class="prx-nowrap">Lap ${esc(String(best.lapNo))} <i>•</i> Clean lap</span>` : 'No clean lap',
@@ -544,7 +542,6 @@
     const running = lapTimes(r, true).map((v) => { if (known(v)) run = run === null ? v : Math.min(run, v); return run; });
     out.push(kpiHtml({
       key: 'theo',
-      icon: '<svg class="icon"><use href="#i-timer" /></svg>',
       label: 'Theoretical best',
       value: esc(lapFromSec(r.theoreticalBestSec)),
       sub: known(theoGap) ? `<b data-tone="gain">${esc(fmtSec(theoGap, 3))}s</b> potential` : 'your best corners, joined',
@@ -559,7 +556,6 @@
       const series = trend.state === 'ok' ? trend.sessions.map((s) => s.avgScore) : (r.laps || []).map((l) => scoreOf(l.score));
       out.push(kpiHtml({
         key: 'acc',
-        icon: '<svg class="icon"><use href="#i-target" /></svg>',
         label: 'Accuracy',
         after: howHtml('prx-how--kpi'),
         value: `${esc(scoreText(avg))}<small> / 100</small>`,
@@ -577,7 +573,6 @@
     const med = median(valid);
     out.push(kpiHtml({
       key: 'cons',
-      icon: '<svg class="icon"><use href="#i-activity" /></svg>',
       label: 'Consistency',
       value: known(r.consistencySec) ? `±${esc(fix(r.consistencySec, 2))}s` : dash,
       sub: 'Lap time variation',
@@ -591,7 +586,6 @@
       const leaderSec = known(r.bestLapSec) ? r.bestLapSec - lg.sec : null;
       out.push(kpiHtml({
         key: 'gap',
-        icon: '<svg class="icon"><use href="#i-shield-alert" /></svg>',
         label: 'Gap to leaderboard',
         value: `${esc(fmtSec(lg.sec, 2))}s`,
         tone: lg.sec > 0.02 ? 'loss' : lg.sec < -0.02 ? 'gain' : 'level',

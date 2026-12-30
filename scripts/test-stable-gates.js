@@ -101,6 +101,7 @@ vm.runInContext(
     `var OVERLAY_CATALOG = ${arraySource(MAIN, 'OVERLAY_CATALOG')};`,
     `var TRAINING_CATALOG = ${arraySource(MAIN, 'TRAINING_CATALOG')};`,
     `var COACHING_SIMS = ${balanced(MAIN, MAIN.indexOf('Object.freeze(', MAIN.indexOf('const COACHING_SIMS =')) + 'Object.freeze'.length)};`,
+    `var COACHING_BETA_SIMS = ${balanced(MAIN, MAIN.indexOf('Object.freeze(', MAIN.indexOf('const COACHING_BETA_SIMS =')) + 'Object.freeze'.length)};`,
     fnSource(MAIN, 'betaOnThisChannel'),
     fnSource(MAIN, 'simOf'),
     fnSource(MAIN, 'overlayOnThisChannel'),
@@ -134,9 +135,35 @@ const gate = (fn, s) => run(`${fn}(${JSON.stringify(s)})`);
 for (const fn of ['practiceOnThisChannel', 'trainingOnThisChannel']) {
   check(`${fn}: stable LMU on`, gate(fn, { sim: 'lmu', updateChannel: 'stable' }) === true);
   check(`${fn}: stable RaceRoom on`, gate(fn, { sim: 'r3e', updateChannel: 'stable' }) === true);
-  check(`${fn}: iRacing on beta off`, gate(fn, { sim: 'iracing', updateChannel: 'beta' }) === false);
   check(`${fn}: iRacing chosen on stable runs as LMU, so on`, gate(fn, { sim: 'iracing', updateChannel: 'stable' }) === true);
 }
+// iRacing coaching (claude/iracing-coaching): beta only, and gated on the
+// channel itself — not just on iRacing being a beta sim — so promoting the sim
+// to stable could not open it. Prove both with the sim offered everywhere.
+check('practiceOnThisChannel: iRacing on beta on', gate('practiceOnThisChannel', { sim: 'iracing', updateChannel: 'beta' }) === true);
+check('trainingOnThisChannel: iRacing on beta on', gate('trainingOnThisChannel', { sim: 'iracing', updateChannel: 'beta' }) === true);
+{
+  const irBetaTraining = ids('TRAINING_CATALOG', { sim: 'iracing', updateChannel: 'beta' });
+  check('beta + iRacing: the training cards, never Ghost HUD or Reference Pace',
+    irBetaTraining.join() === 'traininginputs,trainingcorner,trainingsectors,trainingcoach,trainingbrake,trainingfocus', irBetaTraining.join());
+}
+check('every iRacing training card is beta only (betaSims)', run("TRAINING_CATALOG.filter((o) => (o.sims || []).includes('iracing')).every((o) => Array.isArray(o.betaSims) && o.betaSims.includes('iracing'))") === true);
+{
+  const realOffered = SIMS.isOffered;
+  ctx.SIM_FACTS = { ...SIMS, isOffered: (sim) => SIMS.SIMS.includes(sim) };
+  check('iRacing offered on stable (hypothetically): simOf keeps iRacing', simOf({ sim: 'iracing', updateChannel: 'stable' }) === 'iracing');
+  for (const fn of ['practiceOnThisChannel', 'trainingOnThisChannel']) {
+    check(`${fn}: …and iRacing coaching stays OFF on stable`, gate(fn, { sim: 'iracing', updateChannel: 'stable' }) === false);
+  }
+  const irStableTraining = ids('TRAINING_CATALOG', { sim: 'iracing', updateChannel: 'stable' });
+  check('…and no training widget is offered for iRacing on stable', irStableTraining.length === 0, irStableTraining.join());
+  ctx.SIM_FACTS = { ...SIMS, isOffered: realOffered };
+}
+check('COACHING_BETA_SIMS is iRacing alone', run('COACHING_BETA_SIMS.join()') === 'iracing');
+check('LMU and RaceRoom coaching: identical on stable and beta', ['practiceOnThisChannel', 'trainingOnThisChannel'].every((fn) =>
+  ['lmu', 'r3e'].every((sim) => gate(fn, { sim, updateChannel: 'stable' }) === true && gate(fn, { sim, updateChannel: 'beta' }) === true)));
+check('LMU and RaceRoom training widgets: identical on stable and beta', ['lmu', 'r3e'].every((sim) =>
+  ids('TRAINING_CATALOG', { sim, updateChannel: 'stable' }).join() === ids('TRAINING_CATALOG', { sim, updateChannel: 'beta' }).join()));
 // The Dash overlay: admins and hardware-dash accounts only, on any channel.
 check("the dash widget carries gated:'dash'", run("OVERLAY_CATALOG.some((o) => o.id === 'dash' && o.gated === 'dash')"));
 check('dash: not offered on beta without access', !ids('OVERLAY_CATALOG', { sim: 'lmu', updateChannel: 'beta' }).includes('dash'));
@@ -225,11 +252,11 @@ check('Discord: the channel summary names offered sims only', /shownSimsOf\(ch\)
 
 // ── 5. The opened features ──────────────────────────────────────────────────
 console.log('\n5) Opened to stable');
-check('Practice tab: visible in the coaching sims', /<button class="tab" type="button" data-tab="practice" data-sims="lmu r3e">/.test(HTML));
-check('Race/Training switch: not hidden, Training not disabled', /<div class="seg" id="mode-seg" data-sims="lmu r3e"\s*\n/.test(HTML) && /data-mode="training">/.test(HTML) && !/data-mode="training" disabled/.test(HTML));
-check('footer mode text: not hidden', /foot__mode foot__hide-sm" data-sims="lmu r3e">/.test(HTML));
+check('Practice tab: visible in the coaching sims (iRacing is itself beta-only)', /<button class="tab" type="button" data-tab="practice" data-sims="lmu r3e iracing">/.test(HTML));
+check('Race/Training switch: not hidden, Training not disabled', /<div class="seg" id="mode-seg" data-sims="lmu r3e iracing"\s*\n/.test(HTML) && /data-mode="training">/.test(HTML) && !/data-mode="training" disabled/.test(HTML));
+check('footer mode text: not hidden', /foot__mode foot__hide-sm" data-sims="lmu r3e iracing">/.test(HTML));
 for (const id of ['eng-live-coach-field', 'eng-live-coach-approach-field', 'eng-live-coach-corners-field']) {
-  check(`${id}: not hidden`, new RegExp(`id="${id}" data-sims="lmu r3e">`).test(HTML));
+  check(`${id}: not hidden`, new RegExp(`id="${id}" data-sims="lmu r3e iracing">`).test(HTML));
 }
 check('Training tab still waits for Training mode', /data-tab="training"[^>]*hidden/.test(HTML) && /function applyTrainingVisibility\(\) \{\s*const on = panelMode === 'training';/.test(PANEL));
 check('no beta gate left on Wheel / Practice in the panel',

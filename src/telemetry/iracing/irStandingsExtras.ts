@@ -2,9 +2,11 @@
  * @file src/telemetry/iracing/irStandingsExtras.ts
  * @module telemetry/iracing/irStandingsExtras
  *
- * Two standings-row facts the iRacing provider did not fill: the starting grid
- * slot (`StandingEntry.gridPosition`, the tower's ▲/▼ column) and the fitted
- * tyre compound (`StandingEntry.tyreCompound`, the Team tab's tyre column).
+ * Standings-row facts the iRacing provider did not fill: the starting grid
+ * slot (`StandingEntry.gridPosition`, the tower's ▲/▼ column), the fitted
+ * tyre compound (`StandingEntry.tyreCompound`, the Team tab's tyre column), and
+ * each car's incident points (`StandingEntry.incidents`, the tower's INC column —
+ * see {@link irIncidentCount} for how little of the field iRacing publishes).
  *
  * ## The grid: `QualifyResultsInfo`, in a race, and only the event's first race
  * `CarIdxPosition` is 0 for every car until the green (all three captures), so
@@ -90,4 +92,62 @@ export function irTyreCompound(
   }
   if (!Number.isFinite(n) || n < 0) return undefined;
   return info.tires[n] || undefined;
+}
+
+/**
+ * Car `carIdx`'s incident points for the standings INC column, or `undefined`
+ * when iRacing has not published them to us.
+ *
+ * ## Sources
+ *   • OUR car: the live telemetry vars — `PlayerCarTeamIncidentCount` in a
+ *     team race, else `PlayerCarMyIncidentCount`. They move the instant an
+ *     incident is charged; the session YAML catches up only when it is next
+ *     re-sent (and in practice reads -1 even for us). The YAML is the
+ *     fallback when the vars are missing.
+ *   • Every other car: the session YAML's `DriverInfo.Drivers[]` —
+ *     `TeamIncidentCount` in a team race (the limit judges the team's total),
+ *     else `CurDriverIncidentCount`.
+ *
+ * ## What iRacing actually publishes (read before promising more)
+ * Three official-race captures (2026-11-10, scripts/fixtures/iracing-cap*):
+ *   • while a session is LIVE, every car but ours reads **-1** in both keys —
+ *     iRacing hides other drivers' incidents from a non-admin, and -1 is how
+ *     it says so. Ours carried the real count (in practice, -1 for us too);
+ *   • once a session is OFFICIAL (`ResultsOfficial: 1`), the YAML carried
+ *     every driver's real count for it: cap4's first YAML, qualifying just
+ *     made official, read 0/0/0/0/1/0/3/2/3/0. The next YAML, the race
+ *     session, was back to -1 for everyone but us.
+ * So a negative maps to `undefined` here: "not published", never a confident
+ * zero. In an official race the column is our row alone until the result is
+ * official. Whether a hosted / league session (or an admin) gets live counts
+ * for the field is NOT captured; if it does, they pass through as the YAML
+ * has them, refreshed only as often as iRacing re-sends the YAML.
+ *
+ * The YAML's counts belong to its `CurrentSessionNum`; while telemetry's
+ * `SessionNum` says another session (the seconds after qualifying hands over
+ * to the race, before the YAML is re-sent) they are the wrong session's and
+ * are not used.
+ */
+export function irIncidentCount(
+  f: IrsdkFrame,
+  info: IrSessionInfo,
+  driver: { curDriverIncidents?: number; teamIncidents?: number },
+  carIdx: number,
+  ownIdx: number,
+): number | undefined {
+  const ok = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  const sessionNum = f.num('SessionNum');
+  const yamlCurrent = !Number.isFinite(sessionNum) || sessionNum === info.currentSessionNum;
+  const yaml = yamlCurrent ? (info.teamRacing ? driver.teamIncidents : driver.curDriverIncidents) : undefined;
+  if (carIdx === ownIdx) {
+    const live = info.teamRacing ? f.num('PlayerCarTeamIncidentCount') : f.num('PlayerCarMyIncidentCount');
+    if (ok(live)) return Math.round(live);
+    // A team race where neither the team var nor the YAML has the team's
+    // count: our own count beats nothing.
+    if (info.teamRacing && !ok(yaml)) {
+      const mine = f.num('PlayerCarMyIncidentCount');
+      if (ok(mine)) return Math.round(mine);
+    }
+  }
+  return ok(yaml) ? Math.round(yaml) : undefined;
 }

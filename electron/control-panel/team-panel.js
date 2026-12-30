@@ -1024,6 +1024,16 @@
   }
 
   // ── Age pill — the page must wear its data age visibly ──────────────────
+  // Seconds roll up into minutes, hours and days: a relay left over from last
+  // week read "STALE 9795436s", which looked broken rather than old.
+  function fmtAge(sec) {
+    const s = Math.max(0, Math.round(sec));
+    if (s < 60) return `${s}s`;
+    if (s < 3600) return `${Math.floor(s / 60)} min`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h`;
+    return `${Math.floor(s / 86400)} d`;
+  }
+
   function renderAge() {
     if (!els.age) return;
     els.age.hidden = false;
@@ -1042,7 +1052,7 @@
       const ageSec = Math.max(0, (Date.now() - relay.at) / 1000 + (a.ageSec || 0));
       if (ageSec > 12) {
         els.age.dataset.state = 'stale';
-        els.age.textContent = `STALE ${Math.round(ageSec)}s`;
+        els.age.textContent = `STALE ${fmtAge(ageSec)}`;
       } else {
         els.age.dataset.state = 'live';
         els.age.textContent = `RELAY · ${(a.name || 'TEAM').toUpperCase()}`;
@@ -1060,7 +1070,7 @@
     const ageSec = Math.max(0, (Date.now() - snap.at) / 1000);
     if (ageSec > 5) {
       els.age.dataset.state = 'stale';
-      els.age.textContent = `STALE ${Math.round(ageSec)}s`;
+      els.age.textContent = `STALE ${fmtAge(ageSec)}`;
     } else if (!snap.connected) {
       els.age.dataset.state = 'demo';
       els.age.textContent = 'DEMO FEED';

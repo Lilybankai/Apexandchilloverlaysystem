@@ -60,6 +60,7 @@ import {
   UNKNOWN_VALUE,
   isPreGreen,
   type FlagState,
+  type GhostState,
   type LapSectorMarks,
   type FuelState,
   type MotionState,
@@ -82,7 +83,7 @@ import {
 import type { ServerConfig } from '../../server/config';
 import { LiveIrsdkSource, type IrsdkFrame, type IrsdkSource } from './irsdk';
 import { SessionInfoCache, warmSessionInfoParser, type IrDriver, type IrResult, type IrSessionInfo } from './sessionInfo';
-import { irGridSlots, irTyreCompound } from './irStandingsExtras';
+import { irGridSlots, irIncidentCount, irTyreCompound } from './irStandingsExtras';
 import { iRatingDeltasByClass, type IRatingEntry } from './irating';
 import { toIracingDemo } from './irDemo';
 import { LiveRaceOrder } from './liveOrder';
@@ -101,6 +102,13 @@ import { IrPitTracker, readDriverFlags } from './irPit';
 import { DamagePaceTracker } from './irDamagePace';
 import { IrFuelHistory } from './irFuelData';
 import { readIrDriverAids } from './irDriverControls';
+import type { GhostReference } from '../ghostReference';
+import { GhostSelector } from '../ghostSelector';
+import { CornerTracker } from '../cornerTracker';
+import { ghostGap, setPublishedGhost } from '../ghostLap';
+import { conditionOf } from '../lapLog';
+import { trackKey as mapKeyOf } from '../trackMap';
+import type { LapAtLine } from '../lmuRestProvider';
 
 /* -------------------------------------------------------------------------- */
 /*  Constants and enums                                                       */
@@ -421,6 +429,11 @@ export interface IRacingProviderOptions {
    * nothing written with a test `source`.
    */
   statsDir?: string | null;
+  /**
+   * The training ghost's selector. Defaults to one publishing to `/ghost.json`
+   * over the real lap store; a test hands in one over a temporary store.
+   */
+  ghost?: GhostSelector;
 }
 
 /** One standings row plus the raw readings the later blocks need. */
@@ -469,6 +482,18 @@ export class IRacingProvider implements TelemetryProvider {
   private readonly persistRefs: boolean;
   /** Lap traces, the pace-delta lap clock and sector splits; see irLapTrace.ts. */
   private readonly capture = new IracingLapCapture();
+  /** Who hears each lap of the driven car at the line (the live practice coach), and the last lap they heard. */
+  private lapListener: ((lap: LapAtLine) => void) | null = null;
+  private lapAnnounced = '';
+  /**
+   * The lap the training widgets chase — the fastest clean local lap of this
+   * layout, class and surface, or a board lap (setGhostReference) — and the
+   * live lap scored corner by corner against it. Nothing is chosen and no lap
+   * read while nothing shows it. No Ghost HUD on iRacing: it draws the ghost
+   * car in the world, and iRacing publishes no live position.
+   */
+  private readonly ghost: GhostSelector;
+  private readonly ghostCorners = new CornerTracker();
   /**
    * Purple / green / yellow sectors for the Delta bar. iRacing publishes no
    * sector times, so they are timed here off each car's lap fraction and the
@@ -550,6 +575,7 @@ export class IRacingProvider implements TelemetryProvider {
     const live = opts.lapSink === undefined;
     this.traceSink = opts.traceSink === undefined ? (live ? writeTrace : null) : opts.traceSink;
     this.persistRefs = opts.persistReferences ?? live;
+    this.ghost = opts.ghost ?? new GhostSelector({ publish: setPublishedGhost });
     this.raceResults = new IrRaceResultsRecorder(
       opts.raceResultsDir !== undefined ? opts.raceResultsDir : opts.source ? null : irRaceResultsDir(),
     );
@@ -579,6 +605,27 @@ export class IRacingProvider implements TelemetryProvider {
 
   public isConnected(): boolean {
     return this.live;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /*  Coaching hooks — the three the server hands LMU's and RaceRoom's         */
+  /*  providers (server/index.ts CoachingProvider). iRacing coaching is beta  */
+  /*  only; the desktop app decides whether any of it runs.                   */
+  /* ------------------------------------------------------------------------ */
+
+  /** Whether anything is showing the training ghost; see `GhostSelector.setWanted`. */
+  public setGhostWanted(on: boolean): void {
+    this.ghost.setWanted(on);
+  }
+
+  /** A board lap to chase instead of the local best (`null`: the local best). */
+  public setGhostReference(ref: GhostReference | null): void {
+    this.ghost.setReference(ref);
+  }
+
+  /** Hear each lap of the driven car at the line, with its trace; `null` stops it. */
+  public setLapCompleteListener(fn: ((lap: LapAtLine) => void) | null): void {
+    this.lapListener = typeof fn === 'function' ? fn : null;
   }
 
   /** The latest per-tick values for the track map / radar, or `null`. */
@@ -784,8 +831,10 @@ export class IRacingProvider implements TelemetryProvider {
    * exactly at `WeekendOptions.IncidentLimit` = 17. In a team race the limit is
    * the TEAM's, so the team count is the one that is judged.
    *
-   * Only OUR count is published — official sessions zero everyone else's — so
-   * this is a driver's own widget, never a field-wide column.
+   * Only OUR count is published while an official session is live — everyone
+   * else's reads -1 in the YAML (all three captures) — so this widget is the
+   * driver's own. The standings INC column (irIncidentCount) shows whatever
+   * the YAML does publish per car: in a live official race, ours alone.
    */
   private buildIncidents(
     f: IrsdkFrame,
@@ -847,6 +896,7 @@ export class IRacingProvider implements TelemetryProvider {
   private resetSession(key: string): void {
     this.sessionKey = key;
     this.capture.resetSession();
+    this.ghostCorners.reset();
     this.fieldSectorClock.reset();
     this.ownSectorClock.reset();
     this.integrator.reset();
@@ -1112,7 +1162,7 @@ export class IRacingProvider implements TelemetryProvider {
     const leader = rows[0];
     const leaderBest = leader && leader.bestSec > 0 ? leader.bestSec : -1;
     const leaderF2 = leader ? Math.max(0, leader.f2) : 0;
-    // Grid (race, QualifyResultsInfo) + compound: irStandingsExtras.ts.
+    // Grid (race, QualifyResultsInfo), compound and incidents: irStandingsExtras.ts.
     const standings: StandingEntry[] = rows.map((r, n) => {
       const d = r.driver;
       const lapsBehind =
@@ -1132,15 +1182,16 @@ export class IRacingProvider implements TelemetryProvider {
       }
       const pa = avg.get(r.idx);
       const tyre = irTyreCompound(f, info, r.idx, ownIdx);
+      // Not in a replay: the YAML's counts are the live session's latest and
+      // the Player* vars are live too, so neither is the replayed moment's.
+      const inc = replay ? undefined : irIncidentCount(f, info, d, r.idx, ownIdx);
       const row: StandingEntry = {
         slotId: r.idx,
         position: n + 1,
         ...(grid?.has(r.idx) ? { gridPosition: grid.get(r.idx) } : {}),
         driverName: d.userName || d.teamName || `#${d.carNumber || r.idx}`,
         ...(d.carNumber ? { carNumber: d.carNumber } : {}),
-        ...(normalizeClassFor('iracing', d.carClassShortName)
-          ? { carClass: normalizeClassFor('iracing', d.carClassShortName) }
-          : {}),
+        ...(irCarClass(d) ? { carClass: irCarClass(d) } : {}),
         gapToLeaderSec: gapToLeader,
         gapToAheadSec: UNKNOWN_VALUE,
         lapsBehind,
@@ -1155,6 +1206,7 @@ export class IRacingProvider implements TelemetryProvider {
         ...(isRace && !replay && r.result && r.result.reasonOutId !== 0 ? { retired: true } : {}),
         pitStops: stops.get(r.idx) ?? 0,
         ...(tyre ? { tyreCompound: tyre } : {}),
+        ...(inc !== undefined ? { incidents: inc } : {}),
         isPlayer: r.idx === focusIdx,
         ...(r.idx === ownIdx && stint.drivingHere ? { isOwn: true } : {}),
         ...(r.idx === ownIdx && stint.teammateDriving ? { teammateDriving: true } : {}),
@@ -1436,6 +1488,15 @@ export class IRacingProvider implements TelemetryProvider {
         ...(pedals.steerRangeDeg ? { steerRangeDeg: pedals.steerRangeDeg } : {}),
       },
     });
+    /* --- training ghost (the car driven on this PC) ----------------------- */
+    // On the delta engine's own clock (`lapClock` is null before a line
+    // crossing), and only while that engine is running — driving, not towed,
+    // not a replay — so a mid-lap join or a spectated car places no ghost.
+    const ghost =
+      paceDeltas && ownDriver
+        ? this.ghostAt(info, ownDriver, trackName, wetness, pedals.brake, speed, nowMs)
+        : this.noGhost();
+
     // Sector in progress — only where iRacing's sectors ARE the contract's
     // three; a fourth sector has no honest 1..3 number.
     const sectorNow =
@@ -1452,6 +1513,7 @@ export class IRacingProvider implements TelemetryProvider {
     /* --- lap log --------------------------------------------------------- */
     if (ownIsFocus && isOnTrack && !replay && ownDriver) {
       this.recordLap(f, info, ownDriver, sessionType, trackName, fuelLevel, capacity, tyres, wetness, precip, trackTemp, airTemp, onPitRoad, inStall, playerSurface, nowMs);
+      this.emitLapAtLine(nowMs);
     }
 
     /* --- snapshot for the map / radar integration ------------------------ */
@@ -1520,6 +1582,7 @@ export class IRacingProvider implements TelemetryProvider {
         scheduledLengthSec: session && session.timeSec > 0 ? Math.round(session.timeSec) : UNKNOWN_VALUE,
         ...(startLights ? { startLights } : {}),
         ...(trackLengthM > 0 ? { trackLengthM } : {}),
+        ...(info.trackId > 0 ? { trackKey: `ir-${info.trackId}` } : {}),
         // The last lap is under way for us once the WHITE flag shows (iRacing's
         // flags are per car), and stays so under the chequer until we cross.
         finalLap: (flags & (FLAG.white | FLAG.checkered)) !== 0,
@@ -1564,6 +1627,7 @@ export class IRacingProvider implements TelemetryProvider {
             },
         tyres,
         ...(paceDeltas ? { paceDeltas } : {}),
+        ...(ghost ? { ghost } : {}),
         finished: finish !== undefined,
         ...(finish ? { finishPosition: finish.pos } : {}),
         ...(finish && finish.cls !== undefined ? { finishClassPosition: finish.cls } : {}),
@@ -1852,7 +1916,7 @@ export class IRacingProvider implements TelemetryProvider {
         // Track identity across iRacing name variants is its numeric TrackID.
         trackKey: `ir-${info.trackId}`,
         car: own.carScreenName,
-        carClass: normalizeClassFor('iracing', own.carClassShortName) ?? '',
+        carClass: irCarClass(own),
         sessionType,
         lapsCompleted: this.playerGate.laps,
         lastLapSec: this.playerGate.last,
@@ -1887,13 +1951,115 @@ export class IRacingProvider implements TelemetryProvider {
       } catch {
         /* a lap that cannot be written must not take the frame down */
       }
+      // After the trace is on disk, so a re-check this triggers can read it.
+      this.ghost.noteLap(record);
+    }
+  }
+
+  /**
+   * Keep the ghost on the combo being driven and place it on the live lap —
+   * keyed exactly as this provider files its laps: `iracing | ir-<TrackID> |
+   * irCarClass | condition`, the corners numbered by the layout's catalogue
+   * under its map key (`iracing-<display>[-layout]-<len>`, lapDetail
+   * mapKeyForLap) when one ships. No I/O here: a changed combo starts an async
+   * load inside the selector, and with the ghost not wanted `sync` returns at
+   * once. As r3e/r3eLaps.ts `ghostAt`.
+   */
+  private ghostAt(
+    info: { trackId: number; trackLengthM: number; trackConfig: string },
+    own: IrDriver,
+    trackName: string,
+    wetness: number,
+    brake: number,
+    speedMs: number,
+    nowMs: number,
+  ): GhostState | undefined {
+    const L = info.trackLengthM;
+    const carClass = irCarClass(own);
+    this.ghost.sync(
+      carClass && L > 0 && info.trackId > 0
+        ? {
+            sim: 'iracing',
+            trackKey: `ir-${info.trackId}`,
+            carClass,
+            condition: conditionOf(wetness),
+            trackLengthM: L,
+            mapKey: mapKeyOf(`iracing-${trackName}`, info.trackConfig || undefined, L),
+          }
+        : null,
+      nowMs,
+    );
+    const at = this.capture.lapClock();
+    const lap = this.ghost.lap;
+    const ghost = at ? ghostGap(lap, at.t, at.d) : undefined;
+    if (ghost && at && lap) {
+      const corner = this.ghostCorners.update(lap, at.d, ghost.active ? ghost.gapSec : NaN, brake, fin(speedMs) ? Math.abs(speedMs) * 3.6 : 0);
+      if (corner) ghost.corner = corner;
+    }
+    if (!ghost) this.ghostCorners.reset();
+    return ghost;
+  }
+
+  /**
+   * Not driving here (garage, towed, a replay, spectating): no ghost on the
+   * frame. The chosen lap is kept — the next combo change re-chooses — so a
+   * visit to the garage does not re-read it.
+   */
+  private noGhost(): undefined {
+    this.ghostCorners.reset();
+    return undefined;
+  }
+
+  /**
+   * Hand the listener the lap the lap log has just started holding for its
+   * verdict, once its trace is here too — paired as `attach` will pair them
+   * (the crossing's wall clock, the lap times agreeing), the driven line
+   * fitted onto the map or left off. Once per lap, ~40 s before the lap log
+   * writes it; a lap whose trace does not turn up within a few seconds is
+   * never announced (the listener falls back to the lap log). A listener that
+   * throws is the listener's problem. As r3e/r3eLaps.ts `emitLapAtLine`.
+   */
+  private emitLapAtLine(nowMs: number): void {
+    if (!this.lapListener) return;
+    const rec = this.lapRecorder.pending();
+    if (!rec || !rec.id || rec.id === this.lapAnnounced) return;
+    const atMs = Date.parse(rec.at);
+    if (!fin(atMs)) return;
+    // A stretch nobody timed and we never saw whole is not a lap (as recordLap).
+    if (rec.lapMs <= 0 && rec.dirty.includes('partial')) return;
+    const hit = this.capture.peek(rec, this.trackMap.path);
+    if (!hit) {
+      if (nowMs - atMs > LAP_AT_LINE_WINDOW_MS) this.lapAnnounced = rec.id; // no trace is coming
+      return;
+    }
+    this.lapAnnounced = rec.id;
+    try {
+      this.lapListener({ record: rec, trace: hit.trace, wallMs: hit.wallMs });
+    } catch {
+      /* a listener must never take a frame down */
     }
   }
 }
 
+/** A lap at the line pairs with its trace only within this many wall-clock ms (irLapTrace.ts PAIR_WINDOW_MS). */
+const LAP_AT_LINE_WINDOW_MS = 5000;
+
 /* -------------------------------------------------------------------------- */
 /*  Block readers                                                             */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * The class a car's laps, its standings row, the ghost and the boards key on:
+ * `CarClassShortName`, else the car's own name. Single-make series often
+ * publish a BLANK short name (Brands Hatch Indy and Knockhill in the BMW M2,
+ * test drives), and a blank class turned off everything that needs one — the
+ * ghost, the board, the Training reference. Grouping by class elsewhere (the
+ * iRating maths, the class leader) uses `CarClassID` and is unaffected.
+ * Laps written before this keep their blank class.
+ */
+export function irCarClass(d: { carClassShortName: string; carScreenName: string }): string {
+  return normalizeClassFor('iracing', d.carClassShortName) ?? normalizeClassFor('iracing', d.carScreenName) ?? '';
+}
 
 /**
  * The four tyres. iRacing's L/M/R are the left/middle/right of the tyre seen

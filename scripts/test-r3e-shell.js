@@ -246,9 +246,9 @@ for (const tab of ['setups', 'fuel', 'schedule']) {
   check(`${tab} stays LMU-only`, tagOf(new RegExp(`data-tab="${tab}" data-sims="([^"]*)"`)) === 'lmu');
 }
 // Coaching (claude/r3e-coach): Practice and Training run on RaceRoom too — scripts/test-r3e-coach.js.
-for (const tab of ['training', 'practice']) {
-  check(`${tab} is LMU + RaceRoom`, tagOf(new RegExp(`data-tab="${tab}" data-sims="([^"]*)"`)) === 'lmu r3e');
-}
+// iRacing has Practice too (beta; claude/iracing-coaching) — scripts/test-iracing-coach.js.
+check('training is LMU + RaceRoom + iRacing', tagOf(/data-tab="training" data-sims="([^"]*)"/) === 'lmu r3e iracing');
+check('practice is LMU + RaceRoom + iRacing', tagOf(/data-tab="practice" data-sims="([^"]*)"/) === 'lmu r3e iracing');
 check('main gates the engineer on ENGINEER_SIMS', /engineerSim\(simOf\(s\)\)/.test(MAIN));
 
 // ── 7. The overlay's class vocabulary on RaceRoom ───────────────────────────

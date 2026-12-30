@@ -293,18 +293,18 @@ const FIELD = [
   car(4),
 ];
 const DMG = 11;
-const PIT = 12;
+const PIT = 13;
 const dmgCell = (tr) => byClass(tr, 'standings__dmg');
 {
   const t = mountTower('');
-  check('13 columns, DMG heading before the pit column', t.cols.length === 13 && t.head[DMG].textContent === 'DMG' && t.head[PIT].textContent === '');
+  check('14 columns, DMG heading before INC and the pit column', t.cols.length === 14 && t.head[DMG].textContent === 'DMG' && t.head[PIT].textContent === '');
   check('init: DMG collapsed before any frame', t.root.getAttribute('data-dmg') === 'off');
   t.update(FIELD, { source: 'lmu' });
   check('default: DMG collapsed on an LMU frame', t.root.getAttribute('data-dmg') === 'off' && t.cols[DMG].style.width === '0px', t.cols[DMG].style.width);
   check('default: the pit column is untouched', t.cols[PIT].style.width && t.cols[PIT].style.width !== '0px');
   check('the class subheader spans every column', (() => {
     const g = byClass(t.root, 'standings__group');
-    return g && g.colSpan === 13;
+    return g && g.colSpan === 14;
   })());
 
   t.push({ damage: 'on' });
@@ -314,7 +314,7 @@ const dmgCell = (tr) => byClass(tr, 'standings__dmg');
   const cell = (i) => dmgCell(rows[i]);
   const text = (i) => byClass(cell(i), 'standings__dmg-text').textContent;
   const part = (i) => byClass(cell(i), 'standings__dmg-part');
-  check('the DMG cell sits second from the right', rows[0].children.indexOf(cell(0)) === 11 && rows[0].children.length === 13);
+  check('the DMG cell sits third from the right, before INC', rows[0].children.indexOf(cell(0)) === 11 && rows[0].children.length === 14);
   check('clean car: blank, not 0%', text(0) === '' && cell(0).getAttribute('data-dmg') === 'clean', `"${text(0)}"`);
   check('one dent level: 6%, amber (light)', text(1) === '6%' && cell(1).getAttribute('data-dmg') === 'light', text(1));
   check('5/16: 31%, red (heavy)', text(2) === '31%' && cell(2).getAttribute('data-dmg') === 'heavy', text(2));

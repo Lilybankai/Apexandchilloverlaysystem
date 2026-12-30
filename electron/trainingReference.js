@@ -58,7 +58,7 @@ const MAX_CHOICES = 200;
  */
 function comboFromFrame(frame, helpers) {
   if (!frame || frame.connected === false) return null;
-  if (frame.source !== 'lmu' && frame.source !== 'r3e') return null;
+  if (frame.source !== 'lmu' && frame.source !== 'r3e' && frame.source !== 'iracing') return null;
   const s = frame.session;
   const len = Number(s && s.trackLengthM);
   if (!s || !Number.isFinite(len) || len <= 1) return null;
@@ -68,6 +68,7 @@ function comboFromFrame(frame, helpers) {
     : null;
   const track = typeof s.track === 'string' ? s.track : '';
   if (frame.source === 'r3e') return r3eComboFromFrame(frame, own, track, len);
+  if (frame.source === 'iracing') return iracingComboFromFrame(frame, own, track, len, helpers);
   const carClass = helpers.normalizeClass(own && own.carClass);
   if (!carClass) return null;
   return {
@@ -75,6 +76,30 @@ function comboFromFrame(frame, helpers) {
     track,
     trackLengthM: len,
     trackKey: helpers.trackKeyOf(track, len),
+    carClass,
+    condition: helpers.conditionOf(frame.weather && frame.weather.trackWetness),
+  };
+}
+
+/**
+ * iRacing's combo, keyed as its provider keys the ghost and every lap record
+ * (iracing/iracingProvider.ts): the layout's `ir-<TrackID>` (the frame's
+ * `session.trackKey`), the class as `irCarClass` gives it — already on the
+ * own standings row, the car's name where the series leaves the class blank —
+ * and the surface from iRacing's wetness. The lap log's track name is
+ * `<display name> - <layout>`.
+ */
+function iracingComboFromFrame(frame, own, venue, len, helpers) {
+  const key = frame.session.trackKey;
+  if (typeof key !== 'string' || !/^ir-\d+$/.test(key)) return null;
+  const carClass = own && typeof own.carClass === 'string' ? own.carClass.trim() : '';
+  if (!carClass) return null;
+  const layout = typeof frame.session.trackConfig === 'string' ? frame.session.trackConfig.trim() : '';
+  return {
+    sim: 'iracing',
+    track: layout ? `${venue} - ${layout}` : venue,
+    trackLengthM: len,
+    trackKey: key,
     carClass,
     condition: helpers.conditionOf(frame.weather && frame.weather.trackWetness),
   };

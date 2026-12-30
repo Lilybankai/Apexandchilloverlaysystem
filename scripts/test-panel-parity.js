@@ -398,7 +398,10 @@ const PANEL_CONTRACT = {
   'training-gpu-note': 'p',
 
   // Streamers tab — account linking (moved here from Overlays) + StreamBot
-  'streamers-seg': 'nav',
+  // The feature sections (Commands, Timed messages, Alerts, Goals, YouTube
+  // usage) as collapsible <details>; replaced the six-tab seg bar in the
+  // 2026-12-29 redesign, when the sections became the navigation.
+  'streamers-sections': 'div',
   'streamers-widget-list': 'ul',
   'chat-twitch-input': 'input:text',
   'chat-twitch-status': 'span',
@@ -690,8 +693,14 @@ const PANEL_CONTRACT = {
   'setup-body': 'div',
   'setup-tabs': 'nav',
   'setup-rows': 'div',
-  'setup-3d-toggle': 'button',
+  // The car's livery thumbnail in the car strip (the render's Hide toggle
+  // went with the render in the 1.3.36 redesign).
   'setup-canvas-wrap': 'div',
+  // The tabbed rail: Balance | Library | Community.
+  'setup-rail': 'aside',
+  'setup-rail-balance': 'button',
+  'setup-rail-library': 'button',
+  'setup-rail-community': 'button',
   'setup-macro-list': 'div',
   'setup-staged': 'div',
   'setup-staged-count': 'span',
@@ -1143,6 +1152,10 @@ verifyPage({
     // The Engineer tab. Same split as Fuel and Team — engineer-panel.js is the
     // only one of the engineer files that touches the DOM.
     'engineer-panel.js',
+    // Settings: the search box, the Partner nav button and the Advanced
+    // summary (2026-12-29 redesign). Owns settings-search*, settings-partner-btn
+    // and settings-adv-sum; reads the rest by id.
+    'settings-panel.js',
     // Settings ▸ Discord. Owns its own containers; everything inside them is
     // built per community and per channel, so it is reached through the
     // container rather than by id.
@@ -1157,6 +1170,8 @@ verifyPage({
     'peripherals-logic.js',
     // The Dash tab, and its code cards in Settings and Admin.
     'dash-panel.js',
+    // The Dashboard's Recent sessions, Race engineer card and date line.
+    'dashboard-panel.js',
   ],
   contract: PANEL_CONTRACT,
 });
@@ -1195,6 +1210,8 @@ console.log('\nIcon sprite — icons.js');
     'review-racelog.js',
     // …and so does the Schedule tab (the reminder bells).
     'schedule-panel.js',
+    // …and the Dashboard's Recent sessions rows (the chevron).
+    'dashboard-panel.js',
   ].map((f) =>
     fs.readFileSync(path.join(PANEL, f), 'utf8'),
   );

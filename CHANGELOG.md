@@ -5,6 +5,107 @@
      app until it is renamed.
 -->
 
+## 1.3.38-beta.2 — 2026-12-30
+
+Practice and Training come to iRacing, and the iRacing pit buttons are simpler: seven rows in the order of iRacing's own pit box.
+
+### Changed
+
+- **Fewer rows on the iRacing pit buttons.** Seven rows instead of fifteen,
+  in the same order as iRacing's own pit box: fuel, add to finish, fast
+  repair, then tyres, pressure and compound, then tear-off. Tyres are one row
+  now: + and − step through none, all four, fronts, rears, lefts and rights.
+  Pressure is one row that moves the tyres you picked to change, or all four
+  if you picked none. **Clear all** is
+  gone from the list, because it was too easy to hit by accident. To get a
+  row for each tyre and Clear all back, turn on **Every tyre on its own row**
+  on the iRacing Pit card.
+  <!-- sims: iracing -->
+- **The iRacing pit buttons count every press.** Pressing + or − at a steady
+  pace no longer loses a step while iRacing catches up, and + then − in quick
+  succession on fast repair or tear-off ends on the last press. If iRacing is
+  set to show gallons, fuel moves half a gallon at a time and the panel shows
+  gallons and psi. With no fast repairs left, the row says **None left**
+  instead of sending a request iRacing would ignore.
+
+### Added
+
+- **Practice on iRacing (beta).** The **Practice** tab now works on iRacing:
+  practice sessions and test drives get a Practice review, a coach report on
+  the corners costing you most, a lap-by-lap breakdown against your best and
+  **Your driving** habits. Review's **Coach** works on iRacing laps too.
+  iRacing has no traction-control reading, so TC shows as not recorded, and
+  ABS time is approximate because iRacing only says whether ABS is working.
+  In series that leave the class blank, laps are filed under the car's name.
+  <!-- sims: iracing -->
+- **Live practice coach on iRacing (beta).** Turn on **Live practice coach**
+  on the Engineer tab and, in iRacing practice and test drives, the engineer
+  works on your costliest corners lap after lap, with cues before them if you
+  want those. The in-game **Focus** card shows the same corners: switch to
+  **Training** mode to see it.
+  <!-- sims: iracing -->
+- **Training overlays on iRacing (beta).** **Training** mode now works in
+  iRacing, with **Telemetry**, **Corner Analysis**, **Lap Strip**, **Coach**
+  and **Brake Cue** racing your fastest clean lap, or a leaderboard lap you
+  pick under **Chase**. Ghost HUD is not available on iRacing, because iRacing
+  does not share where your car is on track while you drive.
+  <!-- sims: iracing -->
+
+### Fixed
+
+- **Long names on the Controls page fit again.** In Settings, Controls, an
+  action like "Ask the race engineer (push-to-talk)" was squeezed to one word
+  per line beside its buttons. The cards now use the full width, and the
+  buttons drop under the name when there is no room.
+- **The iRacing pit message names the right place.** Pressing a pit button
+  with iRacing pit commands off now says to turn them on in **Overlays**,
+  **iRacing Pit**, **Pit commands**, where the switch is.
+  <!-- sims: iracing -->
+
+## 1.3.38-beta.1 — 2026-12-29
+
+Everything in 1.3.37-beta.1, plus a calmer, tidier look across the app, no class squares in the standings, and incident points in the iRacing standings.
+
+### Added
+
+- **Incident points in the standings (iRacing).** A new **INC** column, off
+  by default, shows each driver's incident points written like **4x**, amber
+  near the incident limit and red at it. iRacing hides other drivers' points
+  while an official race is running, so there only your own row has a number
+  until the result is official. Turn it on with **INC** on the Standings card.
+  <!-- sims: iracing -->
+
+### Changed
+
+- **A tidier Dashboard.** Get started is one line naming your next step (All
+  steps opens the list), your screen, stream, engineer and auto-hide switches
+  sit in a row of cards, and your recent sessions are listed under the week.
+  The Pimax partner line moved to the foot of the page.
+- **Cleaner Setups, Fuel, Suggestions and Practice screens.** Setups puts your
+  library and the community's setups in a tabbed rail beside the editor, with
+  Apply in a bar under the rows. Fuel fits the race on one screen and draws
+  the stint plan as a timeline. Suggestions keeps a list of what you sent and
+  the replies. Practice's headline numbers sit in one plain strip.
+- **Leaderboard and Streamers, redesigned.** The Leaderboard (LMU, iRacing and
+  RaceRoom) puts its filters in a bar above a denser board with sector times,
+  gap bars and how old each lap is, plus one panel about your lap: your gap to
+  P1 sector by sector, the reference grade and your bests. Streamers shows
+  your chat overlay live, a card per platform that says whether it is linked,
+  and each bot feature as a section you can open.
+- **Cleaner Engineer and Settings screens.** Engineer puts the switch,
+  push-to-talk and microphone in a strip at the top, folds the rest into
+  sections that show a summary when closed, and keeps the voices and what you
+  can ask beside them. Settings gets a search box, a side menu, a Partner &
+  referral section of its own, and Delete account at the bottom of Account.
+- **No class squares in the standings.** The small class-colour square before
+  each driver's name is gone in every sim. The class heading above each group
+  already names and colours the class, and the names get the room.
+- **A calmer look across the app.** Card titles, labels and buttons are now in
+  ordinary sentence case, like the Overlays page, with the bright gradient kept
+  for the one main button on a page. Every tab lines up at the same width.
+  **Schedule** has fewer badges, and its reminder options sit behind one
+  **Reminders** button. On **Team**, an old relay now says how old in minutes,
+  hours or days instead of a long count of seconds.
 ## 1.3.37-beta.1 — 2026-12-29
 
 A stint planner for endurance races, and a security fix.

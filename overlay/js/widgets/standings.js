@@ -45,7 +45,7 @@
  *     panel draws the GLOBAL board for the layout + class instead of the
  *     tower — see renderBoard.
  * Every element of a row can be switched off (ELEMENT_KEYS, plus `avg`, `pen`
- * and the rating toggles above): POS, ±, the car number, the class square, the
+ * and the rating toggles above): POS, ±, the car number, the
  * brand badge, the rating marks, GAP, LAST, BEST, VE and the pit flag. An off
  * column collapses and its width goes to the driver names.
  * GAP counts either the cumulative gap to the class leader (the default) or the
@@ -171,6 +171,13 @@
    */
   var dmgCol = null;
   /**
+   * iRacing's INC `<col>`: each driver's incident points, off by default.
+   * Opens on the `incidents` setting and an iRacing frame. While an official
+   * session is live iRacing publishes only OUR count (every other car's reads
+   * -1 in the session YAML), so the column is mostly blank there by design.
+   */
+  var incCol = null;
+  /**
    * The `<col>`s the per-element switches collapse (see ELEMENT_KEYS): POS, ±,
    * LAST, BEST and the pit flag. GAP and VE are above.
    */
@@ -195,6 +202,10 @@
   var REPD_PX = 68;
   /** DMG: "100%" plus the detached-part mark, with the cell's padding. */
   var DMG_PX = 46;
+  /** INC: "17x" (or a team race's "104x") in the label mono, with padding. */
+  var INC_PX = 36;
+  /** How many points short of the incident limit the INC figure turns amber. */
+  var INC_WARN_PTS = 4;
   /**
    * The IR / IR± headings: relabelled RTG / R± on a RaceRoom frame, where the
    * same two columns carry RaceRoom's ranked rating and its projection.
@@ -261,9 +272,7 @@
     // column that pushed a row's contents out of line with every row above and
     // below it. A tower is read by running the eye straight down it, so a single
     // row that steps sideways costs more than the word was buying.
-    var classDot = document.createElement("span");
-    classDot.className = "standings__class";
-    // Manufacturer badge, between the class dot and the name — the game's own
+    // Manufacturer badge, just before the name — the game's own
     // brand artwork, proxied by our server (see renderRow). Hidden until a
     // manufacturer is known, and re-hidden if its file fails to load, so a sim
     // with no badge set (rF2, demo) renders exactly the tower it always did.
@@ -303,7 +312,7 @@
     drRank.onerror = function () {
       drRank.hidden = true;
     };
-    // iRacing licence chip ("B 1.41"), straight after the class dot. It stands
+    // iRacing licence chip ("B 1.41"), first mark before the name. It stands
     // in for the DR plaque — the same kind of fact, how the sim grades this
     // driver, and an iRacing row never carries the plaque — but it is placed
     // BEFORE the badge run rather than inside it: the rank/badge spacing is
@@ -329,7 +338,6 @@
     penChip.className = "standings__pen";
     penChip.hidden = true;
     driverTd.appendChild(penChip);
-    driverTd.appendChild(classDot);
     driverTd.appendChild(licChip);
     driverTd.appendChild(badge);
     driverTd.appendChild(drRank);
@@ -393,6 +401,14 @@
     dmgTd.appendChild(dmgText);
     dmgTd.appendChild(dmgPart);
 
+    // Incident points (iRacing, off by default): "4x", iRacing's own way of
+    // writing them. Collapsed unless the INC setting is on (`data-inc`).
+    var incTd = document.createElement("td");
+    incTd.className = "standings__cell standings__inc";
+    var incText = document.createElement("span");
+    incText.className = "standings__inc-text";
+    incTd.appendChild(incText);
+
     var gapTd = document.createElement("td");
     gapTd.className = "standings__cell standings__gap";
 
@@ -454,6 +470,7 @@
     tr.appendChild(irdTd);
     tr.appendChild(repTd);
     tr.appendChild(dmgTd);
+    tr.appendChild(incTd);
     tr.appendChild(pitTd);
 
     return {
@@ -461,7 +478,6 @@
       posTd: posTd,
       deltaTd: deltaTd,
       driverTd: driverTd,
-      classDot: classDot,
       badge: badge,
       srBadge: srBadge,
       drRank: drRank,
@@ -479,6 +495,8 @@
       dmgTd: dmgTd,
       dmgText: dmgText,
       dmgPart: dmgPart,
+      incTd: incTd,
+      incText: incText,
       veTd: veTd,
       veBar: veBar,
       veText: veText,
@@ -499,7 +517,7 @@
     td.className = "standings__group";
     // Every column including the AVG one; a span past the drawn columns is
     // harmless when AVG is off, a one-short span would leave a notch when on.
-    td.colSpan = 13;
+    td.colSpan = 14;
     var dot = document.createElement("span");
     dot.className = "standings__group-dot";
     var label = document.createElement("span");
@@ -565,7 +583,6 @@
     place: "on",
     gained: "on",
     num: "on",
-    classdot: "on",
     brand: "on",
     ratings: "on",
     gapcol: "on",
@@ -575,6 +592,8 @@
     pit: "on",
     // LMU's DMG column. Off unless switched on, like AVG.
     damage: "off",
+    // iRacing's INC column. Off unless switched on, likewise.
+    incidents: "off",
   };
   var viewPinned = false;
 
@@ -582,8 +601,8 @@
    * Every part of a row the operator can switch off, each on by default.
    *
    *   place     POS column            gained   ± column
-   *   num       "#7" before the name  classdot the class-colour square
-   *   brand     manufacturer badge    ratings  DR plaque + safety badge (LMU)
+   *   num       "#7" before the name  brand    manufacturer badge
+   *   ratings   DR plaque + safety badge (LMU)
    *   gapcol    GAP / INT column      last     LAST column
    *   best      BEST column           ve       VE column (LMU)
    *   pit       pit-flag column
@@ -601,7 +620,7 @@
    * mean the header's count and the gap's reading.
    */
   var ELEMENT_KEYS = [
-    "place", "gained", "num", "classdot", "brand", "ratings",
+    "place", "gained", "num", "brand", "ratings",
     "gapcol", "last", "best", "ve", "pit",
   ];
 
@@ -658,6 +677,7 @@
         irdelta: "on",
         lic: "on",
         damage: "off",
+        incidents: "off",
         flag: "off",
       };
       for (var k = 0; k < ELEMENT_KEYS.length; k++) next[ELEMENT_KEYS[k]] = "on";
@@ -687,6 +707,10 @@
           // `damage=on` (or `dmg=on`) adds LMU's body-damage column to an OBS
           // source. Off by default, like AVG.
           next.damage = val === "on" || val === "1" || val === "yes" ? "on" : "off";
+        } else if (key === "incidents" || key === "inc") {
+          // `inc=on` (or `incidents=on`) adds iRacing's incident-points
+          // column to an OBS source. Off by default, like AVG.
+          next.incidents = val === "on" || val === "1" || val === "yes" ? "on" : "off";
         } else if (key === "pen") {
           // `pen=off` drops the penalty badges for an OBS source that wants a
           // plain timing tower. Anything else keeps them — they are on by default.
@@ -937,6 +961,7 @@
     rootEl.setAttribute("data-irdelta", "off");
     rootEl.setAttribute("data-rep", "off");
     rootEl.setAttribute("data-dmg", "off");
+    rootEl.setAttribute("data-inc", "off");
     mount = root.querySelector('[data-role="mount"]');
     mount.innerHTML = "";
     // Strength of field in the header bar, straight after the title: the
@@ -1001,8 +1026,9 @@
     // Index 5 is the AVG column, 0 until the setting turns it on (update()).
     // Indices 8 and 9 are IR and IR±, 0 until a frame carries iRatings; 7 (VE)
     // goes to 0 on an iRacing or RaceRoom frame; 10 is RaceRoom's REP, 0
-    // everywhere else; 11 is LMU's DMG, 0 until its setting is on. See update().
-    var widths = [32, 28, 0, GAP_PX[3], 70, 0, 70, VE_PX, 0, 0, 0, 0, 23];
+    // everywhere else; 11 is LMU's DMG and 12 iRacing's INC, each 0 until its
+    // setting is on. See update().
+    var widths = [32, 28, 0, GAP_PX[3], 70, 0, 70, VE_PX, 0, 0, 0, 0, 0, 23];
     for (var c = 0; c < widths.length; c++) {
       var col = document.createElement("col");
       if (widths[c] > 0) col.style.width = (widths[c] / BASE_PX).toFixed(3) + "em";
@@ -1020,12 +1046,13 @@
     irdCol = colgroup.children[9];
     repCol = colgroup.children[10];
     dmgCol = colgroup.children[11];
+    incCol = colgroup.children[12];
     // …and the ones the per-element switches collapse (applyElements).
     posCol = colgroup.children[0];
     deltaCol = colgroup.children[1];
     lastCol = colgroup.children[4];
     bestCol = colgroup.children[6];
-    pitCol = colgroup.children[12];
+    pitCol = colgroup.children[13];
     table.appendChild(colgroup);
     table.appendChild(createHead());
     tbody = document.createElement("tbody");
@@ -1061,8 +1088,8 @@
     var thead = document.createElement("thead");
     var tr = document.createElement("tr");
     tr.className = "standings__headrow";
-    var labels = ["POS", "±", "DRIVER", "GAP", "LAST", "AVG", "BEST", "VE", "IR", "IR±", "REP", "DMG", ""];
-    var classes = ["pos", "delta", "driver", "gap", "last", "avg", "best", "ve", "ir", "irdelta", "rep", "dmg", "pit"];
+    var labels = ["POS", "±", "DRIVER", "GAP", "LAST", "AVG", "BEST", "VE", "IR", "IR±", "REP", "DMG", "INC", ""];
+    var classes = ["pos", "delta", "driver", "gap", "last", "avg", "best", "ve", "ir", "irdelta", "rep", "dmg", "inc", "pit"];
     for (var i = 0; i < labels.length; i++) {
       var th = document.createElement("th");
       th.className = "standings__head standings__" + classes[i];
@@ -1075,6 +1102,11 @@
       }
       if (classes[i] === "rep") th.title = "RaceRoom reputation";
       if (classes[i] === "dmg") th.title = "Body damage, from the game's dent levels (bodywork only, in steps of about 6%)";
+      if (classes[i] === "inc") {
+        th.title =
+          "Incident points (the team's in a team race). iRacing hides other drivers' points " +
+          "while an official session is running, so a blank means not published, not clean";
+      }
       tr.appendChild(th);
     }
     headGap = tr.children[3];
@@ -1263,6 +1295,7 @@
     setColumn("data-irdelta", irdCol, cols.irdelta, IRD_PX);
     setColumn("data-rep", repCol, cols.rep, cols.repd ? REPD_PX : REP_PX);
     setColumn("data-dmg", dmgCol, cols.dmg, DMG_PX);
+    setColumn("data-inc", incCol, cols.inc, INC_PX);
     labelRatingHeads(cols.r3e);
     var pill = cols.ir && !cols.r3e ? "on" : "off";
     if (rootEl && rootEl.getAttribute("data-irpill") !== pill) rootEl.setAttribute("data-irpill", pill);
@@ -1542,7 +1575,27 @@
       // Body damage is read off LMU's shared memory alone, and is off unless
       // the operator turned it on.
       dmg: !!(view && view.damage === "on") && (!frame || (frame.source !== "iracing" && frame.source !== "r3e")),
+      // Incident points are iRacing's alone, off unless the operator turned
+      // them on. Tested on the source, not the data: in an official race only
+      // our own row has a count, and the column should not come and go with it.
+      inc: !!(view && view.incidents === "on") && !!frame && frame.source === "iracing",
+      incLimit: incidentLimitOf(frame),
     };
+  }
+
+  /**
+   * The session's incident limit (`WeekendOptions.IncidentLimit`), or 0 for
+   * none / unknown. Carried on the frame only while we drive our own car
+   * (`frame.iracing`, else `frame.player.trackLimits`); spectating someone
+   * else, the INC figures simply lose their colour.
+   */
+  function incidentLimitOf(frame) {
+    if (!frame) return 0;
+    var a = frame.iracing && frame.iracing.incidentLimit;
+    if (typeof a === "number" && a > 0) return a;
+    var tl = frame.player && frame.player.trackLimits;
+    var b = tl && tl.pointsLimitEnforced && tl.pointsLimit;
+    return typeof b === "number" && b > 0 ? b : 0;
   }
 
   /** IR / IR± on iRacing (and as the default), RTG / R± on RaceRoom. */
@@ -1943,6 +1996,42 @@
           " (the game's dent levels: bodywork only, in steps of about 6%)");
   }
 
+  /* --------------------------- Incident points --------------------------- */
+
+  /**
+   * The INC cell, written "4x" the way iRacing writes incidents.
+   *
+   * No `incidents` on the entry means iRacing did not publish this car's count
+   * to us — while an official session is live that is every car but our own
+   * (the session YAML sends -1 until the result is official). That is drawn BLANK, never as a zero: a column of 0x would
+   * claim a clean field the data knows nothing about. A real 0 (ours, or a
+   * session that does publish the field) is a dim "0x". Amber within
+   * {@link INC_WARN_PTS} of the session's limit, red at or over it; no limit
+   * (unknown, or an unlimited session), no colour.
+   */
+  function renderIncidents(row, e, limit) {
+    var has = typeof e.incidents === "number" && isFinite(e.incidents) && e.incidents >= 0;
+    var n = has ? Math.round(e.incidents) : 0;
+    set(row, "inc", row.incText, "textContent", has ? n + "x" : "");
+    var band = !has
+      ? "hidden"
+      : n === 0
+        ? "zero"
+        : limit > 0 && n >= limit
+          ? "over"
+          : limit > 0 && n >= limit - INC_WARN_PTS
+            ? "near"
+            : "some";
+    if (row.cache.incBand !== band) {
+      row.cache.incBand = band;
+      row.incTd.setAttribute("data-inc", band);
+    }
+    set(row, "incTitle", row.incTd, "title",
+      !has
+        ? "iRacing does not publish this driver's incident points in this session"
+        : n + "x incident points" + (limit > 0 ? " of a " + limit + "x limit" : ""));
+  }
+
   /* ------------------------------ RaceRoom ------------------------------- */
 
   /**
@@ -2273,18 +2362,8 @@
       row.deltaTd.setAttribute("data-state", dState);
     }
 
-    var dotColor = classColor(e.carClass);
-    if (row.cache.dot !== dotColor) {
-      row.cache.dot = dotColor;
-      row.classDot.style.background = dotColor;
-    }
-    // The class square can be switched off (the subheader above the group
-    // still names the class); see ELEMENT_KEYS.
-    var dotOn = shown("classdot");
-    if (row.cache.dotOn !== dotOn) {
-      row.cache.dotOn = dotOn;
-      row.classDot.hidden = !dotOn;
-    }
+    // No class square in the driver cell (removed 2026-12-29, owner): the
+    // subheader above each group already names and colours the class.
 
     // Manufacturer badge. `hidden` is cleared on every src change — a previous
     // name's load error may have hidden the element, and the error handler only
@@ -2372,6 +2451,9 @@
 
     // Body damage (LMU): only while its column is open.
     if (cols.dmg) renderDamage(row, e);
+
+    // Incident points (iRacing): only while its column is open.
+    if (cols.inc) renderIncidents(row, e, cols.incLimit);
 
     // GAP. Two readings, and which one is drawn is the operator's choice (the
     // Hub's standings card, or `?standings=gap=ahead`):

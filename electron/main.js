@@ -483,6 +483,11 @@ const OVERLAY_CATALOG = [
  * way 'streaming' mounts chat in the Streamers tab. `ingameDefault: false`
  * means off on the training layer until the driver switches it on.
  */
+// iRacing (beta only — `betaSims`, COACHING_BETA_SIMS as a literal: this
+// array is built before that const exists) gets every card that reads the
+// ghost's gap, inputs and corners, but not Ghost HUD — it draws the reference
+// line in the world, and iRacing publishes no live position — nor Reference
+// Pace, whose benchmark sheet is LMU's.
 const TRAINING_CATALOG = [
   {
     id: 'ghosthud',
@@ -496,7 +501,8 @@ const TRAINING_CATALOG = [
   {
     id: 'traininginputs',
     label: 'Telemetry',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'Throttle, brake, speed and the gap against the reference lap by distance — with its next braking zone coming',
     ingameDefault: false,
@@ -505,7 +511,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingcorner',
     label: 'Corner Analysis',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'How the corner you just left went against the reference: time, speed through it, and what to change',
     ingameDefault: false,
@@ -514,7 +521,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingsectors',
     label: 'Lap Strip',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'Sectors against the reference, and every corner of the lap coloured by time won or lost',
     ingameDefault: false,
@@ -523,7 +531,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingcoach',
     label: 'Coach',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'Your pedals, speed and gear against the reference right now, with the last few seconds of inputs',
     ingameDefault: false,
@@ -532,7 +541,8 @@ const TRAINING_CATALOG = [
   {
     id: 'trainingbrake',
     label: 'Brake Cue',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'A red light that comes on at the reference lap’s braking point',
     ingameDefault: false,
@@ -548,7 +558,8 @@ const TRAINING_CATALOG = [
     // `trainingWindowPlan`.
     id: 'trainingfocus',
     label: 'Focus',
-    sims: ['lmu', 'r3e'],
+    sims: ['lmu', 'r3e', 'iracing'],
+    betaSims: ['iracing'],
     group: 'training',
     description: 'The live coach’s one corner to work on, what to change there, and a light as you come to it',
     ingameDefault: true,
@@ -864,6 +875,11 @@ function defaultSettings() {
     // bindings send iRacing's own pit commands (server/irPitControl.ts). OFF by
     // default — a command sent at the wrong moment costs a real pit stop.
     iracingPitCommands: false,
+    // "Every tyre on its own row" on the iRacing Pit widget: the pit-menu
+    // buttons walk a change row and a pressure row per tyre plus CLEAR ALL,
+    // instead of one TYRES and one PRESSURE row. Off by default (2026-12-29:
+    // fifteen rows were finicky, and CLEAR ALL got hit by accident).
+    iracingPitPerTyre: false,
     // Radar car-icon size, 30..150 (percent). This is the radar's ZOOM: it sets
     // the display range (100% = the classic 18 m, 50% = 36 m and therefore
     // half-size cars), because the icons are drawn at the cars' real footprint
@@ -1032,6 +1048,11 @@ function defaultSettings() {
       // LMU's shared-memory dent levels (telemetry/fieldDamage.ts — coarse,
       // 1/16 steps, bodywork only). LMU only; off by default.
       damage: 'off', // 'off' | 'on'
+      // 'on' adds an INC column: each driver's incident points, where iRacing
+      // publishes them — while an official session runs that is our own car
+      // alone, the YAML hides the rest (telemetry/iracing/irStandingsExtras). iRacing
+      // only; off by default.
+      incidents: 'off', // 'off' | 'on'
     },
     /*
      * The relative panel's view settings: the outstanding-penalty badge (the
@@ -1329,6 +1350,7 @@ function loadSettings() {
     changeGlow:
       typeof stored.changeGlow === 'boolean' ? stored.changeGlow : defaults.changeGlow,
     iracingPitCommands: stored.iracingPitCommands === true,
+    iracingPitPerTyre: stored.iracingPitPerTyre === true,
     audioCues: typeof stored.audioCues === 'boolean' ? stored.audioCues : defaults.audioCues,
     audioVolume: clamp(stored.audioVolume, 0, 100, defaults.audioVolume),
     actionBindings: normalizeBindings(stored, defaults),
@@ -1490,6 +1512,7 @@ function normalizeStandings(stored) {
     pit: from.pit === 'off' ? 'off' : d.pit,
     // Off unless stored on, like AVG.
     damage: from.damage === 'on' ? 'on' : d.damage,
+    incidents: from.incidents === 'on' ? 'on' : d.incidents,
   };
 }
 
@@ -1793,6 +1816,15 @@ function applyIracingPitCommands(settings) {
     }
   } catch {
     /* a missing switch leaves commands off, which is the safe side */
+  }
+  try {
+    // The pit-menu buttons' row layout: one TYRES + one PRESSURE row, or
+    // every tyre on its own row (server/irPitCursor.ts).
+    if (serverModule && typeof serverModule.setIrPitPerTyreRows === 'function') {
+      serverModule.setIrPitPerTyreRows(settings.iracingPitPerTyre === true);
+    }
+  } catch {
+    /* the default seven rows */
   }
 }
 
@@ -3413,6 +3445,10 @@ function overlayOnThisChannel(settings, o) {
   // point for the Overlays cards, the in-game layer, the training layer and
   // the usage counters.
   if (Array.isArray(o.sims) && !o.sims.includes(simOf(settings))) return false;
+  // `betaSims`: sims the entry is offered in on the beta channel only — the
+  // coaching features on iRacing (COACHING_BETA_SIMS). Checked here, not left
+  // to simOf, so promoting iRacing itself to stable cannot open them.
+  if (Array.isArray(o.betaSims) && o.betaSims.includes(simOf(settings)) && !betaOnThisChannel(settings)) return false;
   // 'dash': admins and registered hardware-dash accounts only, any channel.
   if (o.gated === 'dash') return dashOverlayAllowed();
   if (o.gated !== 'beta') return true;
@@ -4760,12 +4796,21 @@ function finishPracticeSession(ended) {
 
 /**
  * The sims the coaching features run in — the Practice tab, the live coach,
- * the training layer and Review's Coach sub-tab. Each needs a driven line on
- * every lap and a lap clock the ghost can ride: LMU (REST + shared memory)
- * and RaceRoom (`$R3E` world positions, r3e/r3eLaps.ts). iRacing publishes no
- * car position, so it has neither.
+ * the training layer and Review's Coach sub-tab. Each needs a trace on every
+ * lap and a lap clock the ghost can ride: LMU (REST + shared memory),
+ * RaceRoom (`$R3E` world positions, r3e/r3eLaps.ts) and iRacing, whose laps
+ * carry a driven line dead-reckoned from body velocity and yaw and fitted onto
+ * the learned map after the lap (iracing/irLapTrace.ts) — about five laps in
+ * six; the rest are studied by distance alone. iRacing has no live world
+ * position, so Ghost HUD is not offered there.
  */
-const COACHING_SIMS = Object.freeze(['lmu', 'r3e']);
+const COACHING_SIMS = Object.freeze(['lmu', 'r3e', 'iracing']);
+
+/**
+ * Coaching sims on the beta channel only (Carl, 2026-12-29: iRacing coaching
+ * starts on beta). overlayOnThisChannel's `betaSims`.
+ */
+const COACHING_BETA_SIMS = Object.freeze(['iracing']);
 
 /**
  * Whether the Practice tab, its reviews and notices, the habits and the live
@@ -4776,7 +4821,7 @@ const COACHING_SIMS = Object.freeze(['lmu', 'r3e']);
 function practiceOnThisChannel(settings) {
   // The coaching sims: the Practice tab and the live coach read the lap
   // traces and the lap at the line, which LMU and RaceRoom both give.
-  return overlayOnThisChannel(settings, { sims: COACHING_SIMS });
+  return overlayOnThisChannel(settings, { sims: COACHING_SIMS, betaSims: COACHING_BETA_SIMS });
 }
 
 const practiceWatch = createPracticeWatch({
@@ -4853,8 +4898,8 @@ const trainingLayer = createTrainingLayer({
 
 /** Training mode: every channel since stable 1.3.27, in the coaching sims. */
 function trainingOnThisChannel(settings) {
-  // The coaching sims, like the widgets in TRAINING_CATALOG.
-  return overlayOnThisChannel(settings, { sims: COACHING_SIMS });
+  // The coaching sims; which widgets each sim gets is TRAINING_CATALOG's `sims`.
+  return overlayOnThisChannel(settings, { sims: COACHING_SIMS, betaSims: COACHING_BETA_SIMS });
 }
 
 /** Whether the training overlays are running right now. */
@@ -5398,6 +5443,9 @@ function registerIpc() {
       if (typeof partial.iracingPitCommands === 'boolean') {
         next.iracingPitCommands = partial.iracingPitCommands;
       }
+      if (typeof partial.iracingPitPerTyre === 'boolean') {
+        next.iracingPitPerTyre = partial.iracingPitPerTyre;
+      }
       // Per-widget background overrides, merged key by key so a card can send
       // just its own widget. `null` is the documented "hand this one back to the
       // global slider" value — an override has to be removable, and a merge
@@ -5521,7 +5569,12 @@ function registerIpc() {
     // The relay source picker acts at once: Off stops the overlay read, a pin
     // re-words the status line before the next frame.
     if (next.relaySource !== current.relaySource) teamCloud.relaySourceChanged();
-    if (next.iracingPitCommands !== current.iracingPitCommands) applyIracingPitCommands(next);
+    if (
+      next.iracingPitCommands !== current.iracingPitCommands ||
+      next.iracingPitPerTyre !== current.iracingPitPerTyre
+    ) {
+      applyIracingPitCommands(next);
+    }
 
     // Look-and-feel only: applied live to the server and the in-game layer, so
     // these are deliberately NOT part of the restart check below.
@@ -6503,6 +6556,37 @@ function registerIpc() {
         rows: [],
       };
     }
+    return { ok: true, rows: Array.isArray(res.body) ? res.body : [] };
+  });
+
+  /**
+   * Sector splits for one board's laps, for the Leaderboard's S1/S2/S3 columns.
+   *
+   * The ranking RPC carries no sectors, but `lap_traces` keeps s1_ms..s3_ms for
+   * every board lap whose trace was uploaded (all three or none, enforced at
+   * submit) and is readable by anyone signed in. Only the four small columns
+   * are asked for — never `data`, which is tens of KB a row. The renderer pairs
+   * a split with a board row only when driver AND lap time match, the same
+   * test `has_trace` uses, so a split from an older, slower lap can never sit
+   * beside a newer time. Traces exist for the dry board only.
+   */
+  ipcMain.handle('leaderboard:sectors', async (_evt, query) => {
+    const q = query || {};
+    const trackId = typeof q.trackId === 'string' ? q.trackId : '';
+    const carClass = typeof q.carClass === 'string' ? q.carClass : '';
+    if (!/^[0-9a-f-]{36}$/i.test(trackId) || !carClass) return { ok: false, rows: [] };
+    const res = await authService.select(
+      'lap_traces',
+      [
+        'select=driver_id,lap_ms,s1_ms,s2_ms,s3_ms',
+        `track_id=eq.${encodeURIComponent(trackId)}`,
+        `car_class=eq.${encodeURIComponent(carClass)}`,
+        `sim=eq.${encodeURIComponent(boardSim(q.sim))}`,
+        's1_ms=not.is.null',
+        'limit=500',
+      ].join('&'),
+    );
+    if (!res.ok) return { ok: false, rows: [] };
     return { ok: true, rows: Array.isArray(res.body) ? res.body : [] };
   });
 

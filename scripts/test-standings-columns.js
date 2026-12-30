@@ -44,7 +44,7 @@ const check = (name, ok, detail) => {
   ok ? pass++ : fail++;
 };
 
-const TOWER_KEYS = ['place', 'gained', 'num', 'classdot', 'brand', 'ratings', 'gapcol', 'last', 'best', 've', 'pit'];
+const TOWER_KEYS = ['place', 'gained', 'num', 'brand', 'ratings', 'gapcol', 'last', 'best', 've', 'pit'];
 const REL_KEYS = ['ve', 'gap', 'pit', 'num'];
 
 /* -------------------------------------------------------------------------- */
@@ -322,8 +322,8 @@ function car(slot, extra) {
   };
 }
 const FIELD = [car(1), car(2), car(3, { virtualEnergy: 0.1 })];
-// colgroup indices (standings.js init): 0 pos, 1 ±, 3 gap, 4 last, 6 best, 7 VE, 11 DMG, 12 pit.
-const COLS = { place: 0, gained: 1, gapcol: 3, last: 4, best: 6, ve: 7, pit: 12 };
+// colgroup indices (standings.js init): 0 pos, 1 ±, 3 gap, 4 last, 6 best, 7 VE, 11 DMG, 12 INC, 13 pit.
+const COLS = { place: 0, gained: 1, gapcol: 3, last: 4, best: 6, ve: 7, pit: 13 };
 const ATTR = { place: 'data-place', gained: 'data-gained', gapcol: 'data-gapcol', last: 'data-last', best: 'data-best', ve: 'data-vecol', pit: 'data-pit' };
 {
   const t = mountTower('');
@@ -335,8 +335,9 @@ const ATTR = { place: 'data-place', gained: 'data-gained', gapcol: 'data-gapcol'
   const r = t.rows()[0];
   const name = byClass(r, 'standings__driver').children.find((c) => c.tagName === 'SPAN' && !c.className);
   check('all on: number in the name', /^#11 /.test(name.textContent), name.textContent);
-  check('all on: class square, brand, DR, badge drawn',
-    !byClass(r, 'standings__class').hidden && !byClass(r, 'standings__badge').hidden &&
+  check('no class square in the driver cell (removed 2026-12-29)', !byClass(r, 'standings__class'));
+  check('all on: brand, DR, badge drawn',
+    !byClass(r, 'standings__badge').hidden &&
     !byClass(r, 'standings__rank').hidden && !byClass(r, 'standings__srbadge').hidden);
   check('all on: driver cell does not lead the row', t.root.getAttribute('data-lead') === 'on');
 
@@ -353,8 +354,8 @@ const ATTR = { place: 'data-place', gained: 'data-gained', gapcol: 'data-gapcol'
   const r2 = t.rows()[0];
   const name2 = byClass(r2, 'standings__driver').children.find((c) => c.tagName === 'SPAN' && !c.className);
   check('all off: no number in the name', name2.textContent === 'Driver Number 1', name2.textContent);
-  check('all off: class square, brand, DR, badge hidden',
-    byClass(r2, 'standings__class').hidden && byClass(r2, 'standings__badge').hidden &&
+  check('all off: brand, DR, badge hidden',
+    byClass(r2, 'standings__badge').hidden &&
     byClass(r2, 'standings__rank').hidden && byClass(r2, 'standings__srbadge').hidden);
   check('all off: the driver cell leads the row', t.root.getAttribute('data-lead') === 'off');
 
@@ -372,8 +373,7 @@ const ATTR = { place: 'data-place', gained: 'data-gained', gapcol: 'data-gapcol'
   t.update(FIELD, { source: 'lmu' });
   const r3 = t.rows()[0];
   check('back on: columns reopen', Object.values(COLS).every((i) => t.cols[i].style.width !== '0px'));
-  check('back on: marks redrawn', !byClass(r3, 'standings__badge').hidden && !byClass(r3, 'standings__rank').hidden &&
-    !byClass(r3, 'standings__class').hidden);
+  check('back on: marks redrawn', !byClass(r3, 'standings__badge').hidden && !byClass(r3, 'standings__rank').hidden);
 
   // Only one off: the GAP column, at a decimal setting that resizes it.
   t.push({ gapcol: 'off', decimals: 1 });
@@ -411,7 +411,7 @@ console.log('\n4) the stylesheet');
   const m = /\[data-place="off"\][\s\S]*?\{([^}]*)\}/.exec(css);
   check('the column collapse zeroes the box, never display:none', !!m && /padding: 0/.test(m[1]) && !/display:\s*none/.test(m[1]));
   check('pit off hides only the chip', /\[data-pit="off"\] \.standings__table:not\(\.standings__board\) \.standings__pit \.pit-flag \{\s*visibility: hidden;/.test(css));
-  check('class square honours [hidden] on the OBS pages', /\.standings__class\[hidden\] \{ display: none; \}/.test(css));
+  check('class square CSS gone with the element', !/\.standings__class\b/.test(css));
   check('relative name: no fixed 200px cap', !/\.relative__driver \{[^}]*max-width: 200px/.test(css));
   check('relative name takes the free width', /\.relative__driver \{\s*width: 100%;\s*max-width: 0;/.test(css));
   check('relative VE shares the tower VE rules', /\.standings__ve,\s*\.relative__ve \{/.test(css) &&
@@ -556,7 +556,8 @@ console.log('\n6) the control panel — the real builders, in a vm');
     check('chips show the stored state', chip('last').getAttribute('aria-pressed') === 'false' &&
       chip('last').getAttribute('data-active') === 'false' && chip('best').getAttribute('aria-pressed') === 'true');
     check('VE and RATINGS chips are LMU-only', chip('ve').dataset.sims === 'lmu' && chip('ratings').dataset.sims === 'lmu');
-    check('the rest show in every sim', ['place', 'gained', 'num', 'classdot', 'brand', 'gapcol', 'last', 'best', 'pit'].every((k) => chip(k).dataset.sims === undefined));
+    check('no CLASS chip on the card (class square removed)', !chip('classdot'));
+    check('the rest show in every sim', ['place', 'gained', 'num', 'brand', 'gapcol', 'last', 'best', 'pit'].every((k) => chip(k).dataset.sims === undefined));
     const gapSel = byId(card, 'standings-gap');
     const dpSel = byId(card, 'standings-decimals');
     check('GAP + DECIMALS rows hidden while the gap column is off', gapSel.parentNode.hidden && dpSel.parentNode.hidden);

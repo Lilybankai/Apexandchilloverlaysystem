@@ -23,9 +23,17 @@
  * ## The bindable pit-menu buttons
  * The four pit-menu actions (▲ ▼ + −, electron/actions.js) walk this panel in
  * iRacing mode (server/irPitCursor.ts). The server stamps where they are aimed
- * on `pitService.bindCursor`; the row is drawn in the MFD's selected style, and
- * a tyre row says which half the ± will change — its label reads LF TYRE for
- * the change itself and LF PRESSURE for the cold pressure. Nothing is drawn
+ * on `pitService.bindCursor`; the row is drawn in the MFD's selected style.
+ * The rows are grouped like iRacing's own pit black box: FUEL (add, add to
+ * finish, fast repair), TYRES, then SERVICE (tear-off). By default the tyres
+ * are two rows: TYRES (which get changed: NONE, ALL FOUR, FRONTS, REARS,
+ * LEFTS, RIGHTS, or CUSTOM for any other mix) and PRESSURE (all four
+ * together). With "Every tyre on its own row" (`pitService.perTyreRows`)
+ * those two give way to a row per tyre plus CLEAR ALL, and a tyre row says
+ * which half the ± will change — its label reads LF TYRE for the change itself
+ * and LF PRESSURE for the cold pressure. The panel draws exactly the rows the
+ * buttons walk. Fuel and pressures read in the sim's own unit (gallons and
+ * psi when iRacing is set to English units). Nothing is drawn
  * while commands are off. `bindCursor.reveal` brings a hidden panel up for a
  * few seconds after a press; `bindCursor.rejected` means the sim's read-back
  * did not move after one.
@@ -65,6 +73,54 @@
   ];
   /** The panel row a cursor row lives on, where the two ids differ. */
   var CURSOR_ROW = { compound: "nextCompound" };
+  /** The TYRES row's choices, in the order + steps through them (server/irPitCursor.ts TYRE_CYCLE). */
+  var TYRE_CYCLE = [
+    { set: "none", label: "NONE", corners: [] },
+    { set: "all", label: "ALL FOUR", corners: ["lf", "rf", "lr", "rr"] },
+    { set: "front", label: "FRONTS", corners: ["lf", "rf"] },
+    { set: "rear", label: "REARS", corners: ["lr", "rr"] },
+    { set: "left", label: "LEFTS", corners: ["lf", "lr"] },
+    { set: "right", label: "RIGHTS", corners: ["rf", "rr"] },
+  ];
+  /** The tyre choice as last drawn: an index into TYRE_CYCLE, -1 = CUSTOM. */
+  var tyreChoice = 0;
+  /** The sim shows gallons (DisplayUnits): the fuel buttons step half a gallon, as the bound ones do. */
+  var imperialNow = false;
+  function fuelStepL() {
+    return imperialNow ? 3.785411784 / 2 : 1;
+  }
+
+  /** Which TYRE_CYCLE choice the booked tyres are, or -1 for CUSTOM. */
+  function tyreChoiceOf(s) {
+    var on = [];
+    CORNERS.forEach(function (c) {
+      var it = item(s, c.id);
+      if (it && it.state !== "off") on.push(c.id);
+    });
+    for (var i = 0; i < TYRE_CYCLE.length; i++) {
+      var t = TYRE_CYCLE[i].corners;
+      var same = t.length === on.length && t.every(function (c) { return on.indexOf(c) !== -1; });
+      if (same) return i;
+    }
+    return -1;
+  }
+
+  /** The four cold pressures as last drawn, -1 where unknown. */
+  var lastKpa = [-1, -1, -1, -1];
+  /** The corners PRESSURE moves: the ticked tyres, or all four when none are (server/irPitCursor.ts). */
+  var pressureCorners = ["lf", "rf", "lr", "rr"];
+  function postPressures(delta, refs) {
+    var kpaList = CORNERS.map(function (c, i) {
+      return pressureCorners.indexOf(c.id) !== -1 && lastKpa[i] > 0 ? lastKpa[i] + delta : -1;
+    });
+    post({ kind: "pressuresSet", kpa: kpaList }, refs);
+  }
+
+  /** The set one step on from `at` (-1 = CUSTOM, between NONE and ALL FOUR); no wrap. */
+  function tyreStep(at, dir) {
+    var next = at < 0 ? (dir > 0 ? 1 : 0) : Math.min(TYRE_CYCLE.length - 1, Math.max(0, at + dir));
+    return next === at ? null : TYRE_CYCLE[next].set;
+  }
 
   /** The last-pit-reading rows, keyed to TyreSet's corners. */
   var READ_CORNERS = [
@@ -240,6 +296,11 @@
     return imperial ? (litres * GAL_PER_L).toFixed(1) + " gal" : litres.toFixed(1) + " L";
   }
 
+  /** A per-lap burn in the sim's unit: "2.61 L" or "0.69 gal". */
+  function perLapText(litres, imperial) {
+    return imperial ? (litres * GAL_PER_L).toFixed(2) + " gal" : litres.toFixed(2) + " L";
+  }
+
   function buildOpacity(root, params) {
     var v = parseFloat(params.get("opacity"));
     if (isFinite(v)) root.style.opacity = String(Math.min(1, Math.max(0.15, v)));
@@ -315,14 +376,16 @@
     makeRow(stallRows, "stallFuel", "FUEL", "fuel", null);
     bars.fuel = bar(stallRows, "fuel");
 
-    var svc = group(wrapEl, "Pit service");
+    // Grouped like iRacing's own pit black box: its Fuel page (add, auto
+    // fuel, fast repair), then its Tires page.
+    var svc = group(wrapEl, "Fuel");
     makeRow(svc, "fuel", "FUEL", "fuel", function (refs) {
       return [
         button("−", "", function () {
-          post({ kind: "fuelDelta", litres: -1 }, refs);
+          post({ kind: "fuelDelta", litres: -fuelStepL() }, refs);
         }),
         button("+", "", function () {
-          post({ kind: "fuelDelta", litres: 1 }, refs);
+          post({ kind: "fuelDelta", litres: fuelStepL() }, refs);
         }),
         button("✓", "irpit__toggle", function () {
           post({ kind: "fuelToggle" }, refs);
@@ -341,30 +404,43 @@
         }),
       ];
     });
-    makeRow(svc, "tyres", "TYRES", "tyre", function (refs) {
+    makeRow(svc, "fastRepair", "FAST REPAIR", "brake", function (refs) {
       return [
-        button("ALL", "irpit__wide", function () {
-          post({ kind: "tyres", set: "all" }, refs);
-        }),
-        button("NONE", "irpit__wide", function () {
-          post({ kind: "tyres", set: "none" }, refs);
+        button("✓", "irpit__toggle", function () {
+          post({ kind: "fastRepair" }, refs);
         }),
       ];
     });
-    // The compound for the stop, on cars that carry more than one (dry / wet).
-    // Hidden until the sim publishes a choice.
-    makeRow(svc, "nextCompound", "NEXT COMPOUND", "tyre", function (refs) {
+
+    var tyreGroup = group(wrapEl, "Tyres");
+    // Which tyres get changed, as one word; − / + step through TYRE_CYCLE.
+    makeRow(tyreGroup, "tyres", "TYRES", "tyre", function (refs) {
       return [
         button("−", "", function () {
-          post({ kind: "compound", delta: -1 }, refs);
+          var set = tyreStep(tyreChoice, -1);
+          if (set) post({ kind: "tyres", set: set }, refs);
         }),
         button("+", "", function () {
-          post({ kind: "compound", delta: 1 }, refs);
+          var set = tyreStep(tyreChoice, 1);
+          if (set) post({ kind: "tyres", set: set }, refs);
         }),
       ];
-    }).root.setAttribute("hidden", "");
+    });
+    // The cold pressures of the tyres TYRES has ticked (all four when none
+    // are), each keeping its own split.
+    makeRow(tyreGroup, "pressure", "PRESSURE", "pressure", function (refs) {
+      return [
+        button("−", "", function () {
+          postPressures(-PRESSURE_STEP_KPA, refs);
+        }),
+        button("+", "", function () {
+          postPressures(PRESSURE_STEP_KPA, refs);
+        }),
+      ];
+    });
+    // Every tyre on its own row: hidden until that setting asks for them.
     CORNERS.forEach(function (c) {
-      makeRow(svc, c.id, c.label, "pressure", function (refs) {
+      makeRow(tyreGroup, c.id, c.label, "pressure", function (refs) {
         return [
           button("−", "", function () {
             post({ kind: "pressure", corner: c.id, deltaKpa: -PRESSURE_STEP_KPA }, refs);
@@ -376,29 +452,37 @@
             post({ kind: "tyre", corner: c.id }, refs);
           }),
         ];
-      });
+      }).root.setAttribute("hidden", "");
     });
-    makeRow(svc, "tearoff", "TEAR-OFF", "other", function (refs) {
+    // The compound for the stop, on cars that carry more than one (dry / wet).
+    // Hidden until the sim publishes a choice.
+    makeRow(tyreGroup, "nextCompound", "NEXT COMPOUND", "tyre", function (refs) {
+      return [
+        button("−", "", function () {
+          post({ kind: "compound", delta: -1 }, refs);
+        }),
+        button("+", "", function () {
+          post({ kind: "compound", delta: 1 }, refs);
+        }),
+      ];
+    }).root.setAttribute("hidden", "");
+
+    var other = group(wrapEl, "Service");
+    makeRow(other, "tearoff", "TEAR-OFF", "other", function (refs) {
       return [
         button("✓", "irpit__toggle", function () {
           post({ kind: "tearoff" }, refs);
         }),
       ];
     });
-    makeRow(svc, "fastRepair", "FAST REPAIR", "brake", function (refs) {
-      return [
-        button("✓", "irpit__toggle", function () {
-          post({ kind: "fastRepair" }, refs);
-        }),
-      ];
-    });
-    makeRow(svc, "clear", "CLEAR ALL", "service", function (refs) {
+    // Every tyre on its own row only: easy to hit by accident in the short list.
+    makeRow(other, "clear", "CLEAR ALL", "service", function (refs) {
       return [
         button("CLEAR", "irpit__wide", function () {
           post({ kind: "clear" }, refs);
         }),
       ];
-    });
+    }).root.setAttribute("hidden", "");
 
     var stop = group(wrapEl, "This stop");
     stopRows = stop;
@@ -673,6 +757,7 @@
       return;
     }
     setLive(s.commandsEnabled === true);
+    imperialNow = s.imperial === true;
     applyCursor(s.bindCursor || null);
 
     // A stop in progress shows the crew's progress (requested = still to do);
@@ -687,9 +772,12 @@
         ? "AUTO"
         : fuelOn
           ? s.fuelAddL >= 0
-            ? // Commands are whole litres whatever iRacing is set to show; a
-              // driver on English units gets the gallons beside them.
-              "+" + Math.round(s.fuelAddL) + " L" + (s.imperial ? " · " + (s.fuelAddL * GAL_PER_L).toFixed(1) + " gal" : "")
+            ? // In the unit the sim's own box shows: a driver on English
+              // units reads gallons first (the buttons step half gallons
+              // then), with the whole litres the command carries beside them.
+              s.imperial
+                ? "+" + (s.fuelAddL * GAL_PER_L).toFixed(1) + " gal · " + Math.round(s.fuelAddL) + " L"
+                : "+" + Math.round(s.fuelAddL) + " L"
             : "FILL"
           : "NO FUEL",
     );
@@ -699,27 +787,67 @@
       rows.burn.value,
       "burn",
       fu.perLapAvgLiters > 0
-        ? fu.perLapAvgLiters.toFixed(2) + (fu.perLapEstimated ? " L · HISTORY" : " L")
+        ? perLapText(fu.perLapAvgLiters, s.imperial) + (fu.perLapEstimated ? " · HISTORY" : "")
         : fu.historyPerLapLiters > 0
-          ? fu.historyPerLapLiters.toFixed(2) + " L · HISTORY"
+          ? perLapText(fu.historyPerLapLiters, s.imperial) + " · HISTORY"
           : "—",
     );
     var need = frame.fuel && frame.fuel.addToFinishLiters;
-    critText(rows.finish.value, "finish", typeof need === "number" && need >= 0 ? Math.ceil(need) + " L · +1 LAP" : "—");
+    critText(
+      rows.finish.value,
+      "finish",
+      typeof need === "number" && need >= 0
+        ? (s.imperial ? (Math.ceil(need) * GAL_PER_L).toFixed(1) + " gal" : Math.ceil(need) + " L") + " · +1 LAP"
+        : "—",
+    );
+
+    // The row layout the bound buttons walk: one TYRES + one PRESSURE row, or
+    // every tyre on its own row with CLEAR ALL.
+    var perTyre = s.perTyreRows === true;
+    setHidden(rows.tyres.root, "hideTyres", perTyre);
+    setHidden(rows.pressure.root, "hidePressure", perTyre);
+    setHidden(rows.clear.root, "hideClear", !perTyre);
+    CORNERS.forEach(function (c) {
+      setHidden(rows[c.id].root, "hide_" + c.id, !perTyre);
+    });
 
     var on = 0;
+    var ticked = [];
     CORNERS.forEach(function (c, i) {
       var it = item(s, c.id);
       var state = it ? it.state : "off";
       if (state !== "off") on++;
+      if (state === "requested" || state === "done") ticked.push(c.id);
       var pk = kpa(s.pressuresKpa && s.pressuresKpa[i]);
+      lastKpa[i] = pk;
       var press = pk > 0 ? Math.round(pk) + " kPa · " + (pk * PSI_PER_KPA).toFixed(1) : "—";
       var word = state === "done" ? "✓ DONE" : state === "requested" ? (inStop ? "ON IT" : "CHANGE") : "KEEP";
       critText(rows[c.id].value, c.id, word + "  " + press);
       rows[c.id].root.setAttribute("data-on", state === "off" ? "false" : "true");
       rows[c.id].root.setAttribute("data-svc", state);
     });
-    critText(rows.tyres.value, "tyres", on === 4 ? "ALL FOUR" : on === 0 ? "NONE" : on + " CORNERS");
+    tyreChoice = tyreChoiceOf(s);
+    critText(rows.tyres.value, "tyres", tyreChoice >= 0 ? TYRE_CYCLE[tyreChoice].label : "CUSTOM");
+    rows.tyres.root.setAttribute("data-on", on > 0 ? "true" : "false");
+    // The tyres PRESSURE will move, then their figure (one when they match,
+    // else the spread) in the sim's unit: "FRONTS 21.0–22.0 psi", "ALL FOUR
+    // 165 kPa"; a CUSTOM pick names its corners ("LF RR 23.9 psi").
+    pressureCorners = ticked.length ? ticked : ["lf", "rf", "lr", "rr"];
+    var pressures = [];
+    CORNERS.forEach(function (c, i) {
+      if (pressureCorners.indexOf(c.id) !== -1 && lastKpa[i] > 0) pressures.push(lastKpa[i]);
+    });
+    var who = !ticked.length ? "ALL FOUR" : tyreChoice >= 0 ? TYRE_CYCLE[tyreChoice].label : ticked.join(" ").toUpperCase();
+    var pressText = "—";
+    if (pressures.length) {
+      var lo = Math.min.apply(null, pressures);
+      var hi = Math.max.apply(null, pressures);
+      var unit = function (v) {
+        return s.imperial ? (v * PSI_PER_KPA).toFixed(1) : String(Math.round(v));
+      };
+      pressText = who + " " + (unit(lo) === unit(hi) ? unit(lo) : unit(lo) + "–" + unit(hi)) + (s.imperial ? " psi" : " kPa");
+    }
+    critText(rows.pressure.value, "pressure", pressText);
     var choice = s.compounds && typeof s.compoundIdx === "number" ? s.compounds[s.compoundIdx] : "";
     if (cache.hasChoice !== !!s.compounds) {
       cache.hasChoice = !!s.compounds;
@@ -738,10 +866,13 @@
         : r && typeof r.fastRepairsLeft === "number" && r.fastRepairsLeft >= 0
           ? " (" + r.fastRepairsLeft + " left)"
           : "";
+    // None left: iRacing ignores the request (and the bound + is refused
+    // before it is sent, server/irPitCursor.ts), so the row says why.
+    var noneLeft = !!(r && !r.fastRepairsUnlimited && r.fastRepairsLeft === 0) && (!fr || fr.state === "off");
     critText(
       rows.fastRepair.value,
       "fr",
-      (!fr || fr.state === "off" ? "NO" : fr.state === "done" ? "✓ DONE" : "YES") + left,
+      noneLeft ? "NONE LEFT" : (!fr || fr.state === "off" ? "NO" : fr.state === "done" ? "✓ DONE" : "YES") + left,
     );
     rows.fastRepair.root.setAttribute("data-on", fr && fr.state !== "off" ? "true" : "false");
     critText(rows.clear.value, "clear", "");

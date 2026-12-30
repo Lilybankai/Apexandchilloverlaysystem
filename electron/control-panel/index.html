@@ -32,12 +32,20 @@
   <link rel="stylesheet" href="practice-habits.css" />
   <link rel="stylesheet" href="engineer-panel.css" />
   <link rel="stylesheet" href="schedule-panel.css" />
+  <!-- Leaderboard (all three sims) and Streamers: each screen's own sheet. -->
+  <link rel="stylesheet" href="boards-panel.css" />
+  <link rel="stylesheet" href="streamers-panel.css" />
   <link rel="stylesheet" href="peripherals-panel.css" />
   <link rel="stylesheet" href="dash-panel.css" />
+  <!-- Suggestions tab: the form beside the driver's own messages. -->
+  <link rel="stylesheet" href="suggestions-panel.css" />
+  <link rel="stylesheet" href="settings-panel.css" />
   <!-- Training ▸ Chase picker (training-reference.js). -->
   <link rel="stylesheet" href="training-reference.css" />
   <!-- Get started checklist. Last, because its arrival flash ([data-pulse])
        lands on cards styled by every one of the files above. -->
+  <!-- The Dashboard (direction A, 2026-12-29), scoped under .dbd. -->
+  <link rel="stylesheet" href="dashboard-panel.css" />
   <link rel="stylesheet" href="onboarding.css" />
   <!-- The guided walkthrough's spotlight, which sits over all of it. -->
   <link rel="stylesheet" href="tour.css" />
@@ -91,7 +99,7 @@
          before); the coaching sims only (data-sims). The lap database and
          audio markers this toggle was originally drawn for are still
          unbuilt. -->
-    <div class="seg" id="mode-seg" data-sims="lmu r3e"
+    <div class="seg" id="mode-seg" data-sims="lmu r3e iracing"
          title="Race = lightweight. Training = Ghost HUD and the tools for chasing a reference lap.">
       <button type="button" data-mode="race" data-active="true">
         <svg class="icon"><use href="#i-zap" /></svg><span class="seg__label">Race</span>
@@ -224,7 +232,7 @@
       </button>
       <!-- Shown only in Training mode (applyTrainingVisibility), so it is
            hidden in the markup until the mode is known. -->
-      <button class="tab" type="button" data-tab="training" data-sims="lmu r3e" hidden>
+      <button class="tab" type="button" data-tab="training" data-sims="lmu r3e iracing" hidden>
         <svg class="icon"><use href="#i-graduation-cap" /></svg><span class="tab__label">Training</span>
       </button>
       <!-- The pit-wall view (docs/TEAM-ENGINEER-PAGE.md). Beta-gated from
@@ -257,7 +265,7 @@
            tab, not a view inside Review (Carl, 2026-10-08). Beta-only from
            1.3.8 until stable 1.3.27; on every channel now, in the coaching
            sims (data-sims). -->
-      <button class="tab" type="button" data-tab="practice" data-sims="lmu r3e">
+      <button class="tab" type="button" data-tab="practice" data-sims="lmu r3e iracing">
         <svg class="icon"><use href="#i-target" /></svg><span class="tab__label">Practice</span>
       </button>
 
@@ -324,296 +332,283 @@
 
   <div class="content" id="content">
 
-    <!-- ======================== DASHBOARD ============================== -->
+    <!-- ======================== DASHBOARD ==============================
+         Direction A of the 2026-12-29 design pass ("driver first"): is
+         everything on, how am I driving, what next. Dashboard-only styles live
+         in dashboard-panel.css under .dbd; the Recent sessions table, the
+         engineer card and the page's date line are dashboard-panel.js. -->
     <section class="view" data-view="dashboard" data-active="true">
-      <div class="wrap">
+      <div class="wrap dbd">
         <div class="view__head">
           <div>
             <h1 class="view__title">Dashboard</h1>
-            <p class="view__sub">
-              Your driving this week and your on-screen overlays, at a glance.
-            </p>
+            <p class="view__sub" id="dbd-sub">Your driving at a glance.</p>
           </div>
           <!-- Hiding the checklist used to be one-way, and the tours have no
                other entry point: someone who put it away on their first day
-               could never reach them again. This is the way back, and it is
-               the same "How it works" idiom the Setups and Streamers tabs
-               already use to reopen their own walkthroughs. Hidden while the
-               card is on screen, where it would only be noise. -->
-          <button id="onboard-reopen" class="btn btn--ghost btn--sm" type="button"
+               could never reach them again. This is the way back. Hidden while
+               the strip is on screen, where it would only be noise. -->
+          <button id="onboard-reopen" class="dbd-btn dbd-btn--quiet" type="button"
                   title="Bring the Get started checklist back" hidden>
             <svg class="icon"><use href="#i-graduation-cap" /></svg>Get started
           </button>
         </div>
 
-        <!-- Our VR partner, Pimax: a banner at the top of the Dashboard (Carl,
-             2026-12-29: "make the pimax stuff more visible"). Built by
-             partner-pimax.js; Hide puts it away for 30 days. -->
-        <div class="pmx-hero-slot" id="dash-partner"></div>
-
         <!-- ===================== GET STARTED =====================
-             The first-run checklist (onboarding.js). Hidden in the markup and
-             un-hidden by the module only for someone who has not dismissed it,
-             so a returning driver never sees it flash up on the first frame.
-
-             Above the stats deliberately: on a fresh install every stat tile
-             reads "—", and a wall of dashes is exactly the moment someone
-             needs to be told what to do rather than shown what they have not
-             done yet. -->
-        <section class="card card--start" id="onboard-card" hidden>
-          <div class="obhead">
-            <h2 class="card__title">
-              <svg class="icon"><use href="#i-graduation-cap" /></svg>Get started
-            </h2>
-            <span class="obhead__count" id="onboard-count">—</span>
-          </div>
-          <p class="card__desc">
-            <span id="onboard-steps">Eleven</span> steps to get the most from Apex.
-            Each ticks itself when it's done — click a button and we'll walk you
-            through it.
-          </p>
-
-          <div class="obbar"><span class="obbar__fill" id="onboard-bar"></span></div>
-
-          <ul class="oblist" id="onboard-list"><!-- rows injected by JS --></ul>
-
-          <div class="obfoot">
-            <span class="obfoot__done" id="onboard-done" hidden>
-              That is everything — you are set up. Close this whenever you like.
+             The first-run checklist (onboarding.js), folded to one strip that
+             names the next step only; All steps opens the full list. Hidden in
+             the markup and un-hidden by the module only for someone who has
+             not dismissed it, so a returning driver never sees it flash up. -->
+        <section class="dbd-start" id="onboard-card" hidden aria-label="Get started">
+          <div class="dbd-start__strip">
+            <span class="dbd-ring" aria-hidden="true">
+              <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" /><circle class="dbd-ring__v" id="onboard-ring" cx="18" cy="18" r="15" stroke-dasharray="0 94.25" /></svg>
+              <span class="dbd-ring__n" id="onboard-count">—</span>
             </span>
-            <button class="btn btn--accent btn--sm" id="onboard-tour" type="button">
-              Take the full tour
+            <span class="dbd-start__text">
+              <b id="onboard-next">Get started</b>
+              <small id="onboard-next-lead"></small>
+            </span>
+            <button class="dbd-btn dbd-btn--primary" id="onboard-next-btn" type="button" hidden>Start</button>
+            <button class="dbd-btn dbd-btn--quiet" id="onboard-expand" type="button"
+                    aria-expanded="false" aria-controls="onboard-all">
+              All steps<svg class="icon"><use href="#i-chevron-down" /></svg>
             </button>
-            <button class="btn btn--ghost btn--sm" id="onboard-hide" type="button">
-              Hide this
+            <button class="dbd-x" id="onboard-hide" type="button" title="Hide the checklist" aria-label="Hide the checklist">
+              <svg class="icon"><use href="#i-x" /></svg>
             </button>
+          </div>
+
+          <div class="dbd-start__all" id="onboard-all" hidden>
+            <p class="dbd-start__intro">
+              <span id="onboard-steps">Eleven</span> steps to get the most from Apex.
+              Each ticks itself when it's done.
+            </p>
+            <div class="obbar"><span class="obbar__fill" id="onboard-bar"></span></div>
+            <ul class="oblist" id="onboard-list"><!-- rows injected by JS --></ul>
+            <div class="obfoot">
+              <span class="obfoot__done" id="onboard-done" hidden>
+                That is everything — you are set up. Close this whenever you like.
+              </span>
+              <button class="btn btn--ghost btn--sm" id="onboard-tour" type="button">
+                Take the full tour
+              </button>
+            </div>
           </div>
         </section>
 
-        <!-- The design system's Dashboard puts DRIVER stats here, not server
-             ones (Laps this week / Time driven / Overlays active / rank). The
-             feed state, port and update rate that used to sit here are all still
-             on screen — the feed in the nav pill and the footer, the port and
-             the rate in the footer — so nothing was lost by following it. -->
-        <div class="stats">
-          <div class="stat">
-            <span class="stat__row">
-              <span class="stat__icon"><svg class="icon"><use href="#i-flag" /></svg></span>
-              <span class="stat__body">
-                <span class="stat__label">Laps this week</span>
-                <span class="stat__value" id="stat-laps-week">—</span>
-              </span>
+        <!-- ===================== WHAT IS ON =====================
+             The Overlays page's destination cards (.ovd__dest), one per thing a
+             driver switches on before a session. Each wraps the SAME control
+             the old "In game" hero had (or proxies one), so every setting still
+             has one source of truth. -->
+        <div class="dbd-dests">
+          <label class="ovd__dest dbd-dest" for="ingame-toggle">
+            <span class="ovd__dest-text">
+              <span class="ovd__dest-title">On my screen</span>
+              <span class="ovd__dest-hint" id="dbd-screen-hint">Drawn over the game while you drive</span>
             </span>
-          </div>
-          <div class="stat">
-            <span class="stat__row">
-              <span class="stat__icon"><svg class="icon"><use href="#i-clock" /></svg></span>
-              <span class="stat__body">
-                <span class="stat__label">Time driven</span>
-                <span class="stat__value" id="stat-time-driven">—</span>
-              </span>
+            <span class="switch">
+              <input type="checkbox" id="ingame-toggle" />
+              <span class="switch__track"><span class="switch__thumb"></span></span>
             </span>
-            <span class="stat__sub" id="stat-time-sub"></span>
-          </div>
-          <div class="stat">
-            <span class="stat__row">
-              <span class="stat__icon"><svg class="icon"><use href="#i-layout-grid" /></svg></span>
-              <span class="stat__body">
-                <span class="stat__label">Overlays active</span>
-                <span class="stat__value" id="stat-widgets">—</span>
-              </span>
+          </label>
+          <!-- No master switch exists for OBS — each widget is put on stream
+               from its own page — so this card counts them and opens the
+               gallery rather than drawing a switch that controls nothing. -->
+          <button class="ovd__dest dbd-dest dbd-dest--link" id="dbd-stream" type="button"
+                  title="Choose which overlays go to OBS on the Overlays tab">
+            <span class="ovd__dest-text">
+              <span class="ovd__dest-title">On stream</span>
+              <span class="ovd__dest-hint"><span id="stat-widgets">—</span> overlays ready for OBS</span>
             </span>
-          </div>
-          <!-- Dashboard.jsx's fourth tile:
-                 <Stat icon="trophy" label="League rank" value="Good" sub="Top 20% · GT3" accent />
-               The value is the BAND NAME, not a number — that is the kit's call
-               and it is the right one, because "Good" is actionable and "101.4%"
-               has to be decoded first. Called Pace rank rather than League rank
-               because the league's own boards still do not exist and this is
-               measured against a reference field; AppChrome.jsx's RankBar uses
-               exactly that word for exactly this scale. Clean laps, which held
-               this slot as a stand-in, moved onto the week card. -->
-          <div class="stat">
-            <span class="stat__row">
-              <span class="stat__icon" data-accent="true"><svg class="icon"><use href="#i-trophy" /></svg></span>
-              <span class="stat__body">
-                <span class="stat__label">Pace rank</span>
-                <span class="stat__value" id="stat-pace">—</span>
-              </span>
+            <svg class="icon dbd-dest__go"><use href="#i-chevron-right" /></svg>
+          </button>
+          <!-- A proxy for the Engineer tab's kill switch (#eng-toggle): flipping
+               it flips that one, so engineer-panel.js's handler does the work. -->
+          <label class="ovd__dest dbd-dest" for="dbd-eng-toggle" id="dbd-eng" hidden>
+            <span class="ovd__dest-text">
+              <span class="ovd__dest-title">Race engineer</span>
+              <span class="ovd__dest-hint" id="dbd-eng-hint">Off</span>
             </span>
-            <span class="stat__sub" id="stat-pace-sub">Drive a clean lap to get one</span>
-          </div>
+            <span class="switch">
+              <input type="checkbox" id="dbd-eng-toggle" />
+              <span class="switch__track"><span class="switch__thumb"></span></span>
+            </span>
+          </label>
+          <!-- Auto show/hide rides the session: overlays appear when the
+               driver is at the wheel and hide on the sim's own screens
+               (ESC/monitor, garage, setup) and outside a session. -->
+          <label class="ovd__dest dbd-dest" for="ingame-auto-toggle"
+                 title="Overlays appear when you're driving and hide on the sim's menus, garage and setup screens — and whenever you're not in a session.">
+            <span class="ovd__dest-text">
+              <span class="ovd__dest-title">Auto show &amp; hide</span>
+              <span class="ovd__dest-hint">Shown at the wheel, hidden in menus and the garage</span>
+            </span>
+            <span class="switch">
+              <input type="checkbox" id="ingame-auto-toggle" />
+              <span class="switch__track"><span class="switch__thumb"></span></span>
+            </span>
+          </label>
         </div>
 
-        <!-- ===================== IN-GAME DISPLAY ===================== -->
-        <section class="hero">
-          <div class="hero__info">
-            <h1 class="hero__title">In game</h1>
-            <p class="hero__desc">
-              Use each overlay as an <strong>OBS Browser Source</strong> for your
-              stream, show it <strong>on screen in game</strong> — or both.
-            </p>
-            <!-- One line, not three paragraphs: the hotkey is said in the open
-                 (not just in its tooltip) because the point is reaching edit
-                 mode without coming back to this window. The triple-screen
-                 note lives in the On-screen layer tour's Edit layout step. -->
-            <p class="hero__hint">
-              Needs the game in <strong>Borderless</strong> or <strong>Windowed</strong>
-              mode. Your overlay hotkey cycles shown → off → <strong>edit layout</strong>.
-            </p>
-          </div>
-          <div class="hero__actions">
-            <label class="ingame-switch" for="ingame-toggle">
-              <span class="switch">
-                <input type="checkbox" id="ingame-toggle" />
-                <span class="switch__track"><span class="switch__thumb"></span></span>
-              </span>
-              <span class="ingame-switch__label">Show in game</span>
-            </label>
-            <!-- Auto show/hide rides the session: overlays appear when the
-                 driver is at the wheel and hide on the sim's own screens
-                 (ESC/monitor, garage, setup) and outside a session. -->
-            <label class="ingame-switch ingame-switch--auto" for="ingame-auto-toggle"
-                   title="Overlays appear when you're driving and hide on the sim's menus, garage and setup screens — and whenever you're not in a session.">
-              <span class="switch">
-                <input type="checkbox" id="ingame-auto-toggle" />
-                <span class="switch__track"><span class="switch__thumb"></span></span>
-              </span>
-              <span class="ingame-switch__label">Auto show &amp; hide</span>
-            </label>
+        <!-- ===================== LAYOUT =====================
+             The rest of the old hero, in one quiet strip. The three layout
+             aids come first in the markup (test:docking: the docking switch
+             sits with the layout controls, ahead of Edit layout); CSS puts the
+             buttons on the first line. -->
+        <div class="dbd-layout">
+          <div class="dbd-layout__aids">
             <!-- The same test, for OBS Browser Sources: each source fades itself
-                 out off track. Separate from the in-game switch and off by
-                 default, so a stream keeps its overlays over the menus unless
-                 the streamer asks otherwise. -->
-            <label class="ingame-switch ingame-switch--auto" for="obs-auto-toggle"
+                 out off track. Off by default, so a stream keeps its overlays
+                 over the menus unless the streamer asks otherwise. -->
+            <label class="dbd-aid" for="obs-auto-toggle"
                    title="OBS overlays fade out on the sim's menus, garage and setup screens and outside a session, and come back when you're driving. Works without “Show in game”. Add ?autohide=0 to a source's URL to keep that one always visible.">
               <span class="switch">
                 <input type="checkbox" id="obs-auto-toggle" />
                 <span class="switch__track"><span class="switch__thumb"></span></span>
               </span>
-              <span class="ingame-switch__label">Auto hide in OBS too</span>
+              <span>Auto hide in OBS too</span>
             </label>
-            <!-- Layout aid, so it sits with the layout controls rather than in
-                 Settings: it does nothing at all outside edit layout. -->
-            <label class="ingame-switch ingame-switch--auto" for="ingame-dock-toggle"
+            <!-- Layout aid: it does nothing at all outside edit layout. -->
+            <label class="dbd-aid" for="ingame-dock-toggle"
                    title="While editing the layout, widgets snap flush to their neighbours and take the neighbour's size along the edge they share. Hold Alt while dragging to place a widget freely.">
               <span class="switch">
                 <input type="checkbox" id="ingame-dock-toggle" />
                 <span class="switch__track"><span class="switch__thumb"></span></span>
               </span>
-              <span class="ingame-switch__label">Magnetic docking</span>
+              <span>Magnetic docking</span>
             </label>
             <!-- The way into Edit layout from over the game: mouse to the middle
                  of the top edge and a bar slides down (main.js syncEdgeBar). -->
-            <label class="ingame-switch ingame-switch--auto" for="ingame-edgebar-toggle"
+            <label class="dbd-aid" for="ingame-edgebar-toggle"
                    title="Move the mouse to the top edge of your main screen, in the middle, and a bar slides down with an Edit overlays button. It goes again when you move away.">
               <span class="switch">
                 <input type="checkbox" id="ingame-edgebar-toggle" />
                 <span class="switch__track"><span class="switch__thumb"></span></span>
               </span>
-              <span class="ingame-switch__label">Edit bar at top of screen</span>
+              <span>Edit bar at top of screen</span>
             </label>
-            <div class="hero__buttons">
-              <button class="btn btn--accent" id="ig-edit-btn" type="button" disabled
-                      title="Turn on Show in game first">Edit layout</button>
-              <button class="btn btn--ghost" id="ig-reset-btn" type="button">Reset layout</button>
-              <button class="btn btn--ghost" id="ig-refresh-btn" type="button" disabled
-                      title="Frozen overlay? Rebuilds the in-game overlays without touching your OBS ones. Bindable to a key or button as “Refresh overlays”.">Refresh overlays</button>
-            </div>
+          </div>
+          <div class="dbd-layout__main">
+            <button class="dbd-btn" id="ig-edit-btn" type="button" disabled
+                    title="Turn on Show in game first">Edit layout</button>
+            <button class="dbd-btn dbd-btn--quiet" id="ig-reset-btn" type="button">Reset layout</button>
+            <button class="dbd-btn dbd-btn--quiet" id="ig-refresh-btn" type="button" disabled
+                    title="Frozen overlay? Rebuilds the in-game overlays without touching your OBS ones. Bindable to a key or button as “Refresh overlays”.">Refresh overlays</button>
+            <span class="dbd-layout__note">Needs the game in Borderless or Windowed mode</span>
             <!-- One key walks all three states, so laying the overlay out never
                  means alt-tabbing back to this window mid-session. -->
-            <div class="hotkey" title="Global hotkey — press to cycle: shown → off → edit layout → shown. Works while the sim has focus.">
-              <span class="hotkey__label">Overlay hotkey</span>
+            <div class="hotkey dbd-hotkey" title="Global hotkey — press to cycle: shown → off → edit layout → shown. Works while the sim has focus.">
+              <span class="dbd-hotkey__label">Overlay hotkey</span>
               <button class="hotkey__key" id="ig-hotkey" type="button">F8</button>
               <button class="hotkey__clear" id="ig-hotkey-clear" type="button" title="Clear hotkey">&times;</button>
             </div>
           </div>
-        </section>
+        </div>
 
-        <!-- ===================== YOUR WEEK =====================
+        <!-- ===================== THIS WEEK + PACE =====================
              The lap database's first visible surface. Local-only: these come
              from ~/.apex-overlay/laps, not from the account, so the card works
-             offline and before anyone has signed in. -->
-        <section class="card card--week">
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-activity" /></svg>This week
-          </h2>
-          <p class="card__desc" id="week-sub">
-            Rolling 7 days. Laps are counted whenever Apex is open.
-          </p>
-          <!-- Clean laps used to be a stat tile of its own. It reads better here
-               anyway: it is a property OF the week, not a fourth headline. -->
-          <p class="card__desc" id="week-clean"></p>
-
-          <!-- One bar per day, built by the renderer. A day with no laps still
-               gets a bar: the gap is the thing a week chart is for. -->
-          <div class="weekchart" id="week-chart"></div>
-
-          <p class="weekempty" id="week-empty" hidden>
-            No laps yet this week. Drive a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span><span data-sims="r3e">RaceRoom</span> and they'll show up here.
-          </p>
-
-          <!-- Whether these laps have actually reached the league. Laps are kept
-               locally either way, so this reports a state, not a failure. -->
-          <div class="syncline">
-            <span class="syncline__dot" id="sync-dot" data-status="idle"></span>
-            <span class="syncline__text" id="sync-text">Checking…</span>
-            <button class="btn btn--ghost btn--sm" id="sync-btn" type="button">Sync now</button>
-          </div>
-        </section>
-
-        <!-- ===================== PACE RANK =====================
-             AppChrome.jsx's RankBar, whose own comment calls it "Ohnespeed-style
-             rank progress" — so this card is the design system's own plan for
-             this data, not a new idea bolted on. Dashboard.jsx carries it inside
-             LatestSession; there is no session card here, so it gets its own,
-             sitting where LatestSession sits in the kit's right column. -->
-        <section class="card card--rank" id="pace-card" data-sims="lmu" hidden>
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-target" /></svg>Pace rank
-          </h2>
-
-          <div class="rankhero">
-            <span class="rankhero__pct" id="rank-pct">—</span>
-            <span class="chip" id="rank-band">—</span>
-          </div>
-
-          <div class="rankhero__times">
-            <span id="rank-lap">—</span>
-            <span id="rank-gap"></span>
-          </div>
-
-          <!-- RankBar: OK → Good → 102% → Alien, left (slow) to right (fast). -->
-          <div class="rankbar">
-            <div class="rankbar__head">
-              <span class="rankbar__label">Pace rank</span>
-              <span class="rankbar__rank" id="rank-name">—</span>
+             offline and before anyone has signed in. Pace rank sits beside it
+             (LMU, once a lap is scored); without it the week takes the row. -->
+        <div class="dbd-row">
+          <section class="dbd-card dbd-week">
+            <div class="dbd-card__h">
+              <h2 class="dbd-card__t">This week</h2>
+              <p class="dbd-card__meta" id="week-sub">Rolling 7 days</p>
             </div>
-            <div class="rankbar__track">
-              <span class="rankbar__dot" id="rank-dot" hidden></span>
+            <div class="dbd-nums">
+              <div><span class="dbd-num" id="stat-laps-week">—</span><span>laps</span></div>
+              <div><span class="dbd-num" id="stat-time-driven">—</span><span>on track<span id="stat-time-sub"></span></span></div>
+              <div><span class="dbd-num" id="dbd-clean-pct">—</span><p id="week-clean">clean</p></div>
+              <!-- The value is the BAND NAME, not a number: "Good" is actionable
+                   and "101.4%" has to be decoded first. The number is the line
+                   under it. Measured against a reference field, so Pace rank. -->
+              <div><span class="dbd-num dbd-num--band" id="stat-pace">—</span><span id="stat-pace-sub">Drive a clean lap to get one</span></div>
             </div>
-            <div class="rankbar__zones">
-              <span data-zone="ok">OK</span>
-              <span data-zone="good">GOOD</span>
-              <span data-zone="mid">102%</span>
-              <span data-zone="alien">ALIEN</span>
-            </div>
-          </div>
 
-          <p class="rankhero__note" id="rank-note"></p>
+            <!-- One bar per day, built by the renderer. A day with no laps still
+                 gets a bar: the gap is the thing a week chart is for. -->
+            <div class="weekchart" id="week-chart"></div>
+
+            <p class="weekempty" id="week-empty" hidden>
+              No laps yet this week. Drive a session in <span data-sims="lmu">Le Mans Ultimate</span><span data-sims="iracing">iRacing</span><span data-sims="r3e">RaceRoom</span> and they'll show up here.
+            </p>
+
+            <!-- Whether these laps have actually reached the league. Laps are kept
+                 locally either way, so this reports a state, not a failure. -->
+            <div class="syncline">
+              <span class="syncline__dot" id="sync-dot" data-status="idle"></span>
+              <span class="syncline__text" id="sync-text">Checking…</span>
+              <button class="dbd-btn dbd-btn--quiet dbd-btn--xs" id="sync-btn" type="button">Sync now</button>
+            </div>
+          </section>
+
+          <!-- ===================== PACE RANK =====================
+               AppChrome.jsx's RankBar ("Ohnespeed-style rank progress"). -->
+          <section class="dbd-card card--rank" id="pace-card" data-sims="lmu" hidden>
+            <div class="dbd-card__h">
+              <h2 class="dbd-card__t">Pace rank</h2>
+            </div>
+
+            <div class="rankhero">
+              <span class="rankhero__pct" id="rank-pct">—</span>
+              <span class="chip" id="rank-band">—</span>
+            </div>
+
+            <div class="rankhero__times">
+              <span id="rank-lap">—</span>
+              <span id="rank-gap"></span>
+            </div>
+
+            <!-- RankBar: OK → Good → 102% → Alien, left (slow) to right (fast). -->
+            <div class="rankbar">
+              <div class="rankbar__head">
+                <span class="rankbar__label">Pace rank</span>
+                <span class="rankbar__rank" id="rank-name">—</span>
+              </div>
+              <div class="rankbar__track">
+                <span class="rankbar__dot" id="rank-dot" hidden></span>
+              </div>
+              <div class="rankbar__zones">
+                <span data-zone="ok">OK</span>
+                <span data-zone="good">GOOD</span>
+                <span data-zone="mid">102%</span>
+                <span data-zone="alien">ALIEN</span>
+              </div>
+            </div>
+
+            <p class="rankhero__note" id="rank-note"></p>
+          </section>
+        </div>
+
+        <!-- ===================== RECENT SESSIONS =====================
+             The newest sessions from the same lap log the Review tab lists
+             (review:sessions), drawn by dashboard-panel.js. Hidden until there
+             is at least one. A row opens that session in Review. -->
+        <section class="dbd-card dbd-card--flush" id="dbd-sessions" hidden>
+          <div class="dbd-card__h dbd-card__h--pad">
+            <h2 class="dbd-card__t">Recent sessions</h2>
+            <button class="dbd-btn dbd-btn--quiet dbd-btn--xs" id="dbd-sessions-all" type="button">
+              All in Review<svg class="icon"><use href="#i-chevron-right" /></svg>
+            </button>
+          </div>
+          <table class="dbd-tbl">
+            <thead>
+              <tr><th>When</th><th>Track · car</th><th>Session</th><th class="num">Best lap</th><th class="num">Laps</th><th></th></tr>
+            </thead>
+            <tbody id="dbd-sessions-list"></tbody>
+          </table>
         </section>
 
         <!-- ================== BEST CLEAN LAPS ==================
-             The design system's Dashboard carries a leaderboard preview beside
-             the week chart. The boards themselves are not built, so this shows
-             the same shape against the one set of times we do have: your own. -->
-        <section class="card card--bests" id="week-bests" hidden>
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-trophy" /></svg>Best clean laps this week
-          </h2>
-          <p class="card__desc">
-            Click a lap to load it into Pace rank above.
-          </p>
+             Your own best clean laps this week, against the reference field. -->
+        <section class="dbd-card" id="week-bests" hidden>
+          <div class="dbd-card__h">
+            <h2 class="dbd-card__t">Best clean laps this week</h2>
+            <p class="dbd-card__meta">Click a lap to load it into Pace rank</p>
+          </div>
 
           <!-- Same columns as the Leaderboard's pace list, and headed for the
                same reason: a column of numbers ending in % reads as a gap just
@@ -624,22 +619,10 @@
           <ul class="lblist" id="week-bests-list"></ul>
         </section>
 
-        <!-- ===================== OBS HELP ===================== -->
-        <section class="card card--help">
-          <h2 class="card__title">
-            <svg class="icon"><use href="#i-video" /></svg>Adding an overlay to OBS
-          </h2>
-          <ol class="help-steps">
-            <li>In OBS, click <strong>+</strong> under Sources → <strong>Browser</strong>.</li>
-            <li>Paste the overlay's URL (use <strong>Copy</strong> on the Overlays tab).</li>
-            <li>
-              Set width/height, click OK. A few widgets name the size they need
-              under their URL on the Overlays tab — use that one; otherwise any
-              source big enough for the panel will do.
-            </li>
-            <li>Drag the source where you want it over the sim.</li>
-          </ol>
-        </section>
+        <!-- Our VR partner, Pimax: one quiet line at the foot of the Dashboard
+             (design pass 2026-12-29 — it was a banner in the top slot). Built
+             by partner-pimax.js; Hide puts it away for 30 days. -->
+        <div class="pmx-line-slot" id="dash-partner"></div>
       </div>
     </section>
 
@@ -751,6 +734,20 @@
                 With it on, the four <strong>Pit menu</strong> buttons under
                 <strong>Settings &rarr; Controls &rarr; Your buttons</strong> (&#9650; &#9660; + &minus;) walk this
                 panel: the bright row is the one + and &minus; change.
+              </span>
+            </label>
+            <label class="field field--toggle" data-sims="iracing">
+              <span class="field__label">Every tyre on its own row</span>
+              <span class="switch">
+                <input type="checkbox" id="irpit-pertyre-toggle" />
+                <span class="switch__track"><span class="switch__thumb"></span></span>
+              </span>
+              <span class="field__hint">
+                Off, the pit-menu buttons walk seven rows: fuel, add to finish, one
+                <strong>Tyres</strong> row (+ and &minus; step through none, all four, fronts,
+                rears, lefts, rights), one <strong>Pressure</strong> row that moves the tyres
+                picked there (all four when none are), compound, fast repair and tear-off. On, each tyre gets its own
+                change and pressure rows again, and <strong>Clear all</strong> comes back at the end.
               </span>
             </label>
           </div>
@@ -1407,236 +1404,211 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Streamers</h1>
-            <p class="view__sub">
-              Chat on screen and a <strong>StreamBot</strong> in your Twitch and
-              YouTube chats — !commands, timed messages, sub alerts and goals,
-              speaking as your own account.
-            </p>
+            <p class="view__sub">Your chat on screen, and a bot that answers in it as you.</p>
           </div>
           <!-- The walkthrough opens by itself the first time this tab is
                used; this is how it comes back afterwards. -->
-          <button id="streamer-guide-open" class="btn btn--ghost btn--sm" type="button"
+          <button id="streamer-guide-open" class="btn btn--ghost btn--sm stw-howto" type="button"
                   title="A short walkthrough of what this tab can do">
             <svg class="icon"><use href="#i-graduation-cap" /></svg>How it works
           </button>
         </div>
 
-        <nav class="seg streamers-seg" id="streamers-seg" aria-label="Streamer sections">
-          <button type="button" data-streamerspane="accounts" data-active="true">
-            <svg class="icon"><use href="#i-user" /></svg><span>Accounts</span>
-          </button>
-          <button type="button" data-streamerspane="overlay">
-            <svg class="icon"><use href="#i-message-circle" /></svg><span>Chat overlay</span>
-          </button>
-          <button type="button" data-streamerspane="commands">
-            <svg class="icon"><use href="#i-keyboard" /></svg><span>Commands</span>
-          </button>
-          <button type="button" data-streamerspane="timers">
-            <svg class="icon"><use href="#i-clock" /></svg><span>Timers</span>
-          </button>
-          <button type="button" data-streamerspane="alerts">
-            <svg class="icon"><use href="#i-sparkles" /></svg><span>Alerts</span>
-          </button>
-          <button type="button" data-streamerspane="goals">
-            <svg class="icon"><use href="#i-target" /></svg><span>Goals</span>
-          </button>
-        </nav>
-
-        <!-- ------------------------- ACCOUNTS ------------------------- -->
-        <div class="streamers-pane" data-streamerspane="accounts" data-active="true">
-
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">StreamBot</h2>
-              <p class="card__desc">
-                The bot types as <strong>your own account</strong> — link Twitch
-                below (and relink YouTube if asked) to let it speak.
-              </p>
+        <!-- The Overlays widget page, applied to the bot: the chat overlay,
+             live, on the left; on the right the bot's master switch and one
+             card per platform with its real link state; below, each feature
+             as a collapsible section with a count in its header. The sections
+             are the navigation — the old six-tab seg bar went with them. -->
+        <div class="ovd__body stw">
+          <div class="ovd__left stw__left">
+            <!-- Live preview: the real Stream Chat OBS page in an iframe while
+                 the overlays run (preview=1, so it is not counted as in use),
+                 exactly as the Overlays widget page shows a widget. -->
+            <div class="ovd__stage stw__stage" id="stw-stage" data-state="off">
+              <div class="ovd__fit" id="stw-fit">
+                <iframe class="ovd__frame" id="stw-frame" title="Stream chat, live" tabindex="-1"
+                        aria-hidden="true" sandbox="allow-scripts allow-same-origin"
+                        referrerpolicy="no-referrer" hidden></iframe>
+              </div>
+              <p class="ovd__off" id="stw-off">Press Start at the top to see your chat live.</p>
             </div>
-            <div class="settings-grid">
-              <label class="field field--toggle">
-                <span class="field__label">Bot enabled</span>
-                <span class="switch">
-                  <input type="checkbox" id="sb-enabled" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint" id="sb-status">Off</span>
-              </label>
-              <label class="field field--toggle">
-                <span class="field__label">Speak on Twitch</span>
-                <span class="switch">
-                  <input type="checkbox" id="sb-platform-twitch" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint">Commands, timers and alerts in Twitch chat</span>
-              </label>
-              <label class="field field--toggle">
-                <span class="field__label">Speak on YouTube</span>
-                <span class="switch">
-                  <input type="checkbox" id="sb-platform-youtube" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint">Commands, timers and alerts in YouTube live chat</span>
-              </label>
-            </div>
-          </section>
+            <p class="ovd__caption">Your chat overlay, as OBS and the in-game layer draw it.</p>
 
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">Streaming chat</h2>
-              <p class="card__desc">
-                Show your Twitch and YouTube chat on screen with the
-                <strong>Chat</strong> overlay, and link the accounts the bot posts as.
-              </p>
-            </div>
-            <div class="settings-grid">
-              <label class="field">
-                <span class="field__label">Twitch channel</span>
-                <input class="field__input" id="chat-twitch-input" type="text"
-                       placeholder="your_channel" autocomplete="off" spellcheck="false" />
-                <span class="field__hint">
-                  Read anonymously — no sign-in needed, just your channel name.
-                  <span id="chat-twitch-status"></span>
-                </span>
-              </label>
+            <!-- The Stream Chat widget's own controls (OBS, in game, the link):
+                 group:'streaming' cards render here instead of the Overlays tab. -->
+            <ul class="overlay-list stw__widgets" id="streamers-widget-list"><!-- cards injected by JS --></ul>
+          </div>
 
-              <label class="field">
-                <span class="field__label">Twitch account (for the bot)</span>
-                <div class="chat-yt-row">
-                  <button class="btn btn--ghost" id="chat-tw-link" type="button">Link Twitch</button>
+          <div class="ovd__side stw__side">
+            <!-- StreamBot: the master switch, and what it is doing right now. -->
+            <label class="stw-bot">
+              <span class="switch">
+                <input type="checkbox" id="sb-enabled" />
+                <span class="switch__track"><span class="switch__thumb"></span></span>
+              </span>
+              <span class="stw-bot__text">
+                <span class="stw-bot__title">StreamBot</span>
+                <span class="stw-bot__status" id="sb-status">Off</span>
+              </span>
+            </label>
+
+            <!-- One card per platform. The state line says linked / not linked
+                 in words, and the card turns cyan when the account is linked —
+                 the state used to be grey hint text under a button. -->
+            <div class="stw-accts">
+              <section class="stw-acct" id="stw-twitch" data-linked="false">
+                <header class="stw-acct__head">
+                  <span class="stw-acct__titles">
+                    <span class="stw-acct__title">Twitch</span>
+                    <span class="stw-acct__state" id="stw-twitch-state">Not linked</span>
+                  </span>
+                  <label class="stw-acct__speak" title="Commands, timers and alerts in Twitch chat">
+                    <span class="stw-acct__speak-label">Bot speaks here</span>
+                    <span class="switch">
+                      <input type="checkbox" id="sb-platform-twitch" />
+                      <span class="switch__track"><span class="switch__thumb"></span></span>
+                    </span>
+                  </label>
+                </header>
+                <label class="stw-field">
+                  <span class="stw-field__label">Channel <span id="chat-twitch-status"></span></span>
+                  <input class="field__input" id="chat-twitch-input" type="text"
+                         placeholder="your_channel" autocomplete="off" spellcheck="false" />
+                  <span class="stw-field__hint">Chat is read anonymously: just your channel name.</span>
+                </label>
+                <div class="stw-acct__link">
+                  <button class="btn btn--ghost btn--sm" id="chat-tw-link" type="button">Link Twitch</button>
                   <button class="btn btn--ghost btn--sm" id="chat-tw-unlink" type="button" hidden>Unlink</button>
-                  <span class="field__hint" id="chat-tw-status"></span>
+                  <span class="stw-acct__note" id="chat-tw-status"></span>
                 </div>
-                <span class="field__hint" id="chat-tw-code" hidden></span>
-                <span class="field__hint">
-                  Sign in once so the bot can type as you. Opens twitch.tv/activate
-                  with a short code; your login stays on this PC.
-                </span>
-              </label>
+                <span class="stw-acct__code" id="chat-tw-code" hidden></span>
+                <span class="stw-field__hint">The bot types as your account. Linking opens
+                  twitch.tv/activate with a short code; your login stays on this PC.</span>
+              </section>
 
-              <label class="field">
-                <span class="field__label">YouTube account</span>
-                <div class="chat-yt-row">
-                  <button class="btn btn--ghost" id="chat-yt-link" type="button">Link YouTube</button>
+              <section class="stw-acct" id="stw-youtube" data-linked="false">
+                <header class="stw-acct__head">
+                  <span class="stw-acct__titles">
+                    <span class="stw-acct__title">YouTube</span>
+                    <span class="stw-acct__state" id="stw-youtube-state">Not linked</span>
+                  </span>
+                  <label class="stw-acct__speak" title="Commands, timers and alerts in YouTube live chat">
+                    <span class="stw-acct__speak-label">Bot speaks here</span>
+                    <span class="switch">
+                      <input type="checkbox" id="sb-platform-youtube" />
+                      <span class="switch__track"><span class="switch__thumb"></span></span>
+                    </span>
+                  </label>
+                </header>
+                <div class="stw-acct__link">
+                  <button class="btn btn--ghost btn--sm" id="chat-yt-link" type="button">Link YouTube</button>
                   <button class="btn btn--ghost btn--sm" id="chat-yt-unlink" type="button" hidden>Unlink</button>
-                  <span class="field__hint" id="chat-yt-status"></span>
+                  <span class="stw-acct__note" id="chat-yt-status"></span>
                 </div>
-                <span class="field__hint" id="chat-yt-relink" hidden>
-                  Relink YouTube to let the bot reply there — the earlier sign-in
-                  was read-only.
+                <span class="stw-acct__warn" id="chat-yt-relink" hidden>
+                  Relink YouTube to let the bot reply there. The earlier sign-in was read-only.
                 </span>
-                <span class="field__hint">
-                  One-time Google sign-in to read (and, for the bot, post to) your
-                  live chat. Opens in your browser; your login stays on this PC.
-                </span>
-              </label>
+                <span class="stw-field__hint">One Google sign-in reads your live chat (and lets
+                  the bot post). Opens in your browser; your login stays on this PC.</span>
+              </section>
             </div>
-          </section>
-
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">YouTube usage</h2>
-              <p class="card__desc">
-                A simple tally of what the bot has posted to YouTube — it posts
-                freely by default. Set optional caps below if you want it to
-                pace itself; when a cap runs low, timers pause first, then
-                command replies — alerts always get the last word.
-              </p>
-            </div>
-            <div class="sb-budget">
-              <div class="sb-budget__bar"><span class="sb-budget__fill" id="sb-budget-bar"></span></div>
-              <span class="field__hint" id="sb-budget-text">—</span>
-            </div>
-            <div class="settings-grid">
-              <label class="field">
-                <span class="field__label">Cap per stream (optional)</span>
-                <input class="field__input" id="sb-budget-session" type="number" min="0" max="100000" step="1" placeholder="0" />
-                <span class="field__hint">0 = no cap (default)</span>
-              </label>
-              <label class="field">
-                <span class="field__label">Cap per day (optional)</span>
-                <input class="field__input" id="sb-budget-daily" type="number" min="0" max="100000" step="1" placeholder="0" />
-                <span class="field__hint">0 = no cap (default) — the count resets daily</span>
-              </label>
-              <label class="field">
-                <span class="field__label">Minutes between timed messages (YouTube)</span>
-                <input class="field__input" id="sb-budget-mininterval" type="number" min="1" max="1440" step="1" placeholder="1" />
-                <span class="field__hint">Default 1 — raise it to space out timed messages</span>
-              </label>
-            </div>
-          </section>
+          </div>
         </div>
 
-        <!-- ----------------------- CHAT OVERLAY ------------------------ -->
-        <div class="streamers-pane" data-streamerspane="overlay">
-          <ul class="overlay-list" id="streamers-widget-list"><!-- cards injected by JS --></ul>
-        </div>
+        <!-- The five features, one collapsible section each. Which are open is
+             remembered (apex.panel.streamersPane). -->
+        <div class="ovd__secs stw__secs" id="streamers-sections">
+          <details class="ovd__sec stw-sec" data-streamerspane="commands">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">Commands</span><span class="stw-sec__meta" id="stw-meta-commands"></span></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">A viewer types <strong>!discord</strong>, the bot answers with your
+                link. The cooldown stops a busy chat turning it into spam.</p>
+              <ul class="sb-rows" id="sb-cmd-list"></ul>
+              <button class="btn btn--ghost btn--sm stw-add" id="sb-cmd-add" type="button">
+                <svg class="icon"><use href="#i-plus" /></svg>Add a command
+              </button>
+            </div>
+          </details>
 
-        <!-- ------------------------- COMMANDS -------------------------- -->
-        <div class="streamers-pane" data-streamerspane="commands">
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">!commands</h2>
-              <p class="card__desc">
-                A viewer types <strong>!discord</strong>, the bot answers with your
-                link. Cooldown stops a busy chat from turning it into spam.
-              </p>
+          <details class="ovd__sec stw-sec" data-streamerspane="timers">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">Timed messages</span><span class="stw-sec__meta" id="stw-meta-timers"></span></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">Recurring lines (socials, the Discord invite, a sponsor shout)
+                posted while you are live.</p>
+              <ul class="sb-rows" id="sb-timer-list"></ul>
+              <button class="btn btn--ghost btn--sm stw-add" id="sb-timer-add" type="button">
+                <svg class="icon"><use href="#i-plus" /></svg>Add a timed message
+              </button>
             </div>
-            <ul class="sb-rows" id="sb-cmd-list"></ul>
-            <div class="sponsor-actions">
-              <button class="btn btn--ghost" id="sb-cmd-add" type="button">Add command</button>
-            </div>
-          </section>
-        </div>
+          </details>
 
-        <!-- -------------------------- TIMERS --------------------------- -->
-        <div class="streamers-pane" data-streamerspane="timers">
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">Timed messages</h2>
-              <p class="card__desc">
-                Recurring lines — socials, the Discord invite, a sponsor shout —
-                posted while you are live.
-              </p>
-            </div>
-            <ul class="sb-rows" id="sb-timer-list"></ul>
-            <div class="sponsor-actions">
-              <button class="btn btn--ghost" id="sb-timer-add" type="button">Add timed message</button>
-            </div>
-          </section>
-        </div>
-
-        <!-- -------------------------- ALERTS --------------------------- -->
-        <div class="streamers-pane" data-streamerspane="alerts">
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">Chat alerts</h2>
-              <p class="card__desc">
-                The bot's thank-you lines for subs, gifts, members and Super
+          <details class="ovd__sec stw-sec" data-streamerspane="alerts">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">Alerts</span><span class="stw-sec__meta" id="stw-meta-alerts"></span></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">The bot's thank-you lines for subs, gifts, members and Super
                 Chats. Placeholders: <code>{user}</code> <code>{tier}</code>
-                <code>{months}</code> <code>{count}</code> <code>{amount}</code>.
-              </p>
+                <code>{months}</code> <code>{count}</code> <code>{amount}</code>.</p>
+              <ul class="sb-rows" id="sb-alert-list"></ul>
             </div>
-            <ul class="sb-rows" id="sb-alert-list"></ul>
-          </section>
-        </div>
+          </details>
 
-        <!-- -------------------------- GOALS ---------------------------- -->
-        <div class="streamers-pane" data-streamerspane="goals">
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title">Goals</h2>
-              <p class="card__desc">
-                Set a sub or member goal; the bot counts events as they happen and
+          <details class="ovd__sec stw-sec" data-streamerspane="goals">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">Goals</span><span class="stw-sec__meta" id="stw-meta-goals"></span></span>
+              <span class="stw-sec__bar" id="stw-goal-bar" hidden><i></i></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">A sub or member goal: the bot counts events as they happen and
                 announces progress in chat. Placeholders: <code>{label}</code>
-                <code>{current}</code> <code>{target}</code>.
-              </p>
+                <code>{current}</code> <code>{target}</code>.</p>
+              <ul class="sb-rows" id="sb-goal-list"></ul>
+              <button class="btn btn--ghost btn--sm stw-add" id="sb-goal-add" type="button">
+                <svg class="icon"><use href="#i-plus" /></svg>Add a goal
+              </button>
             </div>
-            <ul class="sb-rows" id="sb-goal-list"></ul>
-            <div class="sponsor-actions">
-              <button class="btn btn--ghost" id="sb-goal-add" type="button">Add goal</button>
+          </details>
+
+          <details class="ovd__sec stw-sec" data-streamerspane="usage">
+            <summary class="ovd__sec-head">
+              <span class="stw-sec__t"><span class="ovd__sec-title">YouTube usage</span><span class="stw-sec__meta" id="sb-budget-text">—</span></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="ovd__sec-body">
+              <p class="ovd__hint">A tally of what the bot has posted to YouTube. It posts freely by
+                default; set a cap if you want it to pace itself. When a cap runs low, timers
+                pause first, then command replies. Alerts always get the last word.</p>
+              <div class="sb-budget">
+                <div class="sb-budget__bar"><span class="sb-budget__fill" id="sb-budget-bar"></span></div>
+              </div>
+              <div class="stw-nums">
+                <label class="stw-num">
+                  <span class="stw-num__label">Cap per stream</span>
+                  <input class="field__input" id="sb-budget-session" type="number" min="0" max="100000" step="1" placeholder="0" />
+                  <span class="stw-field__hint">0 = no cap</span>
+                </label>
+                <label class="stw-num">
+                  <span class="stw-num__label">Cap per day</span>
+                  <input class="field__input" id="sb-budget-daily" type="number" min="0" max="100000" step="1" placeholder="0" />
+                  <span class="stw-field__hint">0 = no cap; resets daily</span>
+                </label>
+                <label class="stw-num">
+                  <span class="stw-num__label">Minutes between timed messages</span>
+                  <input class="field__input" id="sb-budget-mininterval" type="number" min="1" max="1440" step="1" placeholder="1" />
+                  <span class="stw-field__hint">YouTube only. Default 1</span>
+                </label>
+              </div>
             </div>
-          </section>
+          </details>
         </div>
 
         <!-- ================== HOW IT WORKS ========================== -->
@@ -1677,92 +1649,59 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Leaderboard</h1>
-            <p class="view__sub">
-              The league's best laps, ranked — and how yours compare to the pace
-              an alien runs in your class.
-            </p>
+            <p class="view__sub">The league's best clean laps, per class and surface.</p>
           </div>
         </div>
 
         <!-- ==================== LEAGUE BOARD ====================
-             Leaderboard.jsx's sidebar + table. The kit's sidebar filters on
-             Track / Session / Car class / Weather; session is not stored on a
-             best lap (a PB is a PB), so the three that ARE — track, class and
-             the weather the lap was set in — get the space, plus the car, which
-             the kit shows as a heading and which is asked for here as a filter.
+             A board is keyed (track, class, surface) the way `submit_lap`
+             stores it, so a driver's entry is their best in that class
+             whichever car set it; the car narrows the set, it does not split
+             the board. Weather is a real axis: a wet lap is slower than a dry
+             one and would never have reached a mixed board at all. -->
+        <!-- Filters as a toolbar above the board, the Overlays gallery's shape:
+             track, class chips, the surface (only when this track and class
+             hold laps on more than one), the car, and a driver search that
+             narrows the rows shown without touching the ranking. -->
+        <div class="lbbar" role="toolbar" aria-label="Board filters">
+          <label class="lbbar__track" title="Track">
+            <svg class="icon"><use href="#i-circuit" /></svg>
+            <select class="lbbar__select" id="board-track" aria-label="Track"></select>
+          </label>
+          <div class="clschips lbbar__chips" id="board-classes" aria-label="Car class"></div>
+          <!-- A wet lap is never ranked against a dry one: each surface is its
+               own board, so this is a switch between boards, not a sort. -->
+          <div class="lbbar__cond" id="board-cond-field" hidden>
+            <div class="clschips lbseg" id="board-conditions" aria-label="Conditions"></div>
+          </div>
+          <span class="lbbar__sp"></span>
+          <select class="lbbar__select lbbar__car" id="board-car" aria-label="Car"
+                  title="Narrows the board. Rankings are per class, so All cars is the real board."></select>
+          <label class="ovg__search lbbar__find">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input class="ovg__search-input" id="board-find" type="search" placeholder="Find a driver"
+                   autocomplete="off" spellcheck="false" aria-label="Find a driver" />
+          </label>
+        </div>
 
-             Weather is a real axis and not a label, because a wet lap is slower
-             than a dry one and would never have reached the board at all: the
-             driver's stored best only moves when a lap BEATS it. Three boards
-             per track and class, and a driver holds one time on each.
-
-             The car narrows the set; it does not split the board. A board is
-             keyed (track, class, surface) the way `submit_lap` stores it, so a
-             driver's entry is their best in that class whichever car set it.
-             Splitting per car in a league this size would put one name on each
-             board. -->
-        <div class="lbgrid">
-          <aside class="card lbside">
-            <label class="field">
-              <span class="field__label">Track</span>
-              <select class="field__input" id="board-track"></select>
-            </label>
-
-            <div class="field">
-              <span class="field__label">Car class</span>
-              <div class="clschips" id="board-classes"></div>
-            </div>
-
-            <!-- Only the surfaces this track and class actually hold laps on:
-                 a Damp chip on a circuit nobody has driven in the damp is an
-                 empty board with an invitation to open it. -->
-            <div class="field" id="board-cond-field" hidden>
-              <span class="field__label">Conditions</span>
-              <div class="clschips" id="board-conditions"></div>
-              <span class="field__hint">
-                Each surface is its own board — a wet lap is never ranked
-                against a dry one.
-              </span>
-            </div>
-
-            <label class="field">
-              <span class="field__label">Car</span>
-              <select class="field__input" id="board-car"></select>
-              <span class="field__hint">
-                Narrows the board. Rankings are per class, so leaving this on
-                <em>All cars</em> is the real board.
-              </span>
-            </label>
-
-            <div class="dbnote">
-              <svg class="icon"><use href="#i-database" /></svg>
-              <span>Best clean laps, uploaded from every member's app.</span>
-            </div>
-          </aside>
-
-          <section class="card lbmain">
+        <div class="lbshell">
+        <div class="lbbody">
+          <section class="card lbmain" data-sectors="false">
             <div class="card__head">
-              <h2 class="card__title" id="board-title">Leaderboard</h2>
+              <h2 class="card__title lbtable__title" id="board-title">Leaderboard</h2>
               <span class="card__meta" id="board-count"></span>
             </div>
 
-            <!-- Click a driver to open their lap in the card below. The hint is
-                 on the card rather than in a tooltip because a row that turns
-                 out to be a button is only discoverable by accident — and it is
-                 hidden by the renderer when nothing on the board can be scored,
-                 because promising a click that does nothing is what made this
-                 look broken in v0.56.0. Above the column headings, so those stay
-                 next to the rows they name. -->
-            <p class="card__desc lbmain__hint" id="board-hint">
-              Click any lap for the full breakdown against the reference times.
-            </p>
+            <!-- The invitation to click a row, hidden by the renderer when
+                 nothing on the board can be scored: promising a click that does
+                 nothing is what made this look broken in v0.56.0. -->
+            <p class="lbtable__hint" id="board-hint">Click a lap to score it against the reference.</p>
 
-            <!-- The last column is the Compare button: your best lap here laid
-                 over that driver's in Review. Headed by nothing, because a
-                 heading over a column of identical buttons says less than the
-                 buttons do. -->
-            <div class="lbhead lbhead--board">
-              <span>Pos</span><span>Driver</span><span>Car</span><span>Lap</span><span>Gap</span><span>Pace</span><span></span>
+            <!-- Columns: sectors appear only when a lap on the board carries
+                 splits (data-sectors on the card); Pace is LMU's reference
+                 grade; Set is the lap's age; the last column is Compare. -->
+            <div class="lbhead lbtable__head" id="board-head">
+              <span>#</span><span>Driver</span><span>Car</span><span class="lbhead__num">Lap</span><span>Gap</span><span class="lbhead__sec">S1</span><span class="lbhead__sec">S2</span><span class="lbhead__sec">S3</span><span class="lbhead__pace" title="Lap as a % of the reference">Pace</span><span class="lbhead__age" title="How long ago the lap was set">Set</span><span></span>
             </div>
 
             <ul class="lblist" id="board-list"></ul>
@@ -1776,188 +1715,145 @@
 
             <p class="weekempty" id="board-empty">Loading the league boards…</p>
           </section>
+
+          <!-- ==================== YOUR LAP ====================
+               One place for "how far off am I?": where your lap sits on this
+               board and what it is short of P1 (built from the board rows), the
+               reference grade of whichever lap is selected, and your best lap
+               at every track against the reference (local, no account). -->
+          <aside class="lbyou">
+            <section class="card lbyou__card" id="board-you" hidden></section>
+
+            <!-- The kit's RankBar. Renamed after whichever driver is selected
+                 on the board: the card answers about one lap at a time. -->
+            <section class="card card--rank lbref" id="lb-rank" hidden>
+              <div class="card__head">
+                <h2 class="lbside__title" id="lb-rank-title">Against the reference</h2>
+              </div>
+
+              <div class="rankhero">
+                <span class="rankhero__pct" id="lb-pct">—</span>
+                <span class="chip" id="lb-band">—</span>
+              </div>
+
+              <div class="rankhero__times">
+                <span id="lb-lap">—</span>
+                <span id="lb-gap"></span>
+              </div>
+
+              <div class="rankbar">
+                <div class="rankbar__head">
+                  <span class="rankbar__label">Pace rank</span>
+                  <span class="rankbar__rank" id="lb-rank-name">—</span>
+                </div>
+                <div class="rankbar__track">
+                  <span class="rankbar__dot" id="lb-dot" hidden></span>
+                </div>
+                <div class="rankbar__zones">
+                  <span data-zone="ok">OK</span>
+                  <span data-zone="good">GOOD</span>
+                  <span data-zone="mid">102%</span>
+                  <span data-zone="alien">ALIEN</span>
+                </div>
+              </div>
+
+              <p class="rankhero__note" id="lb-note"></p>
+            </section>
+
+            <!-- Your best clean lap at each track and class, as a percentage of
+                 the reference. Scored from ~/.apex-overlay/laps against
+                 overlay/js/data/reference-times.json: no account, no network. -->
+            <details class="card lbbests" open>
+              <summary class="lbbests__head">
+                <span class="lbside__title">Your bests vs reference</span>
+                <svg class="icon lbbests__chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <ul class="lblist" id="pace-list"></ul>
+              <p class="weekempty" id="pace-empty">
+                No scored laps yet. Drive a clean lap in a class the reference
+                covers and it appears here.
+              </p>
+            </details>
+
+            <!-- ATTRIBUTION. Every reference number on this page is Ohne Speed's
+                 work, so this is part of the feature rather than a footnote: it
+                 is rendered from the same payload as the scores, and there is no
+                 state in which the scores show and this does not. -->
+            <div class="lbcredit" id="pace-credit" hidden>
+              <p class="lbcredit__text">
+                Reference times and the Alien → Offline bands:
+                <strong id="pace-credit-title">Ohne Speed's LMU laptimes spreadsheet</strong>,
+                with times from <span id="pace-credit-people">the community</span>.
+                Apex AIO System only reads them.
+                <span class="credit__meta" id="pace-credit-updated"></span>
+              </p>
+              <div class="lbcredit__links">
+                <button class="lbcredit__link" id="pace-credit-sheet" type="button">Sheet</button>
+                <button class="lbcredit__link" id="pace-credit-discord" type="button">Discord</button>
+                <button class="lbcredit__link" id="pace-credit-youtube" type="button">YouTube</button>
+              </div>
+            </div>
+          </aside>
         </div>
-
-        <!-- ==================== YOUR POSITION ====================
-             Leaderboard.jsx's right-hand card, one substitution deep: the kit
-             shows a league position (#37 in gradient display type, a band chip,
-             your lap, the gap to P1, a RankBar and a "0.24s from 102% pace"
-             note). The league's boards do not exist, so the position becomes
-             the percentage and the gap becomes the gap to the reference. Every
-             other element is the kit's, unchanged — including the note, which
-             the kit already writes in terms of % pace. -->
-        <section class="card bar-accent card--rank" id="lb-rank" hidden>
-          <div class="card__head">
-            <!-- Renamed after whichever driver is selected on the board above:
-                 the card answers about one lap, and which lap that is has to be
-                 readable from the card itself. -->
-            <h2 class="card__title" id="lb-rank-title">Your pace</h2>
-          </div>
-
-          <div class="rankhero">
-            <span class="rankhero__pct" id="lb-pct">—</span>
-            <span class="chip" id="lb-band">—</span>
-          </div>
-
-          <div class="rankhero__times">
-            <span id="lb-lap">—</span>
-            <span id="lb-gap"></span>
-          </div>
-
-          <div class="rankbar">
-            <div class="rankbar__head">
-              <span class="rankbar__label">Pace rank</span>
-              <span class="rankbar__rank" id="lb-rank-name">—</span>
-            </div>
-            <div class="rankbar__track">
-              <span class="rankbar__dot" id="lb-dot" hidden></span>
-            </div>
-            <div class="rankbar__zones">
-              <span data-zone="ok">OK</span>
-              <span data-zone="good">GOOD</span>
-              <span data-zone="mid">102%</span>
-              <span data-zone="alien">ALIEN</span>
-            </div>
-          </div>
-
-          <p class="rankhero__note" id="lb-note"></p>
-        </section>
-
-        <!-- ================= PACE VS REFERENCE =================
-             Leaderboard.jsx's main table, per track and class instead of per
-             driver. Local-only, like the week card: scored from
-             ~/.apex-overlay/laps against the times shipped in
-             overlay/js/data/reference-times.json — no account, no network. -->
-        <section class="card">
-          <div class="card__head">
-            <h2 class="card__title">
-              <svg class="icon"><use href="#i-target" /></svg>Pace vs reference
-            </h2>
-            <p class="card__desc">
-              Your best clean lap at each track and class, as a percentage of the
-              reference. 100% is alien race pace; 107% is the traditional cutoff.
-            </p>
-          </div>
-
-          <!-- Column headings, from Leaderboard.jsx's `.lbhead`. The list below
-               is scanned down the percentage column, and an unlabelled column of
-               numbers ending in % could be read as a gap just as easily. -->
-          <div class="lbhead">
-            <span>Track</span><span>Class</span><span>Best lap</span><span>Pace</span>
-          </div>
-
-          <ul class="lblist" id="pace-list"></ul>
-
-          <p class="weekempty" id="pace-empty">
-            No scored laps yet. Drive a clean lap in a class the reference covers
-            and it will appear here.
-          </p>
-
-          <!-- ATTRIBUTION. Every number above is Ohne Speed's work, so this is
-               part of the feature rather than a footnote: it is rendered from
-               the same payload as the scores, and there is no state in which the
-               scores show and this does not. -->
-          <div class="credit" id="pace-credit" hidden>
-            <span class="credit__icon"><svg class="icon"><use href="#i-info" /></svg></span>
-            <p class="credit__text">
-              Reference lap times and the Alien → Offline bands come from
-              <strong id="pace-credit-title">Ohne Speed's LMU laptimes spreadsheet</strong>,
-              with times contributed by <span id="pace-credit-people">the community</span>.
-              Apex AIO System only reads them.
-              <span class="credit__meta" id="pace-credit-updated"></span>
-            </p>
-            <div class="credit__links">
-              <button class="btn btn--ghost btn--sm" id="pace-credit-sheet" type="button">Spreadsheet</button>
-              <button class="btn btn--ghost btn--sm" id="pace-credit-discord" type="button">Discord</button>
-              <button class="btn btn--ghost btn--sm" id="pace-credit-youtube" type="button">YouTube</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- Best-lap database and League boards both used to sit here. They are
-             built now — the card above IS them — so they came off the list, as
-             did Sector compare and Pedal trace compare (Review's lap view). A
-             roadmap that still promises what is already on the screen teaches
-             people to stop reading it. -->
-        <div class="soon__label">On the roadmap</div>
-        <div class="ovgrid">
-          <div class="card ovcard">
-            <div class="ovcard__head">
-              <span class="ovIcon"><svg class="icon"><use href="#i-trending-up" /></svg></span>
-              <span class="ovcard__name">Weekly league round</span>
-            </div>
-            <p class="ovcard__desc">A board that resets, so a fast week counts for something.</p>
-          </div>
         </div>
       </div>
     </section>
 
     <!-- ==================== IRACING LEADERBOARD ======================== -->
     <!-- The LMU board's twin, painted by the same code (createLeaderboard in
-         control-panel.js) against iRacing's boards. Same sidebar, same
-         columns, same Compare; what is missing is everything built on Ohne
-         Speed's reference sheet — the Pace column, click-to-score, the pace
-         card and its credit — because those times are LMU laps at LMU
-         layouts and grading an iRacing lap against them would be a wrong
-         number that looks right. -->
+         control-panel.js) against iRacing's boards. What is missing is
+         everything built on Ohne Speed's reference sheet — the Pace column,
+         click-to-score, the reference card and its credit — because those
+         times are LMU laps at LMU layouts. -->
     <section class="view" data-view="iracingboard" data-sims="iracing">
       <div class="wrap">
         <div class="view__head">
           <div>
             <h1 class="view__title">Leaderboard <span class="chip view__simchip" data-tone="cyan">iRacing</span></h1>
-            <p class="view__sub">
-              The league's best iRacing laps, ranked — its own boards, kept
-              apart from LMU's.
-            </p>
+            <p class="view__sub">The league's best clean iRacing laps, kept apart from LMU's.</p>
           </div>
         </div>
 
-        <div class="lbgrid">
-          <aside class="card lbside">
-            <label class="field">
-              <span class="field__label">Track</span>
-              <select class="field__input" id="irboard-track"></select>
-            </label>
+        <!-- Filters as a toolbar above the board, the Overlays gallery's shape:
+             track, class chips, the surface (only when this track and class
+             hold laps on more than one), the car, and a driver search that
+             narrows the rows shown without touching the ranking. -->
+        <div class="lbbar" role="toolbar" aria-label="Board filters">
+          <label class="lbbar__track" title="Track">
+            <svg class="icon"><use href="#i-circuit" /></svg>
+            <select class="lbbar__select" id="irboard-track" aria-label="Track"></select>
+          </label>
+          <div class="clschips lbbar__chips" id="irboard-classes" aria-label="Car class"></div>
+          <!-- A wet lap is never ranked against a dry one: each surface is its
+               own board, so this is a switch between boards, not a sort. -->
+          <div class="lbbar__cond" id="irboard-cond-field" hidden>
+            <div class="clschips lbseg" id="irboard-conditions" aria-label="Conditions"></div>
+          </div>
+          <span class="lbbar__sp"></span>
+          <select class="lbbar__select lbbar__car" id="irboard-car" aria-label="Car"
+                  title="Narrows the board. Rankings are per class, so All cars is the real board."></select>
+          <label class="ovg__search lbbar__find">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input class="ovg__search-input" id="irboard-find" type="search" placeholder="Find a driver"
+                   autocomplete="off" spellcheck="false" aria-label="Find a driver" />
+          </label>
+        </div>
 
-            <div class="field">
-              <span class="field__label">Car class</span>
-              <div class="clschips" id="irboard-classes"></div>
-            </div>
-
-            <div class="field" id="irboard-cond-field" hidden>
-              <span class="field__label">Conditions</span>
-              <div class="clschips" id="irboard-conditions"></div>
-              <span class="field__hint">
-                Each surface is its own board — a wet lap is never ranked
-                against a dry one.
-              </span>
-            </div>
-
-            <label class="field">
-              <span class="field__label">Car</span>
-              <select class="field__input" id="irboard-car"></select>
-              <span class="field__hint">
-                Narrows the board. Rankings are per class, so leaving this on
-                <em>All cars</em> is the real board.
-              </span>
-            </label>
-
-            <div class="dbnote">
-              <svg class="icon"><use href="#i-database" /></svg>
-              <span>Best clean iRacing laps, uploaded from every member's app.</span>
-            </div>
-          </aside>
-
-          <!-- lbmain--nopace: the Pace column's heading and cells are kept in
-               the DOM (the columns are positional) and hidden by the sheet. -->
-          <section class="card lbmain lbmain--nopace">
+        <div class="lbshell">
+        <div class="lbbody lbbody--noref">
+          <!-- lbmain--nopace: the Pace heading and cells stay in the DOM and
+               are hidden by the sheet — no reference pace on this sim. -->
+          <section class="card lbmain lbmain--nopace" data-sectors="false">
             <div class="card__head">
-              <h2 class="card__title" id="irboard-title">Leaderboard</h2>
+              <h2 class="card__title lbtable__title" id="irboard-title">Leaderboard</h2>
               <span class="card__meta" id="irboard-count"></span>
             </div>
 
-            <div class="lbhead lbhead--board" id="irboard-head">
-              <span>Pos</span><span>Driver</span><span>Car</span><span>Lap</span><span>Gap</span><span>Pace</span><span></span>
+            <!-- Columns: sectors appear only when a lap on the board carries
+                 splits (data-sectors on the card); Pace is LMU's reference
+                 grade; Set is the lap's age; the last column is Compare. -->
+            <div class="lbhead lbtable__head" id="irboard-head">
+              <span>#</span><span>Driver</span><span>Car</span><span class="lbhead__num">Lap</span><span>Gap</span><span class="lbhead__sec">S1</span><span class="lbhead__sec">S2</span><span class="lbhead__sec">S3</span><span class="lbhead__pace" title="Lap as a % of the reference">Pace</span><span class="lbhead__age" title="How long ago the lap was set">Set</span><span></span>
             </div>
 
             <ul class="lblist" id="irboard-list"></ul>
@@ -1971,13 +1867,16 @@
             <div class="lbwelcome" id="irboard-welcome" hidden>
               <span class="lbwelcome__icon"><svg class="icon"><use href="#i-trophy" /></svg></span>
               <p class="lbwelcome__title">No iRacing laps on the boards yet</p>
-              <p class="lbwelcome__text">
-                Drive a clean lap in iRacing with Apex running and it is uploaded
+              <p class="lbwelcome__text">Drive a clean lap in iRacing with Apex running and it is uploaded
                 here on its own. Each circuit and class gets its own board, with
-                dry, damp and wet kept apart, exactly as on LMU's.
-              </p>
+                dry, damp and wet kept apart, exactly as on LMU's.</p>
             </div>
           </section>
+
+          <aside class="lbyou">
+            <section class="card lbyou__card" id="irboard-you" hidden></section>
+          </aside>
+        </div>
         </div>
       </div>
     </section>
@@ -1985,64 +1884,57 @@
     <!-- ==================== RACEROOM LEADERBOARD ======================= -->
     <!-- The iRacing board's twin for RaceRoom (migration 0051), painted by
          the same createLeaderboard. One board per track LAYOUT and class; no
-         reference pace (Ohne Speed's sheet is LMU's). RaceRoom publishes no
-         track wetness, so its laps are dry boards only. -->
+         reference pace. RaceRoom publishes no track wetness, so its laps are
+         dry boards only. -->
     <section class="view" data-view="r3eboard" data-sims="r3e">
       <div class="wrap">
         <div class="view__head">
           <div>
             <h1 class="view__title">Leaderboard <span class="chip view__simchip" data-tone="cyan">RaceRoom</span></h1>
-            <p class="view__sub">
-              The league's best RaceRoom laps, ranked — its own boards, kept
-              apart from LMU's and iRacing's.
-            </p>
+            <p class="view__sub">The league's best clean RaceRoom laps, one board per layout and class.</p>
           </div>
         </div>
 
-        <div class="lbgrid">
-          <aside class="card lbside">
-            <label class="field">
-              <span class="field__label">Track</span>
-              <select class="field__input" id="r3eboard-track"></select>
-            </label>
+        <!-- Filters as a toolbar above the board, the Overlays gallery's shape:
+             track, class chips, the surface (only when this track and class
+             hold laps on more than one), the car, and a driver search that
+             narrows the rows shown without touching the ranking. -->
+        <div class="lbbar" role="toolbar" aria-label="Board filters">
+          <label class="lbbar__track" title="Track">
+            <svg class="icon"><use href="#i-circuit" /></svg>
+            <select class="lbbar__select" id="r3eboard-track" aria-label="Track"></select>
+          </label>
+          <div class="clschips lbbar__chips" id="r3eboard-classes" aria-label="Car class"></div>
+          <!-- A wet lap is never ranked against a dry one: each surface is its
+               own board, so this is a switch between boards, not a sort. -->
+          <div class="lbbar__cond" id="r3eboard-cond-field" hidden>
+            <div class="clschips lbseg" id="r3eboard-conditions" aria-label="Conditions"></div>
+          </div>
+          <span class="lbbar__sp"></span>
+          <select class="lbbar__select lbbar__car" id="r3eboard-car" aria-label="Car"
+                  title="Narrows the board. Rankings are per class, so All cars is the real board."></select>
+          <label class="ovg__search lbbar__find">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input class="ovg__search-input" id="r3eboard-find" type="search" placeholder="Find a driver"
+                   autocomplete="off" spellcheck="false" aria-label="Find a driver" />
+          </label>
+        </div>
 
-            <div class="field">
-              <span class="field__label">Car class</span>
-              <div class="clschips" id="r3eboard-classes"></div>
-            </div>
-
-            <div class="field" id="r3eboard-cond-field" hidden>
-              <span class="field__label">Conditions</span>
-              <div class="clschips" id="r3eboard-conditions"></div>
-              <span class="field__hint">
-                Each surface is its own board — a wet lap is never ranked
-                against a dry one.
-              </span>
-            </div>
-
-            <label class="field">
-              <span class="field__label">Car</span>
-              <select class="field__input" id="r3eboard-car"></select>
-              <span class="field__hint">
-                Narrows the board. Rankings are per class, so leaving this on
-                <em>All cars</em> is the real board.
-              </span>
-            </label>
-
-            <div class="dbnote">
-              <svg class="icon"><use href="#i-database" /></svg>
-              <span>Best clean RaceRoom laps, uploaded from every member's app.</span>
-            </div>
-          </aside>
-
-          <section class="card lbmain lbmain--nopace">
+        <div class="lbshell">
+        <div class="lbbody lbbody--noref">
+          <!-- lbmain--nopace: the Pace heading and cells stay in the DOM and
+               are hidden by the sheet — no reference pace on this sim. -->
+          <section class="card lbmain lbmain--nopace" data-sectors="false">
             <div class="card__head">
-              <h2 class="card__title" id="r3eboard-title">Leaderboard</h2>
+              <h2 class="card__title lbtable__title" id="r3eboard-title">Leaderboard</h2>
               <span class="card__meta" id="r3eboard-count"></span>
             </div>
 
-            <div class="lbhead lbhead--board" id="r3eboard-head">
-              <span>Pos</span><span>Driver</span><span>Car</span><span>Lap</span><span>Gap</span><span>Pace</span><span></span>
+            <!-- Columns: sectors appear only when a lap on the board carries
+                 splits (data-sectors on the card); Pace is LMU's reference
+                 grade; Set is the lap's age; the last column is Compare. -->
+            <div class="lbhead lbtable__head" id="r3eboard-head">
+              <span>#</span><span>Driver</span><span>Car</span><span class="lbhead__num">Lap</span><span>Gap</span><span class="lbhead__sec">S1</span><span class="lbhead__sec">S2</span><span class="lbhead__sec">S3</span><span class="lbhead__pace" title="Lap as a % of the reference">Pace</span><span class="lbhead__age" title="How long ago the lap was set">Set</span><span></span>
             </div>
 
             <ul class="lblist" id="r3eboard-list"></ul>
@@ -2051,16 +1943,21 @@
 
             <p class="weekempty" id="r3eboard-empty">Loading the league boards…</p>
 
+            <!-- No RaceRoom lap on any board yet: the first-run state of a
+                 whole sim, not an empty board, so it says what fills it. -->
             <div class="lbwelcome" id="r3eboard-welcome" hidden>
               <span class="lbwelcome__icon"><svg class="icon"><use href="#i-trophy" /></svg></span>
               <p class="lbwelcome__title">No RaceRoom laps on the boards yet</p>
-              <p class="lbwelcome__text">
-                Drive a clean lap in RaceRoom with Apex running and it is uploaded
+              <p class="lbwelcome__text">Drive a clean lap in RaceRoom with Apex running and it is uploaded
                 here on its own. Each track layout and class gets its own board,
-                exactly as on LMU's.
-              </p>
+                exactly as on LMU's.</p>
             </div>
           </section>
+
+          <aside class="lbyou">
+            <section class="card lbyou__card" id="r3eboard-you" hidden></section>
+          </aside>
+        </div>
         </div>
       </div>
     </section>
@@ -2113,24 +2010,31 @@
               <button type="button" data-dlmode="next" data-active="true">Next up</button>
               <button type="button" data-dlmode="calendar">Calendar</button>
             </nav>
-            <span class="sk-zone__label" id="dl-zone">Times shown in your local time</span>
-            <button class="btn btn--ghost btn--sm" id="dl-zone-toggle" type="button">Show UTC</button>
-            <!-- How a reminder reaches you. The bell itself is per race; these
-                 are the channels, and they apply to every bell. A Windows toast
-                 is always on — it is the baseline and turning it off would
-                 leave a bell that does nothing. -->
-            <span class="sk-remind" role="group" aria-labelledby="dl-remind-label">
-              <span class="sk-remind__label" id="dl-remind-label" title="How a race reminder (the bell on each race) reaches you. A Windows notification always comes.">Reminders:</span>
-              <label class="sk-remind__opt" title="Also show it on the in-game overlay — where you are if you registered and then hopped into a practice server">
-                <input type="checkbox" id="dl-overlay" /> On the overlay
-              </label>
-              <label class="sk-remind__opt" title="Also say it out loud through the race engineer — the only channel that reaches you with the game in focus">
-                <input type="checkbox" id="dl-voice" /> Announce out loud
-              </label>
-              <label class="sk-remind__opt" title="Also tell me when the lobby opens, 30 minutes before the start">
-                <input type="checkbox" id="dl-entries" /> Entries opening
-              </label>
-            </span>
+            <span class="sk-zone__label" id="dl-zone">Local time</span>
+            <button class="btn btn--quiet btn--sm" id="dl-zone-toggle" type="button">Show UTC</button>
+            <!-- How a reminder reaches you, behind one bell. The bell on each
+                 race is per race; these are the channels, and they apply to
+                 every bell. A Windows toast is always on — it is the baseline
+                 and turning it off would leave a bell that does nothing. -->
+            <details class="sk-remind">
+              <summary class="btn btn--ghost btn--sm sk-remind__btn" title="How a race reminder (the bell on each race) reaches you">
+                <svg class="icon"><use href="#i-bell" /></svg>
+                <span class="sk-remind__label" id="dl-remind-label">Reminders</span>
+                <svg class="icon sk-remind__chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="sk-remind__menu" role="group" aria-labelledby="dl-remind-label">
+                <p class="sk-remind__note">A Windows notification always comes. Also:</p>
+                <label class="sk-remind__opt" title="Where you are if you registered and then hopped into a practice server">
+                  <input type="checkbox" id="dl-overlay" /> On the overlay
+                </label>
+                <label class="sk-remind__opt" title="Through the race engineer — the only channel that reaches you with the game in focus">
+                  <input type="checkbox" id="dl-voice" /> Announce out loud
+                </label>
+                <label class="sk-remind__opt" title="30 minutes before the start, when the lobby opens">
+                  <input type="checkbox" id="dl-entries" /> When entries open
+                </label>
+              </div>
+            </details>
           </div>
           <p class="sk-msg" id="dl-msg" hidden></p>
 
@@ -2178,17 +2082,9 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Setups</h1>
-            <p class="view__sub">
-              The live car — edits here land in the garage instantly, and garage changes appear here.
-            </p>
+            <p class="view__sub">The setup on the car right now. Edits land in the garage as you make them.</p>
           </div>
           <div class="su-ident">
-            <span id="setup-status" class="su-status" data-state="offline">OFFLINE</span>
-            <span id="setup-car" class="su-car"></span>
-            <span id="setup-class" class="su-class" hidden></span>
-            <span id="setup-sym" class="su-sym" hidden title="Symmetric setup — left and right corners move together">
-              <svg class="icon"><use href="#i-link" /></svg>Symmetric
-            </span>
             <!-- The walkthrough opens by itself the first time this tab is
                  used; this is how it comes back afterwards. -->
             <button id="setup-guide-open" class="btn btn--ghost btn--sm su-ident__help" type="button"
@@ -2198,10 +2094,30 @@
           </div>
         </div>
 
-        <!-- Three rails on a wide window: the car's own settings, the engineer,
-             and the league's setups side by side. The community list is a
-             column of its own rather than a footer nobody scrolls to; it
-             folds under the engineer, then to the bottom, as width runs out. -->
+        <!-- The car strip: which car, where, whether the garage is live, and
+             the one action that is about this car — saving it. The livery
+             thumbnail replaced the 300 px render that used to fill the rail. -->
+        <div class="card su-strip">
+          <div id="setup-canvas-wrap" class="su-thumb" aria-hidden="true">
+            <img class="su-thumb__img" src="assets/setup-car-sketch.jpg" alt="" />
+          </div>
+          <div class="su-strip__id">
+            <span id="setup-car" class="su-car"></span>
+            <span class="su-strip__meta">
+              <span id="setup-class" class="su-class" hidden></span>
+              <span id="setup-track" class="su-track"></span>
+              <span id="setup-sym" class="su-sym" hidden title="Symmetric setup — left and right corners move together">
+                <svg class="icon"><use href="#i-link" /></svg>Symmetric
+              </span>
+            </span>
+          </div>
+          <span id="setup-status" class="su-status" data-state="offline">OFFLINE</span>
+          <button id="setup-lib-save" class="btn btn--accent btn--sm su-strip__save" type="button" disabled>Save current setup</button>
+        </div>
+
+        <!-- Two rails: the car's own settings, and one tabbed rail beside them
+             (Balance | Library | Community) so your saves and the league's
+             setups sit next to the car instead of below it. -->
         <div class="su-page">
           <div class="su-page__main">
             <div id="setup-offline" class="su-offline">
@@ -2217,131 +2133,113 @@
             <div id="setup-body" class="su-body" hidden>
               <nav id="setup-tabs" class="seg su-tabs" aria-label="Setup pages"></nav>
               <div id="setup-rows" class="su-rows"></div>
+              <!-- Always visible: an Apply that only exists after you stage
+                   something is an Apply nobody discovers. It sits under the
+                   rows (sticky to the window's foot) because both the Balance
+                   sliders and a library tune stage into it, and either can be
+                   staged while the other rail tab is showing. -->
+              <div id="setup-staged" class="su-staged">
+                <span id="setup-staged-count" class="su-staged__count">Nothing staged. Balance moves and library tunes wait here for Apply.</span>
+                <button id="setup-revert" class="btn btn--ghost btn--sm" type="button" disabled>Revert</button>
+                <button id="setup-apply" class="btn btn--accent btn--sm" type="button" disabled>Apply</button>
+              </div>
             </div>
           </div>
 
-          <!-- The car and the engineer: hidden with the editor when the sim is
-               not in the garage, which is why they carry their own id — they no
-               longer live inside #setup-body. -->
-          <aside id="setup-side" class="su-side" hidden>
-            <div class="card su-card">
-              <div class="card__head">
-                <h2 class="card__title">Car</h2>
-                <button id="setup-3d-toggle" class="btn btn--ghost btn--sm" type="button">Hide</button>
-              </div>
-              <!-- A still, for now: the live three.js wireframe (removed in
-                   v0.67.0-beta.2, recoverable from git) drew the setup onto
-                   the car; this is its placeholder while that idea rests. -->
-              <div id="setup-canvas-wrap" class="su-canvas">
-                <img class="su-canvas__img" src="assets/setup-car-sketch.jpg" alt="" />
-              </div>
-            </div>
-            <div class="card su-card">
-              <div class="card__head">
-                <h2 class="card__title">Race engineer</h2>
-                <p class="card__desc">Each slider stages a balanced set of changes — nothing reaches the car until Apply.</p>
-              </div>
-              <div id="setup-macro-list" class="su-macros"></div>
-              <!-- Always visible: an Apply that only exists after you stage
-                   something is an Apply nobody discovers. It sits disabled
-                   until a macro stages changes, then lights up and pulses. -->
-              <div id="setup-staged" class="su-staged">
-                <span id="setup-staged-count" class="su-staged__count">Drag a slider to stage changes.</span>
-                <button id="setup-apply" class="btn btn--accent btn--sm" type="button" disabled>Apply</button>
-                <button id="setup-revert" class="btn btn--ghost btn--sm" type="button" disabled>Revert</button>
-              </div>
-            </div>
-          </aside>
+          <aside id="setup-rail" class="card su-rail" data-su-pane="balance">
+            <nav class="su-rseg" aria-label="Setup rail">
+              <button id="setup-rail-balance" class="su-rseg__b" type="button" data-pane="balance"
+                      title="Balanced changes from the race engineer — staged until Apply">Balance</button>
+              <button id="setup-rail-library" class="su-rseg__b" type="button" data-pane="library"
+                      title="Your saved setups">Library</button>
+              <button id="setup-rail-community" class="su-rseg__b" type="button" data-pane="community"
+                      title="Setups published by other drivers">Community</button>
+            </nav>
 
-          <!-- ================== COMMUNITY SETUPS ====================== -->
-          <!-- Published tunes from every driver in the league. Rows come from
-               browse_setups() and are filtered locally; with the sim running
-               the list follows the garage's own track and car. -->
-          <section class="card su-lib su-com" id="setup-community">
-            <div class="card__head su-lib__head">
-              <div>
-                <h2 class="card__title">Community setups</h2>
-                <p class="card__desc">
-                  League setups, best first — ranked by laps actually driven on them, then ratings.
-                  Downloads go straight into LMU&rsquo;s setup screen.
-                </p>
+            <!-- Balance: the engineer's macros. Hidden with the editor when the
+                 sim is not in the garage (setup-editor.js owns its `hidden`),
+                 and the rail falls back to Community. -->
+            <div id="setup-side" class="su-pane su-side" hidden>
+              <p class="su-pane__desc">Each slider stages a balanced set of changes. Nothing reaches the car until Apply.</p>
+              <div id="setup-macro-list" class="su-macros"></div>
+            </div>
+
+            <!-- ================== SETUP LIBRARY ========================= -->
+            <!-- Saved .svm tunes, app-owned. Rows and filter options are built
+                 from the library index at runtime; only the frame is static. -->
+            <section class="su-pane su-lib" id="setup-library">
+              <div class="su-lib__head">
+                <p class="su-pane__desc">Load a saved tune into the garage, or share the file with a teammate.</p>
+                <div class="su-lib__actions">
+                  <button id="setup-lib-import" class="btn btn--ghost btn--sm" type="button">Import</button>
+                </div>
               </div>
-              <div class="su-lib__actions">
+              <!-- Nudge to publish. Shown by setup-editor.js only when there are
+                   saved setups that have not been shared with the league yet. -->
+              <div id="setup-share-nudge" class="su-nudge" hidden>
+                <span class="su-nudge__icon"><svg class="icon"><use href="#i-sparkles" /></svg></span>
+                <div class="su-nudge__body">
+                  <p class="su-nudge__title" id="setup-nudge-title">Share your setups with the league</p>
+                  <p class="su-nudge__text" id="setup-nudge-text">
+                    Publishing a setup puts your name on the community board, earns ratings and downloads,
+                    and helps every driver go faster. It takes one click.
+                  </p>
+                </div>
+                <button id="setup-nudge-share" class="btn btn--accent btn--sm" type="button">Publish a setup</button>
+              </div>
+              <div class="su-lib__filters">
+                <select id="setup-lib-track" class="field__input" title="Filter by track"></select>
+                <select id="setup-lib-car" class="field__input" title="Filter by car class"></select>
+                <select id="setup-lib-sort" class="field__input" title="Sort">
+                  <option value="newest">Newest first</option>
+                  <option value="bestlap">Best lap</option>
+                  <option value="name">Name</option>
+                </select>
+                <nav id="setup-lib-session" class="seg" aria-label="Session filter"></nav>
+                <div id="setup-lib-colors" class="su-colors" title="Filter by colour"></div>
+              </div>
+              <ul id="setup-lib-list" class="su-lib__list"></ul>
+              <p id="setup-lib-empty" class="su-lib__empty">
+                Nothing saved yet. Get the car how you like it and hit &ldquo;Save current setup&rdquo;.
+              </p>
+            </section>
+
+            <!-- ================== COMMUNITY SETUPS ====================== -->
+            <!-- Published tunes from every driver in the league. Rows come from
+                 browse_setups() and are filtered locally; with the sim running
+                 the list follows the garage's own track and car. -->
+            <section class="su-pane su-lib su-com" id="setup-community">
+              <div class="su-lib__head">
+                <p class="su-pane__desc">Ranked by laps driven on them, then ratings. Downloads go straight into LMU&rsquo;s setup screen.</p>
+              </div>
+              <div class="su-com__bar">
                 <label class="su-com__follow" title="With LMU running, show only setups for the exact car and track you are in">
                   <input type="checkbox" id="setup-com-follow" checked />
                   Follow my car &amp; track
                 </label>
-                <button id="setup-com-feedback" class="btn btn--ghost btn--sm" type="button"
-                        title="Send the league feedback about the setups feature">
-                  <svg class="icon"><use href="#i-message-square-plus" /></svg>Feedback
-                </button>
-                <button id="setup-com-refresh" class="btn btn--ghost btn--sm" type="button">Refresh</button>
+                <span class="su-lib__actions">
+                  <button id="setup-com-feedback" class="btn btn--ghost btn--sm" type="button"
+                          title="Send the league feedback about the setups feature">Feedback</button>
+                  <button id="setup-com-refresh" class="btn btn--ghost btn--sm" type="button">Refresh</button>
+                </span>
               </div>
-            </div>
-            <div class="su-lib__filters">
-              <select id="setup-com-track" class="field__input" title="Filter by track"></select>
-              <select id="setup-com-car" class="field__input" title="Filter by car"></select>
-              <select id="setup-com-class" class="field__input" title="Filter by car class"></select>
-              <select id="setup-com-sort" class="field__input"
-                      title="Recommended ranks by proven pace first, then ratings, then how many drivers have taken it">
-                <option value="best">Recommended</option>
-                <option value="bestlap">Fastest verified lap</option>
-                <option value="stars">Best rated</option>
-                <option value="downloads">Most downloaded</option>
-                <option value="newest">Newest first</option>
-              </select>
-            </div>
-            <ul id="setup-com-list" class="su-lib__list"></ul>
-            <p id="setup-com-empty" class="su-lib__empty">Loading community setups…</p>
-          </section>
-
-          <!-- ================== SETUP LIBRARY ========================= -->
-          <!-- Saved .svm tunes, app-owned. Rows and filter options are built
-               from the library index at runtime; only the frame is static.
-               Last of the four: your own saves are the one list you can find
-               again by scrolling, because you put them there. -->
-          <section class="card su-lib" id="setup-library">
-            <div class="card__head su-lib__head">
-              <div>
-                <h2 class="card__title">Setup library</h2>
-                <p class="card__desc">
-                  Saved tunes per track and car — load one into the garage, or share the setup file with a teammate.
-                </p>
+              <div class="su-lib__filters">
+                <select id="setup-com-track" class="field__input" title="Filter by track"></select>
+                <select id="setup-com-car" class="field__input" title="Filter by car"></select>
+                <select id="setup-com-class" class="field__input" title="Filter by car class"></select>
+                <select id="setup-com-sort" class="field__input"
+                        title="Recommended ranks by proven pace first, then ratings, then how many drivers have taken it">
+                  <option value="best">Recommended</option>
+                  <option value="bestlap">Fastest verified lap</option>
+                  <option value="stars">Best rated</option>
+                  <option value="downloads">Most downloaded</option>
+                  <option value="newest">Newest first</option>
+                </select>
               </div>
-              <div class="su-lib__actions">
-                <button id="setup-lib-import" class="btn btn--ghost btn--sm" type="button">Import</button>
-                <button id="setup-lib-save" class="btn btn--accent btn--sm" type="button" disabled>Save current setup</button>
-              </div>
-            </div>
-            <!-- Nudge to publish. Shown by setup-editor.js only when there are
-                 saved setups that have not been shared with the league yet. -->
-            <div id="setup-share-nudge" class="su-nudge" hidden>
-              <span class="su-nudge__icon"><svg class="icon"><use href="#i-sparkles" /></svg></span>
-              <div class="su-nudge__body">
-                <p class="su-nudge__title" id="setup-nudge-title">Share your setups with the league</p>
-                <p class="su-nudge__text" id="setup-nudge-text">
-                  Publishing a setup puts your name on the community board, earns ratings and downloads,
-                  and helps every driver go faster. It takes one click.
-                </p>
-              </div>
-              <button id="setup-nudge-share" class="btn btn--accent btn--sm" type="button">Publish a setup</button>
-            </div>
-            <div class="su-lib__filters">
-              <select id="setup-lib-track" class="field__input" title="Filter by track"></select>
-              <select id="setup-lib-car" class="field__input" title="Filter by car class"></select>
-              <nav id="setup-lib-session" class="seg" aria-label="Session filter"></nav>
-              <div id="setup-lib-colors" class="su-colors" title="Filter by colour"></div>
-              <select id="setup-lib-sort" class="field__input" title="Sort">
-                <option value="newest">Newest first</option>
-                <option value="bestlap">Best lap</option>
-                <option value="name">Name</option>
-              </select>
-            </div>
-            <ul id="setup-lib-list" class="su-lib__list"></ul>
-            <p id="setup-lib-empty" class="su-lib__empty">
-              Nothing saved yet — get the car how you like it and hit “Save current setup”.
-            </p>
-          </section>
+              <ul id="setup-com-list" class="su-lib__list"></ul>
+              <p id="setup-com-empty" class="su-lib__empty">Loading community setups…</p>
+            </section>
+          </aside>
         </div>
 
         <!-- Publish-to-community dialog: notes, character tags (auto-suggested
@@ -2528,16 +2426,13 @@
          push-to-talk binding. Rendered by engineer-panel.js from main's
          engineer:status; no polling, pushes only. -->
     <section class="view" data-view="engineer" data-sims="lmu iracing r3e">
-      <div class="wrap">
+      <div class="wrap eng-page">
         <div class="view__head">
           <div>
             <h1 class="view__title">Engineer</h1>
             <p class="view__sub">
-              Your race engineer on the radio. Press a wheel button and ask — gaps,
-              fuel, last lap, sectors — or bind any of those to a button and hear it
-              without speaking. Common questions are answered instantly on this PC.
-              Your voice never leaves it: for anything else, only the written
-              question is sent to fetch the answer.
+              Your race engineer on the radio. Press a wheel button and ask, or bind a
+              readout to a button. Your voice never leaves this PC.
             </p>
           </div>
           <button id="eng-radio-check" class="btn btn--ghost btn--sm" type="button"
@@ -2546,92 +2441,110 @@
           </button>
         </div>
 
-        <div class="eng-grid">
-          <div class="eng-col">
-            <!-- ------------------ ON THE RADIO -------------------- -->
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-mic" /></svg>On the radio</h2>
-              </div>
-              <div class="settings-grid">
-                <label class="field field--toggle">
-                  <span class="field__label">Race engineer</span>
-                  <span class="switch">
-                    <input type="checkbox" id="eng-toggle" />
-                    <span class="switch__track"><span class="switch__thumb"></span></span>
-                  </span>
-                  <span class="field__hint">
-                    The kill switch. When off, nothing listens and nothing speaks.
-                    The microphone is only ever live for the few seconds after you
-                    press the button — never in the background.
-                  </span>
-                </label>
+        <!-- The status strip (2026-12-29 redesign, direction A): the three
+             things that decide whether the engineer can work at all — on or
+             off with its voice, the push-to-talk button, the microphone.
+             Each long explanation sits behind its (i), handled by the one
+             delegated listener in engineer-panel.js. -->
+        <div class="eng-strip">
+          <div class="eng-tile eng-tile--radio">
+            <div class="eng-tile__head">
+              <span class="eng-tile__title">On the radio<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the switch"><svg class="icon"><use href="#i-info" /></svg></span></span>
+              <span class="switch">
+                <input type="checkbox" id="eng-toggle" aria-label="Race engineer on the radio" />
+                <span class="switch__track"><span class="switch__thumb"></span></span>
+              </span>
+            </div>
+            <p class="eng-status" id="eng-status">Loading…</p>
+            <p class="eng-tile__sub" id="eng-voice-now"></p>
+            <span class="field__hint eng-more">
+              The kill switch. When off, nothing listens and nothing speaks.
+              The microphone is only ever live for the few seconds after you
+              press the button — never in the background.
+            </span>
+          </div>
 
-                <div class="field">
-                  <span class="field__label">Status</span>
-                  <p class="eng-status" id="eng-status">Loading…</p>
-                </div>
+          <div class="eng-tile">
+            <div class="eng-tile__head">
+              <span class="eng-tile__title"><svg class="icon"><use href="#i-steering-wheel" /></svg>Push-to-talk<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about push-to-talk"><svg class="icon"><use href="#i-info" /></svg></span></span>
+            </div>
+            <span class="eng-ptt-chip" id="eng-ptt-chip">Not bound</span>
+            <div class="eng-ptt-row">
+              <button class="btn btn--ghost btn--sm" id="eng-ptt-bind" type="button">Bind wheel button</button>
+              <button class="btn btn--ghost btn--sm" id="eng-ptt-clear" type="button" hidden>Clear</button>
+              <button class="btn btn--ghost btn--sm" id="eng-ask" type="button"
+                      title="Same as pressing the bound button — the engineer listens for one question.">Ask now</button>
+            </div>
+            <span class="field__hint eng-more">
+              Press it, wait for the chirp, ask. A keyboard key works too — bind
+              <strong>Ask the race engineer</strong> under Settings → Controls.
+              Last lap, sectors, gaps, fuel and track-limit points also have
+              their own rows there: bind one to a Stream Deck button and the
+              engineer speaks it with no microphone.
+            </span>
+          </div>
 
-                <div class="field">
-                  <span class="field__label">Push-to-talk</span>
-                  <div class="eng-ptt-row">
-                    <span class="eng-ptt-chip" id="eng-ptt-chip">Not bound</span>
-                    <button class="btn btn--ghost btn--sm" id="eng-ptt-bind" type="button">Bind wheel button</button>
-                    <button class="btn btn--ghost btn--sm" id="eng-ptt-clear" type="button" hidden>Clear</button>
-                  </div>
-                  <span class="field__hint">
-                    Press it, wait for the chirp, ask. A keyboard key works too — bind
-                    <strong>Ask the race engineer</strong> under Settings → Controls.
-                    Last lap, sectors, gaps, fuel and track-limit points also have
-                    their own rows there: bind one to a Stream Deck button and the
-                    engineer speaks it with no microphone.
-                    <button class="btn btn--ghost btn--sm" id="eng-ask" type="button"
-                            title="Same as pressing the bound button — the engineer listens for one question.">Ask now</button>
-                  </span>
-                </div>
+          <!-- Which microphone the engineer listens on (2026-10-23). The
+               list is SAPI's audio inputs, scanned by a short-lived
+               sidecar on the first visit and on demand. -->
+          <div class="eng-tile">
+            <div class="eng-tile__head">
+              <span class="eng-tile__title"><svg class="icon"><use href="#i-mic" /></svg>Microphone<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the microphone"><svg class="icon"><use href="#i-info" /></svg></span></span>
+            </div>
+            <select class="field__input field__input--wide" id="eng-mic" aria-label="Microphone">
+              <option value="">System default</option>
+            </select>
+            <div class="eng-mic-row">
+              <button class="btn btn--ghost btn--sm" id="eng-mic-scan" type="button"
+                      title="Look for microphones again — after plugging a headset in, for example.">Scan for devices</button>
+              <button class="btn btn--ghost btn--sm" id="eng-mic-test" type="button"
+                      title="Listen for a few seconds on the chosen microphone and show the level.">Test mic</button>
+              <span class="eng-mic-meter" id="eng-mic-meter" hidden><span id="eng-mic-meter-fill"></span></span>
+            </div>
+            <p class="eng-status" id="eng-mic-status"></p>
+            <button class="btn btn--ghost btn--sm" id="eng-mic-privacy" type="button" hidden>Open Windows microphone settings</button>
+            <span class="field__hint eng-more">
+              <strong>System default</strong> follows Windows' default recording
+              device (Sound settings › Input). Pick your headset here to keep the
+              engineer on it whatever Windows does — if it's unplugged, the
+              engineer uses the default until it's back.
+            </span>
+          </div>
+        </div>
 
-                <!-- Which microphone the engineer listens on (2026-10-23). The
-                     list is SAPI's audio inputs, scanned by a short-lived
-                     sidecar on the first visit and on demand. -->
-                <div class="field">
-                  <span class="field__label">Microphone</span>
-                  <select class="field__input field__input--wide" id="eng-mic">
-                    <option value="">System default</option>
-                  </select>
-                  <div class="eng-mic-row">
-                    <button class="btn btn--ghost btn--sm" id="eng-mic-scan" type="button"
-                            title="Look for microphones again — after plugging a headset in, for example.">Scan for devices</button>
-                    <button class="btn btn--ghost btn--sm" id="eng-mic-test" type="button"
-                            title="Listen for a few seconds on the chosen microphone and show the level.">Test mic</button>
-                    <span class="eng-mic-meter" id="eng-mic-meter" hidden><span id="eng-mic-meter-fill"></span></span>
-                  </div>
-                  <p class="eng-status" id="eng-mic-status"></p>
-                  <button class="btn btn--ghost btn--sm" id="eng-mic-privacy" type="button" hidden>Open Windows microphone settings</button>
-                  <span class="field__hint">
-                    <strong>System default</strong> follows Windows' default recording
-                    device (Sound settings › Input). Pick your headset here to keep the
-                    engineer on it whatever Windows does — if it's unplugged, the
-                    engineer uses the default until it's back.
-                  </span>
-                </div>
-
+        <div class="eng-body">
+          <div class="eng-main ovd__secs">
+            <!-- ------------------ WHAT IT CALLS -------------------- -->
+            <details class="ovd__sec eng-sec" open>
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">What it calls</span>
+                <span class="eng-sec__sum" data-eng-sum="calls"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
                 <label class="field">
-                  <span class="field__label">Radio calls</span>
+                  <span class="eng-row__text">
+                    <span class="field__label">Radio calls<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="What each setting calls"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">How much it says without being asked.</span>
+                  </span>
                   <select class="field__input" id="eng-readouts">
                     <option value="off">Quiet</option>
                     <option value="essential">Essential</option>
                     <option value="standard">Standard</option>
                   </select>
-                  <span class="field__hint" id="eng-readouts-hint"></span>
+                  <span class="field__hint eng-more" id="eng-readouts-hint"></span>
                 </label>
 
                 <label class="field field--toggle">
-                  <span class="field__label">Only talk on straights</span>
+                  <span class="eng-row__text">
+                    <span class="field__label">Only talk on straights<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about straights"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Flags and "box this lap" still get through.</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-straights" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">
+                  <span class="field__hint eng-more">
                     Calls wait for a straight — never in a braking zone, a corner or
                     side by side. Flags, blue flags, traffic and "box this lap" can't
                     wait that long, but still hold until you're off the brakes and the
@@ -2643,66 +2556,28 @@
                 </label>
 
                 <label class="field field--toggle">
-                  <span class="field__label">Traffic forecast</span>
+                  <span class="eng-row__text">
+                    <span class="field__label">Traffic forecast<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the traffic forecast"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">"Two Hypercars will come through this lap."</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-traffic-forecast" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">
+                  <span class="field__hint eng-more">
                     In multiclass sessions, as you start a lap: how many faster-class cars
-                    will catch you this lap — "Two Hypercars will come through this lap."
+                    will catch you this lap.
                   </span>
                 </label>
 
-                <label class="field field--toggle" id="eng-traffic-forecast-clear-field">
-                  <span class="field__label">Announce clear laps</span>
+                <label class="field field--toggle eng-row--sub" id="eng-traffic-forecast-clear-field">
+                  <span class="eng-row__text">
+                    <span class="field__label">Announce clear laps</span>
+                    <span class="field__hint">"Clear for the next three laps." Said when it changes.</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-traffic-forecast-clear" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
-                  </span>
-                  <span class="field__hint">
-                    Also say when no faster traffic will reach you — "Clear lap" or
-                    "Clear for the next three laps." Said when it changes, not every lap.
-                  </span>
-                </label>
-
-                <label class="field">
-                  <span class="field__label">Mature radio</span>
-                  <select class="field__input" id="eng-tone">
-                    <option value="clean">Off · clean language</option>
-                    <option value="banter">Banter · mild swearing</option>
-                    <option value="savage">Savage · strong language</option>
-                  </select>
-                  <span class="field__hint" id="eng-tone-hint"></span>
-                </label>
-
-                <!-- The driver's name (src/telemetry/driverAddress.ts): said now
-                     and then, never on a flag or anything to act on. -->
-                <label class="field">
-                  <span class="field__label">What should your engineer call you?</span>
-                  <input class="field__input" id="eng-driver-name" type="text" maxlength="24"
-                         autocomplete="off" spellcheck="false" placeholder="Optional · e.g. Carl" />
-                  <span class="field__hint">
-                    Used now and then — at the start, when you gain or lose a place,
-                    on a personal best, at the flag and in the odd reply. Never on flags,
-                    penalties or "box this lap". Letters only, up to three words. Leave
-                    it empty and the engineer never uses a name.
-                  </span>
-                </label>
-
-                <!-- iRacing's new-rival call (src/telemetry/irRivalBrief.ts). -->
-                <label class="field field--toggle" data-sims="iracing">
-                  <span class="field__label">Rival ratings</span>
-                  <span class="switch">
-                    <input type="checkbox" id="eng-rival-ratings" />
-                    <span class="switch__track"><span class="switch__thumb"></span></span>
-                  </span>
-                  <span class="field__hint">
-                    In an iRacing race, the first time a car in your class closes up
-                    within about a second, ahead or behind, the engineer says who it is —
-                    "Car behind is Smith, 2.3k, A-licence." Once per car. Ask
-                    <strong>"car ahead"</strong> or <strong>"car behind"</strong> any time
-                    for the same.
                   </span>
                 </label>
 
@@ -2710,13 +2585,16 @@
                      in a race, the pace needed to catch the car ahead in class
                      and, optionally, the class leader. Every sim. -->
                 <label class="field">
-                  <span class="field__label">Catch-pace calls</span>
+                  <span class="eng-row__text">
+                    <span class="field__label">Catch-pace calls<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about catch-pace calls"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">"P4, 8.2 ahead. You need three tenths a lap."</span>
+                  </span>
                   <select class="field__input" id="eng-catch-pace">
                     <option value="off">Off</option>
                     <option value="ahead">Car ahead in class</option>
                     <option value="both">Car ahead + class leader</option>
                   </select>
-                  <span class="field__hint">
+                  <span class="field__hint eng-more">
                     In a race, as you cross the line: the gap to the car ahead in your
                     class and the lap time that catches it by the flag — "P4, 8.2 ahead.
                     You need 1:42.3, three tenths a lap quicker" — or how many laps until
@@ -2726,125 +2604,217 @@
                   </span>
                 </label>
 
-                <div class="field">
-                  <span class="field__label">Catch-pace gap window</span>
-                  <div class="rate-row">
-                    <input class="field__input" id="eng-catch-min" type="number" min="1" max="30" step="0.1" aria-label="Smallest gap, seconds" />
-                    <span>to</span>
-                    <input class="field__input" id="eng-catch-max" type="number" min="2" max="100" step="1" aria-label="Largest gap, seconds" />
-                    <span>seconds</span>
-                  </div>
-                  <div class="rate-row">
-                    <select class="field__input" id="eng-catch-every" aria-label="How often">
-                      <option value="1">Every lap</option>
-                      <option value="2">Every 2 laps</option>
-                      <option value="3">Every 3 laps</option>
-                    </select>
-                    <select class="field__input" id="eng-catch-style" aria-label="Wording">
-                      <option value="coach">Engineer's wording</option>
-                      <option value="info">Info only · just the numbers</option>
-                    </select>
-                  </div>
-                  <span class="field__hint">
+                <div class="field eng-row--sub">
+                  <span class="eng-row__text">
+                    <span class="field__label">Gap window<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the gap window"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Only while the car ahead is this far up the road.</span>
+                  </span>
+                  <span class="eng-row__ctl">
+                    <span class="rate-row">
+                      <input class="field__input" id="eng-catch-min" type="number" min="1" max="30" step="0.1" aria-label="Smallest gap, seconds" />
+                      <span>to</span>
+                      <input class="field__input" id="eng-catch-max" type="number" min="2" max="100" step="1" aria-label="Largest gap, seconds" />
+                      <span>s</span>
+                    </span>
+                    <span class="rate-row">
+                      <select class="field__input" id="eng-catch-every" aria-label="How often">
+                        <option value="1">Every lap</option>
+                        <option value="2">Every 2 laps</option>
+                        <option value="3">Every 3 laps</option>
+                      </select>
+                      <select class="field__input" id="eng-catch-style" aria-label="Wording">
+                        <option value="coach">Engineer's wording</option>
+                        <option value="info">Info only · just the numbers</option>
+                      </select>
+                    </span>
+                  </span>
+                  <span class="field__hint eng-more">
                     Only called while the car is this far up the road (1 to 100 seconds).
                     Closer than the smaller number you are already in the fight; further
                     than the larger one it is not your race yet.
                   </span>
                 </div>
+              </div>
+            </details>
 
-                <label class="field" data-sims="lmu">
-                  <span class="field__label">Practice pace reminders</span>
-                  <select class="field__input" id="eng-pace-reminder">
-                    <option value="2">Frequent · every 2 laps</option>
-                    <option value="4">Balanced · every 4 laps</option>
-                    <option value="6">Quiet · every 6 laps</option>
+            <!-- ------------------ PERSONALITY -------------------- -->
+            <details class="ovd__sec eng-sec">
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">Personality</span>
+                <span class="eng-sec__sum" data-eng-sum="personality"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
+                <label class="field">
+                  <span class="eng-row__text">
+                    <span class="field__label">Mature radio<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="What changes"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Flags and "box this lap" always stay clean.</span>
+                  </span>
+                  <select class="field__input" id="eng-tone">
+                    <option value="clean">Off · clean language</option>
+                    <option value="banter">Banter · mild swearing</option>
+                    <option value="savage">Savage · strong language</option>
                   </select>
-                  <span class="field__hint">
-                    With <strong>Standard</strong> radio calls, the engineer checks
-                    your reference pace at this interval. Your first benchmark and
-                    every move into a faster pace band are still called immediately.
+                  <span class="field__hint eng-more" id="eng-tone-hint"></span>
+                </label>
+
+                <!-- The driver's name (src/telemetry/driverAddress.ts): said now
+                     and then, never on a flag or anything to act on. -->
+                <label class="field">
+                  <span class="eng-row__text">
+                    <span class="field__label">What should your engineer call you?<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="When the name is used"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Said now and then. Leave it empty for no name.</span>
+                  </span>
+                  <input class="field__input" id="eng-driver-name" type="text" maxlength="24"
+                         autocomplete="off" spellcheck="false" placeholder="Optional · e.g. Carl" />
+                  <span class="field__hint eng-more">
+                    Used now and then — at the start, when you gain or lose a place,
+                    on a personal best, at the flag and in the odd reply. Never on flags,
+                    penalties or "box this lap". Letters only, up to three words. Leave
+                    it empty and the engineer never uses a name.
                   </span>
                 </label>
 
-                <!-- The live practice coach (2026-11-03, electron/live-coach.js).
-                     Where the Practice tab is (data-sims); every channel since
-                     stable 1.3.27. -->
-                <label class="field field--toggle" id="eng-live-coach-field" data-sims="lmu r3e">
-                  <span class="field__label">Live practice coach</span>
+                <!-- iRacing's new-rival call (src/telemetry/irRivalBrief.ts). -->
+                <label class="field field--toggle" data-sims="iracing">
+                  <span class="eng-row__text">
+                    <span class="field__label">Rival ratings<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about rival ratings"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">"Car behind is Smith, 2.3k, A-licence." Once per car.</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" id="eng-rival-ratings" />
+                    <span class="switch__track"><span class="switch__thumb"></span></span>
+                  </span>
+                  <span class="field__hint eng-more">
+                    In an iRacing race, the first time a car in your class closes up
+                    within about a second, ahead or behind, the engineer says who it is.
+                    Ask <strong>"car ahead"</strong> or <strong>"car behind"</strong> any time
+                    for the same.
+                  </span>
+                </label>
+              </div>
+            </details>
+
+            <!-- ------------------ PRACTICE COACH -------------------- -->
+            <!-- The live practice coach (2026-11-03, electron/live-coach.js).
+                 Where the Practice tab is (data-sims); every channel since
+                 stable 1.3.27. -->
+            <details class="ovd__sec eng-sec" data-sims="lmu r3e iracing">
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">Practice coach</span>
+                <span class="eng-sec__sum" data-eng-sum="coach"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
+                <label class="field field--toggle" id="eng-live-coach-field" data-sims="lmu r3e iracing">
+                  <span class="eng-row__text">
+                    <span class="field__label">Live practice coach<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about the live coach"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">Works on your costliest corners. Never in qualifying or a race.</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-live-coach" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">
+                  <span class="field__hint eng-more">
                     In practice and test days, the engineer works on the corners costing
                     you the most, lap after lap, and what to change there — "corner four,
                     brake about ten metres later" — tells you what got better, and sums
                     up the run when you pit. The same corners show on the in-game Focus
-                    card. Never in qualifying or a race.
+                    card.
                   </span>
                 </label>
 
                 <!-- Coach v2 (2026-11-04): with the switch above. -->
-                <label class="field field--toggle" id="eng-live-coach-approach-field" data-sims="lmu r3e">
-                  <span class="field__label">Coach cues before corners</span>
+                <label class="field field--toggle eng-row--sub" id="eng-live-coach-approach-field" data-sims="lmu r3e iracing">
+                  <span class="eng-row__text">
+                    <span class="field__label">Cues before corners</span>
+                    <span class="field__hint">"Corner five, brake ten metres later", said on the straight before.</span>
+                  </span>
                   <span class="switch">
                     <input type="checkbox" id="eng-live-coach-approach" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">
-                    A few words on the straight before each corner you're working on —
-                    "corner five, brake ten metres later" — finished before you get
-                    there, or not said at all.
-                  </span>
                 </label>
 
-                <label class="field" id="eng-live-coach-corners-field" data-sims="lmu r3e">
-                  <span class="field__label">Corners to work on</span>
+                <label class="field eng-row--sub" id="eng-live-coach-corners-field" data-sims="lmu r3e iracing">
+                  <span class="eng-row__text">
+                    <span class="field__label">Corners to work on</span>
+                    <span class="field__hint">When one is fixed, the next costliest takes its place.</span>
+                  </span>
                   <select class="field__input" id="eng-live-coach-corners">
                     <option value="1">One · the costliest corner</option>
                     <option value="2">Two corners</option>
                     <option value="3">Three corners</option>
                   </select>
-                  <span class="field__hint">
-                    How many corners the coach works on at once. When one is fixed,
-                    the next costliest takes its place.
-                  </span>
                 </label>
 
+                <label class="field" data-sims="lmu">
+                  <span class="eng-row__text">
+                    <span class="field__label">Practice pace reminders<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about pace reminders"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="field__hint">How often it checks your reference pace.</span>
+                  </span>
+                  <select class="field__input" id="eng-pace-reminder">
+                    <option value="2">Frequent · every 2 laps</option>
+                    <option value="4">Balanced · every 4 laps</option>
+                    <option value="6">Quiet · every 6 laps</option>
+                  </select>
+                  <span class="field__hint eng-more">
+                    With <strong>Standard</strong> radio calls, the engineer checks
+                    your reference pace at this interval. Your first benchmark and
+                    every move into a faster pace band are still called immediately.
+                  </span>
+                </label>
+              </div>
+            </details>
+
+            <!-- ------------------ VOLUME -------------------- -->
+            <details class="ovd__sec eng-sec">
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">Volume</span>
+                <span class="eng-sec__sum" data-eng-sum="volume"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
                 <label class="field">
-                  <span class="field__label">Radio volume</span>
-                  <div class="rate-row">
+                  <span class="eng-row__text">
+                    <span class="field__label">Radio volume</span>
+                    <span class="field__hint">Against your sim audio, from the next line. <strong>Radio check</strong> plays one.</span>
+                  </span>
+                  <span class="rate-row">
                     <input class="field__range" id="eng-volume" type="range" min="0" max="100" step="5" />
                     <span class="rate-value"><span id="eng-volume-echo">100</span> %</span>
-                  </div>
-                  <span class="field__hint">
-                    How loud the engineer is against your sim audio. Takes effect
-                    from the next line spoken — use <strong>Radio check</strong> to hear it.
                   </span>
                 </label>
               </div>
-            </section>
+            </details>
 
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title">Advanced questions</h2>
-              </div>
-              <div class="settings-grid">
+            <!-- ------------------ ADVANCED QUESTIONS -------------------- -->
+            <details class="ovd__sec eng-sec">
+              <summary class="ovd__sec-head">
+                <span class="ovd__sec-title">Advanced questions</span>
+                <span class="eng-sec__sum" data-eng-sum="advanced"></span>
+                <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+              </summary>
+              <div class="eng-sec__body">
                 <div class="field">
-                  <span class="field__label">Status</span>
-                  <p class="eng-status" id="eng-stt-status">Checking…</p>
-                  <span class="field__hint">
+                  <span class="eng-row__text">
+                    <span class="field__label">Status<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="What advanced questions are"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="eng-status" id="eng-stt-status">Checking…</span>
+                  </span>
+                  <button class="btn btn--sm" id="eng-stt-download" type="button" hidden>Download</button>
+                  <span class="field__hint eng-more">
                     Ask anything the phrase list can't answer — "should I pit under
                     this safety car?" — and the engineer works it out from your live
                     race. You get 300 advanced questions a month; the phrase list is
                     always unlimited and always free.
                   </span>
-                  <button class="btn btn--sm" id="eng-stt-download" type="button" hidden>Download</button>
                 </div>
                 <div class="field" id="eng-stt-small-wrap" hidden>
-                  <span class="field__label">Better ears</span>
-                  <p class="eng-status" id="eng-stt-small-status">Checking…</p>
-                  <span class="field__hint">
+                  <span class="eng-row__text">
+                    <span class="field__label">Better ears<span class="eng-i" role="button" tabindex="0" aria-expanded="false" aria-label="More about better ears"><svg class="icon"><use href="#i-info" /></svg></span></span>
+                    <span class="eng-status" id="eng-stt-small-status">Checking…</span>
+                  </span>
+                  <span class="field__hint eng-more">
                     A larger listening model that hears short radio calls —
                     "tyres", "temps", "box" — far more reliably, especially over
                     engine noise. It downloads itself in the background the first
@@ -2852,42 +2822,22 @@
                     on. Everything stays on your PC.
                   </span>
                 </div>
-                <div class="field" id="eng-last-call-wrap" hidden>
-                  <span class="field__label">Last advanced question</span>
-                  <p class="eng-last-q" id="eng-last-q"></p>
-                  <p class="eng-last-a" id="eng-last-a"></p>
-                  <div class="eng-rate-row" id="eng-rate-row">
-                    <button class="btn btn--ghost btn--sm" id="eng-rate-useful" type="button">Useful</button>
-                    <button class="btn btn--ghost btn--sm" id="eng-rate-wrong" type="button">Wrong</button>
-                    <span class="eng-rate-done" id="eng-rate-done" hidden>Saved — thank you.</span>
-                  </div>
-                  <span class="field__hint">
-                    Rate the reply when you're safely in the pits — it tells us
-                    which answers to make better.
-                  </span>
-                </div>
-                <div class="field">
-                  <span class="field__hint">
-                    Advanced answers are new and won't always be right. To improve
-                    them we keep your questions, the race data sent with them and
-                    the engineer's replies for now, and will delete them all once
-                    it's tuned.
-                  </span>
-                </div>
+                <p class="field__hint eng-sec__note">
+                  Advanced answers are new and won't always be right. To improve
+                  them we keep your questions, the race data sent with them and
+                  the engineer's replies for now, and will delete them all once
+                  it's tuned.
+                </p>
               </div>
-            </section>
-
+            </details>
           </div>
 
-          <div class="eng-col">
+          <div class="eng-rail">
             <!-- ---------------------- VOICES ----------------------- -->
             <section class="card">
               <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-volume-2" /></svg>Voices</h2>
-                <p class="card__desc">
-                  Pick a voice. <strong>Sample</strong> plays a short clip; downloads
-                  are one-off (63–121&nbsp;MB) and work offline.
-                </p>
+                <h2 class="card__title">Voice</h2>
+                <p class="card__desc">Sample plays a clip. Downloads are one-off and work offline.</p>
               </div>
               <div id="eng-voices" class="eng-voices"></div>
               <!-- Only shown when there is something to reclaim; the panel
@@ -2899,28 +2849,43 @@
                 </button>
               </p>
             </section>
+
+            <!-- The last advanced question and its reply, rated from here.
+                 Hidden by renderLastCall() until there is one. -->
+            <section class="card" id="eng-last-call-wrap" hidden>
+              <div class="card__head">
+                <h2 class="card__title">Last call</h2>
+              </div>
+              <div class="eng-callout">
+                <p class="eng-last-q" id="eng-last-q"></p>
+                <p class="eng-last-a" id="eng-last-a"></p>
+              </div>
+              <div class="eng-rate-row" id="eng-rate-row">
+                <button class="btn btn--ghost btn--sm" id="eng-rate-useful" type="button">Useful</button>
+                <button class="btn btn--ghost btn--sm" id="eng-rate-wrong" type="button">Wrong</button>
+                <span class="eng-rate-done" id="eng-rate-done" hidden>Saved — thank you.</span>
+              </div>
+              <p class="field__hint">Rate it when you're safely in the pits.</p>
+            </section>
+
+            <!-- ------------------ WHAT YOU CAN ASK ----------------- -->
+            <!-- In the rail since the 2026-12-29 redesign: the list scrolls
+                 inside its card, so it never makes the page long again. -->
+            <section class="card eng-say-card">
+              <div class="card__head eng-say-head">
+                <h2 class="card__title">What you can ask</h2>
+                <p class="card__desc">
+                  Say a phrase on its own or inside a sentence. It only answers what
+                  the telemetry can prove.
+                </p>
+              </div>
+              <input type="search" class="field__input eng-say-filter" id="eng-say-filter"
+                     placeholder="Filter phrases…" spellcheck="false" aria-label="Filter phrases" />
+              <div id="eng-grammar" class="eng-say"></div>
+              <p class="eng-say-empty" id="eng-say-empty" hidden>Nothing matches — the engineer can't answer that one yet.</p>
+            </section>
           </div>
         </div>
-
-        <!-- ------------------ WHAT YOU CAN ASK ----------------- -->
-        <!-- Full width, below the rails: 28 phrases in a 380px column was a
-             wall; grouped and columnar it reads like the radio card it is. -->
-        <section class="card eng-say-card">
-          <div class="card__head eng-say-head">
-            <div>
-              <h2 class="card__title"><svg class="icon"><use href="#i-message-square-plus" /></svg>What you can ask</h2>
-              <p class="card__desc">
-                Say any phrase on its own or inside a sentence — “mate, what's the
-                gap ahead right now” works. The engineer only answers what the
-                telemetry can prove, and says so when it can't.
-              </p>
-            </div>
-            <input type="search" class="field__input eng-say-filter" id="eng-say-filter"
-                   placeholder="Filter phrases…" spellcheck="false" />
-          </div>
-          <div id="eng-grammar" class="eng-say"></div>
-          <p class="eng-say-empty" id="eng-say-empty" hidden>Nothing matches — the engineer can't answer that one yet.</p>
-        </section>
       </div>
     </section>
 
@@ -3366,7 +3331,7 @@
          pickers, the target, the session's facts), then the overview or one
          lap studied against the session's target in #pr-detail, then "Your
          driving" (practice-habits.js mounts into #pr-habits when present). -->
-    <section class="view" data-view="practice" data-sims="lmu r3e">
+    <section class="view" data-view="practice" data-sims="lmu r3e iracing">
       <div class="wrap wrap--wide prx">
         <header class="prx-head">
           <h1 class="prx-title"><svg class="icon"><use href="#i-activity" /></svg>Practice review</h1>
@@ -3376,6 +3341,9 @@
             </span>
             <span class="prx-pick prx-pick--static" data-sims="r3e" title="Practice reviews are built from RaceRoom practice sessions and test days">
               <b class="prx-sim">R3E</b><span>RaceRoom</span>
+            </span>
+            <span class="prx-pick prx-pick--static" data-sims="iracing" title="Practice reviews are built from iRacing practice sessions and test drives (beta)">
+              <b class="prx-sim">iR</b><span>iRacing</span>
             </span>
             <label class="prx-selectwrap prx-selectwrap--session" title="Every practice session at this track in this class">
               <select class="prx-select" id="pr-session" aria-label="Session"></select>
@@ -3414,7 +3382,7 @@
       </div>
     </section>
 
-    <section class="view" data-view="training" data-sims="lmu r3e">
+    <section class="view" data-view="training" data-sims="lmu r3e iracing">
       <div class="wrap">
         <!-- Built like the Overlays tab (Carl, 2026-12-28): a gallery of the
              training widgets, then one page per widget with it live beside
@@ -3480,9 +3448,7 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Fuel</h1>
-            <p class="view__sub">
-              Plan a race before you start it — fuel or Virtual Energy, stints, pit stops, and what a lift-and-coast target would buy you.
-            </p>
+            <p class="view__sub">Plan a race before you start it: energy, stints, stops, and what saving would buy you.</p>
           </div>
           <button id="fuel-reset" class="btn btn--ghost btn--sm" type="button"
                   title="Clear the car, track and overrides. Race length stays.">
@@ -3490,114 +3456,115 @@
           </button>
         </div>
 
-        <div class="fuel-grid">
-          <div class="fuel-col">
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-circuit" /></svg>Track &amp; car</h2>
-                <p class="card__desc">Defaults for lap time and consumption follow this choice.</p>
+        <!-- The race brief: the choices drivers actually change, in one card
+             across the top. Everything else is an assumption, in the rail. -->
+        <section class="card fp-brief">
+          <div class="fp-brief__row fp-brief__row--car">
+            <label class="field">
+              <span class="field__label">Circuit</span>
+              <select class="field__input field__input--wide" id="fuel-circuit"></select>
+            </label>
+            <label class="field">
+              <span class="field__label">Layout</span>
+              <select class="field__input field__input--wide" id="fuel-layout"></select>
+            </label>
+            <label class="field" title="Hypercar and LMGT3 plan in Virtual Energy (%); the rest in litres.">
+              <span class="field__label">Class</span>
+              <select class="field__input field__input--wide" id="fuel-class"></select>
+            </label>
+            <label class="field">
+              <span class="field__label">Manufacturer</span>
+              <select class="field__input field__input--wide" id="fuel-maker"></select>
+            </label>
+            <label class="field">
+              <span class="field__label">Car</span>
+              <select class="field__input field__input--wide" id="fuel-car"></select>
+            </label>
+          </div>
+          <div class="fp-brief__row fp-brief__row--race">
+            <div class="field fp-length">
+              <span class="field__label">Race length</span>
+              <div class="fp-length__line">
+                <nav class="seg" id="fuel-mode-seg" aria-label="Race length mode">
+                  <button type="button" data-fuelmode="time" data-active="true">
+                    <svg class="icon"><use href="#i-clock" /></svg><span>Time</span>
+                  </button>
+                  <button type="button" data-fuelmode="laps">
+                    <svg class="icon"><use href="#i-list-ordered" /></svg><span>Laps</span>
+                  </button>
+                </nav>
+                <label class="fp-length__n" id="fuel-minutes-field" title="Race length in minutes">
+                  <input class="field__input" type="number" id="fuel-minutes" min="1" max="1440" step="5" aria-label="Minutes" />
+                  <span class="fp-unit">min</span>
+                </label>
+                <label class="fp-length__n" id="fuel-laps-field" hidden title="Race distance in laps">
+                  <input class="field__input" type="number" id="fuel-laps" min="1" max="500" step="1" aria-label="Laps" />
+                  <span class="fp-unit">laps</span>
+                </label>
               </div>
-              <div class="settings-grid">
-                <label class="field">
-                  <span class="field__label">Circuit</span>
-                  <select class="field__input field__input--wide" id="fuel-circuit"></select>
-                </label>
-                <label class="field">
-                  <span class="field__label">Layout</span>
-                  <select class="field__input field__input--wide" id="fuel-layout"></select>
-                </label>
-                <label class="field">
-                  <span class="field__label">Class</span>
-                  <select class="field__input field__input--wide" id="fuel-class"></select>
-                  <span class="field__hint">Hypercar and LMGT3 plan in Virtual Energy (%); the rest in litres.</span>
-                </label>
-                <div class="fuel-row2">
-                  <label class="field">
-                    <span class="field__label">Manufacturer</span>
-                    <select class="field__input field__input--wide" id="fuel-maker"></select>
-                  </label>
-                  <label class="field">
-                    <span class="field__label">Car</span>
-                    <select class="field__input field__input--wide" id="fuel-car"></select>
-                  </label>
-                </div>
-              </div>
-            </section>
+              <div class="fuel-chips" id="fuel-chips"></div>
+            </div>
+            <label class="field">
+              <span class="field__label">Lap time</span>
+              <span class="fuel-laptime">
+                <input class="field__input" type="number" id="fuel-laptime-min" min="0" max="59" step="1" aria-label="Minutes" />
+                <span class="fuel-laptime__sep">:</span>
+                <input class="field__input" type="number" id="fuel-laptime-sec" min="0" max="59.9" step="0.1" aria-label="Seconds" />
+              </span>
+              <span class="field__hint" id="fuel-laptime-hint"></span>
+            </label>
+            <label class="field">
+              <span class="field__label" id="fuel-consumption-label">Fuel per lap (L)</span>
+              <input class="field__input" type="number" id="fuel-consumption" min="0" max="20" step="0.01" />
+              <span class="field__hint" id="fuel-consumption-hint"></span>
+            </label>
+          </div>
+        </section>
 
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-flag" /></svg>Race</h2>
-              </div>
-              <div class="settings-grid">
-                <label class="field">
-                  <span class="field__label">Race length</span>
-                  <nav class="seg" id="fuel-mode-seg" aria-label="Race length mode">
-                    <button type="button" data-fuelmode="time" data-active="true">
-                      <svg class="icon"><use href="#i-clock" /></svg><span>Time</span>
-                    </button>
-                    <button type="button" data-fuelmode="laps">
-                      <svg class="icon"><use href="#i-list-ordered" /></svg><span>Laps</span>
-                    </button>
-                  </nav>
-                </label>
-                <label class="field" id="fuel-minutes-field">
-                  <span class="field__label">Minutes</span>
-                  <input class="field__input" type="number" id="fuel-minutes" min="1" max="1440" step="5" />
-                </label>
-                <div class="fuel-chips" id="fuel-chips"></div>
-                <label class="field" id="fuel-laps-field" hidden>
-                  <span class="field__label">Race distance (laps)</span>
-                  <input class="field__input" type="number" id="fuel-laps" min="1" max="500" step="1" />
-                </label>
-                <label class="field">
-                  <span class="field__label">Lap time</span>
-                  <span class="fuel-laptime">
-                    <input class="field__input" type="number" id="fuel-laptime-min" min="0" max="59" step="1" aria-label="Minutes" />
-                    <span class="fuel-laptime__sep">:</span>
-                    <input class="field__input" type="number" id="fuel-laptime-sec" min="0" max="59.9" step="0.1" aria-label="Seconds" />
-                  </span>
-                  <span class="field__hint" id="fuel-laptime-hint"></span>
-                </label>
-                <label class="field">
-                  <span class="field__label" id="fuel-consumption-label">Fuel per lap (L)</span>
-                  <input class="field__input" type="number" id="fuel-consumption" min="0" max="20" step="0.01" />
-                  <span class="field__hint" id="fuel-consumption-hint"></span>
-                </label>
-                <label class="field">
+        <div class="fuel-grid fp-grid">
+          <section class="card fp-plan">
+            <div class="fuel-empty" id="fuel-empty">
+              <svg class="icon"><use href="#i-fuel" /></svg>
+              <p>Select a track, class and car to build your strategy.</p>
+            </div>
+            <div id="fuel-result" hidden></div>
+          </section>
+
+          <!-- Assumptions: what the plan takes as given. The measured pit
+               figures carry their provenance underneath. -->
+          <aside class="fp-rail">
+            <details class="card fp-sec" open>
+              <summary class="fp-sec__h"><span class="fp-sec__t">Race rules</span><svg class="icon fp-sec__chev"><use href="#i-chevron-down" /></svg></summary>
+              <div class="fp-sec__b">
+                <label class="field" title="Extra laps of fuel carried in the final stint">
                   <span class="field__label">Safety margin (laps)</span>
                   <input class="field__input" type="number" id="fuel-safety" min="0" max="10" step="1" />
-                  <span class="field__hint">Extra laps of fuel carried in the final stint.</span>
                 </label>
-                <label class="field field--toggle">
+                <label class="field field--toggle" title="Adds one lap of fuel before the start">
                   <span class="field__label">Formation lap</span>
                   <span class="switch">
                     <input type="checkbox" id="fuel-formation" />
                     <span class="switch__track"><span class="switch__thumb"></span></span>
                   </span>
-                  <span class="field__hint">Adds one lap of fuel before the start.</span>
                 </label>
                 <label class="field" id="fuel-tank-field">
                   <span class="field__label">Tank capacity (L)</span>
                   <input class="field__input" type="number" id="fuel-tank" min="20" max="150" step="1" />
                   <span class="field__hint" id="fuel-tank-hint"></span>
                 </label>
-                <label class="field">
+                <div class="field" title="Fill to max runs long stints early; even stints balance lap counts">
                   <span class="field__label">Stint plan</span>
                   <nav class="seg" id="fuel-stint-seg" aria-label="Stint plan mode">
                     <button type="button" data-fuelstint="maxFirst" data-active="true"><span>Fill to max</span></button>
                     <button type="button" data-fuelstint="even"><span>Even stints</span></button>
                   </nav>
-                  <span class="field__hint">Fill to max runs long stints early; even stints balance lap counts.</span>
-                </label>
+                </div>
               </div>
-            </section>
+            </details>
 
-            <section class="card">
-              <div class="card__head">
-                <h2 class="card__title"><svg class="icon"><use href="#i-timer" /></svg>Pit stops</h2>
-                <p class="card__desc">LMU rule: refuelling and tyre changes are sequential — a stop costs lane loss + refuel + tyres.</p>
-              </div>
-              <div class="settings-grid">
+            <details class="card fp-sec" open>
+              <summary class="fp-sec__h" title="LMU rule: refuelling and tyre changes are sequential, so a stop costs lane loss + refuel + tyres"><span class="fp-sec__t">Pit stops</span><svg class="icon fp-sec__chev"><use href="#i-chevron-down" /></svg></summary>
+              <div class="fp-sec__b">
                 <label class="field">
                   <span class="field__label">Pit lane loss (s)</span>
                   <input class="field__input" type="number" id="fuel-pit-loss" min="5" max="120" step="1" />
@@ -3613,26 +3580,14 @@
                   <input class="field__input" type="number" id="fuel-pit-tyres" min="0" max="120" step="1" />
                   <span class="field__hint fuel-src" id="fuel-pit-tyres-src"></span>
                 </label>
-                <label class="field">
+                <label class="field" title="0 = never change tyres">
                   <span class="field__label">Tyres every N stops</span>
                   <input class="field__input" type="number" id="fuel-pit-every" min="0" max="10" step="1" />
-                  <span class="field__hint">0 = never change tyres.</span>
                 </label>
                 <button id="fuel-pit-reset" class="btn btn--ghost btn--sm" type="button" hidden>Reset pit defaults</button>
               </div>
-            </section>
-          </div>
-
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-fuel" /></svg>Strategy</h2>
-            </div>
-            <div class="fuel-empty" id="fuel-empty">
-              <svg class="icon"><use href="#i-fuel" /></svg>
-              <p>Select a track, class and car to build your strategy.</p>
-            </div>
-            <div id="fuel-result" hidden></div>
-          </section>
+            </details>
+          </aside>
         </div>
       </div>
     </section>
@@ -3643,57 +3598,61 @@
         <div class="view__head">
           <div>
             <h1 class="view__title">Suggestions</h1>
-            <p class="view__sub">
-              Send an idea or report a bug right from the app. It goes straight
-              to the Apex AIO team with your app version attached.
-              If we reply, it pops up here the next time you open the app.
-            </p>
+            <p class="view__sub">Ideas and bugs go straight to the team, with your app version attached.</p>
           </div>
         </div>
 
-        <section class="card">
-          <div class="card__head">
-            <h2 class="card__title"><svg class="icon"><use href="#i-message-square-plus" /></svg>Send feedback</h2>
-          </div>
-          <div class="settings-grid">
-            <label class="field">
-              <span class="field__label">Type</span>
-              <select class="field__input" id="fb-kind">
-                <option value="idea">Idea / feature request</option>
-                <option value="bug">Bug report</option>
-                <option value="other">Something else</option>
-              </select>
-            </label>
-            <label class="field">
+        <div class="sg-grid">
+          <section class="card sg-form">
+            <!-- The kind as three chips. The select stays as the value the
+                 send path reads (control-panel.js); the chips drive it. -->
+            <nav class="seg sg-kind" id="fb-kind-seg" aria-label="What kind of message">
+              <button type="button" data-fbkind="idea" data-active="true">Idea</button>
+              <button type="button" data-fbkind="bug">Bug</button>
+              <button type="button" data-fbkind="other">Something else</button>
+            </nav>
+            <select class="field__input" id="fb-kind" hidden aria-hidden="true" tabindex="-1">
+              <option value="idea">Idea / feature request</option>
+              <option value="bug">Bug report</option>
+              <option value="other">Something else</option>
+            </select>
+            <label class="field sg-field">
               <span class="field__label">Message</span>
-              <textarea class="field__input" id="fb-message" rows="5"
+              <textarea class="field__input" id="fb-message" rows="6"
                         placeholder="What would you like to see, or what went wrong?"></textarea>
-              <span class="field__hint">Signed in only — so we can follow up if we need to.</span>
             </label>
             <!-- Bug reports only (THE-32): the two logs we otherwise ask
                  testers to dig out of %APPDATA%. Tail only, Windows user name
                  removed — see electron/problemReport.js. -->
-            <label class="field field--toggle" id="fb-logs-row" hidden>
+            <label class="field field--toggle sg-logs" id="fb-logs-row" hidden
+                   title="The end of the app's stall and updater logs, so we can see what happened. Your Windows user name is removed first.">
               <span class="field__label">Attach my logs</span>
               <span class="switch">
                 <input type="checkbox" id="fb-logs" checked />
                 <span class="switch__track"><span class="switch__thumb"></span></span>
               </span>
-              <span class="field__hint">The end of the app's stall and updater logs, so we can
-                see what happened. Your Windows user name is removed first.</span>
             </label>
-            <div class="field">
-              <!-- Wrapped so the column's stretch sizes the div, not the
-                   button: a full-width Send read as a banner. -->
-              <div>
-                <button class="btn btn--accent" id="fb-submit" type="button">
-                  <svg class="icon"><use href="#i-send" /></svg> Send
-                </button>
-              </div>
+            <div class="sg-send">
+              <button class="btn btn--accent" id="fb-submit" type="button">
+                <svg class="icon"><use href="#i-send" /></svg> Send
+              </button>
+              <span class="sg-note">Signed in only, so we can follow up.</span>
               <span class="field__hint" id="fb-status" data-state="idle"></span>
             </div>
-          </div>
-        </section>
+          </section>
+
+          <!-- What you sent from this PC, and the league's replies once you
+               have read them. Kept locally: the server only answers "what
+               have I not read yet". -->
+          <section class="card sg-hist">
+            <div class="sg-hist__h">
+              <h2 class="sg-hist__t">Your messages</h2>
+              <span class="sg-pill" id="fb-history-count" hidden></span>
+            </div>
+            <ul class="sg-hist__list" id="fb-history"></ul>
+            <p class="sg-hist__empty" id="fb-history-empty">Nothing sent from this PC yet. Replies from the team show up here.</p>
+          </section>
+        </div>
       </div>
     </section>
 
@@ -4505,10 +4464,17 @@
           </div>
         </div>
 
-        <!-- The four settings sections. Same pattern as the Streamers tab:
-             a .seg nav up top, one pane visible at a time, the choice
-             remembered in localStorage. One long two-column scroll of eight
-             unrelated cards was the pre-0.84 layout, and it read as a wall. -->
+        <!-- The settings sections: one pane visible at a time, the choice
+             remembered in localStorage. Since the 2026-12-29 redesign the nav
+             is a side column with a search box over it (settings-panel.js):
+             typing filters the rows of every pane at once. -->
+        <div class="set-layout">
+        <aside class="set-side">
+          <label class="set-search">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input type="search" id="settings-search" placeholder="Search settings"
+                   aria-label="Search settings" spellcheck="false" autocomplete="off" />
+          </label>
         <nav class="seg settings-seg" id="settings-seg" aria-label="Settings sections">
           <button type="button" data-settingspane="general" data-active="true">
             <svg class="icon"><use href="#i-settings" /></svg><span>General</span>
@@ -4522,13 +4488,23 @@
           <button type="button" data-settingspane="discord">
             <svg class="icon"><use href="#i-message-circle" /></svg><span>Discord</span>
           </button>
+          <span class="set-nav-group">You</span>
           <button type="button" data-settingspane="account">
             <svg class="icon"><use href="#i-user" /></svg><span>Account</span>
           </button>
+          <!-- Shown by settings-panel.js only while one of the pane's cards is:
+               a partner code, or an application to make or follow. -->
+          <button type="button" data-settingspane="partner" id="settings-partner-btn" hidden>
+            <svg class="icon"><use href="#i-sparkles" /></svg><span>Partner &amp; referral</span>
+          </button>
         </nav>
+        </aside>
+        <div class="set-main">
+        <p class="set-empty" id="settings-search-empty" hidden>No setting matches that.</p>
 
         <!-- ==================== GENERAL ==================== -->
         <div class="settings-pane" data-settingspane="general" data-active="true">
+        <h2 class="set-group" data-sims="lmu">System checks</h2>
         <!-- ------------------ TELEMETRY PLUGIN ------------------ -->
         <!-- First card on the first tab, because when this is wrong NOTHING
              else in the app works and the symptom gives no clue: the delta,
@@ -4542,8 +4518,7 @@
               <svg class="icon"><use href="#i-activity" /></svg>Telemetry plugin
             </h2>
             <p class="card__desc">
-              Le Mans Ultimate needs a small plugin to share live data with Apex.
-              Apex installs and switches it on for you — you want three ticks below.
+              Shares live data from Le Mans Ultimate. Apex installs it for you: you want three ticks.
             </p>
           </div>
           <ul class="binding-list" id="plugin-checks"><!-- rows injected by JS --></ul>
@@ -4571,8 +4546,7 @@
               <svg class="icon"><use href="#i-folder" /></svg>Game folder
             </h2>
             <p class="card__desc">
-              Apex normally finds Le Mans Ultimate through Steam. If it can't, choose
-              the game folder — it's needed to install setups and write key bindings.
+              Found through Steam. Needed to install setups and write key bindings.
             </p>
           </div>
           <ul class="binding-list" id="lmu-path-checks"><!-- rows injected by JS --></ul>
@@ -4590,6 +4564,7 @@
           </div>
         </section>
 
+        <h2 class="set-group">Preferences</h2>
         <div class="two-col">
           <!-- ---------------------- UPDATES ---------------------- -->
           <!-- League staff only, like the Admin tab: hidden until admin:whoami
@@ -4626,50 +4601,6 @@
                   </button>
                 </span>
               </div>
-            </div>
-          </section>
-
-          <!-- ---------------------- ADVANCED ---------------------- -->
-          <!-- The overlay server's knobs. Drivers never need to know there is a
-               server, so the card is named for what it is to them: the
-               settings most people never touch. -->
-          <section class="card">
-            <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-sliders-horizontal" /></svg>Advanced</h2>
-              <p class="card__desc">
-                Only change the port if another app is using it — your OBS links will change.
-              </p>
-            </div>
-            <div class="settings-grid">
-              <label class="field">
-                <span class="field__label">Port</span>
-                <input class="field__input" id="port-input" type="number" min="1" max="65535" step="1" />
-                <span class="field__hint">Your OBS links start 127.0.0.1:<span id="port-echo">17080</span></span>
-              </label>
-
-              <label class="field">
-                <span class="field__label">Update rate</span>
-                <div class="rate-row">
-                  <input class="field__range" id="rate-range" type="range" min="1" max="120" step="1" />
-                  <span class="rate-value"><span id="rate-echo">30</span> Hz</span>
-                </div>
-                <span class="field__hint">Higher = smoother pedal trace, a little more CPU</span>
-              </label>
-
-              <label class="field field--toggle">
-                <span class="field__label">Demo mode</span>
-                <span class="switch">
-                  <input type="checkbox" id="demo-toggle" />
-                  <span class="switch__track"><span class="switch__thumb"></span></span>
-                </span>
-                <span class="field__hint">Show sample data so you can try the overlays without the game running.</span>
-              </label>
-
-              <!-- A "Track limits threshold" slider lived here from v0.22.0. It
-                   tuned the overlay's own off-track detection, which existed only
-                   because nothing published LMU's real track-limit points. The
-                   overlay now reads the sim's own charges out of its trace log, so
-                   there is no threshold left to tune. -->
             </div>
           </section>
 
@@ -4735,6 +4666,50 @@
             </div>
           </section>
         </div>
+
+          <!-- ---------------------- ADVANCED ---------------------- -->
+          <!-- The overlay server's knobs. Drivers never need to know there is a
+               server, so the card is named for what it is to them: the
+               settings most people never touch. -->
+          <details class="ovd__sec set-block set-adv">
+            <summary class="ovd__sec-head">
+              <span class="ovd__sec-title">Advanced</span>
+              <span class="set-sum" id="settings-adv-sum"></span>
+              <svg class="icon ovd__sec-chev"><use href="#i-chevron-down" /></svg>
+            </summary>
+            <div class="settings-grid set-adv__body">
+              <p class="field__hint">Only change the port if another app is using it — your OBS links will change.</p>
+              <label class="field">
+                <span class="field__label">Port</span>
+                <input class="field__input" id="port-input" type="number" min="1" max="65535" step="1" />
+                <span class="field__hint">Your OBS links start 127.0.0.1:<span id="port-echo">17080</span></span>
+              </label>
+
+              <label class="field">
+                <span class="field__label">Update rate</span>
+                <div class="rate-row">
+                  <input class="field__range" id="rate-range" type="range" min="1" max="120" step="1" />
+                  <span class="rate-value"><span id="rate-echo">30</span> Hz</span>
+                </div>
+                <span class="field__hint">Higher = smoother pedal trace, a little more CPU</span>
+              </label>
+
+              <label class="field field--toggle">
+                <span class="field__label">Demo mode</span>
+                <span class="switch">
+                  <input type="checkbox" id="demo-toggle" />
+                  <span class="switch__track"><span class="switch__thumb"></span></span>
+                </span>
+                <span class="field__hint">Show sample data so you can try the overlays without the game running.</span>
+              </label>
+
+              <!-- A "Track limits threshold" slider lived here from v0.22.0. It
+                   tuned the overlay's own off-track detection, which existed only
+                   because nothing published LMU's real track-limit points. The
+                   overlay now reads the sim's own charges out of its trace log, so
+                   there is no threshold left to tune. -->
+            </div>
+          </details>
         </div>
 
         <!-- ==================== DISPLAY & AUDIO ==================== -->
@@ -5081,39 +5056,51 @@
                performed server-side — see electron/main.js auth:deleteAccount. -->
           <section class="card" id="privacy-card">
             <div class="card__head">
-              <h2 class="card__title"><svg class="icon"><use href="#i-shield" /></svg>Account &amp; privacy</h2>
-              <p class="card__desc">
-                The documents that govern the app, and — if you ever want it —
-                the way out with all your data.
-              </p>
+              <h2 class="card__title"><svg class="icon"><use href="#i-shield" /></svg>Legal</h2>
+              <p class="card__desc">The documents that govern the app. They ship inside it.</p>
             </div>
             <div class="settings-grid">
               <div class="field">
-                <span class="field__label">Legal</span>
-                <span class="field__hint">The Terms of Use and Privacy Policy ship inside the app.</span>
+                <span class="field__label">Terms and privacy</span>
                 <span class="lmu-bind__actions">
                   <button class="btn btn--ghost btn--sm" id="legal-terms-btn" type="button">Terms of Use</button>
                   <button class="btn btn--ghost btn--sm" id="legal-privacy-btn" type="button">Privacy Policy</button>
-                </span>
-              </div>
-              <div class="field" id="delete-account-field" hidden>
-                <span class="field__label">Delete account</span>
-                <span class="field__hint">
-                  Permanently erases your account and everything it owns on our
-                  servers — profile, laps, traces, setups, ratings, engineer
-                  questions, usage and billing records — and cancels any
-                  subscription. It cannot be undone.
-                </span>
-                <span class="lmu-bind__actions">
-                  <button class="btn btn--ghost btn--sm btn--danger" id="delete-account-btn" type="button">
-                    <svg class="icon"><use href="#i-trash-2" /></svg>Delete account &amp; data
-                  </button>
                 </span>
               </div>
             </div>
           </section>
         </div>
 
+        <!-- ------------------ DANGER ZONE ------------------ -->
+        <!-- Last on the pane, on its own, since 2026-12-29: it used to sit
+             between Legal and the referral cards. Hidden with its row while
+             signed out (renderAuth hides #delete-account-field). The sheet
+             (#delacct) and the server call are unchanged. -->
+        <section class="card set-danger">
+          <div class="card__head">
+            <h2 class="card__title"><svg class="icon"><use href="#i-alert" /></svg>Danger zone</h2>
+          </div>
+          <div class="field" id="delete-account-field" hidden>
+            <span class="field__label">Delete account</span>
+            <span class="field__hint">
+              Permanently erases your account and everything it owns on our
+              servers — profile, laps, traces, setups, ratings, engineer
+              questions, usage and billing records — and cancels any
+              subscription. It cannot be undone.
+            </span>
+            <span class="lmu-bind__actions">
+              <button class="btn btn--ghost btn--sm btn--danger" id="delete-account-btn" type="button">
+                <svg class="icon"><use href="#i-trash-2" /></svg>Delete account &amp; data
+              </button>
+            </span>
+          </div>
+        </section>
+        </div>
+
+        <!-- ==================== PARTNER & REFERRAL ==================== -->
+        <!-- Moved off Account in the 2026-12-29 redesign. The nav button is
+             shown only while one of these cards is (settings-panel.js). -->
+        <div class="settings-pane" data-settingspane="partner">
         <!-- ------------------ PARTNER REFERRAL LINK ------------------ -->
         <!-- Only exists for drivers who have been issued a code (they are
              admin-issued, so this is a handful of people). Hidden entirely for
@@ -5267,6 +5254,8 @@
           <p class="ref-apply__state" id="ref-apply-state" hidden></p>
         </section>
         </div>
+        </div><!-- /set-main -->
+        </div><!-- /set-layout -->
       </div>
     </section>
 
@@ -5309,7 +5298,7 @@
         <svg class="icon"><use href="#i-circle-dot" /></svg><span id="foot-feed-text">STOPPED</span>
       </span>
       <span class="foot__item foot__hide-sm" id="foot-source">—</span>
-      <span class="foot__item foot__mode foot__hide-sm" data-sims="lmu r3e">RACE MODE · lightweight</span>
+      <span class="foot__item foot__mode foot__hide-sm" data-sims="lmu r3e iracing">RACE MODE · lightweight</span>
     </span>
     <span class="foot__group">
       <span class="foot__item foot__hide-sm" id="foot-url">—</span>
@@ -5593,8 +5582,13 @@
 <script src="discord-panel.js"></script>
 <!-- Pit calls and messages from the phone app -->
 <script src="companion-panel.js"></script>
+<!-- Settings search and the side nav's Partner button. After control-panel.js,
+     whose apexNav it uses to change pane. -->
+<script src="settings-panel.js"></script>
 <!-- The guided walkthrough. Before onboarding.js, which launches it: a
      checklist row can be clicked the moment it paints. -->
+<!-- The Dashboard: Recent sessions, the engineer card, the date line -->
+<script src="dashboard-panel.js"></script>
 <script src="tour.js"></script>
 <script src="onboarding.js"></script>
 </body>

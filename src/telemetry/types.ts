@@ -225,6 +225,14 @@ export interface SessionState {
    */
   trackLengthM?: number;
   /**
+   * The key this sim files the layout's laps and boards under, where the
+   * display name is not it: iRacing's `ir-<TrackID>` (one per layout). Read by
+   * the Training reference to find the board for the combo being driven.
+   * Omitted elsewhere — LMU keys by name and length, RaceRoom carries its
+   * layout in the `r3e` block.
+   */
+  trackKey?: string;
+  /**
    * The chequered flag is **showing**: whoever is still running is on their last
    * lap.
    *
@@ -1215,13 +1223,19 @@ export interface PitServiceState {
   };
   /**
    * iRacing: where the bindable pit-menu buttons (▲ ▼ + −) are aimed
-   * (server/irPitCursor.ts). `row` is the row's id (`fuel`, `lf` = that tyre's
-   * change, `lf.p` = its pressure, …); `reveal` holds the panel up after a
+   * (server/irPitCursor.ts). `row` is the row's id (`fuel`, `tyres`, `pressure`, …;
+   * with per-tyre rows `lf` = that tyre's change, `lf.p` = its pressure); `reveal` holds the panel up after a
    * press while it would otherwise be hidden; `rejected` is set for a few
    * seconds when the sim's read-back did not move after a press. Stamped by
    * the server, not the provider.
    */
   bindCursor?: { row: string; reveal: boolean; rejected?: boolean };
+  /**
+   * iRacing: the "Every tyre on its own row" setting — `true` draws a row per
+   * tyre (change + pressure) and CLEAR ALL; otherwise one TYRES and one
+   * PRESSURE row (server/irPitCursor.ts). Stamped by the server.
+   */
+  perTyreRows?: boolean;
   /** `PlayerCarPitSvStatus`, named. */
   status:
     | 'none'
@@ -1740,6 +1754,15 @@ export interface StandingEntry {
   bodyDamageGrade?: 'none' | 'minor' | 'major' | 'critical';
   /** **LMU only.** `true` when the sim says a part (not a wheel) has come off. */
   partDetached?: boolean;
+  /**
+   * **iRacing only.** Incident points (the team's in a team race). Our own car
+   * reads the live telemetry count; other cars the session YAML's
+   * `CurDriverIncidentCount` / `TeamIncidentCount`. **Omitted when iRacing does
+   * not publish it** — which, while an official session is live, is every car
+   * but ours (the YAML sends -1; the field's counts appear once the result is
+   * official). See iracing/irStandingsExtras `irIncidentCount`.
+   */
+  incidents?: number;
   /** Gap to the leader in seconds; {@link UNKNOWN_VALUE} if lapped/unknown. */
   gapToLeaderSec: number;
   /** Gap to the car directly ahead in seconds; {@link UNKNOWN_VALUE} if unknown. */
