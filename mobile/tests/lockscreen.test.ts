@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { cardAt, cardLine, cardOf, iosTooOld, isNews, quietCard, readPush, sameFace, type Card } from '../src/features/lockscreen/card.ts';
+import { cardAt, cardLine, cardOf, iosTooOld, isNews, pillOf, quietCard, readPush, sameFace, worthShowing, type Card } from '../src/features/lockscreen/card.ts';
 import { demoPayload } from '../src/features/team/demo.ts';
 import type { Payload } from '../src/features/team/model.ts';
 
@@ -35,6 +35,23 @@ test('the call', () => {
   const over = make((p) => { p.session.type = 'race'; p.car.finished = true; });
   assert.deepEqual([over.over, over.call, over.ends], [true, 'Finished', null]);
   assert.equal(make((p) => { p.session.type = 'qualifying'; p.car.finished = true; }).over, false);
+});
+test("Android's live pill", () => {
+  const c = make(), p = pillOf(c);
+  assert.equal(p.chip, 'P4');
+  assert.match(p.title, /^P4, /);
+  assert.match(p.lines, /^Reed in #46, /);
+  assert.equal(p.endsAt, c.ends! * 1000);
+  const box = (pos: number) => pillOf(make((x) => { x.fuel.pitThisLap = true; x.car.classPosition = pos; })).chip;
+  assert.deepEqual([box(4), box(12), box(112)], ['P4 BOX', 'P12 BOX', 'P112']);
+  for (const x of [box(4), box(12), box(112)]) assert.ok(x.length <= 7);
+  const quiet = pillOf(quietCard(c));
+  assert.deepEqual([quiet.chip, quiet.endsAt], ['', null]);
+  assert.match(quiet.title, /No signal since/);
+  const none = pillOf(cardOf({} as Payload, '', 100, 0));
+  assert.equal(none.chip, '');
+  assert.ok(none.title && none.text && !/–/.test(none.title + none.text + none.lines));
+  assert.deepEqual([worthShowing(c), worthShowing(quietCard(c)), worthShowing({ ...c, over: true }), worthShowing({ ...c, call: 'Chequered flag' })], [true, false, false, false]);
 });
 test('time and laps left', () => {
   const left = (sec: number, laps = -1) => make((p) => { p.session.timeRemainingSec = sec; p.session.lapsRemaining = laps; }).left;

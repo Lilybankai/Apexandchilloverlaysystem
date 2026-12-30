@@ -188,7 +188,7 @@
     const now = Date.now();
     if (!race.rows.length) return paint(parts.now, '');
     if (!race.started) {
-      const soon = !over && race.start - now < P.HOUR;
+      const soon = !over && (race.start - now < P.HOUR || !!st.link);
       return paint(parts.now, !soon ? '' : `<section class="card pln-now">
         <div class="pln-cells">
           ${cell(race.start > now ? 'Race starts in' : 'Start time has passed', race.start > now ? dur((race.start - now) / P.MIN) : clock(race.start), 'Start the clock when the lights go green')}
@@ -218,9 +218,9 @@
     const left = race.flagAt - now;
     paint(parts.now, `<section class="card pln-now">
       <div class="pln-cells">
-        ${cell('In the car', esc(nameOf(cur.stint.driver_id)), `Stint ${cur.stint.seq}, ${dur((now - cur.start) / P.MIN)} so far`, 'ok')}
-        ${toCome ? cell('Next', esc(nameOf(next.stint.driver_id)), `About ${clock(cur.end)}, ${next.stint.planned_tyre_set !== cur.stint.planned_tyre_set ? 'new tyres' : 'same tyres'}`) : cell('Next', 'The flag', `At ${clock(race.flagAt)}`)}
-        ${cell('Against the plan', late ? `${dur(Math.abs(late))} ${late > 0 ? 'late' : 'early'}` : 'On time', race.rows.some((r) => r.actualEnd !== null) ? `Stints average ${dur(race.avgStintMs / P.MIN)}, planned ${event.planned_stint_min}` : 'Known after the first stop', lateTone)}
+        ${cell('In the car', esc(nameOf(cur.stint.driver_id)), `Stint ${cur.stint.seq}, ${dur((now - cur.start) / P.MIN)} so far${race.live && race.live.lapsLeft !== null ? `, ${Math.floor(race.live.lapsLeft)} laps left in it` : ''}`, 'ok')}
+        ${toCome ? cell('Next', esc(nameOf(next.stint.driver_id)), `${race.live ? 'Live estimate' : 'About'} ${clock(cur.end)}, ${next.stint.planned_tyre_set !== cur.stint.planned_tyre_set ? 'new tyres' : 'same tyres'}`) : cell('Next', 'The flag', `At ${clock(race.flagAt)}`)}
+        ${cell('Against the plan', late ? `${dur(Math.abs(late))} ${late > 0 ? 'late' : 'early'}` : 'On time', race.live && !race.rows.some((r) => r.actualEnd !== null) ? 'From the car, live' : race.rows.some((r) => r.actualEnd !== null) ? `Stints average ${dur(race.avgStintMs / P.MIN)}, planned ${event.planned_stint_min}` : 'Known after the first stop', lateTone)}
         ${tyreCell(race)}
         ${cell('To the flag', dur(left / P.MIN), `Flag at ${dayClock(race.flagAt)}`)}
       </div>
@@ -229,11 +229,11 @@
     </section>`);
   }
 
-  /** Whether this PC logs the stops by itself. Hidden in a build without that part. */
+  /** Is the race on this PC the one in the plan? Linked, it starts the clock, logs the stops and keeps the times live. */
   function linkLine() {
     const l = st.link;
     if (!l) return '';
-    return `<label class="pln-link"><span class="switch"><input type="checkbox" data-pick="link" data-k="link" ${l.linked ? 'checked' : ''} /><span class="switch__track"><span class="switch__thumb"></span></span></span><span>Log stops from this PC</span></label>`;
+    return `<label class="pln-link"><span class="switch"><input type="checkbox" data-pick="link" data-k="link" ${l.linked ? 'checked' : ''} /><span class="switch__track"><span class="switch__thumb"></span></span></span><span>${l.linked ? 'Linked to the race on this PC. Start, stops and times fill in by themselves.' : 'You are in a race on this PC. Link it to this plan'}</span></label>`;
   }
 
   /* ---- Hours ---- */

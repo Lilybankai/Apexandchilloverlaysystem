@@ -12,6 +12,9 @@ Left out on purpose: per-driver and time-of-day lap factors, iRating averages, c
 
 What the sheets taught us: in the 24 h race real stints averaged 44 min against 40 planned, so by stint 27 the timetable was over 2.5 h out, and many start and end times were never typed in. So: project from real stints, never from the plan alone, and never depend on someone typing times.
 
+## Live from the car
+Linked to a race, the plan follows the car. A race on the PC that matches the plan's track and car number links itself from 20 minutes before the start; any other timed race of 15 minutes or more can be linked by hand in the Stint plan. Then the start and stops log themselves, and once a minute the PC in the car sends when its fuel or energy runs out and when the flag falls (`planner_report_live`, 0063). Both apps and "Get ready" count from that. It holds for ten minutes and for one stint only; otherwise the average of the real stints is used.
+
 ## Data rules
 - One idea of "team": the planner uses the team the driver already has in Apex (`public.teams`), never a second one to join.
 - Members read; team managers write; a driver writes only their own hours. Row level security decides, not the app.

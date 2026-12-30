@@ -7,6 +7,7 @@ import { onBeforeSignOut } from '@/lib/auth';
 import { ApiError, rpc } from '@/lib/data';
 import { readPref, usePref, writePref } from '@/lib/store';
 import { isNews, sameFace, type Card, type LivePush } from './card';
+import { skipFor } from './skip';
 import { surface } from './surface';
 import { wakeOnPush } from './task-control';
 
@@ -46,6 +47,13 @@ async function stop(last?: Card) {
   if (f.id) await rpc<Reply>('live_race_stop', { p_id: f.id }).catch(() => {});
 }
 export const stopFollow = (last?: Card) => inTurn(() => stop(last));
+
+/** Taken off by the person looking at it, so it does not come back for this race. */
+async function dismissed(team: string | null) {
+  await stop();
+  await skipFor(team);
+}
+export const takeOff = () => inTurn(async () => dismissed((await readFollow())?.team ?? null));
 
 export const startFollow = (team: string | null, driver: string | null, card: Card) => inTurn(async () => {
   if (!surface) return;
@@ -90,7 +98,7 @@ export const showCard = (card: Card) => inTurn(async () => {
   if (card.over) return stop(card);
   if (shown && (sameFace(shown.card, card) || Date.now() - shown.at < 3000)) return;
   shown = { card, at: Date.now() };
-  if (!await surface.update(f.key, card)) await stop();
+  if (!await surface.update(f.key, card)) await dismissed(f.team);
 });
 
 /** A push, on Android. Runs with the app shut, so it leans on nothing but storage. */
@@ -106,7 +114,7 @@ export const takePush = (p: LivePush) => inTurn(async () => {
   }
   if (!isNews(shown?.card ?? null, p.card)) return;
   shown = { card: p.card, at: Date.now() };
-  if (!await surface.update(f.key, p.card)) await stop();
+  if (!await surface.update(f.key, p.card)) await dismissed(f.team);
 });
 
 // The next person to sign in on this phone must not inherit the card.

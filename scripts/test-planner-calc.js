@@ -116,6 +116,8 @@ check('and on 200 races made up by a dice', () => {
     b.stints = planned(P.generateDraft(b, ['singles', 'doubles', 'triples', 'triples_doubles_ends'][dice(4)]));
     for (const s of b.stints) if (!dice(6)) s.driver_id = dice(3) ? b.drivers[dice(b.drivers.length)].id : null;
     const now = dice(3) && b.stints.length > 2 ? drive(b, dice(b.stints.length - 1), 20 + dice(60)) : START - HOUR;
+    const on = b.stints.find((s) => s.status === 'on_track');
+    if (on && dice(2)) b.live = { live_stint: dice(5) ? on.id : 'another', live_at: iso(now - dice(15) * MIN), box_at: dice(4) ? iso(now + dice(60) * MIN) : null, flag_at: dice(2) ? iso(now + dice(900) * MIN) : null, laps_left: dice(20) };
     assert.deepEqual(answers(P, b, now), answers(phone, b, now), `race ${k}`);
   }
 });
@@ -138,6 +140,25 @@ check('the draft shares 24 hours out fairly and keeps to everybody’s hours', (
   const shares = [...P.sharesOf(b, r).values()];
   assert.equal(shares.reduce((n, s) => n + s.min, 0), 1440);
   assert.ok(shares.every((s) => s.fair === 288 && Math.abs(s.min - s.fair) <= 80), JSON.stringify(shares));
+});
+
+check('the car’s own word moves every stint to come, and is dropped when it no longer holds', () => {
+  const b = race();
+  b.stints = planned(P.generateDraft(b, 'doubles'));
+  const now = drive(b, 0, 40); // ten minutes into the first stint
+  const say = (o) => { b.live = { live_stint: b.stints[0].id, live_at: iso(now), box_at: iso(START + 46 * MIN), flag_at: null, laps_left: 9.4, ...o }; return P.computeRace(b, now); };
+  const r = say({});
+  assert.equal(r.rows[1].start, START + 46 * MIN);
+  assert.equal(r.rows[3].start, START + 3 * 46 * MIN);
+  assert.equal(P.lateBy(r), 6);
+  assert.deepEqual(r.live, { boxAt: START + 46 * MIN, lapsLeft: 9.4 });
+  // Coming in early for damage says nothing about the stints after it.
+  assert.equal(say({ box_at: iso(START + 12 * MIN) }).rows[2].start, START + 52 * MIN);
+  assert.equal(say({ flag_at: iso(START + 5 * HOUR) }).flagAt, START + 5 * HOUR);
+  for (const old of [{ live_at: iso(now - 11 * MIN) }, { live_stint: b.stints[1].id }, { box_at: null }]) {
+    assert.equal(say(old).rows[1].start, START + 40 * MIN);
+    assert.equal(say(old).live, null);
+  }
 });
 
 check('stints running 4 minutes long push every later one back', () => {

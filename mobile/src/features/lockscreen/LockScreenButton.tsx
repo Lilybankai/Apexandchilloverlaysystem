@@ -1,14 +1,16 @@
 /** "Show on lock screen", for the pit wall. While its car is on the lock screen it also keeps the card up to date. */
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { Button, Muted, Strong } from '@/components/ui';
+import { Button, Muted, Strong, SwitchRow } from '@/components/ui';
 import { Bad, Sheet } from '@/features/team/parts';
 import type { Payload } from '@/features/team/model';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/data';
+import { useAutoShow } from './auto';
 import { cardAt } from './card';
 import { LockScreenPreview } from './CardPreview';
-import { showCard, startFollow, stopFollow, useFollow } from './follow';
+import { showCard, startFollow, takeOff, useFollow } from './follow';
+import { unskip } from './skip';
 import { problem, surface } from './surface';
 
 type Props = {
@@ -29,7 +31,7 @@ export function LockScreenButton(p: Props) {
 }
 
 function Live({ teamId, driverId = null, payload, name, ageSec }: Props) {
-  const follow = useFollow();
+  const follow = useFollow(), [auto, setAuto] = useAutoShow();
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState<string | null>(null);
   const mine = !!follow && follow.team === teamId && follow.driver === driverId;
@@ -46,12 +48,15 @@ function Live({ teamId, driverId = null, payload, name, ageSec }: Props) {
   const card = cardAt(payload, name, Date.now(), ageSec);
   if (mine) {
     return (
+      <View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         <View style={{ flex: 1 }}>
           <Strong size={16}>On your lock screen</Strong>
           <Muted size={14}>{follow.note ?? (follow.id ? `It keeps itself up to date for ${Platform.OS === 'ios' ? 8 : 12} hours, or until the race ends.` : 'It updates while Apex is open.')}</Muted>
         </View>
-        <Button kind="outline" label="Take it off" busy={busy} onPress={() => void go(() => stopFollow())} />
+        <Button kind="outline" label="Take it off" busy={busy} onPress={() => void go(takeOff)} />
+      </View>
+      {teamId ? <SwitchRow title="Show my team's races by itself" sub="It goes up when you open Apex during a race." value={auto} onChange={setAuto} /> : null}
       </View>
     );
   }
@@ -59,7 +64,7 @@ function Live({ teamId, driverId = null, payload, name, ageSec }: Props) {
   if (card.over) return null;
   return (
     <View>
-      <Button kind="outline" label="Show on lock screen" busy={busy} onPress={() => void go(() => startFollow(teamId, driverId, card))} />
+      <Button kind="outline" label="Show on lock screen" busy={busy} onPress={() => void go(async () => { await unskip(); await startFollow(teamId, driverId, card); })} />
       <Bad text={bad} />
     </View>
   );

@@ -16,7 +16,9 @@
  *      the team follows our car; only the one driving sends, judged on the frame
  *      each edge lands on, so a driver swap has its `in` from the old driver's PC
  *      and its `out` from the new one's.
- *   3. **Queue.** What could not be sent waits in userData/planner-link.json and
+ *   3. **Live.** Once a minute the PC in the car says when it will have to stop
+ *      and when the flag falls (planner_report_live), and the plan counts from that.
+ *   4. **Queue.** What could not be sent waits in userData/planner-link.json and
  *      goes later, in order; the server ignores a repeat. Past MAX_REPLAY_AGE_MS
  *      it is dropped.
  *
@@ -34,6 +36,12 @@ const TICK_MS = 1000;
 const LOOKUP_RETRY_MS = 2 * 60 * 1000;
 /** And no more often than this because the panel is open. */
 const LOOKUP_ASKED_MS = 60 * 1000;
+/** How often the car says when it will stop. */
+const LIVE_MS = 60 * 1000;
+/** And how long to leave a server that does not take it yet. */
+const LIVE_OFF_MS = 30 * 60 * 1000;
+/** A frame older than this is a game that has been closed. */
+const FRAME_FRESH_MS = 10 * 1000;
 const MAX_QUEUE = 200;
 const MAX_REPLAY_AGE_MS = 30 * 60 * 1000;
 const MAX_LINKS = 20;
@@ -91,6 +99,7 @@ function createPlannerLink({
   let busy = false;
   let failStreak = 0;
   let nextFlushAt = 0;
+  let nextLiveAt = 0;
   let saving = Promise.resolve();
 
   /** One write at a time, off the main thread, whole or not at all. */
@@ -158,7 +167,8 @@ function createPlannerLink({
     session.candidates = Array.isArray(res.body) ? res.body : [];
     const decision = lib.decideLink(session.candidates, session.key, now());
     session.lookup = decision.kind === 'none' ? 'none' : 'choose';
-    if ((decision.kind === 'auto' || decision.kind === 'adopt') && !isOff(session.key)) {
+    // A short race is somebody trying the plan out, or a sprint: only the driver can say which.
+    if (((decision.kind === 'auto' && !session.short) || decision.kind === 'adopt') && !isOff(session.key)) {
       if (await linkEvent(session, decision.candidate, true)) session.lookup = 'linked';
     }
   }
@@ -166,6 +176,7 @@ function createPlannerLink({
   /** `idle` has never asked. `none` never asks again by itself: there is no plan. */
   function lookupDue() {
     if (!cur || !cur.isRace || !cur.frame || linkFor(cur.key)) return false;
+    if (cur.short && cur.lookup === 'idle' && !cur.asked) return false;
     if (cur.lookup === 'idle' || cur.lookup === 'linked') return true;
     const since = now() - cur.lookupAt;
     if (cur.asked && since >= LOOKUP_ASKED_MS) return true;
@@ -182,14 +193,19 @@ function createPlannerLink({
     if (!key) return;
     if (!cur || !same(cur.key, key)) {
       cur = {
-        key, isRace: false, tracker: new lib.OwnStopTracker(), frame: null,
+        key, isRace: false, short: false, frameAt: 0, tracker: new lib.OwnStopTracker(), frame: null,
         candidates: [], lookup: 'idle', lookupAt: 0, asked: false,
       };
     }
     // Once is enough: the length can drop out for a frame, and that frame may be a pit entry.
-    cur.isRace = cur.isRace || lib.isEnduranceRace(frame);
+    if (!cur.isRace || cur.short) {
+      const long = lib.isEnduranceRace(frame);
+      cur.short = !long && (cur.short || lib.isShortRace(frame));
+      cur.isRace = long || cur.short;
+    }
     if (!cur.isRace) return;
     cur.frame = frame;
+    cur.frameAt = now();
     for (const ev of cur.tracker.update(frame, at)) {
       if (cur.lookup === 'none' || isOff(cur.key) || !signedIn() || !eligible(frame)) continue;
       store.queue = [...store.queue, { sessionKey: cur.key, ...ev }].slice(-MAX_QUEUE);
@@ -237,6 +253,24 @@ function createPlannerLink({
     }
   }
 
+  /** When the car will stop, from the PC driving it. A miss is not kept: the next one replaces it. */
+  async function sayLive() {
+    if (!cur || !cur.frame || now() < nextLiveAt || now() - cur.frameAt > FRAME_FRESH_MS) return;
+    const link = linkFor(cur.key);
+    // Stops first: this would be filed under the stint before.
+    if (!link || isOff(cur.key) || store.queue.some((q) => same(q.sessionKey, cur.key)) || !eligible(cur.frame)) return;
+    const car = lib.liveCarOf(cur.frame);
+    if (!car) return;
+    nextLiveAt = now() + LIVE_MS;
+    const session = cur;
+    const res = await auth.rpc('planner_report_live', {
+      p_event: link.eventId, p_session_key: link.sessionKey,
+      p_box_in_sec: car.boxInSec ?? null, p_flag_in_sec: car.flagInSec ?? null, p_laps_left: car.lapsLeft ?? null,
+    });
+    if (res && res.status === 404) nextLiveAt = now() + LIVE_OFF_MS;
+    else if (res && res.ok && res.body && res.body.status === 'not_linked') dropLink(session.key);
+  }
+
   async function tick() {
     if (busy || !allowed() || (!cur && !store.queue.length) || !signedIn()) return;
     busy = true;
@@ -246,6 +280,7 @@ function createPlannerLink({
         await lookup();
       }
       await flushQueue();
+      await sayLive();
     } catch (err) {
       log(`[planner] ${err && err.message}`);
     } finally {

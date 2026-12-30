@@ -100,6 +100,54 @@ export function isEnduranceRace(frame: TelemetryFrame | null | undefined): boole
   return !!s && s.replay !== true && s.type === 'race' && num(s.scheduledLengthSec) && s.scheduledLengthSec >= ENDURANCE_MIN_SEC - 60;
 }
 
+/** The shortest timed race a driver may link by hand, to try a plan out. */
+export const SHORT_MIN_SEC = 15 * 60;
+
+/** A live timed race too short for {@link isEnduranceRace}: nothing is asked about it until the driver opens the plan. */
+export function isShortRace(frame: TelemetryFrame | null | undefined): boolean {
+  const s = frame && frame.connected !== false ? frame.session : undefined;
+  return !!s && s.replay !== true && s.type === 'race' && num(s.scheduledLengthSec)
+    && s.scheduledLengthSec >= SHORT_MIN_SEC - 60 && !isEnduranceRace(frame);
+}
+
+/** What the car itself says about the stint it is on, in seconds from now. */
+export interface LiveCar {
+  /** Until it crosses the line on its last lap of fuel or energy. Absent until both the burn and the pace are measured. */
+  boxInSec?: number;
+  flagInSec?: number;
+  lapsLeft?: number;
+}
+
+/**
+ * When OUR car will have to stop, from the frame of the PC driving it. Fuel and
+ * energy count down together and whichever runs out first decides. A car stops
+ * at the end of a lap, so part laps are dropped. Null in the pit lane, where the
+ * tank is on its way up, and before the start.
+ */
+export function liveCarOf(frame: TelemetryFrame | null | undefined): LiveCar | null {
+  const row = ourRow(frame);
+  if (!frame || !frame.session || !row || row.inPit) return null;
+  const phase = frame.session.phase;
+  if (phase === 'garage' || phase === 'gridwalk' || phase === 'formation' || phase === 'countdown' || phase === 'checkered') return null;
+  const out: LiveCar = {};
+  const left = frame.session.timeRemainingSec;
+  if (num(left) && left > 0) out.flagInSec = Math.round(left);
+  const f = frame.fuel;
+  const laps = [
+    // A prior from before the race is not this car's burn today.
+    f && f.perLapEstimated !== true ? f.lapsRemaining : undefined,
+    f ? f.virtualEnergyLapsRemaining : undefined,
+  ].filter((n): n is number => num(n) && n >= 0);
+  const lapSec = row.avg5Sec;
+  if (laps.length && num(lapSec) && lapSec > 0) {
+    const lapsLeft = Math.min(...laps);
+    const done = num(row.lapFraction) ? Math.max(0, Math.min(1, row.lapFraction)) : 0;
+    out.lapsLeft = round1(lapsLeft);
+    out.boxInSec = Math.round((Math.max(1, Math.floor(done + lapsLeft)) - done) * lapSec);
+  }
+  return out.boxInSec === undefined && out.flagInSec === undefined ? null : out;
+}
+
 /** The AIO trackmap key the planner's `track_id` uses, or `''`. */
 export function trackIdOf(frame: TelemetryFrame | null | undefined): string {
   if (!frame) return '';

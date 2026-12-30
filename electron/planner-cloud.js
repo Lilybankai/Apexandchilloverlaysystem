@@ -146,11 +146,11 @@ async function events(teamId) {
 /** One race with everything in it, in one read. */
 async function load(eventId) {
   const res = await rest('GET', 'events',
-    `id=${is(eventId)}&select=*,event_drivers(*),availability(*),stints(*)&event_drivers.order=sort&stints.order=seq`);
+    `id=${is(eventId)}&select=*,event_drivers(*),availability(*),stints(*),event_links(*)&event_drivers.order=sort&stints.order=seq`);
   if (!res.ok) return res;
   if (!res.rows.length) return no('not_found');
-  const { event_drivers: drivers, availability, stints, ...event } = res.rows[0];
-  return { ok: true, bundle: { event, drivers, availability, stints } };
+  const { event_drivers: drivers, availability, stints, event_links: link, ...event } = res.rows[0];
+  return { ok: true, bundle: { event, drivers, availability, stints, live: (Array.isArray(link) ? link[0] : link) || null } };
 }
 
 /* ---- Setting a race up ---- */

@@ -26,25 +26,38 @@
 
   const hoursOf = (e) => Math.max(1, Math.ceil(e.length_min / 60));
 
+  /** What the car last said of itself counts for this long, and only for the stint it is on. */
+  const LIVE_FOR = 10 * MIN;
+  function liveOf(b, now) {
+    const l = b.live, at = ms(l?.live_at);
+    if (!l || at === null || now - at > LIVE_FOR) return null;
+    const on = b.stints.find((s) => s.status === 'on_track');
+    return on && on.id === l.live_stint ? { boxAt: ms(l.box_at), flagAt: ms(l.flag_at), lapsLeft: l.laps_left ?? null } : null;
+  }
+
   function computeRace(b, now) {
     const s = bySeq(b.stints);
     const stamped = ms(s[0]?.actual_start_at) ?? ms(b.event.actual_start_at_utc);
     const started = stamped !== null;
     const start = stamped ?? ms(b.event.start_at_utc) ?? 0;
-    const flagAt = start + b.event.length_min * MIN;
+    const live = liveOf(b, now), flagAt = live?.flagAt ?? start + b.event.length_min * MIN;
     const aStart = s.map((x, i) => ms(x.actual_start_at) ?? (i === 0 && started ? start : null));
     const aEnd = s.map((x, i) => ms(x.actual_end_at) ?? (x.status === 'done' ? ms(s[i + 1]?.actual_start_at) : null));
     for (let i = 1; i < s.length; i++) {
       if (aStart[i] === null && aEnd[i - 1] !== null && (s[i].status !== 'planned' || s[i - 1].status === 'done')) aStart[i] = aEnd[i - 1];
     }
-    // Projections use the real average of finished stints, the planned length until one is done.
+    // The car's own fuel or energy says when this stint ends, once it is known.
+    const on = s.findIndex((x) => x.status === 'on_track');
+    const boxAt = live?.boxAt != null && aStart[on] != null && live.boxAt > aStart[on] ? live.boxAt : null;
+    // Later stints use the real average of finished ones; until one is done, this one's length by the car, else the planned length.
     const lengths = s.flatMap((x, i) => (x.status === 'done' && aStart[i] != null && aEnd[i] != null && aEnd[i] > aStart[i] ? [aEnd[i] - aStart[i]] : []));
-    const avgStintMs = lengths.length ? lengths.reduce((a, x) => a + x, 0) / lengths.length : b.event.planned_stint_min * MIN;
+    const avgStintMs = lengths.length ? lengths.reduce((a, x) => a + x, 0) / lengths.length
+      : boxAt !== null && boxAt - aStart[on] >= (b.event.planned_stint_min * MIN) / 2 ? boxAt - aStart[on] : b.event.planned_stint_min * MIN;
     const rows = [];
     let prev = start;
     s.forEach((stint, i) => {
       const from = aStart[i] ?? (i === 0 ? start : prev);
-      let end = aEnd[i] ?? from + avgStintMs;
+      let end = aEnd[i] ?? (i === on && boxAt !== null ? boxAt : from + avgStintMs);
       // A stint that has overrun ends now at the earliest; everything after slides back.
       if (started && aEnd[i] === null && aStart[i] !== null && stint.status !== 'done') end = Math.max(end, Math.min(now, flagAt));
       prev = end;
@@ -54,9 +67,9 @@
         pitCall: !after ? 'finish' : after.planned_tyre_set !== stint.planned_tyre_set ? 'fuel_tyres' : 'fuel_only',
       });
     });
-    const on = s.findIndex((x) => x.status === 'on_track'), todo = s.findIndex((x) => x.status !== 'done');
+    const todo = s.findIndex((x) => x.status !== 'done');
     const current = on >= 0 ? on : todo >= 0 ? todo : null;
-    return { rows, start, started, flagAt, over: started && now >= flagAt, current, next: current !== null && current + 1 < s.length ? current + 1 : null, avgStintMs };
+    return { rows, start, started, flagAt, over: started && now >= flagAt, current, next: current !== null && current + 1 < s.length ? current + 1 : null, avgStintMs, live: boxAt === null ? null : { boxAt, lapsLeft: live.lapsLeft } };
   }
 
   const availabilityOf = (b, driver, hour) => b.availability.find((a) => a.driver_id === driver && a.hour_index === hour)?.value ?? null;
@@ -293,12 +306,12 @@
     return { left, needed: 4 * stops.length, shortAt: short ? short.index + 1 : null };
   }
 
-  /** Minutes behind the planned timetable at the last stop made; negative is ahead. */
+  /** Minutes behind the planned timetable at the last stop made, or at the next one when the car says when; negative is ahead. */
   function lateBy(race) {
     let planned = 0, late = 0;
     for (const r of race.rows) {
       planned += r.stint.planned_min;
-      if (r.actualEnd !== null) late = Math.round((r.actualEnd - race.start) / MIN - planned);
+      if (r.actualEnd !== null || (race.live && r.index === race.current)) late = Math.round((r.end - race.start) / MIN - planned);
     }
     return late;
   }

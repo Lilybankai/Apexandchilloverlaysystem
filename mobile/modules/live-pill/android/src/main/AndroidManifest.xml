@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Asks nobody anything: it only lets a race the driver chose to follow be a Live Update. -->
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <application>
+    <receiver android:name=".TakeOffReceiver" android:exported="false" />
+  </application>
+</manifest>

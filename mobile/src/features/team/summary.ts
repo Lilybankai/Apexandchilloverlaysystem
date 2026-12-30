@@ -41,11 +41,8 @@ async function ownLite(userId: string): Promise<Lite | null> {
   };
 }
 
-/**
- * Home is always mounted, so this never touches the full relay read (a race
- * history is ~170 KB): it asks for six small values out of the row.
- */
-export function useTeamSummary(): Summary | null {
+/** Six small values out of the relay row, shared by everything that is always mounted. */
+function useLite() {
   const { userId } = useAuth();
   const { team, mine, ready } = useWallSource();
   const relay = useQuery({
@@ -65,11 +62,24 @@ export function useTeamSummary(): Summary | null {
       },
     }),
   });
+  const r = relay.data;
+  return { userId, team, mine, r, fresh: !!r && Date.now() - Date.parse(r.published_at) < 150_000 };
+}
+/** My team's car is in a race right now. */
+export function useTeamRacing(): boolean {
+  const { team, r, fresh } = useLite();
+  return !!team && fresh && r!.type === 'race';
+}
+
+/**
+ * Home is always mounted, so this never touches the full relay read (a race
+ * history is ~170 KB): it asks for six small values out of the row.
+ */
+export function useTeamSummary(): Summary | null {
+  const { userId, team, mine, r, fresh } = useLite();
   const { event } = usePlannerEvent(120_000);
   const bundle = useBundle(event && event.status !== 'finished' ? event.id : undefined, 60_000);
 
-  const r = relay.data;
-  const fresh = !!r && Date.now() - Date.parse(r.published_at) < 150_000;
   const s = useMemo<Summary | null>(() => {
     const now = Date.now();
     const pos = fresh ? [r!.cls, r!.pos].find((p) => known(p) && p > 0) ?? null : null;

@@ -58,6 +58,16 @@ console.log('\nSession identity');
   check('a bar in a server name does not break the key', PL.sameSession(PL.sessionKeyOf({ ...ir, serverName: 'A|B' }, 6e10), PL.sessionKeyOf({ ...ir, serverName: 'A|B' }, 6e10 + 50_000)));
 }
 
+console.log('\nWhen the car will stop');
+{
+  const f = (fuel, row = {}, session = {}) => ({ session: { phase: 'green', timeRemainingSec: 7200, ...session }, fuel, standings: [{ isOwn: true, avg5Sec: 100, lapFraction: 0.25, inPit: false, ...row }] });
+  const both = PL.liveCarOf(f({ lapsRemaining: 12.9, virtualEnergyLapsRemaining: 8.5 }));
+  check('the one that runs out first decides, at the end of a whole lap', both.lapsLeft === 8.5 && both.boxInSec === 775 && both.flagInSec === 7200, JSON.stringify(both));
+  check('less than a lap left: the end of this one', PL.liveCarOf(f({ lapsRemaining: 0.3 })).boxInSec === 75);
+  check('no pace yet, a guessed burn or none: only the flag', [f({ lapsRemaining: 9 }, { avg5Sec: undefined }), f({ lapsRemaining: 9, perLapEstimated: true }), f({ lapsRemaining: -1 }), f(undefined)].every((x) => { const c = PL.liveCarOf(x); return c.boxInSec === undefined && c.flagInSec === 7200; }));
+  check('nothing in the pit lane, before the start or after the flag', [f({ lapsRemaining: 9 }, { inPit: true }), f({ lapsRemaining: 9 }, {}, { phase: 'formation' }), f({ lapsRemaining: 9 }, {}, { phase: 'checkered' }), null].every((x) => PL.liveCarOf(x) === null));
+}
+
 console.log('\nLink selection');
 {
   const key = 'Spa|race|League|2026-10-24T14:00Z';
@@ -144,6 +154,8 @@ function mockServer({ candidates } = {}) {
               if (body.p_phase === 'in') return ok({ status: 'ended', stint_seq: srv.seq++ });
               return ok({ status: body.p_data && body.p_data.drive_through ? 'reverted' : 'filled' });
             }
+            case 'planner_report_live':
+              return ok({ status: body.p_session_key === srv.link && body.p_event === srv.linkEvent ? 'ok' : 'not_linked' });
             default:
               return { ok: false, status: 404, error: `no ${fn}` };
           }
@@ -508,7 +520,40 @@ async function choiceScenario() {
   check('a tyres-only stop ends the stint and leaves the tyres to be typed', o7 && o7.p_data.drive_through === false && !('tyre_change' in o7.p_data), o7 && JSON.stringify(o7.p_data));
 }
 
+async function liveScenario() {
+  console.log('\nThe plan follows the car');
+  const run = async (o = {}, open = false) => {
+    const srv = mockServer(), r = Object.assign(race(), o), A = pc(srv, r, 'Alice'), B = pc(srv, r, 'Bob');
+    await advance(r, [A, B], 4);
+    if (open) { A.inst.linkState('ev1'); await advance(r, [A, B], 2); }
+    return { srv, r, A, B, said: () => srv.of(null, 'planner_report_live') };
+  };
+  const w = await run();
+  w.r.phase = 'green';
+  await advance(w.r, [w.A, w.B], 4);
+  // The scripted frame has no clock of its own, so give it one.
+  const add = (p) => { const n = p.inst.noteFrame; p.inst.noteFrame = (f) => n({ ...f, session: { ...f.session, timeRemainingSec: 3600 } }); };
+  add(w.A); add(w.B);
+  await advance(w.r, [w.A, w.B], 4 * 185);
+  check('about once a minute, and only from the PC in the car', w.said().length >= 3 && w.said().length <= 4 && w.said().every((c) => c.pc === 'Alice'), w.said().map((c) => c.pc).join());
+  check('under the key the race was linked with', w.said().every((c) => c.body.p_session_key === w.srv.link && c.body.p_flag_in_sec === 3600));
+  const n = w.said().length;
+  w.r.t += 120_000;
+  await w.A.inst.tick();
+  check('a game that was closed says nothing', w.said().length === n);
+
+  const s = await run({ length: 1800 });
+  check('a half hour race is left alone', s.srv.calls.length === 0);
+  const t = await run({ length: 1800 }, true);
+  check('until the plan is opened: then it is offered, never linked by itself', t.A.inst.linkState('ev1').available && !t.srv.link);
+  await t.A.inst.link('ev1', true);
+  t.r.phase = 'green';
+  await advance(t.r, [t.A], 8);
+  check('linked by hand, the start goes to the plan', t.srv.stops.has('start|0'));
+}
+
 (async () => {
+  await liveScenario();
   await swapScenario();
   await queueScenario();
   await choiceScenario();

@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from '@/lib/auth';
+import { useAutoStart } from './auto';
 import { readFollow, syncFollow, useFollow } from './follow';
 import { surface } from './surface';
 import './task';
@@ -9,6 +10,7 @@ import './task';
 function Bridge() {
   const follow = useFollow();
   const key = follow?.key, id = follow?.id;
+  useAutoStart();
 
   useEffect(() => {
     void readFollow().then((f) => surface!.sweep(f?.key ?? null)).catch(() => {});

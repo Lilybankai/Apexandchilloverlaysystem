@@ -319,6 +319,35 @@ await q(`update planner.stints set status='on_track' where event_id=$1 and seq=2
 await tick();
 check('six minutes is not taken for the length of a stint', (await notes('get_ready')).length === 0 && (await one(`select avg_len from planner.stint_times($1) limit 1`, [RACE])) === null);
 
+section('the plan follows the car');
+await db.exec(file('0063_planner_live.sql')); await db.exec(file('0063_planner_live.sql'));
+check('one new door, for members', !(await one(`select has_function_privilege('anon', 'public.planner_report_live(uuid,text,numeric,numeric,numeric)', 'execute') or has_function_privilege('authenticated', 'planner.live_now(uuid)', 'execute') or has_function_privilege('authenticated', 'planner.stint_times(uuid)', 'execute')`))
+  && await one(`select has_function_privilege('authenticated', 'public.planner_report_live(uuid,text,numeric,numeric,numeric)', 'execute')`));
+const say = (u, box, flag = null, key = 'k', laps = 9.44) => rpc(u, 'planner_report_live', { p_event: RACE, p_session_key: key, p_box_in_sec: box, p_flag_in_sec: flag, p_laps_left: laps });
+const inMin = async (seq) => Math.round(await one(`select extract(epoch from est_at - now())/60 from planner.stint_times($1) where seq=$2`, [RACE, seq]));
+await q(`update planner.stints set status='planned', actual_start_at=null, actual_end_at=null where event_id=$1`, [RACE]);
+await q(`update planner.events set status='live', actual_start_at_utc = now() - interval '10 minutes' where id=$1`, [RACE]);
+await q(`update planner.stints set status='on_track', actual_start_at = now() - interval '10 minutes' where event_id=$1 and seq=1`, [RACE]);
+await clear(); await tick();
+check('without it: the planned 40', (await inMin(2)) === 30 && (await inMin(3)) === 70 && (await notes('get_ready')).length === 0, [await inMin(2), await inMin(3)]);
+check('a stranger is refused, another race is told so', (await write(U.outsider, `select public.planner_report_live($1,'k',60)`, [RACE])) === '42501' && (await say(U.owner, 60, null, 'other')).status === 'not_linked');
+check('taken', (await say(U.owner, 36 * 60)).status === 'ok' && (await one(`select laps_left from planner.event_links where event_id=$1`, [RACE])) === '9.4');
+check('every stint to come moves with it', (await inMin(2)) === 36 && (await inMin(3)) === 82, [await inMin(2), await inMin(3)]);
+await say(U.owner, 7 * 60); await tick();
+n = await notes('get_ready');
+check('get ready comes when the car is nearly out, not at 40 minutes', n.length === 1 && /in about 7 min/.test(n[0].body), n);
+check('a teammate reads it, a stranger does not', (await see(U.tom, `select box_at from planner.event_links where event_id='${RACE}'`)).length === 1 && (await see(U.outsider, `select box_at from planner.event_links`)).length === 0 && await refused(U.owner, `update planner.event_links set box_at = now()`));
+await clear(); await q(`delete from planner.notifications`);
+await say(U.owner, 8 * 60, 6 * 60); await tick();
+check('nobody is called for a stop after the flag', (await notes('get_ready')).length === 0 && Math.round(await one(`select extract(epoch from flag_at - now())/60 from planner.stint_times($1) limit 1`, [RACE])) === 6);
+await q(`update planner.event_links set live_at = now() - interval '11 minutes' where event_id=$1`, [RACE]);
+check('gone quiet: the plan again', (await inMin(2)) === 30);
+await say(U.owner, 36 * 60);
+await q(`update planner.stints set status='done', actual_end_at=now() where event_id=$1 and seq=1`, [RACE]);
+await q(`update planner.stints set status='on_track' where event_id=$1 and seq=2`, [RACE]);
+check('the next driver does not inherit it', (await inMin(3)) === 40, await inMin(3));
+check('nonsense is not stored', (await say(U.owner, -5, 1e9)).status === 'ok' && (await one(`select num_nonnulls(box_at, flag_at) from planner.event_links where event_id=$1`, [RACE])) === 0);
+
 section('tracks by either name');
 const match = async (id) => (await see(U.owner, `select match from public.planner_link_candidates($1, '#12') where event_id='${RACE}'`, [id]))[0]?.match;
 await q(`update planner.events set track_id='circuit-de-la-sarthe_13624', car_number='12' where id=$1`, [RACE]);

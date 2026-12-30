@@ -102,6 +102,25 @@ export function cardLine(c: Card): string {
   return [c.call, c.laps === NONE ? '' : `${c.laps} laps of ${c.unit}`, c.ahead === NONE ? '' : `${c.ahead} to the car ahead`, c.left === NONE ? '' : `${c.left} left`].filter(Boolean).join(', ');
 }
 
+/**
+ * Android's live pill. The chip beside the clock holds 7 characters and is
+ * dropped if they do not fit, so it is the position and, on the lap it matters, the stop.
+ */
+export function pillOf(c: Card) {
+  const known = c.pos !== NONE, now = c.live && c.tone === 'now';
+  const gaps = [c.ahead === NONE ? '' : `${c.ahead} to ${c.aheadCar || 'the car ahead'}`, c.behind === NONE ? '' : `${c.behind} to ${c.behindCar || 'the car behind'}`].filter(Boolean);
+  const range = c.laps === NONE ? '' : `${c.laps} laps of ${c.unit || 'fuel'}`;
+  return {
+    chip: !c.live ? '' : !known ? (now ? 'BOX' : '') : now && c.pos.length < 4 ? `${c.pos} BOX` : c.pos,
+    title: [known ? c.pos : '', c.live ? c.call : quietText(c)].filter(Boolean).join(', '),
+    text: [range, gaps[0]].filter(Boolean).join(', ') || c.who,
+    lines: [[c.who, c.cls].filter(Boolean).join(', '), range, gaps.join(', '), c.last === NONE ? '' : `Last lap ${c.last}`].filter(Boolean).join('\n'),
+    endsAt: c.live && c.ends !== null ? c.ends * 1000 : null,
+  };
+}
+/** Worth putting up without being asked again: heard from just now, and not over. */
+export const worthShowing = (c: Card) => c.live && !c.over && c.call !== 'Chequered flag';
+
 /** A push for the phone's background task, or null when it is not one of ours. */
 export type LivePush = { id: string; card: Card; end: string | null };
 export function readPush(raw: unknown): LivePush | null {

@@ -225,7 +225,8 @@ function NowIn({ b, race, cur, next, now, me }: { b: Bundle; race: Race; cur: Pl
         <View style={{ width: 1, backgroundColor: colors.line }} />
         {next ? side('Next', nameOf(b, next.stint.driver_id, me), left > 60_000 ? `in ${duration(left)}` : 'any moment', colors.text) : side('Next', 'The flag', `at ${when(race.flagAt, now)}`, colors.text)}
       </View>
-      <Muted size={14} style={{ marginTop: 8 }}>{[lateText(lateBy(race)), tyres ? `${tyres.left} tyres left, ${tyres.needed} needed` : null].filter(Boolean).join('. ')}.</Muted>
+      {race.live ? <Medium size={14} color={colors.green} style={{ marginTop: 8 }}>Live from the car{race.live.lapsLeft !== null ? `: ${Math.floor(race.live.lapsLeft)} laps left in this stint` : ''}</Medium> : null}
+      <Muted size={14} style={{ marginTop: race.live ? 2 : 8 }}>{[lateText(lateBy(race)), tyres ? `${tyres.left} tyres left, ${tyres.needed} needed` : null].filter(Boolean).join('. ')}.</Muted>
     </Pad>
   );
 }

@@ -101,11 +101,12 @@ export function useBundle(id: string | undefined, every: number | false = 60_000
     queryFn: () => source<Bundle>({
       demo: () => { const d = demoRace(id!); return { ...d, stints: d.stints.map((s) => ({ ...s })), availability: [...d.availability], event: { ...d.event } }; },
       live: async () => {
-        const [event, drivers, availability, stints] = await Promise.all([
+        const [event, drivers, availability, stints, link] = await Promise.all([
           db().from('events').select('*').eq('id', id!).abortSignal(limit()).single(), db().from('event_drivers').select('*').eq('event_id', id!).order('sort').abortSignal(limit()),
           db().from('availability').select('*').eq('event_id', id!).abortSignal(limit()), db().from('stints').select('*').eq('event_id', id!).order('seq').abortSignal(limit()),
-        ]) as unknown as [Res<Bundle['event']>, Res<Bundle['drivers']>, Res<Bundle['availability']>, Res<Bundle['stints']>];
-        return { event: must(event), drivers: must(drivers), availability: must(availability), stints: must(stints) };
+          db().from('event_links').select('*').eq('event_id', id!).abortSignal(limit()),
+        ]) as unknown as [Res<Bundle['event']>, Res<Bundle['drivers']>, Res<Bundle['availability']>, Res<Bundle['stints']>, Res<NonNullable<Bundle['live']>[]>];
+        return { event: must(event), drivers: must(drivers), availability: must(availability), stints: must(stints), live: link.data?.[0] ?? null };
       },
     }),
   });
@@ -119,7 +120,7 @@ export function usePlannerLive(id: string | undefined) {
     let t: ReturnType<typeof setTimeout> | undefined;
     const bump = () => { clearTimeout(t); t = setTimeout(() => void qc.invalidateQueries({ queryKey: ['planner'] }), 200); };
     let ch = supabase.channel(`phone-planner-${id}-${++topic}`).on('postgres_changes', { event: '*', schema: 'planner', table: 'events', filter: `id=eq.${id}` }, bump);
-    for (const table of ['event_drivers', 'availability', 'stints']) ch = ch.on('postgres_changes', { event: '*', schema: 'planner', table, filter: `event_id=eq.${id}` }, bump);
+    for (const table of ['event_drivers', 'availability', 'stints', 'event_links']) ch = ch.on('postgres_changes', { event: '*', schema: 'planner', table, filter: `event_id=eq.${id}` }, bump);
     ch.subscribe();
     return () => { clearTimeout(t); void supabase.removeChannel(ch); };
   }, [id, focused, isDemo, qc]);
